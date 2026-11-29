@@ -780,7 +780,12 @@ def home():
 
 @app.get("/health")
 def health():
-    """Full health check: database, chromadb, and LLM key presence."""
+    """
+    Liveness probe: returns HTTP 200 as long as the FastAPI process is running.
+    Individual dependency checks are reported as informational status strings.
+    A degraded dependency DOES NOT change the HTTP status to 503 — that is the
+    job of the /readiness endpoint.  Never expose API keys or secrets here.
+    """
     checks = {"api": "ok"}
     try:
         with get_db_connection() as conn:
@@ -789,7 +794,7 @@ def health():
             else:
                 checks["database"] = "ok" if not DB_URL else "unavailable"
     except Exception as e:
-        checks["database"] = f"error: {str(e)}"
+        checks["database"] = "error"
         logger.warning("Health check: database error: %s", e)
 
     try:
@@ -798,23 +803,27 @@ def health():
         col.count()
         checks["chromadb"] = "ok"
     except Exception as e:
-        checks["chromadb"] = "error"
-        logger.warning("Health check: chromadb error: %s", e)
+        # ChromaDB not being seeded/available is an infrastructure concern,
+        # not a reason to report the application as dead.
+        checks["chromadb"] = "not_configured"
+        logger.debug("Health check: chromadb not available: %s", e)
 
-    # Fast key-presence check without making an LLM call
+    # Check that at least one LLM key is present (presence only, never the value).
     from config import settings
-    checks["llm"] = "ok" if settings.OPENROUTER_API_KEY else "unconfigured"
+    llm_ok = bool(settings.OPENROUTER_API_KEY or settings.GEMINI_API_KEY)
+    checks["llm"] = "ok" if llm_ok else "unconfigured"
     checks["embeddings"] = "ok" if settings.GEMINI_API_KEY else "unconfigured"
 
     overall = "healthy" if all(v == "ok" for v in checks.values()) else "degraded"
-    status_code = 200 if overall == "healthy" else 503
+    # Always return 200 — liveness probes must not fail because a dependency is
+    # missing. Use /readiness to gate traffic.
     from fastapi.responses import JSONResponse
-    return JSONResponse(content={"status": overall, "checks": checks}, status_code=status_code)
+    return JSONResponse(content={"status": overall, "checks": checks}, status_code=200)
 
 
 @app.get("/readiness")
 def readiness():
-    """Signal ready only when production's configured database is reachable."""
+    """Check that PostgreSQL can serve the current assessment schema."""
     if settings.IS_DEV and not DB_URL:
         return {"status": "ok", "checks": {"database": "not-required-in-development"}}
     if not DB_URL:
@@ -828,11 +837,16 @@ def readiness():
                 raise RuntimeError("Database pool is unavailable")
             cursor = conn.cursor()
             try:
-                cursor.execute("SELECT 1")
+                cursor.execute("""
+                    SELECT s.deadline_at, s.draft_revision, v.created_at, f.response_payload, m.selected_answer
+                    FROM test_sessions s CROSS JOIN violations v CROSS JOIN fixly_test_submissions f
+                    CROSS JOIN mcq_attempts m
+                    LIMIT 0
+                """)
             finally:
                 cursor.close()
     except Exception:
-        logger.warning("Readiness check failed because the database is unavailable")
+        logger.warning("Readiness check failed because the assessment schema is unavailable")
         return JSONResponse(
             content={"status": "not_ready", "checks": {"database": "unavailable"}},
             status_code=503,
@@ -1848,32 +1862,30 @@ class RawExecuteRequest(BaseModel):
     files: List[dict] = []
     stdin: str = ""
 
-@app.post("/api/code/execute-raw")
+@app.post("/api/code/execute-raw", dependencies=[Depends(verify_api_key)])
 @limiter.limit("60/minute")
-def execute_raw_code(request: Request, req: RawExecuteRequest, user_id: str = Depends(verify_api_key)):
+async def execute_raw_code(request: Request, req: RawExecuteRequest):
     # Basic payload protections: limit file content size to avoid memory abuse.
     code = ""
     if req.files:
         code = req.files[0].get("content", "")
         if code and len(code) > 20000:
-            logger.warning(f"Code execution payload too large: user={user_id}, code_len={len(code)}")
+            logger.warning("Code execution payload too large: code_len=%d", len(code))
             return JSONResponse(status_code=413, content={"detail": "Payload too large (max 20KB)"})
 
-    logger.info(f"Code execution: user={user_id}, lang={req.language}, code_len={len(code)}")
+    logger.info("Code execution: code_len=%d", len(code))
+
+    sem = get_code_execution_semaphore()
+    acquired = False
     try:
-        execution_result = execute_code_via_piston(req.language, code, req.stdin)
-        if execution_result is None:
-            return JSONResponse(
-                status_code=200,
-                content={
-                    "run": {
-                        "stdout": "",
-                        "stderr": "Code execution engine is busy. Please retry in a few moments.",
-                        "code": 1
-                    }
-                }
-            )
-        return execution_result
+        await asyncio.wait_for(sem.acquire(), timeout=30.0)
+        acquired = True
+        execution_result = await run_in_threadpool(execute_code_via_piston, req.language, code, req.stdin)
+    except asyncio.TimeoutError:
+        return JSONResponse(
+            status_code=429,
+            content={"run": {"stdout": "", "stderr": "Code execution queue is full. Please retry in 30 seconds.", "code": 1}}
+        )
     except Exception as exc:
         logger.error("[EXECUTE-RAW] Code execution provider failed (%s)", type(exc).__name__)
         return JSONResponse(
@@ -1886,6 +1898,22 @@ def execute_raw_code(request: Request, req: RawExecuteRequest, user_id: str = De
                 }
             }
         )
+    finally:
+        if acquired:
+            sem.release()
+
+    if execution_result is None:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "run": {
+                    "stdout": "",
+                    "stderr": "Code execution engine is busy. Please retry in a few moments.",
+                    "code": 1
+                }
+            }
+        )
+    return execution_result
 
 class AlgorithmPersistRequest(BaseModel):
     student_id: str
@@ -1990,13 +2018,18 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         
     if not test_cases or code_req.problemId in ["free_run", "playground", "general", "free"]:
         sem = get_code_execution_semaphore()
+        acquired = False
         try:
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
+            acquired = True
             execution_result = await run_in_threadpool(execute_code_via_piston, code_req.language, code_req.code, "")
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=429, detail="Code execution queue is full. Please retry in 30 seconds.")
         except Exception as exec_err:
             execution_result = {"run": {"stdout": "", "stderr": str(exec_err), "code": 1}}
         finally:
-            sem.release()
+            if acquired:
+                sem.release()
             
         run_data = execution_result.get("run", {}) if isinstance(execution_result, dict) else {}
         stdout = str(run_data.get("stdout", "") or "").strip()
@@ -2022,8 +2055,10 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         total_cases = len(test_cases)
         
         sem = get_code_execution_semaphore()
+        acquired = False
         try:
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
+            acquired = True
             for idx, tc in enumerate(test_cases):
                 stdin_data = format_stdin_adapter(tc)
                 out_type = tc.get("outputType") or tc.get("output_type") or "auto"
@@ -2057,8 +2092,11 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
                         "error": None,
                         "passed": passed
                     })
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=429, detail="Code execution queue is full. Please retry in 30 seconds.")
         finally:
-            sem.release()
+            if acquired:
+                sem.release()
             
         all_passed = (passed_cases == total_cases and total_cases > 0)
         return {

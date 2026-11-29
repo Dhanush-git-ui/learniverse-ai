@@ -38,7 +38,10 @@ class TestAPI(unittest.TestCase):
             response = self.client.get("/readiness")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["checks"]["database"], "ok")
-        connection.cursor.return_value.execute.assert_called_once_with("SELECT 1")
+        connection.cursor.return_value.execute.assert_called_once()
+        query = connection.cursor.return_value.execute.call_args.args[0]
+        for required in ("deadline_at", "draft_revision", "response_payload", "created_at"):
+            self.assertIn(required, query)
 
     @patch("rag.retriever.get_chroma_collection")
     def test_health(self, mock_get_chroma):
@@ -103,7 +106,7 @@ class TestAPI(unittest.TestCase):
     def test_verify_api_key_uses_runtime_env(self):
         """API key validation should read the current environment value."""
         result = asyncio.run(verify_api_key("runtime-secret"))
-        self.assertEqual(result, "runtime-secret")
+        self.assertEqual(result, "service")
 
     @patch("rag.rag_pipeline.run_rag_pipeline")
     def test_chat_success(self, mock_run_pipeline):

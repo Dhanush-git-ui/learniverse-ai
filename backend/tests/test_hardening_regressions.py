@@ -65,7 +65,7 @@ class AuthenticationHardeningTests(unittest.TestCase):
             valid = verify_api_key("configured-test-secret", None)
             with self.assertRaises(StopIteration) as result:
                 valid.send(None)
-            self.assertEqual(result.exception.value, "configured-test-secret")
+            self.assertEqual(result.exception.value, "service")
 
     def test_missing_api_secret_fails_closed(self):
         with patch.dict(os.environ, {"API_SECRET_KEY": ""}, clear=False), \

@@ -21,7 +21,7 @@ class Settings:
         # APIs
         self.GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         self.OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
-        self.OPENROUTER_MODEL_NAME = os.environ.get("OPENROUTER_MODEL_NAME", "tencent/hy3:free")
+        self.OPENROUTER_MODEL_NAME = os.environ.get("OPENROUTER_MODEL_NAME", "nvidia/nemotron-3.5-lightning:free")
         
         # Database
         self.DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -33,6 +33,7 @@ class Settings:
         self.DB_POOL_MIN_CONNS = min(requested_pool_min, self.DB_POOL_MAX_CONNS, 5)
         if self.DB_POOL_MAX_CONNS != requested_pool_max or self.DB_POOL_MIN_CONNS != requested_pool_min:
             logger.warning("Database pool sizing capped for each worker (min=%s, max=%s)", self.DB_POOL_MIN_CONNS, self.DB_POOL_MAX_CONNS)
+        self.DB_POOL_ACQUIRE_TIMEOUT = float(os.environ.get("DB_POOL_ACQUIRE_TIMEOUT", "2.0"))
         
         # RAG Configuration
         self.SIMILARITY_THRESHOLD = float(os.environ.get("RAG_SIMILARITY_THRESHOLD", "0.8"))
@@ -84,4 +85,5 @@ RAG_NUM_RESULTS = settings.RAG_NUM_RESULTS
 OPENROUTER_MODEL_NAME = settings.OPENROUTER_MODEL_NAME
 DB_POOL_MIN_CONNS = settings.DB_POOL_MIN_CONNS
 DB_POOL_MAX_CONNS = settings.DB_POOL_MAX_CONNS
+DB_POOL_ACQUIRE_TIMEOUT = settings.DB_POOL_ACQUIRE_TIMEOUT
 CODE_EXECUTION_SEMAPHORE_LIMIT = settings.CODE_EXECUTION_SEMAPHORE_LIMIT

@@ -1,0 +1,261 @@
+{
+  "metadata": {
+    "source": "https://useastra.in/",
+    "discovery_date": "2026-11-29",
+    "note": "All role names, routes, modules, and question counts are directly observed from authenticated Phase 1 discovery."
+  },
+  "tech_prep_roles": [
+    {
+      "role_name": "Software Engineer (Backend)",
+      "slug": "backend",
+      "url": "https://useastra.in/tech-prep/backend",
+      "total_questions": 547,
+      "modules": [
+        { "name": "DSA: Blind 75", "slug": "dsa-blind-75", "question_count": 78 },
+        { "name": "Core CS", "slug": "core-cs", "question_count": 63 },
+        { "name": "Backend concepts", "slug": "backend-interview", "question_count": 139 },
+        { "name": "System design (HLD)", "slug": "hld", "question_count": 58 },
+        { "name": "Low-level design", "slug": "lld", "question_count": 49 },
+        { "name": "SQL", "slug": "sql", "question_count": 160 }
+      ]
+    },
+    {
+      "role_name": "Frontend Engineer",
+      "slug": "frontend",
+      "url": "https://useastra.in/tech-prep/frontend",
+      "total_questions": 193,
+      "modules": [
+        { "name": "Frontend concepts", "slug": "frontend-interview", "question_count": 60 },
+        { "name": "DSA: 50 essentials", "slug": "dsa-essential-50", "question_count": 47 },
+        { "name": "Networks & OOP", "slug": "frontend-cs", "question_count": 28 },
+        { "name": "System design (HLD)", "slug": "hld", "question_count": 58 }
+      ]
+    },
+    {
+      "role_name": "AI / ML Engineer",
+      "slug": "ai-ml",
+      "url": "https://useastra.in/tech-prep/ai-ml",
+      "total_questions": 368,
+      "modules": [
+        { "name": "AI & ML concepts", "slug": "ai-interview", "question_count": 131 },
+        { "name": "Agentic AI", "slug": "agentic-ai", "question_count": 30 },
+        { "name": "DSA: 50 essentials", "slug": "dsa-essential-50", "question_count": 47 },
+        { "name": "SQL", "slug": "sql", "question_count": 160 }
+      ]
+    },
+    {
+      "role_name": "Data Analyst",
+      "slug": "data-analyst",
+      "url": "https://useastra.in/tech-prep/data-analyst",
+      "total_questions": 321,
+      "modules": [
+        { "name": "SQL", "slug": "sql", "question_count": 160 },
+        { "name": "Analytics concepts", "slug": "analyst-interview", "question_count": 74 },
+        { "name": "Aptitude", "slug": "aptitude", "question_count": 87 }
+      ]
+    },
+    {
+      "role_name": "Data Engineer",
+      "slug": "data-engineer",
+      "url": "https://useastra.in/tech-prep/data-engineer",
+      "total_questions": 352,
+      "modules": [
+        { "name": "Data engineering", "slug": "data-engineering", "question_count": 130 },
+        { "name": "SQL", "slug": "sql", "question_count": 160 },
+        { "name": "Distributed systems", "slug": "distributed-systems", "question_count": 15 },
+        { "name": "DSA: 50 essentials", "slug": "dsa-essential-50", "question_count": 47 }
+      ]
+    },
+    {
+      "role_name": "DevOps / Cloud",
+      "slug": "devops",
+      "url": "https://useastra.in/tech-prep/devops",
+      "total_questions": 121,
+      "modules": [
+        { "name": "DevOps & cloud", "slug": "devops-interview", "question_count": 49 },
+        { "name": "OS & networks", "slug": "os-networks", "question_count": 14 },
+        { "name": "System design (HLD)", "slug": "hld", "question_count": 58 }
+      ]
+    },
+    {
+      "role_name": "Campus & service companies",
+      "slug": "campus",
+      "url": "https://useastra.in/tech-prep/campus",
+      "total_questions": 290,
+      "modules": [
+        { "name": "Aptitude", "slug": "aptitude-full", "question_count": 130 },
+        { "name": "DSA: 50 essentials", "slug": "dsa-essential-50", "question_count": 47 },
+        { "name": "Core CS", "slug": "core-cs", "question_count": 63 },
+        { "name": "Technical & HR round", "slug": "general-interview", "question_count": 50 }
+      ]
+    },
+    {
+      "role_name": "QA / SDET",
+      "slug": "qa",
+      "url": "https://useastra.in/tech-prep/qa",
+      "total_questions": 237,
+      "modules": [
+        { "name": "Testing & automation", "slug": "qa-interview", "question_count": 30 },
+        { "name": "DSA: 50 essentials", "slug": "dsa-essential-50", "question_count": 47 },
+        { "name": "SQL", "slug": "sql", "question_count": 160 }
+      ]
+    }
+  ],
+  "non_tech_prep_tracks": [
+    {
+      "domain_name": "Human Resources",
+      "url": "https://useastra.in/non-tech-prep/hr",
+      "core_questions": 40,
+      "topics": ["Fundamentals (14)", "Metrics (13)", "Labour law and compliance (13)"],
+      "specialized_roles": [
+        { "name": "Talent Acquisition & Recruiting", "url": "https://useastra.in/non-tech-prep/hr-talent" },
+        { "name": "HR Generalist & Operations", "url": "https://useastra.in/non-tech-prep/hr-generalist" },
+        { "name": "Payroll, Compensation & Benefits", "url": "https://useastra.in/non-tech-prep/hr-payroll" },
+        { "name": "HR Business Partner", "url": "https://useastra.in/non-tech-prep/hr-hrbp" },
+        { "name": "HRIS & People Analytics", "url": "https://useastra.in/non-tech-prep/hr-analytics" },
+        { "name": "Learning & Development", "url": "https://useastra.in/non-tech-prep/hr-ld" }
+      ]
+    },
+    {
+      "domain_name": "Business & Data Analyst",
+      "url": "https://useastra.in/non-tech-prep/analyst",
+      "core_questions": 40,
+      "topics": ["Analytics basics (8)", "Metrics (8)", "Hiring managers and candidates (8)", "Problem solving (8)", "Communication (8)"],
+      "specialized_roles": [
+        { "name": "Business Analyst", "url": "https://useastra.in/non-tech-prep/analyst-business" },
+        { "name": "Data Analyst", "url": "https://useastra.in/non-tech-prep/analyst-data" },
+        { "name": "BI & Reporting", "url": "https://useastra.in/non-tech-prep/analyst-bi" }
+      ]
+    },
+    {
+      "domain_name": "Product",
+      "url": "https://useastra.in/non-tech-prep/product",
+      "core_questions": 40,
+      "topics": ["Product sense (8)", "Metrics (8)", "Prioritisation (8)", "Execution (8)", "Behavioural (8)"],
+      "specialized_roles": [
+        { "name": "Product Manager", "url": "https://useastra.in/non-tech-prep/product-pm" },
+        { "name": "Associate Product Manager", "url": "https://useastra.in/non-tech-prep/product-apm" },
+        { "name": "Technical Program Manager", "url": "https://useastra.in/non-tech-prep/product-tpm" },
+        { "name": "Product Marketing", "url": "https://useastra.in/non-tech-prep/product-pmm" }
+      ]
+    },
+    {
+      "domain_name": "Sales",
+      "url": "https://useastra.in/non-tech-prep/sales",
+      "core_questions": 40,
+      "topics": ["Fundamentals (8)", "Funnel metrics (8)", "Objection handling (8)", "Negotiation (8)", "Communication (8)"],
+      "specialized_roles": [
+        { "name": "SDR & BDR", "url": "https://useastra.in/non-tech-prep/sales-sdr" },
+        { "name": "Account Executive", "url": "https://useastra.in/non-tech-prep/sales-ae" },
+        { "name": "Account Manager & TAM", "url": "https://useastra.in/non-tech-prep/sales-am" }
+      ]
+    },
+    {
+      "domain_name": "Marketing",
+      "url": "https://useastra.in/non-tech-prep/marketing",
+      "core_questions": 40,
+      "topics": ["Fundamentals (8)", "Funnel metrics (8)", "Channels (8)", "Campaign planning (8)", "Cases (8)"],
+      "specialized_roles": [
+        { "name": "Digital & Performance Marketing", "url": "https://useastra.in/non-tech-prep/marketing-digital" },
+        { "name": "Content & Social", "url": "https://useastra.in/non-tech-prep/marketing-content" },
+        { "name": "Marketing Operations", "url": "https://useastra.in/non-tech-prep/marketing-ops" }
+      ]
+    },
+    {
+      "domain_name": "Finance",
+      "url": "https://useastra.in/non-tech-prep/finance",
+      "core_questions": 40,
+      "topics": ["Accounting basics (8)", "Financial statements (8)", "Excel modelling (8)", "Ratios (8)", "Ethics (8)"],
+      "specialized_roles": [
+        { "name": "FP&A & Business Finance", "url": "https://useastra.in/non-tech-prep/finance-fpa" },
+        { "name": "Accounting & Controllership", "url": "https://useastra.in/non-tech-prep/finance-accounting" },
+        { "name": "Audit, Tax & Compliance", "url": "https://useastra.in/non-tech-prep/finance-audit-tax" },
+        { "name": "Investment Banking & Equity Research", "url": "https://useastra.in/non-tech-prep/finance-ibd" },
+        { "name": "Payroll & Compensation", "url": "https://useastra.in/non-tech-prep/finance-payroll" }
+      ]
+    },
+    {
+      "domain_name": "Consulting",
+      "url": "https://useastra.in/non-tech-prep/consulting",
+      "core_questions": 40,
+      "topics": ["Case structuring (8)", "Guesstimates (8)", "Frameworks (8)", "Communication (8)", "Fit questions (8)"],
+      "specialized_roles": [
+        { "name": "Strategy Consulting", "url": "https://useastra.in/non-tech-prep/consulting-strategy" },
+        { "name": "Technology & Implementation Consulting", "url": "https://useastra.in/non-tech-prep/consulting-tech" },
+        { "name": "Advisory, Risk & Assurance", "url": "https://useastra.in/non-tech-prep/consulting-advisory" }
+      ]
+    },
+    {
+      "domain_name": "Customer Success",
+      "url": "https://useastra.in/non-tech-prep/customer-success",
+      "core_questions": 40,
+      "topics": ["Onboarding (10)", "Retention metrics (10)", "Communication (10)", "Escalations (10)"],
+      "specialized_roles": [
+        { "name": "Customer Success Manager", "url": "https://useastra.in/non-tech-prep/cs-manager" },
+        { "name": "Customer Support", "url": "https://useastra.in/non-tech-prep/cs-support" },
+        { "name": "Implementation & Onboarding", "url": "https://useastra.in/non-tech-prep/cs-implementation" }
+      ]
+    }
+  ],
+  "interview_question_bank_roles": [
+    { "name": "Backend", "url": "https://useastra.in/interview-questions/role/backend", "count": 93 },
+    { "name": "Frontend", "url": "https://useastra.in/interview-questions/role/frontend", "count": 60 },
+    { "name": "Java", "url": "https://useastra.in/interview-questions/role/java", "count": 46 },
+    { "name": "System design", "url": "https://useastra.in/interview-questions/role/system-design", "count": 50 },
+    { "name": "DevOps and cloud", "url": "https://useastra.in/interview-questions/role/devops", "count": 49 },
+    { "name": "QA engineer", "url": "https://useastra.in/interview-questions/role/qa", "count": 30 },
+    { "name": "Technical fundamentals", "url": "https://useastra.in/interview-questions/role/fundamentals", "count": 10 },
+    { "name": "AI and machine learning", "url": "https://useastra.in/interview-questions/role/ai", "count": 131 },
+    { "name": "Agentic AI", "url": "https://useastra.in/interview-questions/role/agentic-ai", "count": 30 },
+    { "name": "Data analyst", "url": "https://useastra.in/interview-questions/role/data-analyst", "count": 74 },
+    { "name": "Web3", "url": "https://useastra.in/interview-questions/role/web3", "count": 60 },
+    { "name": "Blockchain", "url": "https://useastra.in/interview-questions/role/blockchain", "count": 60 },
+    { "name": "Product", "url": "https://useastra.in/interview-questions/role/product", "count": 8 },
+    { "name": "Design", "url": "https://useastra.in/interview-questions/role/design", "count": 7 },
+    { "name": "Marketing", "url": "https://useastra.in/interview-questions/role/marketing", "count": 60 },
+    { "name": "Sales", "url": "https://useastra.in/interview-questions/role/sales", "count": 5 },
+    { "name": "Founder's office", "url": "https://useastra.in/interview-questions/role/founders-office", "count": 60 },
+    { "name": "Behavioural and HR", "url": "https://useastra.in/interview-questions/role/behavioural", "count": 40 }
+  ],
+  "hiring_board_role_categories": {
+    "jobs_filter_chips": [
+      "Software Engineer",
+      "Data Analyst",
+      "Product",
+      "Marketing",
+      "Sales",
+      "HR",
+      "Finance",
+      "Design"
+    ],
+    "internships_filter_chips": [
+      "Software",
+      "Data Science",
+      "Design",
+      "Marketing",
+      "Finance",
+      "HR",
+      "Product",
+      "Content"
+    ],
+    "salary_role_tracks": [
+      "ai-ml",
+      "product",
+      "data",
+      "engineering",
+      "consulting",
+      "business",
+      "design",
+      "finance",
+      "frontend",
+      "devops",
+      "qa-sdet",
+      "sales",
+      "marketing",
+      "legal-compliance",
+      "hr",
+      "customer-success",
+      "healthcare"
+    ]
+  }
+}

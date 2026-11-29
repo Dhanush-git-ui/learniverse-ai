@@ -5,8 +5,6 @@
 -- Purpose: Add analytics + learning persistence tables
 -- ============================================================
 
-BEGIN;
-
 -- ============================================================
 -- 1. USERS REGISTRY
 --    Central identity table linking roll_number ↔ JWT identity
@@ -175,5 +173,3 @@ SELECT
     MAX(ts)                                                          AS last_attempted
 FROM mcq_attempts
 GROUP BY user_id, topic_slug;
-
-COMMIT;

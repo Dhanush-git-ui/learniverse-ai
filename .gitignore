@@ -101,3 +101,20 @@ reports/*Responses*.xlsx
 AGENTS.md
 dev.pid
 
+# Data Engine isolation
+data-engine/**/.venv/
+data-engine/**/venv/
+data-engine/**/.env
+data-engine/**/.env.*
+!data-engine/**/.env.example
+data-engine/**/session/
+data-engine/**/sessions/
+data-engine/**/exports/
+data-engine/**/checkpoints/
+data-engine/**/*.db*
+data-engine/**/storage_state*.json
+data-engine/**/auth_state*.json
+data-engine/**/*.cookie*
+data-engine/**/*.token*
+data-engine/**/*.session
+data-engine/**/*.har

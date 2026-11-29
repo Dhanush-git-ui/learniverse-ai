@@ -6,13 +6,13 @@ This guide describes the checked-in configuration; it is not evidence of a live 
 
 - Frontend: Vercel, built from repository root with `npm ci` and `npm run build`. `vercel.json` rewrites `/api/:path*` to `https://learniverse-ai-zpph.onrender.com/api/:path*` and all other paths to `/index.html`.
 - Backend: Render, run the ASGI app `app:app` from `backend` with Uvicorn. Set `ENV=production`, provision PostgreSQL, set all required variables in `ENVIRONMENT_VARIABLES.md`, and configure the exact frontend origin.
-- Database: Neon/PostgreSQL. The assessment service refuses SQLite fallback outside development. Apply reviewed migrations before directing student traffic; migration runner was not exercised in this audit.
+- Database: Neon/PostgreSQL. The assessment service refuses SQLite fallback outside development. Apply reviewed migrations before directing student traffic.
 - Compiler: Judge0 is the preferred isolated execution service. Configure its URL/token and verify worker health and resource limits. Piston is disabled unless explicitly opted in. Local execution must remain disabled.
 
 ## Release sequence
 
 1. Rotate any previously exposed credentials, generate a new `API_SECRET_KEY`, configure Google client ID/admin identities, and provision the roster as a private Render secret file/read-only mount. Set `STUDENT_ROSTER_PATH` to that mounted path; never commit or bundle the roster.
-2. Create a staging Neon database and run reviewed migrations with a verified backup. Do not run destructive migrations against production without approval and tested recovery.
+2. Create a staging Neon database and verify the backup restore. From the repository root, run `python backend/migrations/run_migration.py` with `DATABASE_URL` set to staging. Run the reviewed migrations before releasing the backend that reads the new columns.
 3. Configure Render variables and deploy backend to staging. Check `/health` and `/readiness`; verify PostgreSQL connectivity and auth/RAG/compiler provider configuration without exposing environment output.
 4. Configure Vercel’s production origin and confirm API rewrite and SPA deep links against staging.
 5. Run frontend checks, the complete backend suite against isolated test services, compiler tests, RAG dataset evaluation, auth/ownership tests, and a staged load test up to the approved pilot size.
@@ -20,6 +20,6 @@ This guide describes the checked-in configuration; it is not evidence of a live 
 
 ## Current validation and gaps
 
-The frontend type check, one frontend unit test and production build pass. Compose validation was not possible because Docker is unavailable. Render, Neon, Vercel, OAuth, Judge0, CORS, migrations, shutdown behavior, monitoring/alerts, backups and recovery were not validated against live/staging services. There is no verified 120-student capacity claim.
+The audit did not validate Render, Neon, Vercel, OAuth, Judge0, CORS, migrations, shutdown behavior, monitoring, backups, or recovery against staging services. The student capacity target still requires a staged load test.
 
 **Current recommendation: NO-GO for student production traffic.**

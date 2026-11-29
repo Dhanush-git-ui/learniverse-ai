@@ -12,31 +12,35 @@
 -- 4. Monitor for 1 hour post-migration
 -- ============================================================
 
-BEGIN TRANSACTION;
-
 -- ============================================================
 -- PHASE 1: ADD CHECK CONSTRAINTS
 -- ============================================================
 
+ALTER TABLE questions DROP CONSTRAINT IF EXISTS valid_difficulty;
 ALTER TABLE questions 
 ADD CONSTRAINT valid_difficulty 
-CHECK (difficulty IN ('Easy', 'Medium', 'Hard'));
+CHECK (difficulty IN ('Easy', 'Medium', 'Hard')) NOT VALID;
 
+ALTER TABLE questions DROP CONSTRAINT IF EXISTS valid_question_type;
 ALTER TABLE questions 
 ADD CONSTRAINT valid_question_type 
-CHECK (question_type IN ('mcq', 'reading_comprehension', 'code_prediction', 'coding'));
+CHECK (question_type IN ('mcq', 'reading_comprehension', 'code_prediction', 'coding', 'scenario')) NOT VALID;
 
+ALTER TABLE test_sessions DROP CONSTRAINT IF EXISTS valid_session_status;
 ALTER TABLE test_sessions 
 ADD CONSTRAINT valid_session_status 
-CHECK (status IN ('started', 'completed', 'auto_submitted', 'disqualified'));
+CHECK (status IN ('started', 'submitting', 'completed', 'auto_submitted', 'disqualified')) NOT VALID;
 
+ALTER TABLE question_responses DROP CONSTRAINT IF EXISTS valid_response_correctness;
 ALTER TABLE question_responses 
 ADD CONSTRAINT valid_response_correctness 
 CHECK (is_correct IN (true, false));
 
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'started';
+ALTER TABLE attempts DROP CONSTRAINT IF EXISTS valid_attempt_status;
 ALTER TABLE attempts 
 ADD CONSTRAINT valid_attempt_status 
-CHECK (status IN ('started', 'completed', 'auto_submitted', 'disqualified'));
+CHECK (status IN ('started', 'completed', 'auto_submitted', 'disqualified')) NOT VALID;
 
 -- ============================================================
 -- PHASE 2: ADD AUDIT COLUMNS
@@ -56,12 +60,12 @@ ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIM
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION update_timestamp()
-RETURNS TRIGGER AS \$\$
+RETURNS TRIGGER AS $$
 BEGIN
     NEW.updated_at = CURRENT_TIMESTAMP;
     RETURN NEW;
 END;
-\$\$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql;
 
 -- ============================================================
 -- PHASE 4: CREATE TRIGGERS
@@ -86,26 +90,23 @@ FOR EACH ROW
 EXECUTE FUNCTION update_timestamp();
 
 -- ============================================================
--- PHASE 5: CREATE OPTIMIZED INDEXES (NON-BLOCKING)
+-- PHASE 5: CREATE OPTIMIZED INDEXES
 -- ============================================================
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_test_sessions_student_active
+CREATE INDEX IF NOT EXISTS idx_test_sessions_student_active
 ON test_sessions(student_roll_number, status)
 WHERE status = 'started';
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_question_responses_session_section
+CREATE INDEX IF NOT EXISTS idx_question_responses_session_section
 ON question_responses(session_id, section);
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_test_sessions_created_student
+CREATE INDEX IF NOT EXISTS idx_test_sessions_created_student
 ON test_sessions(created_at DESC, student_roll_number);
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_questions_category_topic
+CREATE INDEX IF NOT EXISTS idx_questions_category_topic
 ON questions(category, topic);
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_violations_attempt_timestamp
-ON violations(attempt_id, timestamp DESC);
-
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_attempts_user_status
+CREATE INDEX IF NOT EXISTS idx_attempts_user_status
 ON attempts(user_id, status);
 
 -- ============================================================
@@ -122,10 +123,12 @@ CREATE TABLE IF NOT EXISTS session_integrity_events (
     severity VARCHAR(20) DEFAULT 'warning'
 );
 
+ALTER TABLE session_integrity_events DROP CONSTRAINT IF EXISTS valid_event_type;
 ALTER TABLE session_integrity_events
 ADD CONSTRAINT valid_event_type
 CHECK (event_type IN ('tab_switch', 'fullscreen_exit', 'copy_attempt', 'paste_attempt', 'keyboard_leave', 'custom'));
 
+ALTER TABLE session_integrity_events DROP CONSTRAINT IF EXISTS valid_severity;
 ALTER TABLE session_integrity_events
 ADD CONSTRAINT valid_severity
 CHECK (severity IN ('info', 'warning', 'critical'));
@@ -166,10 +169,11 @@ ON session_browser_info(session_id);
 ALTER TABLE attempts
 ADD COLUMN IF NOT EXISTS session_id UUID;
 
+ALTER TABLE attempts DROP CONSTRAINT IF EXISTS fk_attempts_test_sessions;
 ALTER TABLE attempts
 ADD CONSTRAINT fk_attempts_test_sessions
 FOREIGN KEY (session_id)
-REFERENCES test_sessions(session_id) ON DELETE CASCADE;
+REFERENCES test_sessions(session_id) ON DELETE CASCADE NOT VALID;
 
 CREATE INDEX IF NOT EXISTS idx_attempts_session
 ON attempts(session_id);
@@ -202,5 +206,3 @@ ANALYZE test_sessions;
 ANALYZE question_responses;
 ANALYZE section_results;
 ANALYZE attempts;
-
-COMMIT;

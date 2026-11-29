@@ -1,5 +1,6 @@
 """Database reliability tests; live PostgreSQL cases require explicit test DB opt-in."""
 import os
+import json
 import sys
 import time
 import unittest
@@ -263,53 +264,107 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         finally:
             self._release(recovered)
 
-    def test_concurrent_assessment_submission_route_commits_once(self):
+    def _insert_synthetic_assessment(self, session_id=None, roll=None):
         import psycopg2
-        from fastapi import BackgroundTasks, HTTPException
-        from auth import User
-        from placement_assessment_system import api as assessment_api
-        from unittest.mock import patch
 
-        session_id = str(uuid4())
-        roll = f"PHASE2{uuid4().hex[:8].upper()}"
+        session_id = session_id or str(uuid4())
+        roll = roll or f"PHASE3{uuid4().hex[:8].upper()}"
+        question = {
+            "id": "synthetic-q1",
+            "category": "Aptitude",
+            "question_type": "mcq",
+            "topic": "Synthetic concurrency test",
+            "difficulty": "Easy",
+            "question": "Synthetic question for transaction testing",
+            "options": ["A", "B", "C", "D"],
+            "correct_option": "A",
+            "explanation": "Synthetic-only test content",
+            "marks": 2,
+        }
         conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO test_sessions (session_id, student_roll_number, student_name, status, questions) VALUES (%s, %s, %s, 'started', '[]'::jsonb)",
-                    (session_id, roll, "Synthetic Candidate"),
+                    """
+                    INSERT INTO test_sessions
+                        (session_id, student_roll_number, student_name, status, questions)
+                    VALUES (%s, %s, %s, 'started', %s::jsonb)
+                    """,
+                    (session_id, roll, "Synthetic Candidate", json.dumps([question])),
                 )
             conn.commit()
         finally:
             conn.close()
+        return session_id, roll
+
+    def _submit_synthetic_assessment(self, session_id, roll):
+        from fastapi import BackgroundTasks, HTTPException
+        from auth import User
+        from placement_assessment_system import api as assessment_api
+
+        cursor_generator = assessment_api.get_db_cursor()
+        db = next(cursor_generator)
+        try:
+            result = assessment_api.submit_test(
+                assessment_api.SubmitAttemptRequest(
+                    attempt_id=session_id,
+                    answers={"synthetic-q1": "A"},
+                ),
+                BackgroundTasks(),
+                User(id=roll, role="student"),
+                db,
+            )
+            with self.assertRaises(StopIteration):
+                next(cursor_generator)
+            return {"status": "success", "result": result}
+        except HTTPException as exc:
+            try:
+                cursor_generator.throw(exc)
+            except HTTPException:
+                pass
+            return {"status": "conflict" if exc.status_code == 409 else "http_error", "code": exc.status_code}
+        finally:
+            cursor_generator.close()
+
+    def _delete_synthetic_assessment(self, *session_ids):
+        import psycopg2
+
+        conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+        try:
+            with conn.cursor() as cur:
+                for session_id in session_ids:
+                    cur.execute("DELETE FROM violations WHERE attempt_id = %s", (session_id,))
+                    cur.execute("DELETE FROM question_responses WHERE session_id = %s", (session_id,))
+                    cur.execute("DELETE FROM section_results WHERE session_id = %s", (session_id,))
+                    cur.execute("DELETE FROM fixly_test_submissions WHERE session_id = %s", (session_id,))
+                    cur.execute("DELETE FROM test_sessions WHERE session_id = %s", (session_id,))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_concurrent_assessment_submission_route_commits_once(self):
+        from unittest.mock import patch
+        from threading import Barrier
+        from placement_assessment_system import api as assessment_api
+
+        session_id, roll = self._insert_synthetic_assessment()
 
         try:
-            request = assessment_api.SubmitAttemptRequest(attempt_id=session_id)
-            user = User(id=roll, role="student")
+            barrier = Barrier(2)
 
             def submit(_):
-                cursor_generator = assessment_api.get_db_cursor()
-                db = next(cursor_generator)
-                try:
-                    assessment_api.submit_test(request, BackgroundTasks(), user, db)
-                    with self.assertRaises(StopIteration):
-                        next(cursor_generator)
-                    return "committed"
-                except HTTPException as exc:
-                    try:
-                        cursor_generator.throw(exc)
-                    except HTTPException:
-                        pass
-                    return exc.status_code
+                barrier.wait(timeout=5)
+                return self._submit_synthetic_assessment(session_id, roll)
 
             with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
                  patch.object(assessment_api, "_save_submission_file_backup"), \
                  patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
                  ThreadPoolExecutor(max_workers=2) as executor:
                 results = list(executor.map(submit, range(2)))
-            self.assertEqual(results.count("committed"), 1)
-            self.assertEqual(results.count(409), 1)
+            self.assertEqual([result["status"] for result in results], ["success", "success"])
+            self.assertEqual(results[0]["result"], results[1]["result"])
 
+            import psycopg2
             conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
             try:
                 with conn.cursor() as cur:
@@ -317,17 +372,137 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                     self.assertEqual(cur.fetchone()[0], "completed")
                     cur.execute("SELECT COUNT(*) FROM fixly_test_submissions WHERE session_id = %s", (session_id,))
                     self.assertEqual(cur.fetchone()[0], 1)
+                    cur.execute("SELECT COUNT(*) FROM question_responses WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 1)
+            finally:
+                conn.close()
+        finally:
+            self._delete_synthetic_assessment(session_id)
+
+    def test_repeated_completed_assessment_submissions_replay_one_result(self):
+        from unittest.mock import patch
+        from placement_assessment_system import api as assessment_api
+
+        session_id, roll = self._insert_synthetic_assessment()
+        try:
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+                first = self._submit_synthetic_assessment(session_id, roll)
+                retries = [self._submit_synthetic_assessment(session_id, roll) for _ in range(3)]
+
+            self.assertTrue(all(result["status"] == "success" for result in [first, *retries]))
+            for result in retries:
+                self.assertEqual(result["result"], first["result"])
+
+            import psycopg2
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM fixly_test_submissions WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 1)
+            finally:
+                conn.close()
+        finally:
+            self._delete_synthetic_assessment(session_id)
+
+    def test_concurrent_different_assessment_attempts_are_independent(self):
+        from unittest.mock import patch
+        from threading import Barrier
+        from placement_assessment_system import api as assessment_api
+
+        first_id, first_roll = self._insert_synthetic_assessment()
+        second_id, second_roll = self._insert_synthetic_assessment()
+        try:
+            barrier = Barrier(2)
+
+            def submit(args):
+                session_id, roll = args
+                barrier.wait(timeout=5)
+                return self._submit_synthetic_assessment(session_id, roll)
+
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
+                 ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(executor.map(submit, [(first_id, first_roll), (second_id, second_roll)]))
+
+            self.assertTrue(all(result["status"] == "success" for result in results))
+            import psycopg2
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT session_id, COUNT(*) FROM fixly_test_submissions WHERE session_id IN (%s, %s) GROUP BY session_id",
+                        (first_id, second_id),
+                    )
+                    self.assertEqual({row[0]: row[1] for row in cur.fetchall()}, {first_id: 1, second_id: 1})
+            finally:
+                conn.close()
+        finally:
+            self._delete_synthetic_assessment(first_id, second_id)
+
+    def test_assessment_persistence_failure_rolls_back_claim_and_partial_rows(self):
+        import psycopg2
+        from unittest.mock import patch
+        from placement_assessment_system import api as assessment_api
+
+        session_id, roll = self._insert_synthetic_assessment()
+        trigger_name = f"codex_fail_submission_{uuid4().hex}"
+        function_name = f"{trigger_name}_fn"
+        conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    CREATE FUNCTION {function_name}() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        IF NEW.session_id = '{session_id}' THEN
+                            RAISE EXCEPTION 'synthetic assessment persistence failure';
+                        END IF;
+                        RETURN NEW;
+                    END;
+                    $$;
+                    """
+                )
+                cur.execute(
+                    f"CREATE TRIGGER {trigger_name} BEFORE INSERT ON fixly_test_submissions "
+                    f"FOR EACH ROW EXECUTE FUNCTION {function_name}()"
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+        try:
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+                result = self._submit_synthetic_assessment(session_id, roll)
+            self.assertEqual(result, {"status": "http_error", "code": 503})
+
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT status FROM test_sessions WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], "started")
+                    cur.execute("SELECT COUNT(*) FROM section_results WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 0)
+                    cur.execute("SELECT COUNT(*) FROM question_responses WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 0)
+                    cur.execute("SELECT COUNT(*) FROM fixly_test_submissions WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 0)
             finally:
                 conn.close()
         finally:
             conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
             try:
                 with conn.cursor() as cur:
-                    cur.execute("DELETE FROM fixly_test_submissions WHERE session_id = %s", (session_id,))
-                    cur.execute("DELETE FROM test_sessions WHERE session_id = %s", (session_id,))
+                    cur.execute(f"DROP TRIGGER IF EXISTS {trigger_name} ON fixly_test_submissions")
+                    cur.execute(f"DROP FUNCTION IF EXISTS {function_name}()")
                 conn.commit()
             finally:
                 conn.close()
+            self._delete_synthetic_assessment(session_id)
 
     def _migration_schema(self, duplicate_rows=False):
         import psycopg2
@@ -406,6 +581,129 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                 self.assertIsNone(cur.fetchone()[0])
         finally:
             self._drop_migration_schema(conn, schema)
+
+    def test_assessment_migrations_install_and_upgrade_without_losing_history(self):
+        import psycopg2
+        from psycopg2 import sql
+        from migrations.run_migration import apply_migrations
+
+        schema = f"codex_recovery_{uuid4().hex}"
+        conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+        old_attempt, session = (str(uuid4()) for _ in range(2))
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+                cur.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+            self.assertIn("006_assessment_recovery.sql", apply_migrations(conn))
+            self.assertEqual(apply_migrations(conn), [])
+
+            with conn, conn.cursor() as cur:
+                cur.execute("INSERT INTO test_sessions (session_id, student_roll_number) VALUES (%s, 'SYNTHETIC')", (session,))
+                cur.execute("UPDATE test_sessions SET status = 'submitting' WHERE session_id = %s", (session,))
+                cur.execute("DROP INDEX idx_violations_attempt_created")
+                cur.execute("ALTER TABLE violations RENAME COLUMN created_at TO \"timestamp\"")
+                cur.execute("ALTER TABLE violations ALTER COLUMN attempt_id TYPE UUID USING attempt_id::uuid")
+                cur.execute("ALTER TABLE violations ADD FOREIGN KEY (attempt_id) REFERENCES attempts(id)")
+                cur.execute("ALTER TABLE test_sessions DROP COLUMN deadline_at, DROP COLUMN draft_revision")
+                cur.execute("ALTER TABLE test_sessions ALTER COLUMN browser TYPE VARCHAR(100)")
+                cur.execute("ALTER TABLE question_responses ALTER COLUMN selected_option TYPE VARCHAR(10)")
+                cur.execute("ALTER TABLE fixly_test_submissions DROP COLUMN response_payload")
+                cur.execute("DELETE FROM _migrations WHERE filename = '006_assessment_recovery.sql'")
+                cur.execute("UPDATE test_sessions SET status = 'completed' WHERE session_id = %s", (session,))
+                cur.execute("INSERT INTO attempts (id, user_id) VALUES (%s, 'SYNTHETIC')", (old_attempt,))
+                cur.execute(
+                    """INSERT INTO violations (attempt_id, type, "timestamp")
+                       VALUES (%s, 'fullscreen_exit', '2020-01-02T03:04:05Z')""",
+                    (old_attempt,),
+                )
+                cur.execute(
+                    """INSERT INTO fixly_test_submissions
+                         (session_id, student_name, roll_number, total_marks, submitted_at)
+                       VALUES (%s, 'Synthetic', 'SYNTHETIC', 17, '2020-01-02T03:04:06Z')""",
+                    (session,),
+                )
+            self.assertEqual(apply_migrations(conn), ["006_assessment_recovery.sql"])
+            self.assertEqual(apply_migrations(conn), [])
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT attempt_id, extract(epoch FROM created_at) FROM violations")
+                self.assertEqual(cur.fetchone(), (old_attempt, 1577934245))
+                cur.execute("SELECT total_marks, extract(epoch FROM submitted_at), response_payload FROM fixly_test_submissions")
+                self.assertEqual(cur.fetchone(), (17, 1577934246, None))
+                cur.execute("SELECT status, deadline_at, draft_revision FROM test_sessions WHERE session_id = %s", (session,))
+                self.assertEqual(cur.fetchone(), ("completed", None, 0))
+                cur.execute("INSERT INTO violations (attempt_id, type) VALUES (%s, 'copy_attempt')", (session,))
+        finally:
+            self._drop_migration_schema(conn, schema)
+
+    def test_assessment_result_matches_student_and_admin_dashboards(self):
+        from fastapi.testclient import TestClient
+        import psycopg2
+        from app import app
+        from auth import create_access_token
+        from placement_assessment_system import api as assessment_api
+
+        roll = f"REC{uuid4().hex[:9].upper()}"
+        session, _ = self._insert_synthetic_assessment(roll=roll)
+        student = {"Authorization": f"Bearer {create_access_token(roll)}"}
+        admin = {"Authorization": f"Bearer {create_access_token('SYNTHETIC_ADMIN', role='admin')}"}
+        try:
+            with patch("app.DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_get_roster", return_value=[]), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
+                 patch("cdc_integration.dispatch_to_cdc_hitam_sync"):
+                client = TestClient(app)
+                readiness = client.get("/readiness")
+                self.assertEqual(readiness.status_code, 200, readiness.text)
+                saved = client.post("/api/assessment/autosave", headers=student, json={
+                    "attempt_id": session, "draft_revision": 0, "answers": {"synthetic-q1": "A"},
+                })
+                self.assertEqual(saved.status_code, 200, saved.text)
+                restored = client.post("/api/assessment/resume", headers=student, json={
+                    "attempt_id": session, "user_id": roll,
+                })
+                self.assertEqual(restored.status_code, 200, restored.text)
+                self.assertEqual(restored.json()["saved_answers"], {"synthetic-q1": "A"})
+                for event in ("fullscreen_exit", "copy_attempt", "paste_attempt"):
+                    flagged = client.post("/api/assessment/log-violation", headers=student, json={
+                        "attempt_id": session, "violation_type": event, "details": "Synthetic",
+                    })
+                    self.assertEqual(flagged.status_code, 200, flagged.text)
+                mcq = client.post("/api/analytics/mcq-attempt", headers=student, json={
+                    "topic_slug": "synthetic-topic", "question_id": "synthetic-q2",
+                    "selected_answer": "Synthetic answer", "correct_answer": "Synthetic answer", "is_correct": True,
+                })
+                self.assertEqual(mcq.status_code, 201, mcq.text)
+                result = client.post("/api/assessment/submit", headers=student, json={
+                    "attempt_id": session, "draft_revision": saved.json()["draft_revision"],
+                    "answers": restored.json()["saved_answers"],
+                })
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json(), flagged.json()["result"])
+                student_view = client.get("/api/analytics/dashboard", headers=student)
+                admin_view = client.get(f"/api/analytics/admin/student/{roll}", headers=admin)
+                self.assertEqual(student_view.status_code, 200, student_view.text)
+                self.assertEqual(admin_view.status_code, 200, admin_view.text)
+            placement = student_view.json()["data"]["placement"]
+            self.assertEqual(placement, admin_view.json()["data"]["summary"]["placement"])
+            self.assertEqual(placement["session_id"], session)
+            self.assertEqual(placement["status"], result.json()["assessment_status"])
+            self.assertEqual(placement["total_marks"], result.json()["score"]["total"])
+            self.assertEqual(placement["percentage"], result.json()["score"]["percentage"])
+            self.assertEqual(placement["proctoring_clearance"], "DISQUALIFIED")
+            self.assertEqual(placement["violations_count"], 3)
+            self.assertEqual(student_view.json()["data"]["recent_mcq_attempts"][0]["selected_answer"], "Synthetic answer")
+            self.assertEqual(len(admin_view.json()["data"]["violations"]), 3)
+        finally:
+            self._delete_synthetic_assessment(session)
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn, conn.cursor() as cur:
+                    cur.execute("DELETE FROM mcq_attempts WHERE user_id = %s", (roll,))
+                    cur.execute("DELETE FROM users WHERE id = %s", (roll,))
+            finally:
+                conn.close()
 
 
 if __name__ == "__main__":

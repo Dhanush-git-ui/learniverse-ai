@@ -287,10 +287,6 @@ def admin_student_detail(request: Request, roll: str):
 
             result: dict = {}
 
-            # Dashboard summary
-            from analytics_service import get_dashboard_summary
-            result["summary"] = get_dashboard_summary(uid)
-
             # MCQ history (last 50)
             cur.execute("""
                 SELECT topic_slug, question_id, selected_idx, correct_idx,
@@ -333,11 +329,11 @@ def admin_student_detail(request: Request, roll: str):
                                 coding_rows.append({
                                     "problem_id": item.get("question_id", "assessment_code"),
                                     "problem_title": item.get("topic", "Assessment Challenge"),
-                                    "language": "python",
-                                    "verdict": "Accepted" if (cm.get("passed_cases") == cm.get("total_cases") and cm.get("total_cases", 0) > 0) else "Partially Solved",
+                                    "language": cm.get("language") or "",
+                                    "verdict": "Pending review",
                                     "passed": cm.get("passed_cases", 0),
                                     "total": cm.get("total_cases", 0),
-                                    "runtime_ms": 115,
+                                    "runtime_ms": 0,
                                     "code": cm.get("user_code", ""),
                                     "plagiarism_score": cm.get("plagiarism_score", 0),
                                     "plagiarism_flag": cm.get("plagiarism_flag", False),
@@ -379,20 +375,21 @@ def admin_student_detail(request: Request, roll: str):
             result["coding_history"] = coding_rows
 
             # Placement violations
-            try:
-                cur.execute("""
-                    SELECT event_type, description, ts
-                    FROM violations WHERE UPPER(student_roll_number) = %s
-                    ORDER BY ts DESC LIMIT 30;
-                """, (roll,))
-                result["violations"] = [dict(r) for r in cur.fetchall()]
-            except Exception:
-                result["violations"] = []
+            cur.execute("""
+                SELECT v.type AS event_type, v.details AS description, v.created_at AS ts
+                FROM test_sessions s
+                JOIN violations v ON v.attempt_id = s.session_id::text
+                WHERE s.student_roll_number = %s
+                ORDER BY v.created_at DESC LIMIT 30;
+            """, (roll,))
+            result["violations"] = [dict(r) for r in cur.fetchall()]
 
             cur.close()
-            return {"status": "ok", "data": result}
         finally:
             release_db_conn(conn)
+        from analytics_service import get_dashboard_summary
+        result["summary"] = get_dashboard_summary(uid)
+        return {"status": "ok", "data": result}
     except Exception as e:
         logger.error("[analytics/admin/student] %s", e)
         raise HTTPException(status_code=500, detail="Failed to load student detail.")

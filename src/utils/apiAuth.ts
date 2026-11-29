@@ -68,17 +68,6 @@ export function getAuthToken(): string | null {
 }
 
 export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
-  const headers: Record<string, string> = { ...extraHeaders };
-
-  // 1. Attach JWT Bearer token if present
-  try {
-    const token = getAuthToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  } catch {
-    // localStorage not accessible
-  }
-
-  return headers;
+  const token = getAuthToken();
+  return token ? { ...extraHeaders, Authorization: `Bearer ${token}` } : { ...extraHeaders };
 }

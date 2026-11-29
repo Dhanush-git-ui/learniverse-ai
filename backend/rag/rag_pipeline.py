@@ -1,5 +1,6 @@
 # backend/rag/rag_pipeline.py
 import os
+import json
 import logging
 import sys
 

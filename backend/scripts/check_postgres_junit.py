@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED_CASES = {
+    "test_assessment_migrations_install_and_upgrade_without_losing_history",
+    "test_assessment_result_matches_student_and_admin_dashboards",
     "test_commit_rollback_and_duplicate_constraint",
     "test_concurrent_writes_and_single_assessment_state_transition",
     "test_concurrent_assessment_submission_route_commits_once",

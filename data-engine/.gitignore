@@ -1,0 +1,30 @@
+# Python virtual environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Sensitive browser storage, session states, cookies, tokens, local DBs, env
+.env
+.env.*
+!.env.example
+session/
+sessions/
+auth_state*.json
+storage_state*.json
+*.session
+*.cookie
+*.cookies
+*.token
+*.har
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+exports/
+checkpoints/
+recordings/
+downloads/
+.playwright/
+.pytest_cache/

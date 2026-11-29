@@ -390,12 +390,17 @@ def get_dashboard_summary(user_id: str) -> dict:
                 p_dict = dict(prow)
                 pct = float(p_dict.get("percentage") or 0.0)
                 v_count = int(p_dict.get("violations_count") or 0)
+                disqualified = p_dict.get("status") == "disqualified" or v_count >= 3
                 
-                if pct >= 80 and v_count < 3:
+                if disqualified:
+                    tier = "Disqualified / Review Required"
+                    band = "Proctoring review required"
+                    recruiters = []
+                elif pct >= 80:
                     tier = "Tier 1: Super Dream (12+ LPA)"
                     band = "Product & AI High-Frequency Engineering"
                     recruiters = ["Google", "Microsoft", "Amazon", "Directi", "Goldman Sachs", "ServiceNow"]
-                elif pct >= 65 and v_count < 3:
+                elif pct >= 65:
                     tier = "Tier 2: Dream (7 - 12 LPA)"
                     band = "Specialized Product & FinTech"
                     recruiters = ["TCS Digital", "Infosys DSE", "Cognizant GenC Next", "Accenture Advanced", "Oracle"]
@@ -411,7 +416,10 @@ def get_dashboard_summary(user_id: str) -> dict:
                 p_dict["placement_tier"] = tier
                 p_dict["readiness_band"] = band
                 p_dict["target_recruiters"] = recruiters
-                p_dict["proctoring_clearance"] = "PASSED" if v_count == 0 else ("FLAGGED" if v_count < 3 else "DISQUALIFIED")
+                if disqualified:
+                    p_dict["proctoring_clearance"] = "DISQUALIFIED"
+                else:
+                    p_dict["proctoring_clearance"] = "FLAGGED" if v_count else "PASSED"
                 result["placement"] = p_dict
             else:
                 result["placement"] = None
