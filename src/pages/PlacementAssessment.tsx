@@ -7,7 +7,6 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
-import { useSearchParams } from 'react-router-dom';
 import AdminAssessmentHub from './AdminAssessmentHub';
 import { TOP_100_QUESTION_COUNT } from '@/data/top100Data';
 
@@ -289,8 +288,7 @@ const getDefaultCodeTemplate = (q: Question, lang: string): string => {
 };
 
 export default function PlacementAssessment() {
-  const [searchParams] = useSearchParams();
-  const trainerTestId = searchParams.get('trainerTestId');
+  const trainerTestId = new URLSearchParams(window.location.search).get('trainerTestId');
   const [publishedTest, setPublishedTest] = useState<any>(null);
   const [step, setStep] = useState<'landing' | 'instructions' | 'system_check' | 'camera_check' | 'fullscreen_gate' | 'test' | 'score'>('landing');
   const [violations, setViolations] = useState<number>(0);
