@@ -7,7 +7,9 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
+import { useSearchParams } from 'react-router-dom';
 import AdminAssessmentHub from './AdminAssessmentHub';
+import { TOP_100_QUESTION_COUNT } from '@/data/top100Data';
 
 type CodingSubmissions = Record<string, {
   passed_cases: number;
@@ -287,6 +289,9 @@ const getDefaultCodeTemplate = (q: Question, lang: string): string => {
 };
 
 export default function PlacementAssessment() {
+  const [searchParams] = useSearchParams();
+  const trainerTestId = searchParams.get('trainerTestId');
+  const [publishedTest, setPublishedTest] = useState<any>(null);
   const [step, setStep] = useState<'landing' | 'instructions' | 'system_check' | 'camera_check' | 'fullscreen_gate' | 'test' | 'score'>('landing');
   const [violations, setViolations] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
@@ -786,6 +791,28 @@ export default function PlacementAssessment() {
   // Internet Disconnect Monitor
   const [isOffline, setIsOffline] = useState<boolean>(!navigator.onLine);
   useEffect(() => {
+    if (!trainerTestId) return;
+    try {
+      const storedStudent = JSON.parse(localStorage.getItem('learniverse_student') || localStorage.getItem('learniverse_user') || 'null');
+      const roll = storedStudent?.roll_number || storedStudent?.rollNumber || localStorage.getItem('learniverse_roll_number');
+      const name = storedStudent?.name || storedStudent?.student_name || localStorage.getItem('learniverse_student_name');
+      if (roll) setRollNumber(String(roll));
+      if (name) setStudentName(String(name));
+      if (storedStudent?.branch || storedStudent?.branch_name) setBranch(storedStudent.branch || storedStudent.branch_name);
+    } catch {
+      // Candidate can still enter identity manually if local profile data is unavailable.
+    }
+    fetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error('Could not load this published test.')))
+      .then(data => {
+        const test = (data.items || []).find((item: any) => item.test_id === trainerTestId) || null;
+        setPublishedTest(test);
+        if (test?.role_name) setAssignedRole(test.role_name);
+        if (!test) setErrorMsg('This test is no longer published. Return to the dashboard and choose an available test.');
+      })
+      .catch(error => setErrorMsg(error instanceof Error ? error.message : 'Could not load this published test.'));
+  }, [trainerTestId]);
+  useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
     window.addEventListener('online', handleOnline);
@@ -1130,7 +1157,7 @@ export default function PlacementAssessment() {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          test_id: candidateLookupResult?.test?.test_id || 'test_techhash_fall_2026',
+          test_id: trainerTestId || candidateLookupResult?.test?.test_id || 'test_techhash_fall_2026',
           roll_number: rollNumber,
           student_name: studentName || 'Candidate',
           session_id: attemptId || '',
@@ -1143,7 +1170,7 @@ export default function PlacementAssessment() {
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [step, rollNumber, studentName, attemptId, currentIdx, violations, candidateLookupResult]);
+  }, [step, rollNumber, studentName, attemptId, currentIdx, violations, candidateLookupResult, trainerTestId]);
 
 
   const validateRollNumber = (input: string): boolean => {
@@ -1168,7 +1195,8 @@ export default function PlacementAssessment() {
   };
 
   const startingRef = useRef(false);
-  const requestedAttemptRef = useRef<{ roll: string; id: string } | null>(null);
+  const attemptStorageKey = (roll: string) => `learniverse_attempt_${roll}${trainerTestId ? `_${trainerTestId}` : ''}`;
+  const requestedAttemptRef = useRef<{ roll: string; id: string; testId: string | null } | null>(null);
 
   const startAssessmentSession = async () => {
     if (startingRef.current) return;
@@ -1183,14 +1211,15 @@ export default function PlacementAssessment() {
     setLoadingQuestions(true);
     setErrorMsg(null);
     try {
-      if (requestedAttemptRef.current?.roll !== roll) {
+      if (requestedAttemptRef.current?.roll !== roll || requestedAttemptRef.current?.testId !== trainerTestId) {
         requestedAttemptRef.current = {
           roll,
-          id: readAttemptStorage(`learniverse_attempt_${roll}`) || crypto.randomUUID(),
+          testId: trainerTestId,
+          id: readAttemptStorage(attemptStorageKey(roll)) || crypto.randomUUID(),
         };
       }
       const id = requestedAttemptRef.current.id;
-      writeAttemptStorage(`learniverse_attempt_${roll}`, id);
+      writeAttemptStorage(attemptStorageKey(roll), id);
       const response = await fetch('/api/assessment/start', {
         method: 'POST',
         headers,
@@ -1201,6 +1230,7 @@ export default function PlacementAssessment() {
           student_name: studentName.trim(),
           branch,
           year: '4th Year',
+          trainer_test_id: trainerTestId || undefined,
           browser_info: { user_agent: navigator.userAgent },
         }),
       });
@@ -1405,8 +1435,8 @@ export default function PlacementAssessment() {
     codingRef.current = draft.coding_submissions;
     draftRevisionRef.current = revision;
     savedDraftRef.current = JSON.stringify(serverDraft);
-    requestedAttemptRef.current = { roll: snapshot.roll_number, id };
-    writeAttemptStorage(`learniverse_attempt_${snapshot.roll_number}`, id);
+    requestedAttemptRef.current = { roll: snapshot.roll_number, id, testId: trainerTestId };
+    writeAttemptStorage(attemptStorageKey(snapshot.roll_number), id);
     setAttemptId(id);
     setRollNumber(snapshot.roll_number);
     setQuestions(snapshot.questions);
@@ -3072,7 +3102,7 @@ export default function PlacementAssessment() {
                                     <td className="py-3.5 px-4 text-center">
                                       <div className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
                                         <Award className="w-3.5 h-3.5 text-amber-500" />
-                                        <span>{top100Solved} / 100</span>
+                                        <span>{top100Solved} / {TOP_100_QUESTION_COUNT}</span>
                                       </div>
                                     </td>
 
@@ -3240,7 +3270,7 @@ export default function PlacementAssessment() {
                                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Top 100 Codes</span>
                                     <div className="text-xl font-black text-amber-600 mt-1">
-                                      {selectedStudentDetail.summary?.top100_solved_count || 0} / 100
+                                      {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
                                     </div>
                                     <span className="text-[11px] text-slate-500">FAANG/Tier-1 Curriculum</span>
                                   </div>
@@ -3309,7 +3339,7 @@ export default function PlacementAssessment() {
                                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 block">Top 100 Solved</span>
                                     <div className="text-2xl font-black text-amber-600 mt-1">
-                                      {selectedStudentDetail.summary?.top100_solved_count || 0} / 100
+                                      {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
                                     </div>
                                     <span className="text-[11px] text-slate-500">Interview Curriculum</span>
                                   </div>
@@ -3338,7 +3368,7 @@ export default function PlacementAssessment() {
                                       const mcqAcc = Number(selectedStudentDetail.summary?.mcq_accuracy_pct) || 0;
                                       const codingSol = Number(selectedStudentDetail.summary?.coding_solved_count) || 0;
                                       const codingPct = Math.min(100, Math.round((codingSol / 5) * 100));
-                                      const top100Pct = Math.min(100, Math.round((Number(selectedStudentDetail.summary?.top100_solved_count || 0) / 20) * 100));
+                                      const top100Pct = Math.min(100, Math.round((Number(selectedStudentDetail.summary?.top100_solved_count || 0) / TOP_100_QUESTION_COUNT) * 100));
 
                                       const compData = [
                                         { subject: 'Aptitude', candidate: Math.max(20, mcqAcc), cohortAvg: 68 },
@@ -3401,7 +3431,7 @@ export default function PlacementAssessment() {
                                               <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8, fill: '#94a3b8' }} />
                                               <Radar name="Candidate Competency" dataKey="score" stroke="#10b981" fill="#10b981" fillOpacity={0.4} />
                                               <Tooltip 
-                                                formatter={(value: any) => [`${value}/100`]} 
+                                                formatter={(value: any) => [`${value}/${TOP_100_QUESTION_COUNT}`]} 
                                                 contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 11 }}
                                               />
                                             </RadarChart>
@@ -3868,7 +3898,7 @@ export default function PlacementAssessment() {
                                       {coding}
                                     </td>
                                     <td className="py-3 px-4 text-center font-bold text-amber-600">
-                                      {top100} / 100
+                                      {top100} / {TOP_100_QUESTION_COUNT}
                                     </td>
                                     <td className="py-3 px-4 text-right">
                                       <button
@@ -4045,6 +4075,16 @@ export default function PlacementAssessment() {
               </div>
             </div>
 
+            {trainerTestId && (
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-slate-900">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Published assessment</p>
+                <h3 className="mt-1 text-base font-extrabold text-slate-950">{publishedTest?.title || 'Loading test details…'}</h3>
+                <p className="mt-1 text-xs font-medium text-slate-700">
+                  {publishedTest ? `${publishedTest.role_name || 'Assessment'} · ${publishedTest.question_count} questions · ${publishedTest.total_time} minutes` : 'This test will open here after its details load.'}
+                </p>
+              </div>
+            )}
+
             {/* Candidate Test Routing Preview Card */}
             {candidateLookupResult && candidateLookupResult.test && (
               <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 animate-fade-in shadow-sm text-black">
@@ -4108,10 +4148,10 @@ export default function PlacementAssessment() {
             <div className="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-900 flex items-center justify-between shadow-xs">
               <div className="flex items-center gap-2">
                 <span className="text-base">🎯</span>
-                <span>Assessment Track: <strong className="text-blue-600 font-bold">Standard Campus Placement Test</strong></span>
+                <span>Assessment Track: <strong className="text-blue-700 font-bold">{publishedTest?.title || 'Standard Campus Placement Test'}</strong></span>
               </div>
               <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-extrabold px-2.5 py-1 rounded-md">
-                62 Qs • 120 Mins
+                {publishedTest ? `${publishedTest.question_count} Qs • ${publishedTest.total_time} Mins` : '62 Qs • 120 Mins'}
               </span>
             </div>
 
@@ -4158,7 +4198,7 @@ export default function PlacementAssessment() {
               ? 'Preparing Assessment...' 
               : candidateLookupResult?.test?.window_state === 'upcoming' 
               ? '⏳ Test Not Started Yet (See Countdown Above)' 
-              : 'Begin Assessment Setup →'}
+            : trainerTestId ? 'Continue to Test Instructions →' : 'Begin Assessment Setup →'}
           </Button>
           </div>
         )
@@ -5169,7 +5209,7 @@ export default function PlacementAssessment() {
 
           <div className="pt-2">
             <Button onClick={() => {
-              writeAttemptStorage(`learniverse_attempt_${rollNumber.trim().toUpperCase()}`, null);
+              writeAttemptStorage(attemptStorageKey(rollNumber.trim().toUpperCase()), null);
               requestedAttemptRef.current = null;
               resultReceivedRef.current = false;
               setStep('landing');

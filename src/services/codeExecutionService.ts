@@ -943,6 +943,7 @@ async function executeCodeOnBackend(code: string, lang: string) {
   return {
     stdout:  data.run?.stdout  ?? '',
     stderr:  data.run?.stderr  ?? '',
+    runCode: data.run?.code ?? 0,
     compile: data.compile      ?? null,
   };
 }
@@ -975,8 +976,17 @@ export async function runAndEvaluate(
   };
   const fullCode = (builders[lang] ?? buildPythonHarness)(code, sanitizedExamples, pfx_i, pfx_p, pfx_a, pfx_e);
 
-  const { stdout, stderr, compile } = await executeCodeOnBackend(fullCode, lang);
+  const { stdout, stderr, runCode, compile } = await executeCodeOnBackend(fullCode, lang);
   const runtime = ((performance.now() - t0) / 1000).toFixed(2) + 's';
+
+  if (runCode !== 0 && /temporarily unavailable|(?:service|engine) is busy|queue is full/i.test(stderr)) {
+    return {
+      providerError: true,
+      error: stderr.trim() || 'The compiler service is unavailable. Retry shortly.',
+      runtime,
+      memory: 'N/A',
+    };
+  }
 
   if (compile && compile.code !== 0 && compile.stderr?.trim()) {
     return {

@@ -3957,8 +3957,8 @@ export const TOP_100_QUESTIONS: Top100Question[] = [
     },
     "boilerplate": {
       "python": "# Solution for Calculate Frequency of Characters in a String\ndef solve(s):\n    # Write your solution here\n    pass",
-      "cpp": "// Solution for Calculate Frequency of Characters in a String\n#include <string>\n#include <vector>\nusing namespace std;\n\n// Write your solution here",
-      "java": "// Solution for Calculate Frequency of Characters in a String\nimport java.util.*;\nclass Solution {\n    // Write your solution here\n}",
+      "cpp": "// Solution for Calculate Frequency of Characters in a String\n#include <string>\n#include <vector>\n#include <utility>\n#include <unordered_map>\nusing namespace std;\n\nvector<pair<string, int>> solve(string s) {\n    // Write your solution here\n    return {};\n}",
+      "java": "// Solution for Calculate Frequency of Characters in a String\nimport java.util.*;\nclass Solution {\n    public List<List<Object>> solve(String s) {\n        // Write your solution here\n        return new ArrayList<>();\n    }\n}",
       "javascript": "// Solution for Calculate Frequency of Characters in a String\nfunction solve(s) {\n    // Write your solution here\n    return [];\n}"
     },
     "id": 120
@@ -5587,3 +5587,9 @@ export const TOP_100_QUESTIONS: Top100Question[] = [
     "id": 175
   }
 ];
+
+export const TOP_100_QUESTION_COUNT = TOP_100_QUESTIONS.length;
+export const TOP_100_DIFFICULTY_COUNTS = TOP_100_QUESTIONS.reduce<Record<Top100Question['difficulty'], number>>(
+  (counts, question) => ({ ...counts, [question.difficulty]: counts[question.difficulty] + 1 }),
+  { Easy: 0, Medium: 0, Hard: 0 },
+);

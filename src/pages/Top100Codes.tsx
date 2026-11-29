@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels';
 import Editor from '@monaco-editor/react';
@@ -32,11 +32,31 @@ import {
 import { Button } from '@/components/ui/button';
 import Navbar from '@/components/Navbar';
 import { useToast } from "@/hooks/use-toast";
-import { TOP_100_QUESTIONS, Top100Question } from '@/data/top100Data';
+import { TOP_100_QUESTIONS, TOP_100_QUESTION_COUNT, Top100Question } from '@/data/top100Data';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import AlgorithmStepPanel from '@/components/coding/AlgorithmStepPanel';
 import { PATTERN_BLUEPRINTS, formatExampleOutput, getQuestionTutorial } from '@/data/top100Tutorials';
 import { getAuthHeaders, getAuthToken } from '@/utils/apiAuth';
+
+function getCodeDraftStorageKey() {
+  try {
+    const roll = localStorage.getItem('learniverse_roll_number') ||
+      JSON.parse(localStorage.getItem('learniverse_student') || '{}')?.roll_number ||
+      JSON.parse(localStorage.getItem('learniverse_user') || '{}')?.roll_number || 'guest';
+    return `learniverse_top100_code_drafts:${String(roll).toUpperCase()}`;
+  } catch {
+    return 'learniverse_top100_code_drafts:guest';
+  }
+}
+
+function loadCodeDrafts(): Record<string, Record<string, string>> {
+  try {
+    const saved = localStorage.getItem(getCodeDraftStorageKey());
+    return saved ? JSON.parse(saved) : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function Top100Codes() {
   const { toast } = useToast();
@@ -56,7 +76,7 @@ export default function Top100Codes() {
   const [userProgress, setUserProgress] = useState<Record<string, { status: string; best_verdict?: string }>>({});
   
   // Track user code edits per question per language
-  const [userCodes, setUserCodes] = useState<Record<string, Record<string, string>>>({});
+  const [userCodes, setUserCodes] = useState<Record<string, Record<string, string>>>(loadCodeDrafts);
   
   // UI Panels / tabs
   const [activeLeftTab, setActiveLeftTab] = useState<'description' | 'hints' | 'solution'>('description');
@@ -81,6 +101,18 @@ export default function Top100Codes() {
   const [runningCode, setRunningCode] = useState(false);
   const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'output'>('testcases');
   const [copied, setCopied] = useState(false);
+  const draftSaveWarningShown = useRef(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(getCodeDraftStorageKey(), JSON.stringify(userCodes));
+    } catch {
+      if (!draftSaveWarningShown.current) {
+        draftSaveWarningShown.current = true;
+        toast({ title: 'Draft not saved', description: 'Browser storage is unavailable. Keep this page open to preserve your code.', variant: 'destructive' });
+      }
+    }
+  }, [userCodes, toast]);
 
   // Algorithm states
   const [algorithmText, setAlgorithmText] = useState('');
@@ -196,10 +228,16 @@ export default function Top100Codes() {
 
       const result = await runAndEvaluate(currentCode, selectedLang, testCases);
       setCompilationResult(result);
+      if (result.providerError) {
+        setCompilationResult({ ...result, resultKind: 'example_run' });
+        toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
+        return;
+      }
       
       const allPassed = result.passed_cases !== undefined && result.passed_cases === result.total_cases;
-      const status = allPassed ? 'solved' : 'attempted';
-      const verdict = allPassed ? 'accepted' : 'wrong_answer';
+      // These are examples only; do not record an official accepted verdict from them.
+      const status = 'attempted';
+      const verdict = allPassed ? 'examples_passed' : 'examples_failed';
 
       // Update local state
       setUserProgress(prev => ({
@@ -237,25 +275,6 @@ export default function Top100Codes() {
             }
           }).catch(() => {});
 
-          fetch('/api/analytics/code-submit', {
-            method: 'POST',
-            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-              problem_id: `top100_${selectedQuestion.id}`,
-              problem_title: selectedQuestion.title,
-              topic_slug: selectedQuestion.category.toLowerCase().replace(/\s+/g, '-'),
-              language: selectedLang,
-              code: currentCode,
-              action: 'submit',
-              verdict: allPassed ? 'Accepted' : 'Wrong Answer',
-              passed: result.passed_cases || 0,
-              total: result.total_cases || testCases.length,
-              runtime_ms: parseInt(result.runtime) || 100,
-              memory_kb: 0
-            })
-          }).catch(() => {
-            // Execution feedback is already shown; recording progress is best-effort.
-          });
         }
       } catch {
         // The compiler failure is surfaced through the execution result below.
@@ -269,9 +288,11 @@ export default function Top100Codes() {
         variant: allPassed ? 'default' : 'destructive',
       });
     } catch (err: any) {
+      setCompilationResult({ providerError: true, error: err?.message ?? 'The compiler is unavailable. Your draft is saved; retry when the service is ready.' });
+      setActiveConsoleTab('output');
       toast({
-        title: 'Execution Failed',
-        description: err?.message ?? 'Compilation engine failed.',
+        title: 'Compiler unavailable',
+        description: err?.message ?? 'Your draft is saved. Retry when the compiler is available.',
         variant: 'destructive',
       });
     } finally {
@@ -336,7 +357,7 @@ export default function Top100Codes() {
                     <Sparkles className="w-4 h-4 text-emerald-600 animate-pulse" />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-500 block font-medium">Top 100 Coding Interview Questions</span>
+                    <span className="text-xs text-slate-500 block font-medium">{TOP_100_QUESTION_COUNT} Coding Practice Questions</span>
                   </div>
                 </div>
                 
@@ -616,7 +637,7 @@ export default function Top100Codes() {
                     )}
 
                     {/* Problem Statement Card */}
-                    <div className="text-slate-700 text-base leading-relaxed whitespace-pre-line bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div className="text-slate-950 font-medium text-base leading-relaxed whitespace-pre-line bg-white p-5 rounded-2xl border border-slate-300 shadow-sm">
                       {selectedQuestion.statement}
                     </div>
 
@@ -1054,9 +1075,9 @@ export default function Top100Codes() {
                             <div className="p-4 bg-white border border-slate-200 rounded-xl flex items-center justify-between shadow-sm">
                               <div>
                                 <span className="font-bold text-sm text-slate-800">
-                                  Execution Status: {compilationResult.passed_cases !== undefined 
+                                  {compilationResult.providerError ? 'Compiler unavailable' : `Example run: ${compilationResult.passed_cases !== undefined 
                                     ? `${compilationResult.passed_cases} / ${compilationResult.total_cases} Passed` 
-                                    : 'Finished'}
+                                    : 'Finished'}`}
                                 </span>
                                 <div className="text-[10px] text-slate-400 mt-0.5">Evaluated against test cases via Sandboxed Compiler Engine</div>
                               </div>
@@ -1081,7 +1102,7 @@ export default function Top100Codes() {
                               <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 space-y-2">
                                 <div className="flex items-center space-x-2">
                                   <XCircle className="w-4.5 h-4.5 text-red-600" />
-                                  <span className="font-bold text-xs">Compilation or Runtime Exception:</span>
+                                  <span className="font-bold text-xs">{compilationResult.providerError ? 'Compiler service error:' : 'Compilation or Runtime Exception:'}</span>
                                 </div>
                                 <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-red-700 bg-red-100/60 p-3 rounded-lg border border-red-200">{compilationResult.error}</pre>
                               </div>
