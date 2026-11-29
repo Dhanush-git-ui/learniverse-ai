@@ -6,6 +6,7 @@ import csv
 import io
 import uuid
 import sqlite3
+import threading
 import time as _time
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
@@ -117,7 +118,7 @@ def _existing_submission_result(db, session_id: str):
     """Return a stored result so a retry after a lost response is idempotent."""
     db.execute(
         """
-        SELECT total_marks, max_marks, percentage, question_answers
+        SELECT total_marks, max_marks, percentage, question_answers, response_payload, status, violations_count
         FROM fixly_test_submissions
         WHERE session_id = %s
         ORDER BY submitted_at DESC
@@ -128,6 +129,9 @@ def _existing_submission_result(db, session_id: str):
     submission = db.fetchone()
     if not submission:
         return None
+
+    if submission.get("response_payload"):
+        return submission["response_payload"]
 
     question_answers = submission.get("question_answers") or []
     if isinstance(question_answers, str):
@@ -149,6 +153,10 @@ def _existing_submission_result(db, session_id: str):
             "is_correct": bool(item.get("is_correct")),
             "marks_awarded": float(item.get("marks_awarded") or 0),
             "coding_details": None,
+            "question_type": item.get("question_type") or (
+                "coding" if item.get("category") == "Coding" else
+                "scenario" if item.get("category") == "Real-World Scenarios" else "mcq"
+            ),
         }
         for item in question_answers
         if isinstance(item, dict)
@@ -171,7 +179,11 @@ def _existing_submission_result(db, session_id: str):
             section_scores[score_key] = round(float(section.get("marks") or 0), 2)
     section_scores["total"] = round(float(submission.get("total_marks") or 0), 2)
     section_scores["percentage"] = round(float(submission.get("percentage") or 0), 2)
-    return {"status": "success", "score": section_scores, "report": report}
+    return {
+        "status": "success", "score": section_scores, "report": report,
+        "assessment_status": submission.get("status") or "completed",
+        "violation_count": submission.get("violations_count") or 0,
+    }
 
 def _save_submission_file_backup(record: dict):
     """Fail-proof disk backup for candidate submissions (JSON + CSV + Excel)."""
@@ -229,6 +241,10 @@ load_dotenv()
 
 router = APIRouter(prefix="/api/assessment", dependencies=[Depends(require_api_key)])
 
+MAX_ALLOWED_VIOLATIONS = 3
+PLACEMENT_TEST_ID = "placement_assessment_v1"
+FINAL_ASSESSMENT_STATUSES = {"completed", "auto_submitted", "disqualified"}
+
 DB_URL = os.environ.get("DATABASE_URL")
 SQLITE_DB_PATH = os.path.join(os.path.dirname(__file__), "assessment_local.db")
 
@@ -250,6 +266,16 @@ def _assert_candidate_identity(user: User, candidate_identity: str) -> None:
 
 def _assert_session_owner(user: User, session: dict) -> None:
     _assert_candidate_identity(user, str(session.get("student_roll_number") or ""))
+
+
+def _authorized_lookup_identifier(user: User, identifier: str) -> str:
+    identifier = identifier.strip()
+    if user.role == "admin":
+        return identifier
+    if not user.email or identifier.casefold() != user.email.strip().casefold():
+        _assert_candidate_identity(user, identifier)
+    return user.id
+
 
 _RETRYABLE_PG_FRAGMENTS = (
     "ssl connection has been closed",
@@ -276,10 +302,7 @@ def _get_roster():
 
 @router.get("/student-lookup")
 def lookup_student(roll_number: str, current_user: User = Depends(get_current_user)):
-    import re
-    raw = (roll_number or "").strip().upper()
-    _assert_candidate_identity(current_user, raw)
-    clean = re.sub(r'[^A-Z0-9]', '', raw)
+    clean = _normalized_candidate_identity(_authorized_lookup_identifier(current_user, roll_number))
     if not clean:
         return {"found": False}
         
@@ -288,6 +311,9 @@ def lookup_student(roll_number: str, current_user: User = Depends(get_current_us
     student = next((s for s in roster if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == clean), None)
     if student:
         return {"found": True, "student": {key: student.get(key) for key in ("roll_number", "name", "branch", "role")}}
+
+    if current_user.role != "admin":
+        return {"found": False}
 
     # 2. Match with missing 'E' (e.g. 2451A6766 -> 24E51A6766)
     m_missing_e = re.match(r'^(\d{2})([0-9])([0-9A-Z]{5,8})$', clean)
@@ -320,6 +346,13 @@ def lookup_student(roll_number: str, current_user: User = Depends(get_current_us
 
     return {"found": False}
 
+# ---------------------------------------------------------------------------
+# SQLite schema init guard — initialised exactly once per process
+# ---------------------------------------------------------------------------
+_sqlite_schema_lock = threading.Lock()
+_sqlite_schema_initialized = False
+
+
 def _ping_conn(conn) -> bool:
     if conn.closed != 0:
         return False
@@ -346,11 +379,18 @@ def _get_pool():
 def _get_live_conn(pool, max_retries: int = 3):
     from psycopg2.pool import PoolError
 
+    acquire_timeout = getattr(settings, "DB_POOL_ACQUIRE_TIMEOUT", 2.0)
+    retry_delay = min(0.1, acquire_timeout / max(max_retries, 1))
+
     for attempt in range(max_retries):
         try:
             conn = pool.getconn()
         except PoolError:
             # Pool exhaustion is load, not evidence that every pooled connection is broken.
+            # Bounded retry: if workers are releasing connections concurrently, brief wait may succeed.
+            if attempt + 1 < max_retries:
+                _time.sleep(retry_delay)
+                continue
             raise HTTPException(status_code=503, detail="Database is temporarily at capacity")
         except Exception as exc:
             if attempt + 1 == max_retries:
@@ -372,7 +412,8 @@ def _get_live_conn(pool, max_retries: int = 3):
 # ------------------------------------------------------------
 
 def _init_sqlite_db():
-    conn = sqlite3.connect(SQLITE_DB_PATH)
+    # Use check_same_thread=False here too; WAL mode survives across connections.
+    conn = sqlite3.connect(SQLITE_DB_PATH, check_same_thread=False, timeout=30)
     cur = conn.cursor()
     cur.execute("PRAGMA journal_mode=WAL;")
     cur.execute("PRAGMA busy_timeout=5000;")
@@ -410,6 +451,7 @@ def _init_sqlite_db():
             branch TEXT DEFAULT 'CSE',
             year TEXT DEFAULT '4th Year',
             start_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            deadline_at TIMESTAMP,
             end_time TIMESTAMP,
             status TEXT DEFAULT 'started',
             total_questions INT DEFAULT 62,
@@ -431,6 +473,7 @@ def _init_sqlite_db():
             questions TEXT DEFAULT '[]',
             answers TEXT DEFAULT '{}',
             coding_submissions TEXT DEFAULT '{}',
+            draft_revision INTEGER NOT NULL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
     """)
@@ -509,9 +552,18 @@ def _init_sqlite_db():
             violations_count INT DEFAULT 0,
             violations_log TEXT DEFAULT '[]',
             status TEXT DEFAULT 'completed',
+            response_payload TEXT,
             submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
     """)
+    for table, definitions in (
+        ("test_sessions", {"deadline_at": "TIMESTAMP", "draft_revision": "INTEGER NOT NULL DEFAULT 0"}),
+        ("fixly_test_submissions", {"response_payload": "TEXT"}),
+    ):
+        columns = {row[1] for row in cur.execute(f"PRAGMA table_info({table})")}
+        for name, definition in definitions.items():
+            if name not in columns:
+                cur.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
     conn.commit()
     conn.close()
 
@@ -540,6 +592,8 @@ class SQLiteCursorAdapter:
                     sqlite_params.append(json.dumps(p.adapted))
                 elif isinstance(p, Decimal):
                     sqlite_params.append(float(p))
+                elif isinstance(p, datetime):
+                    sqlite_params.append(p.isoformat())
                 else:
                     sqlite_params.append(p)
 
@@ -654,134 +708,9 @@ def ensure_schema():
             if not settings.IS_DEV:
                 raise RuntimeError("Could not acquire an assessment PostgreSQL connection")
             return
-        cur = conn.cursor()
-        cur.execute("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";")
-        
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS questions (
-                id VARCHAR(100) PRIMARY KEY,
-                category VARCHAR(50) NOT NULL,
-                question_type VARCHAR(50) DEFAULT 'mcq',
-                topic VARCHAR(100) NOT NULL,
-                subtopic VARCHAR(100),
-                difficulty VARCHAR(20) NOT NULL,
-                question TEXT NOT NULL,
-                options JSONB,
-                correct_option CHAR(1),
-                answer TEXT,
-                explanation TEXT,
-                marks INT DEFAULT 1,
-                negative_marks DECIMAL(3, 2) DEFAULT 0.25,
-                time_limit INT DEFAULT 120,
-                estimated_time INT DEFAULT 90,
-                blooms_level VARCHAR(50) DEFAULT 'Understand',
-                tags JSONB DEFAULT '[]'::jsonb,
-                generator_version VARCHAR(20) DEFAULT 'v2.0',
-                examples JSONB
-            );
-        """)
+        from migrations.run_migration import apply_migrations
 
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS test_sessions (
-                session_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                test_id VARCHAR(100) DEFAULT 'placement_assessment_v1',
-                student_roll_number VARCHAR(50) NOT NULL,
-                student_name VARCHAR(100) DEFAULT 'Student',
-                branch VARCHAR(50) DEFAULT 'CSE',
-                year VARCHAR(20) DEFAULT '4th Year',
-                start_time TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                end_time TIMESTAMP WITH TIME ZONE,
-                status VARCHAR(20) DEFAULT 'started',
-                total_questions INT DEFAULT 62,
-                attempted INT DEFAULT 0,
-                correct INT DEFAULT 0,
-                wrong INT DEFAULT 0,
-                unanswered INT DEFAULT 62,
-                total_marks DECIMAL(7, 2) DEFAULT 0.00,
-                percentage DECIMAL(5, 2) DEFAULT 0.00,
-                time_taken INT DEFAULT 0,
-                tab_switch_count INT DEFAULT 0,
-                fullscreen_exit_count INT DEFAULT 0,
-                copy_attempts INT DEFAULT 0,
-                suspicious_events JSONB DEFAULT '[]'::jsonb,
-                suspicion_score DECIMAL(5, 2) DEFAULT 0.00,
-                ip_address VARCHAR(50) DEFAULT '127.0.0.1',
-                browser TEXT DEFAULT 'Web Browser',
-                device VARCHAR(100) DEFAULT 'Desktop',
-                questions JSONB DEFAULT '[]'::jsonb,
-                answers JSONB DEFAULT '{}'::jsonb,
-                coding_submissions JSONB DEFAULT '{}'::jsonb,
-                created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        """)
-
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS question_responses (
-                response_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                session_id UUID REFERENCES test_sessions(session_id) ON DELETE CASCADE,
-                section VARCHAR(50) NOT NULL,
-                question_id VARCHAR(100) NOT NULL,
-                question_text TEXT,
-                option_a TEXT,
-                option_b TEXT,
-                option_c TEXT,
-                option_d TEXT,
-                selected_option VARCHAR(10),
-                correct_option VARCHAR(10),
-                is_correct BOOLEAN DEFAULT FALSE,
-                marks_awarded DECIMAL(5, 2) DEFAULT 0.00,
-                time_spent INT DEFAULT 0,
-                difficulty VARCHAR(20),
-                topic VARCHAR(100),
-                subtopic VARCHAR(100),
-                explanation TEXT,
-                created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        """)
-
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS section_results (
-                id SERIAL PRIMARY KEY,
-                session_id UUID REFERENCES test_sessions(session_id) ON DELETE CASCADE,
-                section_name VARCHAR(50) NOT NULL,
-                questions INT DEFAULT 0,
-                attempted INT DEFAULT 0,
-                correct INT DEFAULT 0,
-                wrong INT DEFAULT 0,
-                unanswered INT DEFAULT 0,
-                marks DECIMAL(7, 2) DEFAULT 0.00,
-                percentage DECIMAL(5, 2) DEFAULT 0.00,
-                average_time DECIMAL(7, 2) DEFAULT 0.00
-            );
-        """)
-
-        cur.execute("CREATE TABLE IF NOT EXISTS violations (id SERIAL PRIMARY KEY, attempt_id VARCHAR(100), type VARCHAR(50), details TEXT, created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP);")
-        cur.execute("CREATE TABLE IF NOT EXISTS attempts (id SERIAL PRIMARY KEY, user_id VARCHAR(100), roll_number VARCHAR(50), questions JSONB);")
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS fixly_test_submissions (
-                id SERIAL PRIMARY KEY,
-                session_id VARCHAR(100),
-                student_name VARCHAR(100) NOT NULL,
-                roll_number VARCHAR(50) NOT NULL,
-                role VARCHAR(100) DEFAULT 'Mobile App Developer Intern',
-                branch VARCHAR(50) DEFAULT 'CSE',
-                total_marks DECIMAL(7, 2) DEFAULT 0.00,
-                max_marks DECIMAL(7, 2) DEFAULT 20.00,
-                percentage DECIMAL(5, 2) DEFAULT 0.00,
-                total_questions INT DEFAULT 20,
-                attempted INT DEFAULT 0,
-                correct_count INT DEFAULT 0,
-                wrong_count INT DEFAULT 0,
-                unanswered_count INT DEFAULT 0,
-                question_answers JSONB DEFAULT '[]'::jsonb,
-                violations_count INT DEFAULT 0,
-                violations_log JSONB DEFAULT '[]'::jsonb,
-                status VARCHAR(30) DEFAULT 'completed',
-                submitted_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        """)
-        conn.commit()
-        cur.close()
+        apply_migrations(conn)
     except Exception as e:
         if conn and conn.closed == 0:
             try:
@@ -847,10 +776,6 @@ class PostgresCursorAdapter:
     def rowcount(self):
         return self.cur.rowcount
 
-    @property
-    def rowcount(self):
-        return self.cur.rowcount
-
 
 def get_db_cursor():
     """Yields a database cursor: PostgreSQL pool if online, otherwise local SQLite."""
@@ -896,8 +821,18 @@ def get_db_cursor():
         if not settings.IS_DEV:
             raise HTTPException(status_code=503, detail="Assessment database is unavailable")
         # Local SQLite is an explicit development-only fallback.
-        _init_sqlite_db()
-        sqlite_conn = sqlite3.connect(SQLITE_DB_PATH)
+        # Initialise schema exactly once — guarded by a threading lock to prevent
+        # TOCTOU races when FastAPI dispatches sync Depends() across its thread pool.
+        global _sqlite_schema_initialized
+        if not _sqlite_schema_initialized:
+            with _sqlite_schema_lock:
+                if not _sqlite_schema_initialized:
+                    _init_sqlite_db()
+                    _sqlite_schema_initialized = True
+        # check_same_thread=False is safe here because we use WAL mode (reader/writer
+        # isolation is handled by SQLite) and we wrap writes in explicit transactions.
+        # timeout=30 makes the connection busy-wait up to 30 s before raising.
+        sqlite_conn = sqlite3.connect(SQLITE_DB_PATH, check_same_thread=False, timeout=30)
         sqlite_conn.row_factory = sqlite3.Row
         adapter = SQLiteCursorAdapter(sqlite_conn)
         try:
@@ -1269,6 +1204,7 @@ def _calculate_suspicion_score(events: List[Dict], violation_count: int) -> floa
 
 # Pydantic Schemas
 class StartAttemptRequest(BaseModel):
+    attempt_id: Optional[uuid.UUID] = None
     user_id: Optional[str] = Field(None, max_length=100)
     roll_number: Optional[str] = Field(None, max_length=50)
     student_name: Optional[str] = Field(default="Student", max_length=100)
@@ -1276,10 +1212,8 @@ class StartAttemptRequest(BaseModel):
     year: Optional[str] = Field(default="4th Year", max_length=20)
     browser_info: Dict = Field(default_factory=dict)
 
-class ResetAttemptsRequest(BaseModel):
-    user_id: str = Field(..., max_length=100)
-
 class ResumeAttemptRequest(BaseModel):
+    attempt_id: Optional[str] = Field(None, max_length=100)
     user_id: str = Field(..., max_length=100)
 
 class LogViolationRequest(BaseModel):
@@ -1288,11 +1222,13 @@ class LogViolationRequest(BaseModel):
     details: str = Field(..., max_length=1000)
 
 class AutoSaveRequest(BaseModel):
+    draft_revision: Optional[int] = Field(None, ge=0)
     attempt_id: str = Field(..., max_length=100)
     answers: Dict = Field(default_factory=dict)
     coding_submissions: Dict = Field(default_factory=dict)
 
 class SubmitAttemptRequest(BaseModel):
+    draft_revision: Optional[int] = Field(None, ge=0)
     attempt_id: str = Field(..., max_length=100)
     answers: Dict = Field(default_factory=dict)
     coding_submissions: Dict = Field(default_factory=dict)
@@ -1328,416 +1264,295 @@ SubmitTestRequest = SubmitAttemptRequest
 
 
 @router.post("/reset")
-def reset_attempts(req: ResetAttemptsRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
-    _assert_candidate_identity(current_user, req.user_id)
+def reset_attempts(_admin: User = Depends(require_admin)):
+    raise HTTPException(status_code=410, detail="Select the active candidate session in the assessment monitor.")
 
-    db.execute(
-        "DELETE FROM test_sessions WHERE student_roll_number = %s OR student_roll_number = %s",
-        (req.user_id, req.user_id)
+
+def _as_utc(value):
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return None
+
+
+def _attempt_deadline(session):
+    deadline = _as_utc(session.get("deadline_at"))
+    if deadline:
+        return deadline
+    start = _as_utc(session.get("start_time"))
+    if not start:
+        raise HTTPException(status_code=409, detail="The attempt has no valid start time. Contact the placement team.")
+    # Older attempts used a fixed two-hour duration.
+    return start + timedelta(hours=2)
+
+
+def _lock_sqlite_writes(db):
+    if isinstance(db, SQLiteCursorAdapter) and not db.conn.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+
+
+def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False):
+    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    if attempt_id:
+        if lock:
+            try:
+                attempt_id = str(uuid.UUID(attempt_id))
+            except ValueError:
+                return None
+        fields = "session_id, student_roll_number, status, start_time, deadline_at, draft_revision" if draft_only else "*"
+        db.execute(f"SELECT {fields} FROM test_sessions WHERE session_id = %s" + lock, (attempt_id,))
+    else:
+        db.execute(
+            """
+            SELECT * FROM test_sessions
+            WHERE student_roll_number = %s AND test_id = %s AND status = 'started'
+            ORDER BY start_time DESC, session_id DESC LIMIT 1
+            """ + lock,
+            (roll, PLACEMENT_TEST_ID),
+        )
+    return db.fetchone()
+
+
+def _saved_result(db, session):
+    result = _existing_submission_result(db, str(session["session_id"]))
+    if result is None:
+        raise HTTPException(status_code=409, detail="This attempt is closed and its result is unavailable. Contact the placement team.")
+    return result
+
+
+def _draft_submission(session):
+    return SubmitTestRequest(
+        attempt_id=str(session["session_id"]),
+        answers=session.get("answers") or {},
+        coding_submissions=session.get("coding_submissions") or {},
     )
-    db.execute(
-        "DELETE FROM attempts WHERE user_id = %s OR roll_number = %s",
-        (req.user_id, req.user_id)
-    )
-    return {"status": "success", "message": "Test session reset successfully."}
+
+
+def _attempt_response(db, session, background_tasks):
+    attempt_id = str(session["session_id"])
+    if session["status"] in FINAL_ASSESSMENT_STATUSES:
+        return {"has_active_session": False, "attempt_id": attempt_id, "result": _saved_result(db, session)}
+    if session["status"] != "started":
+        raise HTTPException(status_code=409, detail="Assessment is not available to resume.")
+    now = datetime.now(timezone.utc)
+    deadline = _attempt_deadline(session)
+    if now >= deadline:
+        result = _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted")
+        return {"has_active_session": False, "attempt_id": attempt_id, "result": result}
+
+    questions = _sanitize_questions_for_candidate(session.get("questions") or [])
+    if not questions:
+        raise HTTPException(status_code=409, detail="No questions were saved with this attempt. Contact the placement team.")
+    return {
+        "has_active_session": True,
+        "attempt_id": attempt_id,
+        "session_id": attempt_id,
+        "duration": max(1, int((deadline - now).total_seconds())),
+        "deadline_at": deadline.isoformat(),
+        "server_time": now.isoformat(),
+        "questions": questions,
+        "roll_number": session["student_roll_number"],
+        "student_name": session.get("student_name"),
+        "branch": session.get("branch"),
+        "role": "Campus Placement Assessment",
+        "saved_answers": session.get("answers") or {},
+        "saved_coding_submissions": session.get("coding_submissions") or {},
+        "draft_revision": session.get("draft_revision") or 0,
+        "violation_count": len(session.get("suspicious_events") or []),
+    }
 
 
 @router.post("/start")
-def start_attempt(req: StartAttemptRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
-    raw_roll = req.roll_number or req.user_id or ""
-    clean_roll = raw_roll.strip().upper()
-    
-    if not clean_roll:
-        raise HTTPException(
-            status_code=400,
-            detail="Roll number is required. Please enter a valid roll number."
-        )
-
-    if not re.match(r'^[A-Z0-9]{8,12}$', clean_roll):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid Roll Number format. Expected format e.g.: 23E51A0561, 24E51A66E1"
-        )
-
+def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+    clean_roll = (req.roll_number or req.user_id or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{8,12}", clean_roll):
+        raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{PLACEMENT_TEST_ID}:{clean_roll}",))
 
-    # Check for active 'started' session in test_sessions
-    db.execute(
-        """
-        SELECT session_id, start_time, questions, answers, coding_submissions, student_name, branch, year
-        FROM test_sessions
-        WHERE student_roll_number = %s AND status = 'started'
-        """,
-        (clean_roll,)
-    )
-    active_session = db.fetchone()
+    if req.attempt_id:
+        session = _find_assessment_session(db, attempt_id=str(req.attempt_id))
+        if session:
+            _assert_session_owner(current_user, session)
+            if session["student_roll_number"] != clean_roll or session["test_id"] != PLACEMENT_TEST_ID:
+                raise HTTPException(status_code=409, detail="The selected attempt belongs to another assessment.")
+            return _attempt_response(db, session, background_tasks)
+    active_session = _find_assessment_session(db, roll=clean_roll)
     if active_session:
-        saved_questions = _make_json_serializable(active_session.get("questions") or [])
-        has_scenarios = any(q.get("category") == "Real-World Scenarios" or q.get("question_type") == "scenario" for q in saved_questions)
-        # If active session was an old internship/scenario test or empty, discard and start clean placement test
-        if not saved_questions or has_scenarios or len(saved_questions) < 50:
-            active_session = None
-        else:
-            start_t = active_session.get("start_time")
-            if start_t:
-                if isinstance(start_t, str):
-                    try:
-                        start_t = datetime.fromisoformat(start_t.replace("Z", "+00:00"))
-                    except Exception:
-                        start_t = datetime.now(timezone.utc)
-                if start_t.tzinfo is None:
-                    start_t = start_t.replace(tzinfo=timezone.utc)
-                elapsed = datetime.now(timezone.utc) - start_t
-            else:
-                elapsed = timedelta(seconds=0)
-            remaining = 7200 - int(elapsed.total_seconds())
-            if remaining > 0:
-                sanitized_qs = _sanitize_questions_for_candidate(saved_questions)
-                return {
-                    "attempt_id": str(active_session["session_id"]),
-                    "session_id": str(active_session["session_id"]),
-                    "duration": remaining,
-                    "questions": sanitized_qs,
-                    "roll_number": clean_roll,
-                    "student_name": active_session.get("student_name", req.student_name),
-                    "branch": active_session.get("branch", req.branch),
-                    "saved_answers": active_session.get("answers") or {},
-                    "saved_coding_submissions": active_session.get("coding_submissions") or {}
-                }
+        return _attempt_response(db, active_session, background_tasks)
 
-    # 1. Look up student in roster to find their registered details
-    roster = _get_roster()
-    clean_alphanumeric = re.sub(r'[^A-Z0-9]', '', clean_roll)
-    registered = next((s for s in roster if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == clean_alphanumeric), None)
-    if not registered and re.match(r'^(\d{2})([0-9])([0-9A-Z]{5,8})$', clean_alphanumeric):
-        cand_with_e = f"{clean_alphanumeric[:2]}E{clean_alphanumeric[2:]}"
-        registered = next((s for s in roster if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == cand_with_e), None)
-    if not registered and re.match(r'^(\d{2})E([0-9A-Z]{6,9})$', clean_alphanumeric):
-        cand_without_e = f"{clean_alphanumeric[:2]}{clean_alphanumeric[3:]}"
-        registered = next((s for s in roster if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == cand_without_e), None)
-    if not registered and clean_alphanumeric.startswith("2E55"):
-        cand_fixed = "25" + clean_alphanumeric[1:]
-        registered = next((s for s in roster if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == cand_fixed), None)
-
-    assigned_role = "Campus Placement Assessment"
-    student_name = registered.get("name", req.student_name or "Candidate") if registered else (req.student_name or "Candidate")
-    branch = registered.get("branch", req.branch or "CSE") if registered else (req.branch or "CSE")
-
-    # 2. Sample standard 62-question placement assessment:
-    # 20 Aptitude, 20 Verbal, 20 Computer Fundamentals, 2 Coding
+    registered = next((s for s in _get_roster() if _normalized_candidate_identity(s.get("roll_number")) == clean_roll), None) or {}
+    student_name = registered.get("name") or req.student_name or "Candidate"
+    branch = registered.get("branch") or req.branch or "CSE"
     pool = _get_all_questions_cached(db)
+    questions = [
+        _prepare_candidate_question(dict(question))
+        for category in ("Aptitude", "Verbal", "Computer_Fundamentals")
+        for question in _sample_questions_by_difficulty(pool, category, 20)
+    ]
+    coding_questions = [question for question in pool if question.get("category") == "Coding"]
+    questions.extend(random.sample(coding_questions, min(len(coding_questions), 2)))
+    if not questions:
+        raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
 
-    aptitude_qs = _sample_questions_by_difficulty(pool, "Aptitude", 20)
-    verbal_qs = _sample_questions_by_difficulty(pool, "Verbal", 20)
-    comp_qs = _sample_questions_by_difficulty(pool, "Computer_Fundamentals", 20)
-
-    coding_pool = [q for q in pool if q.get("category") == "Coding"]
-    if len(coding_pool) >= 2:
-        coding_qs = random.sample(coding_pool, 2)
-    else:
-        coding_qs = coding_pool
-
-    prepared_apt = [_prepare_candidate_question(dict(q)) for q in aptitude_qs]
-    prepared_ver = [_prepare_candidate_question(dict(q)) for q in verbal_qs]
-    prepared_comp = [_prepare_candidate_question(dict(q)) for q in comp_qs]
-
-    candidate_questions = prepared_apt + prepared_ver + prepared_comp + coding_qs
-    serializable_candidate_qs = _make_json_serializable(candidate_questions)
-    session_id = str(uuid.uuid4())
-
-    # 3. Save the candidate's sequence to the database
+    session_id = str(req.attempt_id or uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    deadline = now + timedelta(seconds=settings.ASSESSMENT_MAX_DURATION_SECONDS)
     db.execute(
         """
         INSERT INTO test_sessions (
             session_id, test_id, student_roll_number, student_name, branch, year,
-            status, total_questions, unanswered, browser, questions
+            status, total_questions, unanswered, browser, questions, start_time, deadline_at
         )
-        VALUES (%s, 'placement_assessment_v1', %s, %s, %s, %s, 'started', %s, %s, %s, %s);
+        VALUES (%s, %s, %s, %s, %s, %s, 'started', %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (session_id) DO NOTHING;
         """,
-        (
-            session_id,
-            clean_roll,
-            student_name[:100],
-            branch[:50],
-            (req.year or "3rd/4th Year")[:20],
-            len(serializable_candidate_qs),
-            len(serializable_candidate_qs),
-            str(req.browser_info.get("user_agent", "Web Browser"))[:500],
-            serializable_candidate_qs
-        )
+        (session_id, PLACEMENT_TEST_ID, clean_roll, student_name[:100], branch[:50],
+         (req.year or "3rd/4th Year")[:20], len(questions), len(questions),
+         str(req.browser_info.get("user_agent", "Web Browser"))[:500], questions, now, deadline),
     )
-
-    sanitized_qs = _sanitize_questions_for_candidate(serializable_candidate_qs)
-
-    # 4. Return sanitized test payload (7200 seconds = 120 minutes)
-    return {
-        "attempt_id": session_id,
-        "session_id": session_id,
-        "duration": 7200,
-        "role": assigned_role,
-        "questions": sanitized_qs,
-        "roll_number": clean_roll,
-        "student_name": student_name,
-        "branch": branch,
-        "saved_answers": {},
-        "saved_coding_submissions": {}
-    }
-
+    if db.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Could not reserve this attempt. Please retry.")
+    db.commit()
+    return _attempt_response(db, {
+        "session_id": session_id, "status": "started", "student_roll_number": clean_roll,
+        "student_name": student_name, "branch": branch, "questions": questions, "deadline_at": deadline,
+    }, background_tasks)
 
 
 @router.post("/resume")
-def resume_attempt(req: ResumeAttemptRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def resume_attempt(req: ResumeAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
     _assert_candidate_identity(current_user, req.user_id)
+    _lock_sqlite_writes(db)
     clean_roll = req.user_id.strip().upper()
-    db.execute(
-        """
-        SELECT session_id, start_time, questions, answers, coding_submissions, student_name, branch, year
-        FROM test_sessions
-        WHERE student_roll_number = %s AND status = 'started'
-        ORDER BY start_time DESC LIMIT 1;
-        """,
-        (clean_roll,)
-    )
-    active_session = db.fetchone()
-    if not active_session:
+    session = _find_assessment_session(db, attempt_id=req.attempt_id, roll=clean_roll)
+    if not session:
         return {"has_active_session": False}
-
-    start_t = active_session.get("start_time")
-    if start_t:
-        if isinstance(start_t, str):
-            try:
-                start_t = datetime.fromisoformat(start_t.replace("Z", "+00:00"))
-            except Exception:
-                start_t = datetime.now(timezone.utc)
-        if start_t.tzinfo is None:
-            start_t = start_t.replace(tzinfo=timezone.utc)
-        elapsed = datetime.now(timezone.utc) - start_t
-    else:
-        elapsed = timedelta(seconds=0)
-
-    remaining = 7200 - int(elapsed.total_seconds())
-    if remaining <= 0:
-        db.execute("UPDATE test_sessions SET status = 'completed' WHERE session_id::text = %s", (str(active_session["session_id"]),))
-        return {"has_active_session": False, "reason": "Time limit expired."}
-
-    saved_questions = _make_json_serializable(active_session.get("questions") or [])
-    sanitized_qs = _sanitize_questions_for_candidate(saved_questions)
-
-    return {
-        "has_active_session": True,
-        "attempt_id": str(active_session["session_id"]),
-        "session_id": str(active_session["session_id"]),
-        "duration": remaining,
-        "questions": sanitized_qs,
-        "roll_number": clean_roll,
-        "student_name": active_session.get("student_name"),
-        "branch": active_session.get("branch"),
-        "saved_answers": active_session.get("answers") or {},
-        "saved_coding_submissions": active_session.get("coding_submissions") or {}
-    }
+    _assert_session_owner(current_user, session)
+    return _attempt_response(db, session, background_tasks)
 
 
 @router.post("/log-violation")
-def log_violation(req: LogViolationRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
-    db.execute(
-        "SELECT session_id, student_roll_number, status FROM test_sessions WHERE session_id::text = %s",
-        (req.attempt_id,),
-    )
-    session = db.fetchone()
+def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+    _lock_sqlite_writes(db)
+    session = _find_assessment_session(db, attempt_id=req.attempt_id)
     if not session:
         raise HTTPException(status_code=404, detail="Assessment session not found")
     _assert_session_owner(current_user, session)
-    if session.get("status") != "started" and current_user.role != "admin":
-        raise HTTPException(status_code=409, detail="Assessment session is not active")
+    if session["status"] in FINAL_ASSESSMENT_STATUSES:
+        result = _saved_result(db, session)
+        return {"status": "finalized", "violation_count": result["violation_count"], "result": result}
+    if session["status"] != "started":
+        raise HTTPException(status_code=409, detail="Assessment session is not active.")
+
+    now = datetime.now(timezone.utc)
+    if now >= _attempt_deadline(session):
+        result = _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted")
+        return {"status": "finalized", "violation_count": result["violation_count"], "result": result}
+
+    attempt_id = str(session["session_id"])
+    db.execute("SELECT COUNT(*) AS count FROM violations WHERE attempt_id = %s", (attempt_id,))
+    count = db.fetchone()["count"]
+    events = session.get("suspicious_events") or []
+    focus_events = {"fullscreen_exit", "window_blur", "tab_switch", "tab_switch_attempt"}
+    if events:
+        previous = events[-1]
+        previous_time = _as_utc(previous.get("timestamp"))
+        same_interruption = previous.get("type") in focus_events and req.violation_type in focus_events
+        if previous_time and same_interruption and (now - previous_time).total_seconds() < 2:
+            return {"status": "logged", "violation_count": count, "disqualified": False}
 
     db.execute(
         "INSERT INTO violations (attempt_id, type, details) VALUES (%s, %s, %s)",
-        (req.attempt_id, req.violation_type, req.details)
+        (attempt_id, req.violation_type, req.details),
     )
-
-    db.execute("SELECT count(*) as count FROM violations WHERE attempt_id = %s", (req.attempt_id,))
-    v_count_row = db.fetchone()
-    v_count = v_count_row["count"] if v_count_row else 1
-
+    count += 1
+    events.append({"type": req.violation_type, "details": req.details, "timestamp": now.isoformat()})
+    violation = req.violation_type.lower()
     db.execute(
         """
-        SELECT tab_switch_count, fullscreen_exit_count, copy_attempts, suspicious_events
-        FROM test_sessions
-        WHERE session_id::text = %s
+        UPDATE test_sessions
+        SET tab_switch_count = COALESCE(tab_switch_count, 0) + %s,
+            fullscreen_exit_count = COALESCE(fullscreen_exit_count, 0) + %s,
+            copy_attempts = COALESCE(copy_attempts, 0) + %s,
+            suspicion_score = %s, suspicious_events = %s
+        WHERE session_id = %s
         """,
-        (req.attempt_id,)
+        (int("tab" in violation), int("fullscreen" in violation), int("copy" in violation),
+         _calculate_suspicion_score(events, count), events, attempt_id),
     )
-    session_row = db.fetchone()
-    if session_row:
-        events = session_row.get("suspicious_events") or []
-        events.append({
-            "type": req.violation_type,
-            "details": req.details,
-            "timestamp": datetime.now(timezone.utc).isoformat()
-        })
-        suspicion_score = _calculate_suspicion_score(events, v_count)
-
-        tab_switches = session_row.get("tab_switch_count", 0) + (1 if "tab" in req.violation_type.lower() else 0)
-        fs_exits = session_row.get("fullscreen_exit_count", 0) + (1 if "fullscreen" in req.violation_type.lower() else 0)
-        copies = session_row.get("copy_attempts", 0) + (1 if "copy" in req.violation_type.lower() else 0)
-
-        db.execute(
-            """
-            UPDATE test_sessions
-            SET tab_switch_count = %s,
-                fullscreen_exit_count = %s,
-                copy_attempts = %s,
-                suspicion_score = %s,
-                suspicious_events = %s
-            WHERE session_id::text = %s
-            """,
-            (tab_switches, fs_exits, copies, suspicion_score, events, req.attempt_id)
-        )
-
-    disqualified = v_count >= 5
-    if disqualified:
-        db.execute(
-            "UPDATE test_sessions SET status = 'disqualified', end_time = CURRENT_TIMESTAMP WHERE session_id::text = %s",
-            (req.attempt_id,)
-        )
-
-    return {
-        "status": "logged",
-        "violation_count": v_count,
-        "disqualified": disqualified
-    }
+    if count >= MAX_ALLOWED_VIOLATIONS:
+        result = _finalize_assessment(db, session, _draft_submission(session), background_tasks, "disqualified")
+        return {"status": "finalized", "violation_count": count, "disqualified": True, "result": result}
+    db.commit()
+    return {"status": "logged", "violation_count": count, "disqualified": False}
 
 
 @router.post("/autosave")
 def auto_save(req: AutoSaveRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
-    db.execute(
-        "SELECT session_id, student_roll_number, status FROM test_sessions WHERE session_id::text = %s",
-        (req.attempt_id,),
-    )
-    session = db.fetchone()
+    _lock_sqlite_writes(db)
+    session = _find_assessment_session(db, attempt_id=req.attempt_id, draft_only=True)
     if not session:
         raise HTTPException(status_code=404, detail="Assessment session not found")
     _assert_session_owner(current_user, session)
-    if session.get("status") != "started" and current_user.role != "admin":
-        raise HTTPException(status_code=409, detail="Assessment session is not active")
+    if session["status"] != "started":
+        raise HTTPException(status_code=409, detail="Assessment session is closed.")
+    if datetime.now(timezone.utc) >= _attempt_deadline(session):
+        raise HTTPException(status_code=409, detail="The assessment deadline has passed.")
 
+    revision = session.get("draft_revision") or 0
+    if req.draft_revision is not None and req.draft_revision != revision:
+        raise HTTPException(status_code=409, detail="A newer draft was saved. Reopen the attempt before saving again.")
     db.execute(
         """
         UPDATE test_sessions
-        SET answers = %s,
-            coding_submissions = %s
-        WHERE session_id::text = %s;
+        SET answers = %s, coding_submissions = %s, draft_revision = draft_revision + 1
+        WHERE session_id = %s AND status = 'started' AND draft_revision = %s;
         """,
-        (
-            req.answers or {},
-            req.coding_submissions or {},
-            req.attempt_id
-        )
+        (req.answers, req.coding_submissions, str(session["session_id"]), revision),
     )
-    return {"status": "saved"}
+    if db.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Assessment draft changed. Reopen the attempt before saving again.")
+    db.commit()
+    return {"status": "saved", "draft_revision": revision + 1}
 
 
 @router.post("/submit")
 def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
-    lock_clause = " FOR UPDATE" if hasattr(db, "connection") else ""
-    db.execute(
-        f"""
-        SELECT session_id, student_roll_number, student_name, branch, year, start_time, status, questions
-        FROM test_sessions
-        WHERE session_id::text = %s{lock_clause};
-        """,
-        (req.attempt_id,)
-    )
-    session = db.fetchone()
-
+    _lock_sqlite_writes(db)
+    session = _find_assessment_session(db, attempt_id=req.attempt_id)
     if not session:
-        if current_user.role != "admin":
-            raise HTTPException(status_code=404, detail="Assessment session not found")
-        # Gracefully handle client-side or offline-initiated attempt IDs
-        roll_match = re.search(r'session_([A-Z0-9]+)_', req.attempt_id, re.IGNORECASE)
-        student_roll = roll_match.group(1).upper() if roll_match else "CANDIDATE"
-        clean_sr = re.sub(r'[^A-Z0-9]', '', student_roll)
-        roster_match = next((s for s in _get_roster() if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == clean_sr), None)
-        student_name = roster_match.get("name", "Candidate") if roster_match else "Candidate"
-        branch = roster_match.get("branch", "CSE") if roster_match else "CSE"
-        assigned_role = roster_match.get("role", "AI Engineer Intern") if roster_match else "AI Engineer Intern"
-        
-        role_lower = assigned_role.lower()
-        if "ai" in role_lower or "artificial" in role_lower:
-            q_file = os.path.join(os.path.dirname(__file__), "../data/ai_engineer_questions.json")
-        elif "backend" in role_lower or "full stack" in role_lower or "fullstack" in role_lower or "frontend" in role_lower or "front-end" in role_lower:
-            q_file = os.path.join(os.path.dirname(__file__), "../data/backend_fullstack_questions.json")
-        elif "devops" in role_lower:
-            q_file = os.path.join(os.path.dirname(__file__), "../data/devops_questions.json")
-        else:
-            q_file = os.path.join(os.path.dirname(__file__), "../data/react_native_questions.json")
-
-        try:
-            with open(q_file, "r", encoding="utf-8") as f:
-                saved_questions = json.load(f)
-        except Exception:
-            saved_questions = []
-
-        session = {
-            "session_id": req.attempt_id,
-            "student_roll_number": student_roll,
-            "student_name": student_name,
-            "branch": branch,
-            "year": "4th Year",
-            "start_time": datetime.now(timezone.utc),
-            "status": "started",
-            "questions": saved_questions
-        }
-        try:
-            db.execute(
-                """
-                INSERT INTO test_sessions (session_id, test_id, student_roll_number, student_name, branch, year, status, total_questions, unanswered, questions)
-                VALUES (%s, 'placement_assessment_v1', %s, %s, %s, %s, 'started', %s, %s, %s);
-                """,
-                (req.attempt_id, student_roll, student_name, branch, "4th Year", len(saved_questions), len(saved_questions), _make_json_serializable(saved_questions))
-            )
-        except Exception:
-            pass
-
-    else:
-        _assert_session_owner(current_user, session)
-
-    if session.get("status") in {"completed", "disqualified", "auto_submitted"}:
-        stored_result = _existing_submission_result(db, str(session["session_id"]))
-        if stored_result:
-            return stored_result
-        raise HTTPException(status_code=409, detail="Assessment was already processed; its stored result is unavailable.")
-
-    if session["status"] != "started" and current_user.role != "admin":
-        raise HTTPException(status_code=409, detail="Assessment session is not active")
-
-    # Server-side assessment duration check (Max duration 7200s + 300s grace period)
-    start_t = session.get("start_time")
-    if start_t:
-        if isinstance(start_t, str):
-            try:
-                start_t = datetime.fromisoformat(start_t.replace("Z", "+00:00"))
-            except Exception:
-                start_t = datetime.now(timezone.utc)
-        if start_t.tzinfo is None:
-            start_t = start_t.replace(tzinfo=timezone.utc)
-        elapsed_seconds = (datetime.now(timezone.utc) - start_t).total_seconds()
-        if elapsed_seconds > (7200 + 300):
-            db.execute("UPDATE test_sessions SET status = 'completed' WHERE session_id::text = %s", (str(session["session_id"]),))
-            raise HTTPException(status_code=403, detail="Assessment deadline has expired. Submissions are no longer accepted.")
+        raise HTTPException(status_code=404, detail="Assessment session not found")
+    _assert_session_owner(current_user, session)
+    if session["status"] in FINAL_ASSESSMENT_STATUSES:
+        return _saved_result(db, session)
+    if session["status"] != "started":
+        raise HTTPException(status_code=409, detail="Assessment session is not active.")
+    if datetime.now(timezone.utc) >= _attempt_deadline(session):
+        return _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted")
+    if req.draft_revision is not None and req.draft_revision != (session.get("draft_revision") or 0):
+        raise HTTPException(status_code=409, detail="A newer draft was saved. Reopen the attempt before submitting again.")
+    return _finalize_assessment(db, session, req, background_tasks, "completed")
 
 
-    final_status = "disqualified" if session.get("status") == "disqualified" else "completed"
+def _finalize_assessment(db, session, req, background_tasks, final_status):
+    db.execute(
+        "UPDATE test_sessions SET status = 'submitting' WHERE session_id = %s AND status = 'started'",
+        (str(session["session_id"]),),
+    )
+    if db.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Assessment session is not active.")
 
     saved_questions = session.get("questions") or []
-    report_questions = {q["id"]: q for q in saved_questions if isinstance(q, dict) and "id" in q}
+    report_questions = {str(q["id"]): q for q in saved_questions if isinstance(q, dict) and "id" in q}
 
-    section_breakdown = {
-        "Aptitude": {"questions": 0, "attempted": 0, "correct": 0, "wrong": 0, "marks": 0.0},
-        "Verbal": {"questions": 0, "attempted": 0, "correct": 0, "wrong": 0, "marks": 0.0},
-        "Computer_Fundamentals": {"questions": 0, "attempted": 0, "correct": 0, "wrong": 0, "marks": 0.0},
-        "Coding": {"questions": 0, "attempted": 0, "correct": 0, "wrong": 0, "marks": 0.0}
-    }
+    section_breakdown = {}
 
     detailed_report = []
     response_rows = []
@@ -1745,8 +1560,9 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
     for q_id, q_meta in report_questions.items():
         sec = q_meta.get("category", "Aptitude")
         if sec not in section_breakdown:
-            section_breakdown[sec] = {"questions": 0, "attempted": 0, "correct": 0, "wrong": 0, "marks": 0.0}
+            section_breakdown[sec] = {"questions": 0, "attempted": 0, "correct": 0, "wrong": 0, "marks": 0.0, "max_marks": 0.0}
         section_breakdown[sec]["questions"] += 1
+        section_breakdown[sec]["max_marks"] += float(q_meta.get("marks", 1))
 
         is_coding = (sec == "Coding" or q_meta.get("question_type") == "coding")
         is_scenario = (sec == "Real-World Scenarios" or q_meta.get("question_type") == "scenario" or "scenario" in q_id.lower())
@@ -1759,7 +1575,10 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
         coding_meta = {}
 
         if is_coding:
-            user_code = sub_coding.get("code", "")
+            sub_coding = sub_coding if isinstance(sub_coding, dict) else {}
+            if isinstance(user_ans, str) and q_id in req.answers:
+                sub_coding = {**sub_coding, "code": user_ans}
+            user_code = sub_coding.get("code") or ""
             # Browser-provided test counts/verdicts are not trustworthy. Until a
             # server-side grader is integrated, code is retained for review but
             # cannot influence the authoritative score.
@@ -1775,7 +1594,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
             if is_attempted:
                 db.execute("""
                     SELECT coding_submissions FROM test_sessions
-                    WHERE session_id::text != %s AND coding_submissions IS NOT NULL
+                    WHERE session_id <> %s AND coding_submissions IS NOT NULL
                     LIMIT 50;
                 """, (str(session.get("session_id")),))
                 for prev_sess in (db.fetchall() or []):
@@ -1793,6 +1612,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
 
             coding_meta = {
                 "user_code": user_code,
+                "language": sub_coding.get("language"),
                 "optimal_code": sols.get("optimal_code", ""),
                 "brute_code": sols.get("brute_code", ""),
                 "time_complexity": sols.get("time_complexity", "O(N)"),
@@ -1852,9 +1672,9 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
             opts[1] if len(opts) > 1 else None,
             opts[2] if len(opts) > 2 else None,
             opts[3] if len(opts) > 3 else None,
-            user_ans,
+            str(user_ans) if user_ans is not None else None,
             "Evaluated by Rubrics" if is_scenario else q_meta.get("correct_option"),
-            1 if is_correct else 0,
+            is_correct,
             round(marks_awarded, 2),
             q_meta.get("difficulty", "Medium"),
             q_meta.get("topic", "General"),
@@ -1888,7 +1708,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
                 unanswered = %s,
                 total_marks = %s,
                 percentage = %s
-            WHERE session_id::text = %s AND status = 'started';
+            WHERE session_id = %s AND status = 'submitting';
             """,
             (
                 final_status,
@@ -1914,7 +1734,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
     try:
         for sec_name, sec_info in section_breakdown.items():
             if sec_info["questions"] > 0:
-                sec_pct = round((sec_info["marks"] / float(sec_info["questions"])) * 100.0, 2)
+                sec_pct = round(sec_info["marks"] / (sec_info["max_marks"] or sec_info["questions"]) * 100.0, 2)
                 db.execute(
                     """
                     INSERT INTO section_results (session_id, section_name, questions, attempted, correct, wrong, unanswered, marks, percentage)
@@ -1970,19 +1790,37 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
         ] if v_rows else []
         v_count = len(v_list)
 
+        result = {
+            "status": "success",
+            "assessment_status": final_status,
+            "violation_count": v_count,
+            "score": {
+                "aptitude": round(section_breakdown.get("Aptitude", {}).get("marks", 0.0), 2),
+                "verbal": round(section_breakdown.get("Verbal", {}).get("marks", 0.0), 2),
+                "comp_fundamentals": round(section_breakdown.get("Computer_Fundamentals", {}).get("marks", 0.0), 2),
+                "coding": round(section_breakdown.get("Coding", {}).get("marks", 0.0), 2),
+                "total": round(score_total, 2),
+                "percentage": percentage
+            },
+            "report": detailed_report
+        }
+
         # 2. Extract clean question answers breakdown
         each_question_answer = [
             {
                 "question_id": r.get("id"),
                 "category": r.get("category"),
                 "topic": r.get("topic"),
+                "difficulty": r.get("difficulty"),
+                "question_type": r.get("question_type"),
                 "question": r.get("question"),
                 "options": r.get("options"),
                 "student_answer": r.get("user_answer") or "(unattempted)",
                 "correct_option": r.get("correct_option"),
                 "is_correct": bool(r.get("is_correct")),
                 "marks_awarded": float(r.get("marks_awarded", 0.0)),
-                "explanation": r.get("explanation", "")
+                "explanation": r.get("explanation", ""),
+                **({"coding_meta": r["coding_details"]} if (r.get("coding_details") or {}).get("user_code") else {})
             }
             for r in detailed_report
         ]
@@ -1999,7 +1837,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
             "role": candidate_role,
             "branch": session.get("branch") or "CSE",
             "total_marks": round(score_total, 2),
-            "max_marks": float(total_q_count),
+            "max_marks": max_marks,
             "percentage": percentage,
             "total_questions": total_q_count,
             "attempted": total_attempted,
@@ -2019,9 +1857,9 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
                 session_id, student_name, roll_number, role, branch,
                 total_marks, max_marks, percentage, total_questions, attempted,
                 correct_count, wrong_count, unanswered_count,
-                question_answers, violations_count, violations_log, status
+                question_answers, violations_count, violations_log, status, response_payload
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
             """,
             (
                 sub_record["session_id"],
@@ -2040,17 +1878,18 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
                 sub_record["question_answers"],
                 sub_record["violations_count"],
                 sub_record["violations_log"],
-                sub_record["status"]
+                sub_record["status"],
+                result,
             )
         )
 
         # Persist the session status, per-question rows, section totals, and
         # submission record atomically before writing backups or dispatching CDC.
         db.commit()
-        _save_submission_file_backup(sub_record)
+        background_tasks.add_task(_save_submission_file_backup, sub_record)
         try:
             from cdc_integration import save_to_bulk_test_table
-            save_to_bulk_test_table(sub_record)
+            background_tasks.add_task(save_to_bulk_test_table, sub_record)
         except Exception as _bte:
             print(f"[BULK TEST TABLE WARNING] {_bte}")
         try:
@@ -2061,18 +1900,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
     except Exception as e:
         raise HTTPException(status_code=503, detail="Assessment result record could not be persisted.") from e
 
-    return {
-        "status": "success",
-        "score": {
-            "aptitude": round(section_breakdown.get("Aptitude", {}).get("marks", 0.0), 2),
-            "verbal": round(section_breakdown.get("Verbal", {}).get("marks", 0.0), 2),
-            "comp_fundamentals": round(section_breakdown.get("Computer_Fundamentals", {}).get("marks", 0.0), 2),
-            "coding": round(section_breakdown.get("Coding", {}).get("marks", 0.0), 2),
-            "total": round(score_total, 2),
-            "percentage": percentage
-        },
-        "report": detailed_report
-    }
+    return result
 
 
 @router.get("/fixly/submissions")
@@ -2438,8 +2266,11 @@ def get_assessment_catalog(db=Depends(get_db_cursor)):
 @router.get("/lookup-candidate")
 def lookup_candidate(identifier: str = Query(...), current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
     """Validates candidate eligibility by Roll Number or Email, checking timing and test status."""
-    _assert_candidate_identity(current_user, identifier)
-    return multi_tenant_service.lookup_candidate_assessment(db, identifier)
+    return multi_tenant_service.lookup_candidate_assessment(
+        db,
+        _authorized_lookup_identifier(current_user, identifier),
+        exact_roll=current_user.role != "admin",
+    )
 
 @router.get("/admin/tests/{test_id}/live")
 def get_test_live_monitoring(test_id: str, _admin=Depends(require_admin), db=Depends(get_db_cursor)):
@@ -2466,12 +2297,13 @@ def create_test_assessment(payload: CreateTestRequest, _admin=Depends(require_ad
     return multi_tenant_service.create_assessment_test(db, data)
 
 class ResetCandidateRequest(BaseModel):
-    roll_number: str
+    roll_number: str = Field(..., min_length=1, max_length=100)
+    session_id: str = Field(..., min_length=1, max_length=100)
 
 @router.post("/admin/tests/{test_id}/candidate-reset")
 def reset_candidate_attempt(test_id: str, req: ResetCandidateRequest, _admin=Depends(require_admin), db=Depends(get_db_cursor)):
-    """Resets candidate attempt to allow re-entry in case of system disconnection."""
-    return multi_tenant_service.reset_candidate_session(db, test_id, req.roll_number)
+    """Clear the selected active monitoring record after a disconnection."""
+    return multi_tenant_service.reset_candidate_session(db, test_id, req.roll_number, req.session_id)
 
 class HeartbeatRequest(BaseModel):
     test_id: Optional[str] = "default"

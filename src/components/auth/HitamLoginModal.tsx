@@ -27,6 +27,7 @@ interface HitamLoginModalProps {
   onClose: () => void;
   onLoginSuccess?: (studentData: HitamStudentDemographics) => void;
   initialTab?: "google" | "manual" | "admin";
+  studentRedirectTo?: string;
 }
 
 declare global {
@@ -38,7 +39,8 @@ declare global {
 export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({ 
   isOpen, 
   onClose, 
-  onLoginSuccess 
+  onLoginSuccess,
+  studentRedirectTo = "/dashboard",
 }) => {
   const navigate = useNavigate();
   const [inputVal, setInputVal] = useState("");
@@ -260,7 +262,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
     if (isAdmin) {
       window.location.href = data.redirect_url || "/assessment?admin=true";
     } else {
-      window.location.href = "/dashboard";
+      window.location.href = studentRedirectTo;
     }
   };
 
@@ -448,7 +450,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                 College Roll Number
               </label>
               <Input
-                placeholder="e.g. 24E51A66G7 or 24e51a66g7@hitam.org"
+                placeholder="Enter your roll number or college email"
                 value={inputVal}
                 onChange={(e) => {
                   setInputVal(e.target.value);

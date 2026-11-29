@@ -690,6 +690,16 @@ def dispatch_to_cdc_hitam_sync(sub_record: dict):
     to CDC HITAM webhook or tracks backend.
     Called via FastAPI BackgroundTasks to never block or delay candidate submission response.
     """
+    # Guard: skip external HTTP calls when running locally without an explicit
+    # CDC webhook URL.  This prevents spurious outbound requests during unit
+    # tests, local development, and CI runs.
+    if settings.IS_DEV and not settings.CDC_HITAM_WEBHOOK_URL:
+        logger.debug(
+            "[CDC SYNC] Skipping dispatch in dev mode — "
+            "set CDC_HITAM_WEBHOOK_URL to enable background pushes."
+        )
+        return
+
     webhook_url = settings.CDC_HITAM_WEBHOOK_URL or f"{settings.CDC_TRACKS_BACKEND_URL.rstrip('/')}/api/student/assessment-marks"
     if not webhook_url:
         logger.info("[CDC SYNC] No CDC_HITAM_WEBHOOK_URL configured; skipping background push.")

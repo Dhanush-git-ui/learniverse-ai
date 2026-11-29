@@ -50,7 +50,7 @@ async def verify_api_key(
         raise HTTPException(status_code=503, detail="Authentication is not configured")
 
     if x_api_key and hmac.compare_digest(x_api_key, active_key):
-        return x_api_key
+        return "service"
 
     # Check Bearer JWT token as valid alternative for student/admin requests
     if credentials and credentials.credentials:

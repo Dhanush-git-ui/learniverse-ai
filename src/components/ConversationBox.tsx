@@ -44,12 +44,19 @@ const ConversationBox = ({
 }: ConversationBoxProps) => {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [isLoading, setIsLoading] = useState(false);
+  const [requiresSignIn, setRequiresSignIn] = useState(false);
   const [clearedBackendHistory, setClearedBackendHistory] = useState(false);
   const [tutorMode, setTutorMode] = useState<'teacher' | 'peer' | 'both'>('teacher');
   const [disagreementData, setDisagreementData] = useState<DisagreementData | null>(null);
   const [showDisagreement, setShowDisagreement] = useState(false);
 
   const handleSendMessage = async (message: string) => {
+    const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
+    if (!headers.Authorization) {
+      setRequiresSignIn(true);
+      return;
+    }
+    setRequiresSignIn(false);
     // Add user message
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -72,7 +79,7 @@ const ConversationBox = ({
       // Call the FastAPI RAG Backend via proxy
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers,
         body: JSON.stringify({ 
           message: safeMessage,
           topic: topicName,
@@ -85,6 +92,10 @@ const ConversationBox = ({
         }),
       });
       
+      if (response.status === 401) {
+        setRequiresSignIn(true);
+        return;
+      }
       if (!response.ok) {
         throw new Error(`Server returned status code ${response.status}`);
       }
@@ -153,6 +164,7 @@ const ConversationBox = ({
 
   const handleResetConversation = () => {
     setMessages([]);
+    setRequiresSignIn(false);
     setClearedBackendHistory(true);
   };
 
@@ -178,6 +190,11 @@ const ConversationBox = ({
         <div className="mx-4 mb-3">
           <DisagreementCard data={disagreementData} onVote={(p) => console.log('Voted:', p)} />
         </div>
+      )}
+      {requiresSignIn && (
+        <p role="alert" className="px-4 py-2 text-sm text-slate-700 dark:text-slate-200">
+          Sign in with your college account to use chat.
+        </p>
       )}
       <MessageInput
         onSendMessage={handleSendMessage}

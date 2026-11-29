@@ -1,6 +1,8 @@
 import os
+import sqlite3
 import sys
 import unittest
+from contextlib import closing
 from uuid import uuid4
 from unittest.mock import MagicMock, patch
 
@@ -17,6 +19,7 @@ from fastapi import HTTPException
 from placement_assessment_system.api import (
     AutoSaveRequest,
     HeartbeatRequest,
+    SQLiteCursorAdapter,
     SubmitTestRequest,
     _assert_candidate_identity,
     _assert_session_owner,
@@ -27,11 +30,11 @@ from placement_assessment_system.api import (
     get_session_analytics,
     get_db_cursor,
     lookup_student,
-    reset_attempts,
     submit_test,
 )
 from cdc_integration import _fetch_submission_from_sources, save_to_bulk_test_table
 from placement_assessment_system import api as assessment_api
+from placement_assessment_system import multi_tenant_service
 
 
 class TestPostgresDeployability(unittest.TestCase):
@@ -301,13 +304,55 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
-    def test_reset_handler_rejects_foreign_identity_before_database_write(self):
-        db = MagicMock()
-        request = type("Reset", (), {"user_id": "STUDENT_2"})()
-        with self.assertRaises(HTTPException) as raised:
-            reset_attempts(request, User(id="STUDENT_1", email="student1@example.org", role="student"), db)
-        self.assertEqual(raised.exception.status_code, 403)
-        db.execute.assert_not_called()
+    def test_student_cannot_reset_own_attempts_and_legacy_admin_reset_is_retired(self):
+        for role, expected_code in (("student", 403), ("admin", 410)):
+            with self.subTest(role=role):
+                token = create_access_token(user_id="STUDENT_1", role=role)
+                with patch.object(assessment_api, "_get_pool") as get_pool:
+                    response = self.client.post(
+                        "/api/assessment/reset",
+                        headers={"Authorization": f"Bearer {token}"},
+                        json={"user_id": "STUDENT_1"},
+                    )
+                self.assertEqual(response.status_code, expected_code)
+                get_pool.assert_not_called()
+
+    def test_admin_reset_preserves_other_sessions_and_completed_results(self):
+        with closing(sqlite3.connect(":memory:")) as conn:
+            db = SQLiteCursorAdapter(conn)
+            multi_tenant_service.init_multi_tenant_tables(db)
+            conn.execute("CREATE TABLE fixly_test_submissions (session_id TEXT PRIMARY KEY)")
+            conn.execute("CREATE TABLE test_sessions (session_id TEXT PRIMARY KEY, answers TEXT)")
+            conn.executemany(
+                "INSERT INTO test_candidate_sessions (id, test_id, session_id, roll_number, student_name, status) VALUES (?, ?, ?, ?, 'Synthetic', 'in_progress')",
+                [("live-1", "a", "first", "STUDENT_1"), ("live-2", "b", "second", "STUDENT_1"),
+                 ("live-3", "a", "completed", "STUDENT_1"), ("live-4", "a", "other", "STUDENT_2")],
+            )
+            conn.executemany("INSERT INTO test_rosters (id, test_id, full_name, roll_number, attempt_status) VALUES (?, ?, 'Synthetic', 'STUDENT_1', 'IN_PROGRESS')", [("a-roster", "a"), ("b-roster", "b")])
+            conn.execute("INSERT INTO test_sessions VALUES ('first', 'saved-answer')")
+            conn.execute("INSERT INTO fixly_test_submissions VALUES ('completed')")
+
+            for test_id, session_id in (("b", "first"), ("a", "completed")):
+                with self.assertRaises(HTTPException) as raised:
+                    multi_tenant_service.reset_candidate_session(db, test_id, "STUDENT_1", session_id)
+                self.assertEqual(raised.exception.status_code, 409)
+            multi_tenant_service.reset_candidate_session(db, "a", "STUDENT_1", "first")
+
+            self.assertEqual(conn.execute("SELECT session_id FROM test_candidate_sessions ORDER BY session_id").fetchall(), [("completed",), ("other",), ("second",)])
+            self.assertEqual(conn.execute("SELECT answers FROM test_sessions").fetchall(), [("saved-answer",)])
+            self.assertEqual(conn.execute("SELECT session_id FROM fixly_test_submissions").fetchall(), [("completed",)])
+            self.assertEqual(conn.execute("SELECT attempt_status FROM test_rosters WHERE test_id = 'b'").fetchone(), ("IN_PROGRESS",))
+
+    def test_student_assignment_lookup_requires_the_canonical_roster_roll(self):
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.row_factory = sqlite3.Row
+            db = SQLiteCursorAdapter(conn)
+            multi_tenant_service.init_multi_tenant_tables(db)
+            conn.execute("INSERT INTO assessment_tests (id, company_id, test_name, role_track, start_time, end_time) VALUES ('drive', 'company', 'Synthetic drive', 'Engineering', '2026-01-01', '2026-12-31')")
+            conn.execute("INSERT INTO test_rosters (id, test_id, full_name, roll_number) VALUES ('roster', 'drive', 'Other synthetic candidate', 'TESTE0001')")
+            user = User(id="TEST0001", email="student@example.org", role="student")
+            result = assessment_api.lookup_candidate(user.email, user, db)
+            self.assertFalse(result["found"])
 
     def test_candidate_identity_uses_canonical_token_subject_only(self):
         _assert_candidate_identity(
@@ -424,7 +469,12 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             "email": "student@example.org",
             "phone": "5550100",
         }]):
-            response = lookup_student("STUDENT_1", User(id="STUDENT_1", email="student@example.org", role="student"))
+            user = User(id="STUDENT_1", email="student@example.org", role="student")
+            response = lookup_student("STUDENT_1", user)
+            self.assertEqual(lookup_student("STUDENT@EXAMPLE.ORG", user), response)
+            with self.assertRaises(HTTPException) as raised:
+                lookup_student("different@example.org", user)
+            self.assertEqual(raised.exception.status_code, 403)
         self.assertEqual(set(response["student"]), {"roll_number", "name", "branch", "role"})
 
     def test_production_database_failure_does_not_fall_back_to_sqlite(self):
@@ -476,7 +526,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         headers = {"Authorization": f"Bearer {token}"}
         calls = (
             ("/api/assessment/admin/tests", {"company_name": "Synthetic", "test_name": "Synthetic Test", "start_time": "2026-10-15T00:00:00Z", "end_time": "2026-10-16T00:00:00Z"}),
-            ("/api/assessment/admin/tests/test-1/candidate-reset", {"roll_number": "STUDENT_2"}),
+            ("/api/assessment/admin/tests/test-1/candidate-reset", {"roll_number": "STUDENT_2", "session_id": "test-session"}),
             ("/api/assessment/admin/tests/test-1/bulk-assign", {"emails_or_rolls": ["STUDENT_2"]}),
         )
         for path, body in calls:

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import ConversationBox from '../components/ConversationBox';
 import { Topic, Question } from '../models/Topic';
@@ -49,5 +49,20 @@ describe('ConversationBox Component', () => {
 
     // Verify teacher message is rendered
     expect(screen.getByText('Hello Student! Let us learn AVL Trees.')).toBeInTheDocument();
+  });
+
+  it('asks an unsigned-in student to sign in before sending a message', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      render(<ConversationBox topic={mockTopic} />);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Ask Socratic Chat' }), {
+        target: { value: 'How do AVL rotations work?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send question' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Sign in with your college account');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

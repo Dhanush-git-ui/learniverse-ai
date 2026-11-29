@@ -6,6 +6,8 @@ import re
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Any
 
+from fastapi import HTTPException
+
 def init_multi_tenant_tables(db):
     """Creates the multi-tenant tables in PostgreSQL or SQLite if they do not exist."""
     # 1. Startup Companies
@@ -328,7 +330,7 @@ def get_all_tests_catalog(db) -> Dict[str, Any]:
     }
 
 
-def lookup_candidate_assessment(db, identifier: str) -> Dict[str, Any]:
+def lookup_candidate_assessment(db, identifier: str, *, exact_roll: bool = False) -> Dict[str, Any]:
     """Finds active test for a candidate via Roll Number or Email with smart formatting tolerance."""
     init_multi_tenant_tables(db)
     raw = (identifier or "").strip().upper()
@@ -336,8 +338,7 @@ def lookup_candidate_assessment(db, identifier: str) -> Dict[str, Any]:
     if not clean:
         return {"found": False, "message": "Please enter a valid Roll Number or Email."}
 
-    # Query all rosters
-    db.execute("""
+    query = """
         SELECT r.*, t.id as test_id, t.test_name, t.role_track, t.start_time, t.end_time,
                t.duration_minutes, t.total_marks, t.status as test_status, t.is_active,
                c.name as company_name, c.logo_url as company_logo
@@ -345,8 +346,12 @@ def lookup_candidate_assessment(db, identifier: str) -> Dict[str, Any]:
         JOIN assessment_tests t ON r.test_id = t.id
         LEFT JOIN startup_companies c ON t.company_id = c.id
         WHERE t.is_active = 1
-        ORDER BY t.start_time DESC;
-    """)
+    """
+    params = ()
+    if exact_roll:
+        query += " AND UPPER(TRIM(r.roll_number)) = %s"
+        params = (raw,)
+    db.execute(query + " ORDER BY t.start_time DESC;", params)
     rows = [dict(r) for r in (db.fetchall() or [])]
 
     matched_candidate = None
@@ -356,7 +361,7 @@ def lookup_candidate_assessment(db, identifier: str) -> Dict[str, Any]:
         r_name = str(item.get("full_name", "")).strip().lower()
 
         # 1. Exact clean roll or email match
-        if clean == r_clean or raw.lower() == r_email:
+        if exact_roll or clean == r_clean or raw.lower() == r_email:
             matched_candidate = item
             break
         # 2. Tolerant missing 'E'
@@ -506,6 +511,7 @@ def get_test_live_monitor(db, test_id: str) -> Dict[str, Any]:
                 "branch": r.get("branch", "CSE"),
                 "email": r.get("email"),
                 "status": "IN_PROGRESS",
+                "session_id": sess.get("session_id"),
                 "started_at": str(sess.get("started_at")),
                 "last_heartbeat": str(sess.get("last_heartbeat")),
                 "violations": sess.get("violations_count", 0),
@@ -617,31 +623,32 @@ def create_assessment_test(db, payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def reset_candidate_session(db, test_id: str, roll_number: str) -> Dict[str, Any]:
-    """Allows admin to reset a candidate's session for an unexpected freeze/disconnection."""
+def reset_candidate_session(db, test_id: str, roll_number: str, session_id: str) -> Dict[str, Any]:
+    """Clear a stale monitoring entry while preserving attempt answers and grades."""
     roll = roll_number.strip().upper()
-    # 1. Clear session
     db.execute("""
         DELETE FROM test_candidate_sessions
-        WHERE roll_number = %s;
-    """, (roll,))
+        WHERE test_id = %s AND roll_number = %s AND session_id = %s AND status = 'in_progress'
+          AND NOT EXISTS (
+              SELECT 1 FROM fixly_test_submissions WHERE session_id = %s
+          );
+    """, (test_id, roll, session_id, session_id))
+    if db.rowcount == 0:
+        raise HTTPException(status_code=409, detail="This session is no longer active. Refresh the monitor.")
 
-    # 2. Reset roster status
     db.execute("""
         UPDATE test_rosters
         SET attempt_status = 'NOT_ATTEMPTED'
-        WHERE roll_number = %s;
-    """, (roll,))
-
-    # 3. If there was a submission, also delete or invalidate it so candidate can start afresh
-    db.execute("""
-        DELETE FROM fixly_test_submissions
-        WHERE roll_number = %s;
-    """, (roll,))
+        WHERE test_id = %s AND roll_number = %s AND attempt_status = 'IN_PROGRESS'
+          AND NOT EXISTS (
+              SELECT 1 FROM test_candidate_sessions
+              WHERE test_id = %s AND roll_number = %s AND status = 'in_progress'
+          );
+    """, (test_id, roll, test_id, roll))
 
     return {
         "status": "success",
-        "message": f"Session and attempt state for candidate {roll} have been successfully reset."
+        "message": "The live monitoring session was cleared. Saved answers remain available."
     }
 
 

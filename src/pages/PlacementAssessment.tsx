@@ -6,8 +6,56 @@ import Editor from '@monaco-editor/react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
-import { lookupStudentLocally } from '@/data/studentsRoster';
+import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import AdminAssessmentHub from './AdminAssessmentHub';
+
+type CodingSubmissions = Record<string, {
+  passed_cases: number;
+  total_cases: number;
+  runtime?: string;
+  code?: string;
+  language?: string;
+}>;
+
+interface AssessmentDraft {
+  answers: Record<string, string>;
+  coding_submissions: CodingSubmissions;
+}
+
+interface AssessmentResult {
+  assessment_status: 'completed' | 'disqualified' | 'auto_submitted';
+  violation_count: number;
+  score: Record<string, number>;
+  report: Record<string, unknown>[];
+}
+
+interface ActiveAttempt {
+  has_active_session: true;
+  attempt_id: string;
+  deadline_at: string;
+  server_time: string;
+  questions: Question[];
+  student_name?: string;
+  roll_number: string;
+  role: string;
+  saved_answers: AssessmentDraft['answers'];
+  saved_coding_submissions: CodingSubmissions;
+  draft_revision: number;
+  violation_count: number;
+}
+
+function readAttemptStorage(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function writeAttemptStorage(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // The server remains the source of truth when browser storage is unavailable.
+  }
+}
 
 interface Question {
   id: string;
@@ -253,7 +301,11 @@ export default function PlacementAssessment() {
   const [answers, setAnswers] = useState<Record<string, string>>({}); // { question_id: option_or_code }
   const [markedForReview, setMarkedForReview] = useState<Record<string, boolean>>({});
   const [visited, setVisited] = useState<Record<string, boolean>>({});
-  const [timeLeft, setTimeLeft] = useState<number>(7200); // 2 hours
+  const [timeLeft, setTimeLeft] = useState(0);
+  const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
+  const timeExpired = deadlineMs !== null && timeLeft === 0;
+  const [draftMessage, setDraftMessage] = useState('Changes will be saved during the exam.');
+  const [assessmentStatus, setAssessmentStatus] = useState<AssessmentResult['assessment_status'] | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
@@ -265,7 +317,7 @@ export default function PlacementAssessment() {
   const [runningCode, setRunningCode] = useState<boolean>(false);
   const [submittingCode, setSubmittingCode] = useState<boolean>(false);
   // Per-question coding submission results (passed_cases / total_cases)
-  const [codingSubmissions, setCodingSubmissions] = useState<Record<string, { passed_cases: number; total_cases: number; runtime?: string; code?: string }>>({});
+  const [codingSubmissions, setCodingSubmissions] = useState<CodingSubmissions>({});
   const [dualScreenWarning, setDualScreenWarning] = useState<boolean>(false);
   
   // Hints state
@@ -280,6 +332,7 @@ export default function PlacementAssessment() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
 
   // [FIX] Restore camera stream to newly mounted video element when step transitions
   useEffect(() => {
@@ -297,58 +350,9 @@ export default function PlacementAssessment() {
   const [rollNumberError, setRollNumberError] = useState<string | null>(null);
   const [branch, setBranch] = useState<string>('CSE');
   const [isCandidateVerified, setIsCandidateVerified] = useState<boolean>(false);
-
-  // Reactive lookup for role and branch when rollNumber changes (Candidate name is not auto-synced)
-  useEffect(() => {
-    const raw = (rollNumber || '').trim();
-    if (!raw || raw.length < 4) {
-      setAssignedRole(null);
-      setIsCandidateVerified(false);
-      return;
-    }
-
-    const match = lookupStudentLocally(raw);
-    if (match) {
-      setAssignedRole(match.role);
-      setIsCandidateVerified(true);
-      if (rollNumberError) setRollNumberError(null);
-      if (match.branch) {
-        const b = match.branch.toLowerCase();
-        if (b.includes('aiml') || b.includes('ai') || b.includes('ds') || b.includes('csd') || b.includes('csm')) setBranch('AI_DS');
-        else if (b.includes('it')) setBranch('IT');
-        else if (b.includes('ece')) setBranch('ECE');
-        else if (b.includes('eee')) setBranch('EEE');
-        else if (b.includes('mech')) setBranch('MECH');
-        else setBranch('CSE');
-      }
-    } else if (raw.length >= 6) {
-      // Fallback to backend API
-      const controller = new AbortController();
-      fetch(`/api/assessment/student-lookup?roll_number=${encodeURIComponent(raw)}`, {
-        signal: controller.signal,
-        headers: getAuthHeaders()
-      })
-        .then(r => r.json())
-        .then(data => {
-          if (data && data.found && data.student) {
-            setAssignedRole(data.student.role);
-            setIsCandidateVerified(true);
-            if (rollNumberError) setRollNumberError(null);
-            if (data.student.branch) {
-              const b = data.student.branch.toLowerCase();
-              if (b.includes('aiml') || b.includes('ai') || b.includes('ds') || b.includes('csd') || b.includes('csm')) setBranch('AI_DS');
-              else if (b.includes('it')) setBranch('IT');
-              else if (b.includes('ece')) setBranch('ECE');
-              else if (b.includes('eee')) setBranch('EEE');
-              else if (b.includes('mech')) setBranch('MECH');
-              else setBranch('CSE');
-            }
-          }
-        })
-        .catch(() => {});
-      return () => controller.abort();
-    }
-  }, [rollNumber]);
+  const [showCandidateLogin, setShowCandidateLogin] = useState(false);
+  const candidateLookupRef = useRef<AbortController | null>(null);
+  useEffect(() => () => candidateLookupRef.current?.abort(), []);
 
   // Candidate Assessment Feedback Form State
   const [showFeedbackModal, setShowFeedbackModal] = useState<boolean>(false);
@@ -844,9 +848,8 @@ export default function PlacementAssessment() {
     }
   };
 
-  // Reset a candidate's session for emergency re-entry
-  const handleResetCandidate = async (roll: string) => {
-    if (!confirm(`Are you sure you want to reset the session for candidate ${roll}? This clears any active lock and lets them start cleanly.`)) {
+  const handleResetCandidate = async (roll: string, sessionId: string) => {
+    if (!confirm(`Clear the live monitoring entry for ${roll}? Saved answers and results will be kept.`)) {
       return;
     }
     setResettingCandidateRoll(roll);
@@ -854,12 +857,13 @@ export default function PlacementAssessment() {
       const res = await fetch(`/api/assessment/admin/tests/${encodeURIComponent(activeMonitorTestId)}/candidate-reset`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ roll_number: roll })
+        body: JSON.stringify({ roll_number: roll, session_id: sessionId })
       });
       if (res.ok) {
         await fetchLiveMonitor(activeMonitorTestId);
       } else {
-        alert("Failed to reset candidate session.");
+        const data = await res.json().catch(() => ({}));
+        alert(typeof data.detail === 'string' ? data.detail : 'Could not clear the live monitoring entry.');
       }
     } catch (e) {
       console.error("Candidate reset failed:", e);
@@ -983,39 +987,61 @@ export default function PlacementAssessment() {
   // Dynamic candidate lookup by Roll Number or Email
   const performCandidateLookup = async (identifier: string) => {
     const clean = identifier.trim();
-    if (!clean || clean.length < 3) {
-      setCandidateLookupResult(null);
-      setLookupError(null);
+    if (clean.length < 3) return;
+    const headers = getAuthHeaders();
+    if (!headers.Authorization) {
+      setLookupError('Sign in with your college account to verify your identity.');
       return;
     }
+    candidateLookupRef.current?.abort();
+    const controller = new AbortController();
+    candidateLookupRef.current = controller;
     setLookupLoading(true);
     setLookupError(null);
     try {
-      const res = await fetch(`/api/assessment/lookup-candidate?identifier=${encodeURIComponent(clean)}`, {
-        headers: getAuthHeaders()
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.found) {
-          setCandidateLookupResult(data);
-          // Do not overwrite candidate full name - student enters and owns their own name
-          setRollNumber(data.candidate.roll_number);
-          if (data.candidate.assigned_role) {
-            setAssignedRole(data.candidate.assigned_role);
-          }
-          if (data.candidate.branch) {
-            setBranch(data.candidate.branch);
-          }
-          setIsCandidateVerified(true);
-        } else {
-          setCandidateLookupResult(null);
-          setLookupError(data.message || "Candidate record not found in active roster.");
-        }
+      const options = { headers, signal: controller.signal };
+      const encoded = encodeURIComponent(clean);
+      const response = await fetch(`/api/assessment/student-lookup?roll_number=${encoded}`, options);
+      if (response.status === 401 || response.status === 403) {
+        setLookupError(response.status === 401
+          ? 'Sign in again to verify your identity.'
+          : 'Use the roll number or email linked to your college account.');
+        if (response.status === 401) setShowCandidateLogin(true);
+        return;
       }
-    } catch (err) {
-      console.warn("Lookup failed:", err);
+      if (!response.ok) throw new Error('Candidate verification is unavailable.');
+      const { student } = await response.json();
+      if (controller.signal.aborted) return;
+      if (!student) {
+        setLookupError('Your college account was not found in the student roster.');
+        return;
+      }
+      setRollNumber(student.roll_number);
+      setRollNumberError(null);
+      setAssignedRole(student.role || null);
+      setIsCandidateVerified(true);
+      const rosterBranch = student.branch?.toLowerCase() || '';
+      if (/aiml|ai|ds|csd|csm/.test(rosterBranch)) setBranch('AI_DS');
+      else if (rosterBranch.includes('it')) setBranch('IT');
+      else if (rosterBranch.includes('ece')) setBranch('ECE');
+      else if (rosterBranch.includes('eee')) setBranch('EEE');
+      else if (rosterBranch.includes('mech')) setBranch('MECH');
+      else if (rosterBranch) setBranch('CSE');
+
+      const assignment = await fetch(`/api/assessment/lookup-candidate?identifier=${encodeURIComponent(student.roll_number)}`, options);
+      if (assignment.ok) {
+        const data = await assignment.json();
+        if (!controller.signal.aborted && data.found) setCandidateLookupResult(data);
+      }
+    } catch {
+      if (!controller.signal.aborted && candidateLookupRef.current === controller) {
+        setLookupError('Candidate lookup is unavailable. Please try again.');
+      }
     } finally {
-      setLookupLoading(false);
+      if (candidateLookupRef.current === controller) {
+        candidateLookupRef.current = null;
+        setLookupLoading(false);
+      }
     }
   };
 
@@ -1126,201 +1152,83 @@ export default function PlacementAssessment() {
     return pattern.test(cleaned);
   };
 
-  const startAssessmentSession = async (rollToUse?: string, nameToUse?: string): Promise<boolean> => {
-    const rawRoll = rollToUse !== undefined ? rollToUse : rollNumber;
-    const cleanRoll = rawRoll.trim().toUpperCase();
-    const rawName = nameToUse !== undefined ? nameToUse : studentName;
-    const cleanName = rawName.trim();
-    
-    let hasErr = false;
-    if (!cleanRoll) {
-      setRollNumberError("Please enter your Roll Number before starting.");
-      hasErr = true;
-    } else if (!validateRollNumber(cleanRoll)) {
-      setRollNumberError("Invalid Roll Number format. Expected format e.g.: 23E51A0561, 24E51A66E1");
-      hasErr = true;
-    } else {
-      setRollNumberError(null);
-    }
-
-    if (!cleanName) {
-      setStudentNameError("Please enter your Full Name before starting.");
-      hasErr = true;
-    } else {
-      setStudentNameError(null);
-    }
-
-    if (hasErr) return false;
-    
-    setLoadingQuestions(true);
-    setErrorMsg(null);
-    
-    localStorage.setItem('learniverse_roll_number', cleanRoll);
-    localStorage.setItem('learniverse_student_name', cleanName);
-    localStorage.setItem('learniverse_student_branch', branch);
-    localStorage.setItem('learniverse_assessment_user_id', cleanRoll);
-    try {
-      const existingStudent = localStorage.getItem('learniverse_student');
-      if (!existingStudent) {
-        localStorage.setItem('learniverse_student', JSON.stringify({
-          roll_number: cleanRoll,
-          rollNumber: cleanRoll,
-          name: cleanName,
-          branch: branch || 'Computer Science & Engineering'
-        }));
-      }
-    } catch {
-      // ignore
-    }
-
-    // Official assessments must be created and served by the backend. Never fall
-    // back to an answer-bearing question bank shipped in the browser bundle.
-    const roleToUse = 'Campus Placement Assessment';
-    setAttemptId(null);
-    setQuestions([]);
-    setSubmissionError(null);
-
-    // 2. Fast server sync with 2000ms max timeout (prevents cold-start freezing)
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    try {
-      const controller = new AbortController();
-      timeoutId = setTimeout(() => controller.abort(), 2000);
-
-      const response = await fetch('/api/assessment/start', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...getAuthHeaders(),
-          'X-Roll-Number': cleanRoll
-        },
-        body: JSON.stringify({
-          roll_number: cleanRoll,
-          user_id: cleanRoll,
-          student_name: cleanName,
-          branch: branch,
-          year: "4th Year",
-          browser_info: {
-            user_agent: navigator.userAgent,
-            screen_resolution: `${window.screen.width}x${window.screen.height}`,
-            platform: navigator.platform
-          }
-        }),
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.detail || 'The assessment service could not start your attempt. Please try again.');
-      }
-      const data = await response.json();
-      if (!data.attempt_id || !Array.isArray(data.questions) || data.questions.length === 0) {
-        throw new Error('The assessment service returned an invalid attempt. Please try again.');
-      }
-
-      setAttemptId(data.attempt_id);
-      setQuestions(data.questions);
-      setAssignedRole(data.role || roleToUse);
-      if (data.student_name) setStudentName(data.student_name);
-      if (data.saved_answers && Object.keys(data.saved_answers).length > 0) {
-        setAnswers(data.saved_answers);
-      }
-      if (typeof data.duration === 'number' && data.duration > 0) {
-        setTimeLeft(data.duration);
-      }
-      return true;
-    } catch (e) {
-      const message = e instanceof Error && e.name === 'AbortError'
-        ? 'The assessment service took too long to respond. Your attempt was not started; please retry.'
-        : (e instanceof Error ? e.message : 'The assessment service is unavailable. Please retry.');
-      setErrorMsg(message);
-      return false;
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-      setLoadingQuestions(false);
-    }
-  };
-
-
-
-  // Save draft answers to localStorage on change and periodically push to backend /api/assessment/autosave
-  useEffect(() => {
-    if (attemptId && Object.keys(answers).length > 0) {
-      localStorage.setItem(`draft_answers_${attemptId}`, JSON.stringify(answers));
-    }
-  }, [answers, attemptId]);
-
-  // Periodic 30-second server auto-save sync
-  useEffect(() => {
-    if (step !== 'test' || !attemptId) return;
-
-    const autoSaveInterval = setInterval(() => {
-      if (Object.keys(answersRef.current).length > 0) {
-        fetch('/api/assessment/autosave', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...getAuthHeaders(),
-            'X-Roll-Number': rollNumber
-          },
-          body: JSON.stringify({
-            attempt_id: attemptIdRef.current || attemptId,
-            answers: answersRef.current,
-            coding_submissions: codingSubmissions
-          })
-        }).catch(err => console.error("Periodic auto-save error:", err));
-      }
-    }, 30000);
-
-    return () => clearInterval(autoSaveInterval);
-  }, [step, attemptId, codingSubmissions]);
-
-  const handleResetAttempts = async () => {
-    setErrorMsg(null);
-    setLoadingQuestions(true);
-    const userId = localStorage.getItem('learniverse_assessment_user_id') || rollNumber;
-    if (!userId) {
-      setLoadingQuestions(false);
+  const prepareAssessment = () => {
+    if (!getAuthToken()) {
+      setShowCandidateLogin(true);
       return;
     }
-    
-    try {
-      const response = await fetch('/api/assessment/reset', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ user_id: userId })
-      });
-      
-      if (response.ok) {
-        localStorage.removeItem('learniverse_assessment_user_id');
-        localStorage.removeItem('learniverse_roll_number');
-        window.location.reload();
-      } else {
-        const errData = await response.json().catch(() => ({}));
-        setErrorMsg(errData.detail || 'Failed to reset attempts. Please contact support.');
-      }
-    } catch (e) {
-      console.error("Failed to reset attempts", e);
-      setErrorMsg("Failed to connect to the server to reset attempts.");
-    } finally {
-      setLoadingQuestions(false);
+    const validRoll = validateRollNumber(rollNumber);
+    const validName = Boolean(studentName.trim());
+    setRollNumberError(validRoll ? null : 'Enter a valid roll number.');
+    setStudentNameError(validName ? null : 'Enter your full name.');
+    if (validRoll && validName) {
+      setErrorMsg(null);
+      setStep('instructions');
     }
   };
 
-  // Timer countdown hook
-  useEffect(() => {
-    if (step !== 'test' || isPaused) return;
-    const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleAutoSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [step, isPaused]);
+  const startingRef = useRef(false);
+  const requestedAttemptRef = useRef<{ roll: string; id: string } | null>(null);
 
+  const startAssessmentSession = async () => {
+    if (startingRef.current) return;
+    const roll = rollNumber.trim().toUpperCase();
+    const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
+    if (!headers.Authorization) {
+      setErrorMsg('Your sign-in expired. Return to setup to sign in and recover your attempt.');
+      return;
+    }
+
+    startingRef.current = true;
+    setLoadingQuestions(true);
+    setErrorMsg(null);
+    try {
+      if (requestedAttemptRef.current?.roll !== roll) {
+        requestedAttemptRef.current = {
+          roll,
+          id: readAttemptStorage(`learniverse_attempt_${roll}`) || crypto.randomUUID(),
+        };
+      }
+      const id = requestedAttemptRef.current.id;
+      writeAttemptStorage(`learniverse_attempt_${roll}`, id);
+      const response = await fetch('/api/assessment/start', {
+        method: 'POST',
+        headers,
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          attempt_id: id,
+          roll_number: roll,
+          student_name: studentName.trim(),
+          branch,
+          year: '4th Year',
+          browser_info: { user_agent: navigator.userAgent },
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) throw new Error('Your sign-in expired. Return to setup to sign in again.');
+      if (!response.ok) throw new Error(data.detail || 'The assessment could not start. Please retry.');
+      if (data.result) {
+        attemptIdRef.current = data.attempt_id;
+        setAttemptId(data.attempt_id);
+        showAssessmentResult(data.result);
+        return;
+      }
+      applyAttempt(data, true);
+      setStep('test');
+      if (isDualScreen()) {
+        setDualScreenWarning(true);
+        void recordViolation('dual_screen', 'Dual-monitor setup detected at fullscreen gate');
+      }
+    } catch (error) {
+      const errorName = error instanceof Error || error instanceof DOMException ? error.name : '';
+      setErrorMsg(errorName === 'TimeoutError' || errorName === 'AbortError'
+        ? 'The service did not confirm the start. Retry to continue the same attempt.'
+        : error instanceof Error ? error.message : 'The assessment service is unavailable.');
+    } finally {
+      startingRef.current = false;
+      setLoadingQuestions(false);
+    }
+  };
 
 
   // Keyboard navigation & option selection hook
@@ -1440,89 +1348,230 @@ export default function PlacementAssessment() {
     }
   }
 
-  // Handle auto-submit on violations limit or timeout
   const isSubmittingRef = useRef(false);
   const attemptIdRef = useRef(attemptId);
   const questionsRef = useRef(questions);
   const answersRef = useRef(answers);
-  
+  const codingRef = useRef(codingSubmissions);
+  const languageRef = useRef(selectedLang);
+  const draftRevisionRef = useRef(0);
+  const savedDraftRef = useRef('');
+  const savingDraftRef = useRef<Promise<void> | null>(null);
+  const resultReceivedRef = useRef(false);
+  const autoSubmitAttemptRef = useRef<string | null>(null);
+
   useEffect(() => {
     attemptIdRef.current = attemptId;
     questionsRef.current = questions;
     answersRef.current = answers;
-  }, [attemptId, questions, answers]);
+    codingRef.current = codingSubmissions;
+    languageRef.current = selectedLang;
+  }, [attemptId, questions, answers, codingSubmissions, selectedLang]);
 
-  function handleAutoSubmit() {
-    submitAssessment(true, attemptIdRef.current, questionsRef.current, answersRef.current);
+  function updateDeadline(snapshot: ActiveAttempt) {
+    const durationMs = Date.parse(snapshot.deadline_at) - Date.parse(snapshot.server_time);
+    if (!Number.isFinite(durationMs)) throw new Error('The assessment returned an invalid deadline.');
+    setDeadlineMs(performance.now() + durationMs);
+    setTimeLeft(Math.max(0, Math.ceil(durationMs / 1000)));
   }
 
-  // Submit test to API
-  async function submitAssessment(isAuto = false, _attemptId = attemptId, _questions = questions, _answers = answers) {
-    if (!_attemptId || isSubmittingRef.current) return;
+  function applyAttempt(snapshot: ActiveAttempt, allowLocalDraft: boolean) {
+    if (!snapshot.attempt_id || !snapshot.questions?.length) throw new Error('The assessment did not return a valid attempt.');
+    updateDeadline(snapshot);
+    const id = snapshot.attempt_id;
+    const revision = snapshot.draft_revision;
+    const serverDraft: AssessmentDraft = {
+      answers: snapshot.saved_answers,
+      coding_submissions: snapshot.saved_coding_submissions,
+    };
+    let draft = serverDraft;
+    if (allowLocalDraft) {
+      try {
+        const local = JSON.parse(readAttemptStorage(`draft_answers_${id}`) || 'null');
+        if (local?.draft_revision === revision && local.answers && local.coding_submissions) {
+          draft = { answers: local.answers, coding_submissions: local.coding_submissions };
+        } else if (local && revision === 0 && !Object.keys(serverDraft.answers).length
+            && Object.values(local).every(value => typeof value === 'string')) {
+          draft = { ...serverDraft, answers: local };
+        }
+      } catch {
+        // A malformed local draft can be recovered from the server snapshot.
+      }
+    }
+
+    attemptIdRef.current = id;
+    questionsRef.current = snapshot.questions;
+    answersRef.current = draft.answers;
+    codingRef.current = draft.coding_submissions;
+    draftRevisionRef.current = revision;
+    savedDraftRef.current = JSON.stringify(serverDraft);
+    requestedAttemptRef.current = { roll: snapshot.roll_number, id };
+    writeAttemptStorage(`learniverse_attempt_${snapshot.roll_number}`, id);
+    setAttemptId(id);
+    setRollNumber(snapshot.roll_number);
+    setQuestions(snapshot.questions);
+    setAnswers(draft.answers);
+    setCodingSubmissions(draft.coding_submissions);
+    const savedLanguage = Object.values(draft.coding_submissions).find(item => item.language)?.language;
+    if (savedLanguage) setSelectedLang(savedLanguage);
+    setAssignedRole(snapshot.role);
+    setViolations(snapshot.violation_count);
+    if (snapshot.student_name) setStudentName(snapshot.student_name);
+    if (allowLocalDraft) {
+      setCurrentIdx(0);
+      setActiveSection(snapshot.questions[0].category as typeof activeSection);
+      setDraftMessage(draft === serverDraft ? 'Draft recovered from the server.' : 'Local changes are waiting to sync.');
+    }
+  }
+
+  function showAssessmentResult(result: AssessmentResult) {
+    if (resultReceivedRef.current) return;
+    resultReceivedRef.current = true;
+    setResultsData(result.score);
+    setReportData(result.report || []);
+    setAssessmentStatus(result.assessment_status);
+    setViolations(result.violation_count);
+    setSubmissionError(null);
+    setStep('score');
+    setShowFeedbackModal(true);
+    setShowSubmitModal(false);
+    if (attemptIdRef.current) writeAttemptStorage(`draft_answers_${attemptIdRef.current}`, null);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }
+
+  function currentDraft(): AssessmentDraft {
+    return { answers: answersRef.current, coding_submissions: codingRef.current };
+  }
+
+  function rememberDraft(id: string) {
+    writeAttemptStorage(`draft_answers_${id}`, JSON.stringify({
+      ...currentDraft(), draft_revision: draftRevisionRef.current,
+    }));
+  }
+
+  useEffect(() => {
+    if (step !== 'test' || !attemptId || resultReceivedRef.current) return;
+    const draft = { answers, coding_submissions: codingSubmissions };
+    writeAttemptStorage(
+      `draft_answers_${attemptId}`,
+      JSON.stringify({ ...draft, draft_revision: draftRevisionRef.current }),
+    );
+    if (JSON.stringify(draft) !== savedDraftRef.current) setDraftMessage('Changes are waiting to sync.');
+  }, [step, attemptId, answers, codingSubmissions]);
+
+  async function recoverServerAttempt(id: string, roll: string) {
+    const response = await fetch('/api/assessment/resume', {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ user_id: roll, attempt_id: id }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Could not recover the assessment. Try again.');
+    if (data.result) {
+      showAssessmentResult(data.result);
+    } else if (data.has_active_session) {
+      if (data.draft_revision > draftRevisionRef.current) {
+        applyAttempt(data, false);
+        setDraftMessage('A newer server draft was restored. Review your answers before continuing.');
+      } else {
+        updateDeadline(data);
+      }
+    } else {
+      throw new Error('The server could not find this attempt.');
+    }
+  }
+
+  async function saveDraft(id: string, roll: string) {
+    if (savingDraftRef.current || isSubmittingRef.current || resultReceivedRef.current || !navigator.onLine) return;
+    const draft = currentDraft();
+    const fingerprint = JSON.stringify(draft);
+    if (fingerprint === savedDraftRef.current) return;
+    const request = (async () => {
+      try {
+        const response = await fetch('/api/assessment/autosave', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          signal: AbortSignal.timeout(10000),
+          body: JSON.stringify({ ...draft, attempt_id: id, draft_revision: draftRevisionRef.current }),
+        });
+        if (resultReceivedRef.current || attemptIdRef.current !== id) return;
+        if (response.status === 409) {
+          await recoverServerAttempt(id, roll);
+          return;
+        }
+        if (!response.ok) throw new Error('Save was not confirmed');
+        const data = await response.json();
+        if (resultReceivedRef.current || attemptIdRef.current !== id) return;
+        draftRevisionRef.current = data.draft_revision;
+        savedDraftRef.current = fingerprint;
+        rememberDraft(id);
+        setDraftMessage(fingerprint === JSON.stringify(currentDraft()) ? 'Draft saved.' : 'New changes are waiting to sync.');
+      } catch {
+        if (!resultReceivedRef.current) setDraftMessage('Save not confirmed. Keep this tab open to retry.');
+      }
+    })();
+    savingDraftRef.current = request;
+    try {
+      await request;
+    } finally {
+      savingDraftRef.current = null;
+    }
+  }
+
+  async function submitAssessment() {
+    const id = attemptIdRef.current;
+    if (!id || isSubmittingRef.current || resultReceivedRef.current) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
+    setShowSubmitModal(false);
     setSubmissionError(null);
-    
-    // Separate coding answers from MCQ answers
-    const mcqAnswers: Record<string, string> = {};
-    const codingSubmissionsPayload: Record<string, any> = {};
-
-    _questions.forEach((q) => {
-      const ans = _answers[q.id] || '';
-      if (q.category === 'Coding') {
-        const sub = codingSubmissions[q.id];
-        codingSubmissionsPayload[q.id] = {
-          code: ans,
-          language: selectedLang,
-          passed_cases: sub ? sub.passed_cases : (ans.trim() !== '' && !ans.includes('# Write your solution here') && !ans.includes('// Write your solution here') ? 1 : 0),
-          total_cases: sub ? sub.total_cases : 1
-        };
-      } else {
-        mcqAnswers[q.id] = ans;
-      }
-    });
-
-    // ── Calculate final question elapsed time ──────────────────────────────
-    const finalQId = activeQuestionIdRef.current;
-    const finalElapsed = finalQId ? Math.max(1, Math.round((Date.now() - questionStartTimeRef.current) / 1000)) : 0;
-    const updatedTimeSpent = finalQId ? { ...timeSpent, [finalQId]: (timeSpent[finalQId] || 0) + finalElapsed } : timeSpent;
-
     try {
+      const intendedDraft = JSON.stringify(currentDraft());
+      await savingDraftRef.current;
+      if (resultReceivedRef.current) return;
+      if (intendedDraft !== JSON.stringify(currentDraft()) && timeLeft > 0) {
+        throw new Error('Your draft changed while preparing submission. Review your answers and submit again.');
+      }
+      const { answers: draftAnswers, coding_submissions: draftCoding } = currentDraft();
+      const mcqAnswers = { ...draftAnswers };
+      const coding = { ...draftCoding };
+      for (const question of questionsRef.current) {
+        if (question.category === 'Coding') {
+          const previous = coding[question.id];
+          coding[question.id] = {
+            ...previous,
+            passed_cases: previous?.passed_cases ?? 0,
+            total_cases: previous?.total_cases ?? 0,
+            code: draftAnswers[question.id] ?? previous?.code ?? '',
+            language: previous?.language || languageRef.current,
+          };
+          delete mcqAnswers[question.id];
+        }
+      }
       const response = await fetch('/api/assessment/submit', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        signal: AbortSignal.timeout(20000),
         body: JSON.stringify({
-          attempt_id: _attemptId,
+          attempt_id: id,
+          draft_revision: draftRevisionRef.current,
           answers: mcqAnswers,
-          coding_submissions: codingSubmissionsPayload,
-          time_spent: updatedTimeSpent
-        })
+          coding_submissions: coding,
+        }),
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        await recoverServerAttempt(id, rollNumber);
+        if (!resultReceivedRef.current) throw new Error(data.detail || 'Review the recovered draft and retry submission.');
+        return;
+      }
       if (!response.ok || data.status !== 'success') {
-        throw new Error(data.detail || 'Submission could not be confirmed. Your answers remain available; please retry.');
+        throw new Error(data.detail || 'Submission could not be confirmed. Please retry.');
       }
-
-      setResultsData(data.score);
-      setReportData(data.report || []);
-      setStep('score');
-      setShowFeedbackModal(true);
-      setShowSubmitModal(false);
-      localStorage.removeItem('learniverse_assessment_user_id');
-      if (streamRef.current) {
-        try {
-          streamRef.current.getTracks().forEach((track) => track.stop());
-        } catch (err) {
-          console.debug('Could not stop assessment camera tracks cleanly.', err);
-        }
-      }
-      if (document.fullscreenElement) {
-        try {
-          await document.exitFullscreen();
-        } catch (err) {
-          console.debug('Could not leave browser fullscreen after submission.', err);
-        }
-      }
+      showAssessmentResult(data);
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : 'Submission could not be confirmed. Please retry.');
       setShowSubmitModal(false);
@@ -1530,28 +1579,66 @@ export default function PlacementAssessment() {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
-  };
+  }
 
-  // 1. Log violations to backend
-  const recordViolation = async (type: string, details: string = '') => {
-    if (isSubmittingRef.current) return;
-    const currentAttemptId = attemptIdRef.current || attemptId;
-    if (!currentAttemptId) return;
+  const submitAssessmentRef = useRef(submitAssessment);
+  const saveDraftRef = useRef(saveDraft);
+  const recoverServerAttemptRef = useRef(recoverServerAttempt);
+  useEffect(() => {
+    submitAssessmentRef.current = submitAssessment;
+    saveDraftRef.current = saveDraft;
+    recoverServerAttemptRef.current = recoverServerAttempt;
+  });
+
+  useEffect(() => {
+    if (step !== 'test' || !attemptId || deadlineMs === null) return;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((deadlineMs - performance.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining === 0 && autoSubmitAttemptRef.current !== attemptId) {
+        autoSubmitAttemptRef.current = attemptId;
+        if (navigator.onLine) void submitAssessmentRef.current();
+        else setSubmissionError('Time expired offline. The server will finalize the saved draft when you reconnect.');
+      }
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [step, attemptId, deadlineMs]);
+
+  useEffect(() => {
+    if (step !== 'test' || !attemptId) return;
+    const sync = () => void saveDraftRef.current(attemptId, rollNumber);
+    const reconnect = () => {
+      void recoverServerAttemptRef.current(attemptId, rollNumber)
+        .then(sync)
+        .catch(() => setDraftMessage('Reconnection could not be confirmed. Your draft will retry.'));
+    };
+    const timer = setInterval(sync, 5000 + Math.floor(Math.random() * 2000));
+    window.addEventListener('online', reconnect);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', reconnect);
+    };
+  }, [step, attemptId, rollNumber]);
+
+  const recordViolation = async (type: string, details: string) => {
+    const id = attemptIdRef.current;
+    if (!id || isSubmittingRef.current || resultReceivedRef.current) return;
     try {
       const response = await fetch('/api/assessment/log-violation', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ attempt_id: currentAttemptId, violation_type: type, details })
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ attempt_id: id, violation_type: type, details }),
       });
+      if (!response.ok) return;
       const data = await response.json();
-      setViolations(data.violation_count);
-      
-      if (data.auto_submit) {
-        alert("Assessment auto-submitted due to multiple policy violations.");
-        handleAutoSubmit();
-      }
-    } catch (e) {
-      console.error("Failed to log violation", e);
+      if (resultReceivedRef.current) return;
+      setViolations(count => Math.max(count, data.violation_count));
+      if (data.result) showAssessmentResult(data.result);
+    } catch (error) {
+      console.error('Failed to log violation', error);
     }
   };
 
@@ -1803,21 +1890,17 @@ export default function PlacementAssessment() {
   };
 
   const enterFullScreen = async () => {
-    // Dual-screen detection before locking exam
-    if (isDualScreen()) {
-      setDualScreenWarning(true);
-      recordViolation("dual_screen", "Dual-monitor setup detected at fullscreen gate");
-    }
     try {
-      const elem = document.documentElement;
-      if (elem.requestFullscreen) {
-        await elem.requestFullscreen();
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
       }
-      setStep('test');
-    } catch (e) {
-      console.error("Fullscreen request failed", e);
-      setStep('test'); // Bypass if browser blocks fullscreen
+    } catch {
+      setErrorMsg('Fullscreen was blocked. Allow fullscreen and try again.');
+      return;
     }
+    setErrorMsg(null);
+    setIsPaused(false);
+    if (step === 'fullscreen_gate') await startAssessmentSession();
   };
 
   // Helper formatting for timer
@@ -1872,7 +1955,7 @@ export default function PlacementAssessment() {
       const total  = result.total_cases  ?? (result.results?.length ?? 1);
       setCodingSubmissions(prev => ({
         ...prev,
-        [currentQuestion.id]: { passed_cases: passed, total_cases: total, runtime: result.runtime, code: userCode }
+        [currentQuestion.id]: { passed_cases: passed, total_cases: total, runtime: result.runtime, code: userCode, language: selectedLang }
       }));
 
       // Immediately log compiler submission to analytics so it reflects on the Student Dashboard
@@ -1995,7 +2078,7 @@ export default function PlacementAssessment() {
       doc.setTextColor(37, 99, 235);
       doc.text(`Total Score: ${resultsData.total} Marks`, 26, y + 33);
 
-      const isDisqualified = violations >= 3;
+      const isDisqualified = assessmentStatus === 'disqualified';
       doc.setTextColor(isDisqualified ? 225 : 16, isDisqualified ? 29 : 185, isDisqualified ? 72 : 129);
       doc.text(`Proctoring Safety Status: ${violations} / 3 Violations Recorded (${isDisqualified ? 'DISQUALIFIED' : 'PASSED CLEARANCE'})`, 26, y + 41);
 
@@ -2134,7 +2217,7 @@ export default function PlacementAssessment() {
       {isOffline && (
         <div className="bg-black text-white font-bold py-2 text-center text-xs w-full z-50 fixed top-0 left-0 shadow-md flex items-center justify-center gap-2 border-b border-slate-800">
           <AlertTriangle className="w-4 h-4 text-amber-400" />
-          <span>Network connection offline. Progress is safely preserved in local storage and will sync upon reconnection.</span>
+          <span>You are offline. Keep this tab open so pending changes can retry when you reconnect.</span>
         </div>
       )}
 
@@ -2638,14 +2721,15 @@ export default function PlacementAssessment() {
                                     </span>
                                   </td>
                                   <td className="p-3 text-right">
-                                    <button
-                                      onClick={() => handleResetCandidate(c.roll_number)}
-                                      disabled={resettingCandidateRoll === c.roll_number}
-                                      className="bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 transition-all shadow-2xs"
-                                      title="Clear candidate locks or crash state so they can re-enter"
-                                    >
-                                      {resettingCandidateRoll === c.roll_number ? 'Resetting...' : '🔄 Reset Session'}
-                                    </button>
+                                    {c.status === 'IN_PROGRESS' && c.session_id && (
+                                      <button
+                                        onClick={() => handleResetCandidate(c.roll_number, c.session_id)}
+                                        disabled={resettingCandidateRoll === c.roll_number}
+                                        className="bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 transition-all shadow-2xs"
+                                      >
+                                        {resettingCandidateRoll === c.roll_number ? 'Clearing...' : 'Clear Live Session'}
+                                      </button>
+                                    )}
                                   </td>
                                 </tr>
                               ))}
@@ -2764,7 +2848,7 @@ export default function PlacementAssessment() {
                         rows={4}
                         value={builderRosterRaw}
                         onChange={(e) => parseRosterText(e.target.value)}
-                        placeholder="Paste candidates (e.g. Mahitha Kalapatapu, 24E51A66A5, 24E51A66A5@hitam.org, CSM) - one per line"
+                        placeholder="Full name, roll number, college email, branch. Enter one candidate per line."
                         className="w-full bg-white border border-slate-300 text-xs p-3 rounded-xl text-slate-900 font-mono outline-none focus:ring-2 focus:ring-blue-100 shadow-xs"
                       />
                     </div>
@@ -3872,12 +3956,24 @@ export default function PlacementAssessment() {
 
           {/* Dynamic Candidate Identification Card */}
           <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl shadow-sm mb-6 space-y-4">
+            {showCandidateLogin && (
+              <HitamLoginModal
+                isOpen={showCandidateLogin}
+                onClose={() => setShowCandidateLogin(false)}
+                studentRedirectTo={`/assessment${window.location.search}`}
+              />
+            )}
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. CANDIDATE IDENTIFICATION</h3>
               <span className="text-[11px] font-bold text-blue-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
                 ✨ Enter Roll Number or Email to auto-route to your assigned test
               </span>
             </div>
+            {!getAuthToken() && (
+              <Button type="button" variant="outline" onClick={() => setShowCandidateLogin(true)}>
+                Sign in with your college account
+              </Button>
+            )}
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Roll Number / Email Input */}
@@ -3891,15 +3987,20 @@ export default function PlacementAssessment() {
                     type="text" 
                     value={rollNumber}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setRollNumber(val);
-                      if (rollNumberError) setRollNumberError(null);
-                      performCandidateLookup(val);
+                      candidateLookupRef.current?.abort();
+                      candidateLookupRef.current = null;
+                      setLookupLoading(false);
+                      setRollNumber(e.target.value);
+                      setRollNumberError(null);
+                      setLookupError(null);
+                      setCandidateLookupResult(null);
+                      setIsCandidateVerified(false);
+                      setAssignedRole(null);
                     }}
                     onBlur={() => {
                       if (rollNumber) performCandidateLookup(rollNumber);
                     }}
-                    placeholder="e.g. 24E51A66A5 or your email"
+                    placeholder="Enter your roll number or college email"
                     className="w-full bg-white border border-slate-300 p-3 font-mono font-bold text-sm tracking-wider text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 rounded-xl uppercase transition-all shadow-sm"
                   />
                   {lookupLoading ? (
@@ -4045,22 +4146,12 @@ export default function PlacementAssessment() {
                   <p>{errorMsg}</p>
                 </div>
               </div>
-              <Button 
-                onClick={handleResetAttempts}
-                disabled={loadingQuestions}
-                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm py-3 rounded-xl border border-slate-300 transition-all"
-              >
-                {loadingQuestions ? 'Resetting...' : 'Reset Attempts & Start Fresh'}
-              </Button>
             </div>
           )}
 
           <Button 
-            onClick={async () => {
-              const ok = await startAssessmentSession(rollNumber, studentName);
-              if (ok) setStep('instructions');
-            }} 
-            disabled={loadingQuestions || (candidateLookupResult?.test?.window_state === 'upcoming')}
+            onClick={prepareAssessment}
+            disabled={loadingQuestions || lookupLoading || (candidateLookupResult?.test?.window_state === 'upcoming')}
             className="w-full bg-black hover:bg-slate-800 text-white font-bold text-base py-4 rounded-xl border border-black shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
           >
             {loadingQuestions 
@@ -4118,12 +4209,9 @@ export default function PlacementAssessment() {
             <Monitor className="w-8 h-8 text-blue-600" />
           </div>
           <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">System Checks</h2>
-          <div className="text-xs text-left bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3 font-mono leading-relaxed text-emerald-700">
-            <p>✓ Browser support: Verified (Chrome/Chromium V8)</p>
-            <p>✓ Display resolution: Compatible ({window.innerWidth}x{window.innerHeight}px)</p>
-            <p>✓ Connection Latency: 24ms (Optimal)</p>
-            <p>✓ Test Canvas: Preloaded</p>
-            <p>✓ System Status: Fully Ready</p>
+          <div className="text-xs text-left bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3 leading-relaxed text-slate-700">
+            <p>{isOffline ? 'You are offline. Reconnect before starting.' : 'Your browser is online.'}</p>
+            <p>Verify your camera next. Your assessment timer starts after you enter fullscreen and the server confirms the attempt.</p>
           </div>
 
           <Button
@@ -4163,12 +4251,23 @@ export default function PlacementAssessment() {
             <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Secure Test Environment</h2>
             <p className="text-slate-500 text-xs mt-2 leading-relaxed">Clicking the button will lock this assessment into fullscreen and start the timer.</p>
           </div>
-          <Button 
-            onClick={enterFullScreen} 
+          {errorMsg && <p role="alert" className="text-sm text-rose-700">{errorMsg}</p>}
+          <Button
+            onClick={enterFullScreen}
+            disabled={loadingQuestions}
             className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition-all border border-black shadow-sm active:scale-[0.99]"
           >
-            Lock Screen & Start Exam
+            {loadingQuestions ? 'Confirming attempt…' : 'Lock Screen & Start Exam'}
           </Button>
+          {errorMsg && (
+            <Button variant="ghost" onClick={() => {
+              streamRef.current?.getTracks().forEach(track => track.stop());
+              streamRef.current = null;
+              if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+              setErrorMsg(null);
+              setStep('landing');
+            }}>Return to setup</Button>
+          )}
         </div>
       )}
 
@@ -4184,13 +4283,15 @@ export default function PlacementAssessment() {
             </div>
           )}
 
-          {submissionError && !isSubmitting && (
-            <div role="alert" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-2rem)] rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 shadow-lg">
-              <p className="font-semibold">Submission not confirmed</p>
-              <p className="mt-1">{submissionError}</p>
+          {(submissionError || timeExpired) && !isSubmitting && (
+            <div role="alert" className={timeExpired
+              ? 'fixed inset-0 z-[60] flex flex-col items-center justify-center bg-white/95 p-6 text-center text-rose-900'
+              : 'fixed top-4 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-2rem)] rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 shadow-lg'}>
+              <p className="font-semibold">{timeExpired ? 'Time expired' : 'Submission not confirmed'}</p>
+              <p className="mt-1">{submissionError || 'The server will finalize your last saved draft.'}</p>
               <Button
                 type="button"
-                onClick={() => submitAssessment(true, attemptIdRef.current, questionsRef.current, answersRef.current)}
+                onClick={submitAssessment}
                 className="mt-3 bg-rose-700 text-white hover:bg-rose-800"
               >
                 Retry submission
@@ -4208,7 +4309,7 @@ export default function PlacementAssessment() {
           )}
 
           {/* Pause Lockdown screen */}
-          {isPaused && !isSubmitting && (
+          {isPaused && !isSubmitting && !timeExpired && (
             <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-xl flex flex-col items-center justify-center z-50 p-6 text-center">
               <div className="w-20 h-20 bg-rose-500/10 border border-rose-500/30 rounded-3xl flex items-center justify-center mb-6 shadow-2xl animate-pulse">
                 <AlertTriangle className="w-10 h-10 text-rose-500" />
@@ -4217,6 +4318,7 @@ export default function PlacementAssessment() {
               <p className="text-slate-300 text-sm max-w-md text-center mb-6 leading-relaxed">
                 You exited fullscreen mode. An anomaly report has been recorded. Re-enter immediately to avoid test termination.
               </p>
+              {errorMsg && <p role="alert" className="mb-4 text-sm text-rose-300">{errorMsg}</p>}
               <Button onClick={enterFullScreen} className="bg-black hover:bg-slate-800 text-white font-bold px-8 py-3 rounded-xl border border-black shadow-sm">
                 Re-enter Fullscreen
               </Button>
@@ -4382,7 +4484,14 @@ export default function PlacementAssessment() {
                               language={selectedLang === 'cpp' ? 'cpp' : selectedLang === 'java' ? 'java' : selectedLang === 'python' ? 'python' : 'javascript'}
                               theme="vs-dark"
                               value={answers[currentQuestion.id] || ''}
-                              onChange={(val) => setAnswers(prev => ({ ...prev, [currentQuestion.id]: val || '' }))}
+                              onChange={(val) => {
+                                const code = val || '';
+                                setAnswers(prev => ({ ...prev, [currentQuestion.id]: code }));
+                                setCodingSubmissions(prev => ({
+                                  ...prev,
+                                  [currentQuestion.id]: { code, language: selectedLang, passed_cases: 0, total_cases: 0 },
+                                }));
+                              }}
                               options={{
                                 minimap: { enabled: false },
                                 fontSize: 13,
@@ -4602,6 +4711,7 @@ export default function PlacementAssessment() {
             <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg shadow-blue-900/5">
               <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono font-bold">Time Remaining</span>
               <p className="text-3xl font-mono font-black text-blue-600 mt-1">{formatTime(timeLeft)}</p>
+              <p role="status" className="text-xs text-slate-600 mt-1">{draftMessage}</p>
             </div>
 
             {/* Float proctored Webcam */}
@@ -4766,7 +4876,6 @@ export default function PlacementAssessment() {
                 <button
                   onClick={async () => {
                     setShowSubmitModal(false);
-                    setIsPaused(false);
                     await enterFullScreen();
                   }}
                   className="flex-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold py-3 rounded-xl text-sm transition-all active:scale-[0.98]"
@@ -4792,18 +4901,20 @@ export default function PlacementAssessment() {
 
       {step === 'score' && (
         <div className="max-w-3xl w-full bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-2xl shadow-blue-950/5 space-y-7 animate-fade-in text-slate-800 my-8 text-center">
-          {violations >= 3 ? (
+          {assessmentStatus === 'disqualified' ? (
             <div className="bg-rose-50 border border-rose-200 p-6 rounded-2xl text-center space-y-2">
               <XCircle className="w-16 h-16 text-rose-600 mx-auto animate-pulse" />
-              <h2 className="text-2xl font-extrabold tracking-tight text-rose-700">ASSESSMENT FLAGGED</h2>
-              <p className="text-sm text-slate-600">The assessment session was submitted with security flags for committee review.</p>
+              <h2 className="text-2xl font-extrabold tracking-tight text-rose-700">Assessment Disqualified</h2>
+              <p className="text-sm text-slate-600">The server kept your saved answers and recorded the proctoring outcome.</p>
             </div>
           ) : (
             <div className="text-center space-y-3">
               <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
                 <CheckCircle2 className="w-9 h-9 text-emerald-600" />
               </div>
-              <h2 className="text-3xl font-black tracking-tight text-slate-900">Assessment Submitted Successfully</h2>
+              <h2 className="text-3xl font-black tracking-tight text-slate-900">
+                {assessmentStatus === 'auto_submitted' ? 'Time Expired · Saved Answers Submitted' : 'Assessment Submitted'}
+              </h2>
               <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
                 Thank you for completing the Fixly Technical Assessment. Your responses and security telemetry have been recorded securely.
               </p>
@@ -5057,7 +5168,12 @@ export default function PlacementAssessment() {
           )}
 
           <div className="pt-2">
-            <Button onClick={() => setStep('landing')} className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3.5 px-6 rounded-xl border border-slate-300 text-sm transition-all">
+            <Button onClick={() => {
+              writeAttemptStorage(`learniverse_attempt_${rollNumber.trim().toUpperCase()}`, null);
+              requestedAttemptRef.current = null;
+              resultReceivedRef.current = false;
+              setStep('landing');
+            }} className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3.5 px-6 rounded-xl border border-slate-300 text-sm transition-all">
               Return to Landing Portal
             </Button>
           </div>

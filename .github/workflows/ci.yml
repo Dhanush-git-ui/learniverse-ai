@@ -157,6 +157,8 @@ jobs:
         run: npm test -- --reporter=dot
       - name: Production Build
         run: npm run build
+      - name: Check production assets for protected assessment fingerprints
+        run: python3 scripts/check_assessment_asset_fingerprints.py --assets-dir dist
 
   deployment-config:
     name: Deployment Configuration Validation

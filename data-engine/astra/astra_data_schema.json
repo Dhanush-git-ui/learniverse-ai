@@ -1,0 +1,258 @@
+{
+  "metadata": {
+    "source": "https://useastra.in/ and https://datasets.useastra.in/",
+    "discovery_date": "2026-11-29",
+    "note": "Exact field names documented from https://datasets.useastra.in/ specifications and intercepted runtime JSON responses / DOM detail views. No synthetic keys invented."
+  },
+  "official_commercial_api_schemas": {
+    "base_url": "https://useastra.in",
+    "auth_headers": {
+      "Authorization": "Bearer $ASTRA_API_KEY",
+      "Idempotency-Key": "<new-UUID>",
+      "Content-Type": "application/json"
+    },
+    "response_envelope": {
+      "status": "int (200)",
+      "data": "object (single record per delivery)",
+      "meta": {
+        "environment": "str ('development' | 'production')",
+        "empty": "bool",
+        "replayed": "bool",
+        "billedThisAttemptPaise": "int",
+        "nextCursor": "str | null"
+      }
+    },
+    "endpoints": {
+      "jobs_and_internships": {
+        "method": "POST",
+        "path": "/api/commercial/v1/jobs",
+        "pricing_inr_before_gst": 1,
+        "sorting_and_pagination": "Frozen matching inventory, cursor pagination (1 full matching job or internship per delivery)",
+        "fields": [
+          "recordId",
+          "type",
+          "title",
+          "company",
+          "location",
+          "workMode",
+          "category",
+          "level",
+          "description",
+          "applyUrl",
+          "experience",
+          "skills",
+          "salary",
+          "stipend",
+          "durationMonths",
+          "hasPpo",
+          "firstSeenAt",
+          "lastSeenAt"
+        ]
+      },
+      "company_recruitment_processes": {
+        "method": "POST",
+        "path": "/api/commercial/v1/hiring",
+        "pricing_inr_before_gst": 25,
+        "sorting_and_pagination": "Frozen matching inventory, cursor pagination (1 researched process per delivery)",
+        "fields": [
+          "recordId",
+          "company",
+          "hiringType",
+          "difficulty",
+          "testPlatform",
+          "overview",
+          "eligibility",
+          "recruitmentRounds",
+          "testSections",
+          "interviewRounds",
+          "keyTopics",
+          "preparationTips",
+          "careersUrl",
+          "lastVerifiedAt"
+        ]
+      },
+      "study_question_packs": {
+        "method": "POST",
+        "path": "/api/commercial/v1/study",
+        "pricing_inr_before_gst": 15,
+        "sorting_and_pagination": "Question identity, cursor pagination (1 question and its complete teaching pack per delivery)",
+        "fields": [
+          "recordId",
+          "source",
+          "type",
+          "difficulty",
+          "category",
+          "topics",
+          "company",
+          "question",
+          "teaching"
+        ]
+      }
+    },
+    "explicitly_excluded_by_commercial_api": [
+      "Candidate contact details",
+      "Recruiter and HR contact details",
+      "Astra internal ingestion metadata",
+      "Unpublished content"
+    ]
+  },
+  "observed_web_board_api_schemas": {
+    "jobs_chunk": {
+      "endpoint": "GET /api/board/hiring-chunk",
+      "query_params": ["offset", "limit", "descriptions"],
+      "response_envelope": {
+        "items": "list[object]",
+        "total": "int (observed 4033)"
+      },
+      "item_fields": {
+        "id": "int",
+        "created_at": "str (ISO timestamp)",
+        "section": "str",
+        "company_name": "str",
+        "company_description": "str | null",
+        "company_hiring_around": "str",
+        "location_display": "str",
+        "company_hiring_job_info": "str (present when descriptions=1)",
+        "job_info_preview": "str (truncated summary when descriptions omitted)",
+        "company_hiring_role_name": "str",
+        "company_hiring_role_category": "str",
+        "company_hiring_role_specialization": "str | null",
+        "company_required_skills": "list[str] | null",
+        "hiring_salary": "str | null",
+        "hiring_level": "str | null",
+        "is_expired": "bool",
+        "is_free_apply": "bool",
+        "link_tier": "str",
+        "match_confidence": "int | null",
+        "matched_job_title": "str | null",
+        "link_checked_at": "str | null",
+        "salary_estimate_min_lpa": "int | null",
+        "salary_estimate_max_lpa": "int | null",
+        "salary_is_estimate": "bool",
+        "experience": "str",
+        "experience_min_years": "int | null",
+        "region": "str",
+        "is_international": "bool",
+        "work_mode": "str | null",
+        "work_mode_source": "str | null",
+        "mentions_linux": "bool",
+        "company_hiring_application_link": "str | null",
+        "resolved_apply_url": "str | null",
+        "has_application_link": "bool",
+        "active_direct_count": "int"
+      }
+    },
+    "internships_board": {
+      "endpoint": "GET /api/board/internships",
+      "response_type": "list[object] (observed length 820)",
+      "item_fields": {
+        "id": "int",
+        "created_at": "str (ISO timestamp)",
+        "company_name": "str",
+        "company_description": "str | null",
+        "company_internship_month": "str",
+        "company_internship_job_info": "str",
+        "company_internship_role_name": "str",
+        "company_internship_role_category": "str",
+        "company_required_skills": "list[str] | null",
+        "internship_stipend": "str | null",
+        "is_expired": "bool",
+        "is_free_apply": "bool",
+        "link_tier": "str",
+        "match_confidence": "int | null",
+        "matched_job_title": "str | null",
+        "link_checked_at": "str | null",
+        "stipend_estimate_min": "int | null",
+        "stipend_estimate_max": "int | null",
+        "stipend_is_estimate": "bool",
+        "region": "str | null",
+        "is_international": "bool",
+        "location": "str",
+        "location_display": "str",
+        "work_mode": "str | null",
+        "internship_level": "str | null",
+        "season": "str | null",
+        "has_ppo": "bool | null",
+        "duration_months": "int | null",
+        "application_deadline": "str | null",
+        "company_internship_application_link": "str | null",
+        "resolved_apply_url": "str | null",
+        "has_application_link": "bool"
+      }
+    },
+    "companies_directory": {
+      "endpoint": "GET /api/board/companies",
+      "response_type": "list[object] (observed length 1384-1430)",
+      "item_fields": {
+        "key": "str",
+        "slug": "str",
+        "name": "str",
+        "description": "str | null",
+        "jobCount": "int",
+        "internshipCount": "int",
+        "latestPostingAt": "str",
+        "summary": {
+          "domain": "str",
+          "industry": "str",
+          "place": "str",
+          "fresherJobs": "int",
+          "remoteJobs": "int",
+          "hiringMore": "bool"
+        }
+      }
+    },
+    "fresh_roles_counter": {
+      "endpoint": "GET /api/fresh-roles",
+      "item_fields": {
+        "jobs": "int (observed 218)",
+        "internships": "int (observed 43)"
+      }
+    }
+  },
+  "observed_ui_detail_schemas": {
+    "dsa_question": {
+      "route": "/dsa/questions/<id>",
+      "fields": ["title", "difficulty", "pattern", "master_sheet_tag", "company_tags", "problem_statement", "examples", "constraints", "solution"]
+    },
+    "core_cs_question": {
+      "route": "/core-subjects/question-details/<id>",
+      "fields": ["question", "subject", "difficulty", "answer", "key_points", "common_mistakes", "follow_up_questions", "similar_questions"]
+    },
+    "interview_question": {
+      "route": "/interview-questions/<id>",
+      "fields": ["question", "role_track", "difficulty", "what_they_are_checking", "model_answer", "more_in_role_links"]
+    },
+    "non_tech_question": {
+      "route": "/non-tech-prep/q/<slug>",
+      "fields": ["question", "track", "topic_tag", "must_know_flag", "difficulty", "what_they_are_checking", "how_to_structure_it", "answer_guide", "scoring_criteria"]
+    },
+    "aptitude_question": {
+      "route": "/aptitude-questions/<id>",
+      "fields": ["question", "category", "section", "difficulty", "estimated_time_seconds", "options_abcd", "correct_option", "worked_explanation"]
+    },
+    "sql_question": {
+      "route": "/sql-questions/<id>",
+      "fields": ["question", "section", "difficulty", "question_type", "answer_or_query"]
+    },
+    "hld_problem": {
+      "route": "/hld-questions/<id>",
+      "fields": ["title", "theme", "difficulty", "estimated_duration", "stages_1_to_5 (Clarify, Estimate, Design, Defend, Wrap up)", "hints", "reference_answer"]
+    },
+    "lld_problem": {
+      "route": "/lld-questions/<id>",
+      "fields": ["title", "section", "difficulty", "answer", "explanation", "examples"]
+    },
+    "data_engineering_question": {
+      "route": "/data-engineering/<id>",
+      "fields": ["question", "section", "difficulty", "headline", "detailed_explanation", "key_responsibilities"]
+    },
+    "campus_guide": {
+      "route": "/campus/app/<company_slug>",
+      "fields": ["company", "hiring_type", "test_platform", "difficulty", "overview", "eligibility (batch, marks_cgpa, backlogs, gap_years, degrees, branches)", "recruitment_rounds", "past_questions_40_by_category"]
+    },
+    "job_detail_page": {
+      "route": "/jobs/<slug>",
+      "fields": ["title", "company", "verified_badge", "who_can_apply", "pay_lpa", "location", "work_mode", "posted_date", "about_company_and_role", "apply_url"]
+    }
+  }
+}

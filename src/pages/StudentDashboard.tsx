@@ -183,9 +183,9 @@ export default function StudentDashboard() {
       const recruitersStr = p?.target_recruiters?.length
         ? p.target_recruiters.join(", ")
         : "TCS Ninja, Infosys SE, Wipro Elite, Cognizant GenC";
-      const proctorStr = p?.proctor_cleared !== false
-        ? "PASSED (0 Violations Logged • AI Sentinel Verified)"
-        : "Audit Flagged for Manual Review";
+      const proctorStr = p?.proctoring_clearance
+        ? `${p.proctoring_clearance} (${p.violations_count ?? 0} violations recorded)`
+        : "Pending assessment";
 
       doc.setFontSize(18);
       doc.text("HITAM - CDC Placement Assessment Report", 20, 22);
@@ -568,12 +568,16 @@ export default function StudentDashboard() {
                         HITAM CDC Placement Assessment
                       </span>
                       <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                        analyticsData.placement.proctor_cleared !== false
+                        analyticsData.placement.proctoring_clearance === 'PASSED'
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                           : "bg-rose-50 text-rose-700 border border-rose-200"
                       }`}>
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        {analyticsData.placement.proctor_cleared !== false ? "Proctoring Verified Passed" : "Audit Flagged"}
+                        {analyticsData.placement.proctoring_clearance === 'PASSED'
+                          ? 'Proctoring passed'
+                          : analyticsData.placement.proctoring_clearance === 'DISQUALIFIED'
+                            ? 'Disqualified'
+                            : 'Proctoring flagged'}
                       </span>
                       {analyticsData.placement.submitted_at && (
                         <span className="text-[11px] font-semibold text-slate-400">

@@ -4,9 +4,6 @@
 -- Relational Session-Based Architecture (Production Grade)
 -- ============================================================
 
--- 1. Enable UUID Extension if not enabled
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
 -- 2. Create Enriched Questions Table
 CREATE TABLE IF NOT EXISTS questions (
     id VARCHAR(100) PRIMARY KEY,
@@ -40,6 +37,7 @@ CREATE TABLE IF NOT EXISTS test_sessions (
     branch VARCHAR(50) DEFAULT 'CSE',
     year VARCHAR(20) DEFAULT '4th Year',
     start_time TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    deadline_at TIMESTAMP WITH TIME ZONE,
     end_time TIMESTAMP WITH TIME ZONE,
     status VARCHAR(20) DEFAULT 'started', -- 'started', 'completed', 'auto_submitted', 'disqualified'
     total_questions INT DEFAULT 62,
@@ -56,11 +54,12 @@ CREATE TABLE IF NOT EXISTS test_sessions (
     suspicious_events JSONB DEFAULT '[]'::jsonb,
     suspicion_score DECIMAL(5, 2) DEFAULT 0.00,
     ip_address VARCHAR(50) DEFAULT '127.0.0.1',
-    browser VARCHAR(100) DEFAULT 'Web Browser',
+    browser TEXT DEFAULT 'Web Browser',
     device VARCHAR(100) DEFAULT 'Desktop',
     questions JSONB DEFAULT '[]'::jsonb,
     answers JSONB DEFAULT '{}'::jsonb,
     coding_submissions JSONB DEFAULT '{}'::jsonb,
+    draft_revision INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -75,8 +74,8 @@ CREATE TABLE IF NOT EXISTS question_responses (
     option_b TEXT,
     option_c TEXT,
     option_d TEXT,
-    selected_option VARCHAR(10),
-    correct_option VARCHAR(10),
+    selected_option TEXT,
+    correct_option TEXT,
     is_correct BOOLEAN DEFAULT FALSE,
     marks_awarded DECIMAL(5, 2) DEFAULT 0.00,
     time_spent INT DEFAULT 0,
@@ -125,9 +124,9 @@ CREATE TABLE IF NOT EXISTS attempts (
 
 CREATE TABLE IF NOT EXISTS violations (
     id SERIAL PRIMARY KEY,
-    attempt_id UUID REFERENCES attempts(id) ON DELETE CASCADE,
+    attempt_id TEXT,
     type VARCHAR(50) NOT NULL,
-    timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     details TEXT
 );
 
@@ -150,6 +149,7 @@ CREATE TABLE IF NOT EXISTS fixly_test_submissions (
     violations_count INT DEFAULT 0,
     violations_log JSONB DEFAULT '[]'::jsonb,
     status VARCHAR(30) DEFAULT 'completed',
+    response_payload JSONB,
     submitted_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -169,11 +169,7 @@ CREATE INDEX IF NOT EXISTS idx_question_responses_section ON question_responses(
 CREATE INDEX IF NOT EXISTS idx_section_results_session ON section_results(session_id);
 
 CREATE INDEX IF NOT EXISTS idx_attempts_user_id ON attempts(user_id);
-CREATE INDEX IF NOT EXISTS idx_attempts_user_status ON attempts(user_id, status);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_session ON test_sessions(student_roll_number) WHERE status = 'started';
 CREATE INDEX IF NOT EXISTS idx_fixly_roll_number ON fixly_test_submissions(roll_number);
 CREATE INDEX IF NOT EXISTS idx_fixly_role ON fixly_test_submissions(role);
 CREATE INDEX IF NOT EXISTS idx_fixly_submitted_at ON fixly_test_submissions(submitted_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_fixly_session_once
-    ON fixly_test_submissions(session_id) WHERE session_id IS NOT NULL;
 

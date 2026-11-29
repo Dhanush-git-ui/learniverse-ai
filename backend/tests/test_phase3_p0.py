@@ -111,6 +111,8 @@ def test_completed_submission_retry_returns_the_stored_result():
 
     assert result == {
         "status": "success",
+        "assessment_status": "completed",
+        "violation_count": 0,
         "score": {
             "aptitude": 4.0,
             "verbal": 0.0,
@@ -133,6 +135,9 @@ def test_completed_submission_retry_returns_the_stored_result():
                 "is_correct": True,
                 "marks_awarded": 4.0,
                 "coding_details": None,
+                # question_type is derived from category when not stored explicitly.
+                # "Aptitude" -> "mcq" per _existing_submission_result() logic.
+                "question_type": "mcq",
             }
         ],
     }

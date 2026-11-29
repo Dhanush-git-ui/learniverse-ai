@@ -24,7 +24,7 @@ const BRANCH_MAP: Record<string, string> = {
 
 /**
  * Parses a roll number or @hitam.org email address and extracts student demographics.
- * Roll format: 2XE5ZYGHIJ (e.g. 24E51A66G7 or 24E51A0501)
+ * Roll format: 2XE5ZYGHIJ
  */
 export function parseHitamCredentials(input: string): HitamStudentDemographics | null {
   if (!input) return null;

@@ -31,7 +31,7 @@ services:
     restart: unless-stopped
 
   judge0_server:
-    image: judge0/judge0:1.13.0
+    image: judge0/judge0:1.13.1
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,6 +54,7 @@ services:
       MAX_QUEUE_SIZE: 1000
       ENABLE_COMMAND_LINE_ARGUMENTS: "false"
       ENABLE_ADDITIONAL_FILES: "false"
+      ALLOW_ENABLE_NETWORK: "false"
       ENABLE_NETWORK: "false"
     ports:
       - "127.0.0.1:2358:2358"
@@ -67,7 +68,7 @@ services:
     restart: unless-stopped
 
   judge0_worker_1:
-    image: judge0/judge0:1.13.0
+    image: judge0/judge0:1.13.1
     command: ["./scripts/workers"]
     depends_on:
       postgres:
@@ -80,7 +81,7 @@ services:
     restart: unless-stopped
 
   judge0_worker_2:
-    image: judge0/judge0:1.13.0
+    image: judge0/judge0:1.13.1
     command: ["./scripts/workers"]
     depends_on:
       postgres:
@@ -93,7 +94,7 @@ services:
     restart: unless-stopped
 
   judge0_worker_3:
-    image: judge0/judge0:1.13.0
+    image: judge0/judge0:1.13.1
     command: ["./scripts/workers"]
     depends_on:
       postgres:
