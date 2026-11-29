@@ -47,6 +47,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import jsPDF from "jspdf";
 import { getAuthHeaders } from "@/utils/apiAuth";
+import { TOP_100_DIFFICULTY_COUNTS, TOP_100_QUESTION_COUNT } from "@/data/top100Data";
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
@@ -60,6 +61,7 @@ export default function StudentDashboard() {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [activityTab, setActivityTab] = useState<"coding" | "mcq" | "topics">("coding");
   const [expandedMcqId, setExpandedMcqId] = useState<number | null>(null);
+  const [publishedTests, setPublishedTests] = useState<Array<{ test_id: string; title: string; role_name: string; total_time: number; question_count: number }>>([]);
 
   const handleLogout = () => {
     localStorage.removeItem("learniverse_student");
@@ -105,6 +107,10 @@ export default function StudentDashboard() {
 
       if (parsed) {
         setStudent(parsed);
+        fetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
+          .then(response => response.ok ? response.json() : Promise.reject(new Error('Could not load published tests.')))
+          .then(data => setPublishedTests(Array.isArray(data.items) ? data.items : []))
+          .catch(() => setPublishedTests([]));
         const roll = parsed.roll_number || parsed.rollNumber || localStorage.getItem("learniverse_roll_number");
         const token = localStorage.getItem("learniverse_token") || parsed.token;
 
@@ -553,6 +559,34 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          {publishedTests.length > 0 && (
+            <section aria-labelledby="published-tests-heading" className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-widest text-blue-600">Assigned by your instructor</p>
+                  <h2 id="published-tests-heading" className="text-xl font-extrabold text-slate-950">Available assessments</h2>
+                </div>
+                <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{publishedTests.length} available</span>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {publishedTests.map(test => (
+                  <article key={test.test_id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100 text-blue-700"><ClipboardCheck className="h-5 w-5" /></div>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold uppercase text-emerald-800">Ready</span>
+                    </div>
+                    <h3 className="mt-4 text-lg font-extrabold leading-snug text-slate-950">{test.title}</h3>
+                    <p className="mt-1 text-sm font-medium text-slate-700">{test.role_name || 'Assessment'}</p>
+                    <p className="mt-4 text-xs font-semibold text-slate-600">{test.question_count} questions <span className="mx-1 text-slate-400">·</span> {test.total_time} minutes</p>
+                    <Link to={`/assessment?trainerTestId=${encodeURIComponent(test.test_id)}`} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700">
+                      Start test <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* ─────────────────────────────────────────────────────────────
               3.5 PLACEMENT ASSESSMENT EXECUTIVE CARD
           ───────────────────────────────────────────────────────────── */}
@@ -751,18 +785,18 @@ export default function StudentDashboard() {
                   </div>
                   <div>
                     <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                      {analyticsData?.top100_solved ?? 0} <span className="text-slate-400 text-sm font-bold">/ 100</span>
+                      {analyticsData?.top100_solved ?? 0} <span className="text-slate-400 text-sm font-bold">/ {TOP_100_QUESTION_COUNT}</span>
                     </div>
                     <div className="text-[11px] font-semibold text-slate-400">Top 100 Codes</div>
                   </div>
                 </div>
                 <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-full shrink-0">
-                  {analyticsData?.top100_solved ?? 0}%
+                  {Math.min(100, Math.round(((analyticsData?.top100_solved ?? 0) / TOP_100_QUESTION_COUNT) * 100))}%
                 </span>
               </div>
               <div className="mt-3">
                 <Progress
-                  value={Number(analyticsData?.top100_solved ?? 0)}
+                  value={Math.min(100, (Number(analyticsData?.top100_solved ?? 0) / TOP_100_QUESTION_COUNT) * 100)}
                   className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-gradient-to-r [&>div]:from-amber-500 [&>div]:to-orange-500"
                 />
               </div>
@@ -819,7 +853,7 @@ export default function StudentDashboard() {
                   <div className="sm:col-span-1 border-r sm:border-slate-100 pr-2">
                     <div className="text-2xl font-black text-slate-900 tracking-tight">
                       {analyticsData?.top100_summary?.solved_total ?? analyticsData?.top100_solved ?? 0}
-                      <span className="text-slate-400 text-sm font-bold"> / 100</span>
+                      <span className="text-slate-400 text-sm font-bold"> / {TOP_100_QUESTION_COUNT}</span>
                     </div>
                     <div className="text-[11px] font-semibold text-slate-400">Total Solved</div>
                     <div className="mt-2 text-[10px] text-slate-500">
@@ -840,7 +874,7 @@ export default function StudentDashboard() {
                         </span>
                       </div>
                       <Progress
-                        value={((analyticsData?.top100_summary?.easy_solved ?? 0) / 40) * 100}
+                        value={Math.min(100, ((analyticsData?.top100_summary?.easy_solved ?? 0) / TOP_100_DIFFICULTY_COUNTS.Easy) * 100)}
                         className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-emerald-500"
                       />
                     </div>
@@ -857,7 +891,7 @@ export default function StudentDashboard() {
                         </span>
                       </div>
                       <Progress
-                        value={((analyticsData?.top100_summary?.medium_solved ?? 0) / 45) * 100}
+                        value={Math.min(100, ((analyticsData?.top100_summary?.medium_solved ?? 0) / TOP_100_DIFFICULTY_COUNTS.Medium) * 100)}
                         className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-amber-500"
                       />
                     </div>
@@ -874,7 +908,7 @@ export default function StudentDashboard() {
                         </span>
                       </div>
                       <Progress
-                        value={((analyticsData?.top100_summary?.hard_solved ?? 0) / 15) * 100}
+                        value={Math.min(100, ((analyticsData?.top100_summary?.hard_solved ?? 0) / TOP_100_DIFFICULTY_COUNTS.Hard) * 100)}
                         className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-rose-500"
                       />
                     </div>

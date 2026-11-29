@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Book, Code, Award, Sparkles, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import GenealogyCard from '@/components/GenealogyCard';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import { getAuthHeaders } from '@/utils/apiAuth';
 import MCQSummaryScreen from '@/components/MCQSummaryScreen';
+import { getStableQuestionId, resolveCorrectOption } from '@/utils/mcq';
 
 export const LEETCODE_MAP: Record<string, { id: number; url: string }> = {
   "Two Sum": { id: 1, url: "https://leetcode.com/problems/two-sum/" },
@@ -45,6 +46,14 @@ interface UserAnswer {
   hintsUsed: number;
 }
 
+function readTopicCodeDraft(topicSlug: string, challengeId: string, language: string): string | null {
+  try {
+    return localStorage.getItem(`learniverse_topic_code:${topicSlug}:${challengeId}:${language}`);
+  } catch {
+    return null;
+  }
+}
+
 const TopicDetailPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -57,6 +66,7 @@ const TopicDetailPage = () => {
   const [mcqs, setMcqs] = useState<any[]>([]);
   const [codingChallenges, setCodingChallenges] = useState<any[]>([]);
   const [loadingContent, setLoadingContent] = useState(false);
+  const [contentLoadError, setContentLoadError] = useState(false);
 
   // Chat mode — persists per tab switch
   const [chatMode, setChatMode] = useState<'socratic' | 'teacher' | 'peer'>('socratic');
@@ -74,10 +84,12 @@ const TopicDetailPage = () => {
   const [mcqQuizStartTime, setMcqQuizStartTime] = useState<number>(Date.now());
   const [mcqTotalTimeTaken, setMcqTotalTimeTaken] = useState(0);
 
+
   // Coding problem states
   const [selectedProblemIdx, setSelectedProblemIdx] = useState(0); // 0 = Easy, 1 = Medium
   const [selectedLang, setSelectedLang] = useState('cpp');
   const [userCode, setUserCode] = useState('');
+  const draftSaveWarningShown = useRef(false);
   const [compilationResult, setCompilationResult] = useState<any>(null);
   const [submittingCode, setSubmittingCode] = useState(false);
   const [runningCode, setRunningCode] = useState(false);
@@ -145,6 +157,12 @@ const TopicDetailPage = () => {
     if (!s) return '';
     return s.toString().trim().replace(/\s+/g, ' ').toLowerCase();
   }
+  const topicContentUnavailable = Boolean(topicData?.overview && (
+    normalize(topicData.overview.what_is_it).includes('currently being preloaded') ||
+    normalize(topicData.overview.why_it_matters) === 'check back soon.' ||
+    normalize(topicData.overview.core_idea) === 'no description available.' ||
+    normalize(topicData.pseudocode).includes('code coming soon')
+  ));
   // Effect to load data from backend preloaded endpoints
   useEffect(() => {
     if (topic) {
@@ -155,14 +173,21 @@ const TopicDetailPage = () => {
           return res.json();
         })
         .then(data => {
+          const normalizedMcqs = (data.mcqs || []).map((question: any, index: number) => ({
+            ...question,
+            id: getStableQuestionId(slug || topic.slug, question.id, index),
+            correctOption: resolveCorrectOption(question.options, question.answer),
+          }));
           setTopicData(data);
-          setMcqs(data.mcqs || []);
+          setMcqs(normalizedMcqs);
           setCodingChallenges(data.coding_problems || []);
+          setContentLoadError(false);
           setLoadingContent(false);
         })
         .catch(err => {
           console.error("Error loading preloaded content:", err);
           setTopicData(null);
+          setContentLoadError(true);
           setLoadingContent(false);
         });
     }
@@ -198,6 +223,11 @@ const TopicDetailPage = () => {
       // Extract dynamic parameter names (e.g., nums, target)
       const params = getParamsFromExample(p.examples[0]?.input || '');
       const paramStr = params.join(', ');
+      const savedDraft = readTopicCodeDraft(slug || topic?.slug || '', String(p.id || currentIdx), selectedLang);
+      if (savedDraft !== null) {
+        setUserCode(savedDraft);
+        return;
+      }
 
       if (selectedLang === 'python') {
         setUserCode(`# Solution for ${p.title}\ndef solve(${paramStr}):\n    # Write your solution here\n    pass`);
@@ -222,6 +252,20 @@ const TopicDetailPage = () => {
       }
     }
   }, [selectedProblemIdx, codingChallenges, selectedLang]);
+
+  const handleUserCodeChange = (code: string) => {
+    setUserCode(code);
+    const challenge = codingChallenges[selectedProblemIdx];
+    if (!challenge) return;
+    try {
+      localStorage.setItem(`learniverse_topic_code:${slug || topic?.slug || ''}:${challenge.id || selectedProblemIdx}:${selectedLang}`, code);
+    } catch {
+      if (!draftSaveWarningShown.current) {
+        draftSaveWarningShown.current = true;
+        toast({ title: 'Draft not saved', description: 'Browser storage is unavailable. Keep this page open to preserve your code.', variant: 'destructive' });
+      }
+    }
+  };
 
   useEffect(() => {
     setStartTime(new Date());
@@ -257,7 +301,7 @@ const TopicDetailPage = () => {
 
     mcqs.forEach((q) => {
       const selected = selectedAnswers[q.id];
-      const isCorrect = normalize(selected) === normalize(q.answer);
+      const isCorrect = normalize(selected) === normalize(q.correctOption);
       const concept = q.topic || q.concept || q.category || topic?.title || 'General';
 
       if (isCorrect) {
@@ -371,7 +415,11 @@ const TopicDetailPage = () => {
     }
     try {
       const result = await runAndEvaluate(userCode, selectedLang, challenge.examples ?? []);
-      setCompilationResult(result);
+      setCompilationResult({ ...result, resultKind: 'example_run' });
+      if (result.providerError) {
+        toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
+        return;
+      }
       const allPassed = result.passed_cases !== undefined && result.passed_cases === result.total_cases;
       toast({
         title: allPassed ? '✅ All Example Tests Passed!' : '❌ Some Tests Failed',
@@ -381,6 +429,7 @@ const TopicDetailPage = () => {
         variant: allPassed ? 'default' : 'destructive',
       });
     } catch (err: any) {
+      setCompilationResult({ providerError: true, resultKind: 'example_run', error: err?.message ?? 'Compiler service is unavailable. Your draft is saved; retry shortly.' });
       toast({
         title: 'Run Error',
         description: err?.message ?? 'Code execution failed.',
@@ -403,7 +452,11 @@ const TopicDetailPage = () => {
         testCases.push(...challenge.hidden_test_cases);
       }
       const result = await runAndEvaluate(userCode, selectedLang, testCases);
-      setCompilationResult(result);
+      setCompilationResult({ ...result, resultKind: 'grading' });
+      if (result.providerError) {
+        toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
+        return;
+      }
       const allPassed = result.passed_cases !== undefined && result.passed_cases === result.total_cases;
       
       // Log coding submission to analytics
@@ -429,6 +482,7 @@ const TopicDetailPage = () => {
         variant: allPassed ? 'default' : 'destructive',
       });
     } catch (err: any) {
+      setCompilationResult({ providerError: true, resultKind: 'grading', error: err?.message ?? 'Compiler service is unavailable. Your draft is saved; retry shortly.' });
       toast({
         title: 'Submit Error',
         description: err?.message ?? 'Piston submission failed.',
@@ -546,8 +600,19 @@ const TopicDetailPage = () => {
             </div>
           ) : (
             <div className={isCodingTab ? 'flex-1 flex flex-col min-h-0 overflow-hidden' : ''}>
+              {contentLoadError && (
+                <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  Topic content could not be loaded. Refresh this page to retry; your locally saved code drafts remain available.
+                </div>
+              )}
               {/* Tab 1: Quick Overview */}
-              {activeTab === 'overview' && topicData && topicData.overview && (
+              {activeTab === 'overview' && topicContentUnavailable && (
+                <div role="status" className="mx-auto max-w-4xl rounded-2xl border border-amber-300 bg-amber-50 p-6 text-slate-900 shadow-sm">
+                  <h3 className="text-lg font-bold text-amber-950">Learning material is not available yet</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-amber-900">There is no overview or worked example published for {topic?.title || 'this topic'} yet. Try the practice tabs when questions are available, or return to Topics and choose another lesson.</p>
+                </div>
+              )}
+              {activeTab === 'overview' && topicData && topicData.overview && !topicContentUnavailable && (
                 <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
 
                   {/* 60s Summary Grid */}
@@ -707,7 +772,7 @@ const TopicDetailPage = () => {
                     </div>
 
                     {mcqs.length === 0 ? (
-                      <div className="text-center py-12 text-slate-500">Failed to load MCQs. Try again.</div>
+                      <div className="text-center py-12 text-slate-500">{contentLoadError ? 'Quiz content is temporarily unavailable. Refresh this page to retry.' : 'This topic has no published quiz questions yet.'}</div>
                     ) : (
                       <>
                         {mcqs.map((q, idx) => {
@@ -717,11 +782,16 @@ const TopicDetailPage = () => {
                           return (
                             <div key={q.id || idx} className="bg-white dark:bg-slate-900 p-6 rounded-xl border shadow-sm space-y-4">
                               <h4 className="font-bold text-slate-900 dark:text-white text-base">{idx + 1}. {q.question}</h4>
+                              {!q.correctOption && (
+                                <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                  This question has no valid answer key and is unavailable for scoring.
+                                </p>
+                              )}
 
                             <div className="grid grid-cols-1 gap-3">
                               {q.options.map((option: string) => {
                                 const isSelected = selectedAnswers[q.id] === option;
-                                const isCorrectOption = normalize(option) === normalize(q.answer);
+                                const isCorrectOption = normalize(option) === normalize(q.correctOption);
 
                                 let optionStyle = 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40';
                                 if (isSelected) {
@@ -771,7 +841,7 @@ const TopicDetailPage = () => {
                                 <>
                                   <Button
                                     onClick={() => {
-                                      const isCorrect = normalize(selectedAnswers[q.id]) === normalize(q.answer);
+                                      const isCorrect = normalize(selectedAnswers[q.id]) === normalize(q.correctOption);
                                       setSubmittedMCQs(prev => {
                                         const updated = { ...prev, [q.id]: true };
                                         if (Object.keys(updated).length === mcqs.length) {
@@ -790,14 +860,14 @@ const TopicDetailPage = () => {
                                         fetch('/api/genealogy', {
                                           method: 'POST',
                                           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-                                          body: JSON.stringify({ topic: q.topic || topic.title, expected: q.answer, actual: selectedAnswers[q.id], student_id: 'anonymous' })
+                                          body: JSON.stringify({ topic: q.topic || topic.title, expected: q.correctOption, actual: selectedAnswers[q.id], student_id: 'anonymous' })
                                         }).then(r => r.ok ? r.json() : null).then(d => { if (d) setGenealogyResult(d); }).catch(() => {});
                                       }
                                       // Log MCQ attempt to analytics
-                                      const correctIdx = q.options?.findIndex((o: string) => normalize(o) === normalize(q.answer)) ?? -1;
+                                      const correctIdx = q.options?.findIndex((o: string) => normalize(o) === normalize(q.correctOption)) ?? -1;
                                       const selectedIdx = q.options?.findIndex((o: string) => o === selectedAnswers[q.id]) ?? -1;
                                       const selAnswer = selectedAnswers[q.id] || '';
-                                      const corrAnswer = q.answer || (correctIdx >= 0 ? q.options?.[correctIdx] : '');
+                                      const corrAnswer = q.correctOption || (correctIdx >= 0 ? q.options?.[correctIdx] : '');
                                       logAnalytics('/api/analytics/mcq-attempt', {
                                         topic_slug: slug || '',
                                         question_id: q.id || `q${idx}`,
@@ -811,7 +881,7 @@ const TopicDetailPage = () => {
                                         explanation: q.explanation || '',
                                       });
                                     }}
-                                    disabled={!selectedAnswers[q.id]}
+                                    disabled={!selectedAnswers[q.id] || !q.correctOption}
                                     className="bg-blue-600 text-white"
                                   >
                                     Submit Answer
@@ -840,8 +910,8 @@ const TopicDetailPage = () => {
                             )}
                             {isSubmitted && (
                               <div className="p-4 bg-slate-50 dark:bg-slate-900 border rounded-lg text-xs space-y-2">
-                                <span className={`font-bold block ${normalize(selectedAnswers[q.id]) === normalize(q.answer) ? 'text-green-600' : 'text-red-650'}`}>
-                                  {normalize(selectedAnswers[q.id]) === normalize(q.answer) ? 'Correct!' : `Incorrect (Correct Answer: ${q.answer})`}
+                                <span className={`font-bold block ${normalize(selectedAnswers[q.id]) === normalize(q.correctOption) ? 'text-green-600' : 'text-red-650'}`}>
+                                  {normalize(selectedAnswers[q.id]) === normalize(q.correctOption) ? 'Correct!' : `Incorrect (Correct Answer: ${q.correctOption || 'unavailable'})`}
                                 </span>
                                 <p><strong>{mode === 'teacher' ? 'Teacher Explanation:' : 'Peer Analogy:'}</strong></p>
                                 <p className="text-slate-605">{mode === 'teacher' ? q.explanation_teacher : q.explanation_peer}</p>
@@ -902,7 +972,7 @@ const TopicDetailPage = () => {
                         selectedLang={selectedLang}
                         setSelectedLang={setSelectedLang}
                         userCode={userCode}
-                        setUserCode={setUserCode}
+                        setUserCode={handleUserCodeChange}
                         compilationResult={compilationResult}
                         submittingCode={submittingCode}
                         runningCode={runningCode}

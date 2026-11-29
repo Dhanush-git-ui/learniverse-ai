@@ -49,6 +49,7 @@ const ConversationBox = ({
   const [tutorMode, setTutorMode] = useState<'teacher' | 'peer' | 'both'>('teacher');
   const [disagreementData, setDisagreementData] = useState<DisagreementData | null>(null);
   const [showDisagreement, setShowDisagreement] = useState(false);
+  const latestTeacherReply = [...messages].reverse().find((msg) => msg.type === 'teacher');
 
   const handleSendMessage = async (message: string) => {
     const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
@@ -185,6 +186,11 @@ const ConversationBox = ({
         })} 
         isLoading={isLoading} 
       />
+      {latestTeacherReply && latestTeacherReply.sources?.length === 0 && (
+        <p role="status" className="mx-4 mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          No matching textbook passage was found for the latest answer, so it may not be grounded in the course material.
+        </p>
+      )}
       
       {showDisagreement && disagreementData && (
         <div className="mx-4 mb-3">

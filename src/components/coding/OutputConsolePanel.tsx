@@ -35,7 +35,7 @@ export default function OutputConsolePanel({ result, activeTab, setActiveTab, ch
               : 'border-transparent text-slate-500 hover:text-slate-350'
           }`}
         >
-          Run Output
+          {result?.resultKind === 'grading' ? 'Grading Result' : 'Example Run'}
         </button>
         {result?.approach_review && (
           <button 
@@ -81,7 +81,11 @@ export default function OutputConsolePanel({ result, activeTab, setActiveTab, ch
               <div className="space-y-4">
                 {/* Result header */}
                 <div className="flex items-center gap-2">
-                  {isAccepted ? (
+                  {result.providerError ? (
+                    <div role="alert" className="flex items-center text-amber-300 font-bold gap-1 text-sm bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
+                      <span>Compiler unavailable</span>
+                    </div>
+                  ) : isAccepted ? (
                     <div className="flex items-center text-emerald-400 font-bold gap-1 text-sm bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
                       <CheckCircle2 className="w-4 h-4" />
                       <span>Accepted</span>
@@ -96,6 +100,16 @@ export default function OutputConsolePanel({ result, activeTab, setActiveTab, ch
                     <span className="text-[10px] text-slate-500 font-sans ml-auto">⏱ {result.runtime}</span>
                   )}
                 </div>
+
+                {result.providerError && (
+                  <div role="alert" className="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-amber-200 whitespace-pre-wrap">
+                    {result.error || 'The compiler did not complete this run. Your code draft is saved; retry when the service is available.'}
+                  </div>
+                )}
+
+                {result.resultKind === 'example_run' && !result.providerError && (
+                  <p className="text-amber-300 font-sans">Example checks are practice feedback and do not count as a graded submission.</p>
+                )}
 
                 {/* Metrics row (submit mode) */}
                 {result.passed_cases !== undefined && (

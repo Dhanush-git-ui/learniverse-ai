@@ -91,6 +91,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   // Live Question Bank items (from DB + builtin sample fallback)
   const [dbQuestions, setDbQuestions] = useState<QuestionItem[]>([]);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
+  const [questionBankError, setQuestionBankError] = useState('');
 
   // Custom added questions in this creator session
   const [customQuestions, setCustomQuestions] = useState<QuestionItem[]>([]);
@@ -106,6 +107,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   // STEP 3 STATE: Review & Publish
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [detailsError, setDetailsError] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
 
   const [assessmentId] = useState<string>(
@@ -118,14 +120,20 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   useEffect(() => {
     let cancelled = false;
     setIsLoadingQuestions(true);
-    getAdminQuestionPage({ status: 'Approved', page: 1, pageSize: 50 })
-      .then((res) => {
-        if (!cancelled && res.items.length > 0) {
-          setDbQuestions(res.items);
+    getAdminQuestionPage({ status: 'Approved', page: 1, pageSize: 100 })
+      .then(async (firstPage) => {
+        const allQuestions = [...firstPage.items];
+        for (let page = 2; page <= firstPage.pages && !cancelled; page += 1) {
+          const nextPage = await getAdminQuestionPage({ status: 'Approved', page, pageSize: 100 });
+          allQuestions.push(...nextPage.items);
+        }
+        if (!cancelled) {
+          setDbQuestions(allQuestions);
+          setQuestionBankError('');
         }
       })
-      .catch(() => {
-        // Fall back gracefully to built-in verified sample questions
+      .catch((error: unknown) => {
+        if (!cancelled) setQuestionBankError(error instanceof Error ? error.message : 'The approved question bank could not be loaded.');
       })
       .finally(() => {
         if (!cancelled) setIsLoadingQuestions(false);
@@ -300,6 +308,22 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
       setSaveError('Please select at least 1 question for your assessment.');
       return;
     }
+    if (status === 'In Progress') {
+      const unsupportedQuestion = selectedQuestions.find((question) => {
+        const type = question.questionType?.toLowerCase();
+        return type && !['mcq', 'multiple_choice', 'multiple-choice'].includes(type);
+      });
+      if (unsupportedQuestion) {
+        setCurrentStep(2);
+        setSaveError('Published assessments currently support multiple-choice questions only. Remove coding or scenario questions before publishing.');
+        return;
+      }
+      if (selectedQuestions.some(question => !question.correctAnswer?.trim())) {
+        setCurrentStep(2);
+        setSaveError('Every published question needs a verified answer key. Remove questions without one before publishing.');
+        return;
+      }
+    }
 
     setIsSaving(true);
     setSaveError('');
@@ -314,6 +338,16 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const continueToQuestions = () => {
+    if (title.trim().length < 3) {
+      setDetailsError('Enter a test title with at least 3 characters.');
+      return;
+    }
+    setDetailsError('');
+    setSaveError('');
+    setCurrentStep(2);
   };
 
   return (
@@ -360,14 +394,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
           </button>
           <span className="text-slate-300">→</span>
           <button
-            onClick={() => {
-              if (!title.trim()) {
-                setSaveError('Please enter a test title first.');
-                return;
-              }
-              setSaveError('');
-              setCurrentStep(2);
-            }}
+            onClick={continueToQuestions}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               currentStep === 2
                 ? 'bg-blue-600 text-white shadow-xs'
@@ -432,6 +459,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                   type="button"
                   onClick={() => {
                     setTitle(preset.title);
+                    setDetailsError('');
                     setRoleName(preset.role);
                     setDuration(preset.duration);
                     if (preset.topic !== 'All') {
@@ -461,7 +489,10 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                 <input
                   type="text"
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (detailsError) setDetailsError('');
+                  }}
                   placeholder="e.g. Senior Full Stack Engineer Screening"
                   className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-medium"
                 />
@@ -597,6 +628,10 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
 
           {/* Action Row */}
           <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+            <div className="space-y-1">
+              {detailsError && <p role="alert" className="text-sm font-semibold text-rose-700">{detailsError}</p>}
+              {saveError && <p role="alert" className="text-sm font-semibold text-rose-700">{saveError}</p>}
+            </div>
             <button
               type="button"
               onClick={onBack}
@@ -606,14 +641,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (!title.trim()) {
-                  setSaveError('Please enter a test title before continuing.');
-                  return;
-                }
-                setSaveError('');
-                setCurrentStep(2);
-              }}
+              onClick={continueToQuestions}
               className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <span>Continue to Question Selection</span>
@@ -628,6 +656,11 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
       ========================================================================= */}
       {currentStep === 2 && (
         <div className="mt-8 space-y-6 animate-fade-in">
+          {questionBankError && (
+            <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+              Approved question bank unavailable: {questionBankError}. Built-in sample questions remain available while it reconnects.
+            </div>
+          )}
           {/* Top Control Bar: Search & Magic Auto-Select */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -776,7 +809,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                         </div>
 
                         {/* Prompt */}
-                        <p className="text-sm font-semibold text-slate-900 leading-relaxed">
+                        <p className="text-sm font-semibold text-slate-950 leading-relaxed">
                           {q.prompt}
                         </p>
 
@@ -794,7 +827,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-2 ${
                                     isCorrect
                                       ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900 font-bold'
-                                      : 'bg-slate-50 border-slate-100 text-slate-600'
+                                      : 'bg-slate-50 border-slate-100 text-slate-800'
                                   }`}
                                 >
                                   <span className={`w-4 h-4 rounded text-[10px] font-bold flex items-center justify-center shrink-0 ${
@@ -802,7 +835,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                                   }`}>
                                     {letter}
                                   </span>
-                                  <span className="truncate">{opt}</span>
+                                  <span className="break-words">{opt}</span>
                                   {isCorrect && <Check className="w-3 h-3 text-emerald-600 ml-auto shrink-0" />}
                                 </div>
                               );

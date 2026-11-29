@@ -1210,6 +1210,7 @@ class StartAttemptRequest(BaseModel):
     student_name: Optional[str] = Field(default="Student", max_length=100)
     branch: Optional[str] = Field(default="CSE", max_length=50)
     year: Optional[str] = Field(default="4th Year", max_length=20)
+    trainer_test_id: Optional[str] = Field(default=None, max_length=100)
     browser_info: Dict = Field(default_factory=dict)
 
 class ResumeAttemptRequest(BaseModel):
@@ -1295,7 +1296,7 @@ def _lock_sqlite_writes(db):
         db.execute("BEGIN IMMEDIATE")
 
 
-def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False):
+def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False, test_id=PLACEMENT_TEST_ID):
     lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
     if attempt_id:
         if lock:
@@ -1312,7 +1313,7 @@ def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False
             WHERE student_roll_number = %s AND test_id = %s AND status = 'started'
             ORDER BY start_time DESC, session_id DESC LIMIT 1
             """ + lock,
-            (roll, PLACEMENT_TEST_ID),
+            (roll, test_id),
         )
     return db.fetchone()
 
@@ -1366,44 +1367,98 @@ def _attempt_response(db, session, background_tasks):
     }
 
 
+@router.get("/published-tests")
+def list_published_trainer_tests(current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+    if current_user.role == "admin":
+        raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
+    db.execute(
+        "SELECT t.test_id, t.title, t.role_name, t.total_time, t.total_score, COUNT(DISTINCT q.question_id) AS question_count FROM trainer_tests t LEFT JOIN trainer_test_questions q ON q.test_id=t.test_id WHERE t.status IN ('Published', 'In Progress') GROUP BY t.test_id, t.title, t.role_name, t.total_time, t.total_score ORDER BY MAX(t.updated_at) DESC"
+    )
+    return {"items": db.fetchall()}
+
+
 @router.post("/start")
 def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
     clean_roll = (req.roll_number or req.user_id or "").strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{8,12}", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
+    assessment_test_id = (req.trainer_test_id or PLACEMENT_TEST_ID).strip()
+    trainer_test = None
+    if req.trainer_test_id:
+        db.execute(
+            "SELECT test_id, title, role_name, status, total_time FROM trainer_tests WHERE test_id=%s AND status IN ('Published', 'In Progress')",
+            (assessment_test_id,),
+        )
+        trainer_test = db.fetchone()
+        if not trainer_test:
+            raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
     _lock_sqlite_writes(db)
     if isinstance(db, PostgresCursorAdapter):
-        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{PLACEMENT_TEST_ID}:{clean_roll}",))
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{assessment_test_id}:{clean_roll}",))
 
     if req.attempt_id:
         session = _find_assessment_session(db, attempt_id=str(req.attempt_id))
         if session:
             _assert_session_owner(current_user, session)
-            if session["student_roll_number"] != clean_roll or session["test_id"] != PLACEMENT_TEST_ID:
+            if session["student_roll_number"] != clean_roll or session["test_id"] != assessment_test_id:
                 raise HTTPException(status_code=409, detail="The selected attempt belongs to another assessment.")
             return _attempt_response(db, session, background_tasks)
-    active_session = _find_assessment_session(db, roll=clean_roll)
+    active_session = _find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id)
     if active_session:
         return _attempt_response(db, active_session, background_tasks)
 
     registered = next((s for s in _get_roster() if _normalized_candidate_identity(s.get("roll_number")) == clean_roll), None) or {}
     student_name = registered.get("name") or req.student_name or "Candidate"
     branch = registered.get("branch") or req.branch or "CSE"
-    pool = _get_all_questions_cached(db)
-    questions = [
-        _prepare_candidate_question(dict(question))
-        for category in ("Aptitude", "Verbal", "Computer_Fundamentals")
-        for question in _sample_questions_by_difficulty(pool, category, 20)
-    ]
-    coding_questions = [question for question in pool if question.get("category") == "Coding"]
-    questions.extend(random.sample(coding_questions, min(len(coding_questions), 2)))
+    if trainer_test:
+        db.execute(
+            "SELECT q.id, q.category, q.question_type, q.topic, q.difficulty, q.question, q.options, q.correct_option, q.answer, q.explanation, ttq.marks, s.name AS section_name FROM trainer_test_questions ttq JOIN trainer_test_sections s ON s.section_id=ttq.section_id JOIN questions q ON q.id=ttq.question_id WHERE ttq.test_id=%s ORDER BY s.position, ttq.position",
+            (assessment_test_id,),
+        )
+        questions = []
+        for row in db.fetchall():
+            question_type = str(row.get("question_type") or "mcq").casefold()
+            if question_type not in {"mcq", "multiple_choice", "multiple-choice"}:
+                raise HTTPException(status_code=422, detail="This test includes a question type that the assessment runner cannot grade yet. Please publish an MCQ-only test.")
+            options = row.get("options") or []
+            if isinstance(options, str):
+                try:
+                    options = json.loads(options)
+                except (TypeError, ValueError):
+                    options = []
+            if not isinstance(options, list) or len(options) < 2 or not row.get("correct_option"):
+                raise HTTPException(status_code=422, detail="A selected question is missing options or its verified answer key.")
+            raw_category = str(row.get("category") or row.get("section_name") or "").casefold()
+            category = "Verbal" if "verbal" in raw_category else "Computer_Fundamentals" if any(word in raw_category for word in ("computer", "technical", "fundamental", "core cs")) else "Aptitude"
+            questions.append({
+                "id": str(row["id"]), "category": category, "topic": row.get("topic") or "General",
+                "difficulty": row.get("difficulty") or "Medium", "question": row.get("question") or "",
+                "options": [str(option) for option in options], "correct_option": str(row["correct_option"]).strip().upper(),
+                "answer": row.get("answer"), "explanation": row.get("explanation") or "",
+                "marks": float(row.get("marks") or 1), "question_type": "mcq",
+            })
+        if not questions:
+            raise HTTPException(status_code=422, detail="This published test has no questions. Add questions before starting it.")
+        assessment_duration = max(1, int(trainer_test.get("total_time") or 45)) * 60
+        student_name = req.student_name or "Candidate"
+        branch = req.branch or "CSE"
+    else:
+        pool = _get_all_questions_cached(db)
+        questions = [
+            _prepare_candidate_question(dict(question))
+            for category in ("Aptitude", "Verbal", "Computer_Fundamentals")
+            for question in _sample_questions_by_difficulty(pool, category, 20)
+        ]
+        coding_questions = [question for question in pool if question.get("category") == "Coding"]
+        questions.extend(random.sample(coding_questions, min(len(coding_questions), 2)))
+        assessment_duration = settings.ASSESSMENT_MAX_DURATION_SECONDS
     if not questions:
         raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
 
     session_id = str(req.attempt_id or uuid.uuid4())
     now = datetime.now(timezone.utc)
-    deadline = now + timedelta(seconds=settings.ASSESSMENT_MAX_DURATION_SECONDS)
+    deadline = now + timedelta(seconds=assessment_duration)
     db.execute(
         """
         INSERT INTO test_sessions (
@@ -1413,7 +1468,7 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
         VALUES (%s, %s, %s, %s, %s, %s, 'started', %s, %s, %s, %s, %s, %s)
         ON CONFLICT (session_id) DO NOTHING;
         """,
-        (session_id, PLACEMENT_TEST_ID, clean_roll, student_name[:100], branch[:50],
+        (session_id, assessment_test_id, clean_roll, student_name[:100], branch[:50],
          (req.year or "3rd/4th Year")[:20], len(questions), len(questions),
          str(req.browser_info.get("user_agent", "Web Browser"))[:500], questions, now, deadline),
     )
@@ -1421,7 +1476,7 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
         raise HTTPException(status_code=409, detail="Could not reserve this attempt. Please retry.")
     db.commit()
     return _attempt_response(db, {
-        "session_id": session_id, "status": "started", "student_roll_number": clean_roll,
+        "session_id": session_id, "test_id": assessment_test_id, "status": "started", "student_roll_number": clean_roll,
         "student_name": student_name, "branch": branch, "questions": questions, "deadline_at": deadline,
     }, background_tasks)
 
