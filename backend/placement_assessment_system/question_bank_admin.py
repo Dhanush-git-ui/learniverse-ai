@@ -33,6 +33,9 @@ def ensure_question_bank_schema(db) -> None:
     if _schema_ready:
         return
 
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext('learniverse.qb_schema'))")
+
     extra_columns = {
         "option_explanations": "TEXT",
         "source": "TEXT",
@@ -82,6 +85,11 @@ def ensure_question_bank_schema(db) -> None:
         "CREATE TABLE IF NOT EXISTS trainer_tests (test_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL, role_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'Draft', total_time INTEGER NOT NULL DEFAULT 0, total_score REAL NOT NULL DEFAULT 0, test_data TEXT NOT NULL DEFAULT '{}', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         "CREATE TABLE IF NOT EXISTS trainer_test_sections (section_id TEXT PRIMARY KEY, test_id TEXT NOT NULL REFERENCES trainer_tests(test_id) ON DELETE CASCADE, name TEXT NOT NULL, section_type TEXT NOT NULL, time_limit INTEGER NOT NULL DEFAULT 0, questions_count INTEGER NOT NULL DEFAULT 0, score REAL NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0, section_data TEXT NOT NULL DEFAULT '{}')",
         "CREATE TABLE IF NOT EXISTS trainer_test_questions (test_id TEXT NOT NULL REFERENCES trainer_tests(test_id) ON DELETE CASCADE, section_id TEXT NOT NULL REFERENCES trainer_test_sections(section_id) ON DELETE CASCADE, question_id VARCHAR(100) NOT NULL REFERENCES questions(id), position INTEGER NOT NULL DEFAULT 0, marks REAL NOT NULL DEFAULT 1, PRIMARY KEY(test_id, section_id, question_id))",
+        "CREATE TABLE IF NOT EXISTS student_cohort_memberships (roll_number TEXT PRIMARY KEY, academic_year TEXT NOT NULL, department TEXT NOT NULL, section TEXT NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS idx_student_cohort_selection ON student_cohort_memberships (academic_year, department, section)",
+        "CREATE TABLE IF NOT EXISTS trainer_test_schedules (test_id TEXT PRIMARY KEY REFERENCES trainer_tests(test_id) ON DELETE CASCADE, starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ NOT NULL, description TEXT NOT NULL DEFAULT '', shuffle_questions INTEGER NOT NULL DEFAULT 0, shuffle_options INTEGER NOT NULL DEFAULT 0, question_count INTEGER NOT NULL CHECK (question_count > 0), questions TEXT NOT NULL, CHECK (starts_at < ends_at))",
+        "CREATE TABLE IF NOT EXISTS trainer_test_assignments (test_id TEXT NOT NULL REFERENCES trainer_test_schedules(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, academic_year TEXT NOT NULL, department TEXT NOT NULL, section TEXT NOT NULL, PRIMARY KEY (test_id, roll_number))",
+        "CREATE INDEX IF NOT EXISTS idx_trainer_assignments_roll ON trainer_test_assignments (roll_number, test_id)",
         "CREATE INDEX IF NOT EXISTS idx_questions_review_category_topic ON questions(review_status, category, topic)",
         "CREATE INDEX IF NOT EXISTS idx_questions_type_difficulty ON questions(question_type, difficulty)",
         "CREATE INDEX IF NOT EXISTS idx_question_company_roles_filter ON question_company_roles(company_slug, role_slug, question_id)",
@@ -119,6 +127,24 @@ def ensure_question_bank_schema(db) -> None:
             db.execute("ALTER TABLE trainer_test_sections ADD COLUMN section_data TEXT NOT NULL DEFAULT '{}' ")
     else:
         db.execute("ALTER TABLE trainer_test_sections ADD COLUMN IF NOT EXISTS section_data TEXT NOT NULL DEFAULT '{}' ")
+    if isinstance(db, SQLiteCursorAdapter):
+        db.execute("PRAGMA table_info(test_sessions)")
+        session_columns = {str(row.get("name")) for row in db.fetchall()}
+        if session_columns and "status" in session_columns:
+            if "deadline_at" not in session_columns:
+                db.execute("ALTER TABLE test_sessions ADD COLUMN deadline_at TIMESTAMP")
+            if "draft_revision" not in session_columns:
+                db.execute("ALTER TABLE test_sessions ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_test_sessions_scheduled_deadline ON test_sessions (deadline_at, test_id) WHERE status = 'started'")
+        if session_columns:
+            db.execute("CREATE TABLE IF NOT EXISTS trainer_test_results (session_id TEXT PRIMARY KEY REFERENCES test_sessions(session_id) ON DELETE CASCADE, result_data TEXT NOT NULL)")
+    else:
+        db.execute("SELECT 1 WHERE to_regclass('test_sessions') IS NOT NULL")
+        if db.fetchone():
+            db.execute("ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS deadline_at TIMESTAMPTZ")
+            db.execute("ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS draft_revision INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_test_sessions_scheduled_deadline ON test_sessions (deadline_at, test_id) WHERE status = 'started'")
+            db.execute("CREATE TABLE IF NOT EXISTS trainer_test_results (session_id UUID PRIMARY KEY REFERENCES test_sessions(session_id) ON DELETE CASCADE, result_data TEXT NOT NULL)")
     _schema_ready = True
 
 
@@ -215,6 +241,7 @@ async def preview_assessment_workbook(request: Request, filename: str = Query(ma
 
 @router.get("/custom-tests/audiences")
 def list_assessment_audiences(db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
     return {"groups": scheduled_tests.audience_groups(db)}
 
 

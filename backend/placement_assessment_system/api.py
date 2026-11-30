@@ -1337,10 +1337,12 @@ def _saved_result(db, session):
 def expire_scheduled_attempts(batch_size: int = 20) -> int:
     """Finalize saved drafts even when the candidate's browser is offline."""
     from contextlib import contextmanager
+    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
 
     count = 0
     for _ in range(batch_size):
         with contextmanager(get_db_cursor)() as db:
+            ensure_question_bank_schema(db)
             _lock_sqlite_writes(db)
             lock = " FOR UPDATE OF ts SKIP LOCKED" if isinstance(db, PostgresCursorAdapter) else ""
             db.execute("""
@@ -1400,10 +1402,12 @@ def _attempt_response(db, session, background_tasks):
 
 @router.get("/published-tests")
 def list_published_trainer_tests(current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
     from placement_assessment_system.scheduled_tests import as_utc, schedule_status
 
     if current_user.role == "admin":
         raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
+    ensure_question_bank_schema(db)
     now = datetime.now(timezone.utc)
     roll = current_user.id.strip().upper()
     db.execute("""
@@ -1430,12 +1434,14 @@ def list_published_trainer_tests(current_user: User = Depends(get_current_user),
 @router.post("/start")
 def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
     from placement_assessment_system import scheduled_tests
+    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
 
     clean_roll = (req.roll_number or req.user_id or "").strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{8,12}", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
     assessment_test_id = (req.trainer_test_id or PLACEMENT_TEST_ID).strip()
+    ensure_question_bank_schema(db)
     _lock_sqlite_writes(db)
     trainer_test = None
     schedule = None
@@ -2434,8 +2440,10 @@ def get_test_live_monitoring(test_id: str, _admin=Depends(require_admin), db=Dep
 
 def get_assessment_drive_monitor(db, test_id: str):
     if test_id.startswith("scheduled-"):
+        from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
         from placement_assessment_system.scheduled_tests import get_scheduled_monitor
 
+        ensure_question_bank_schema(db)
         multi_tenant_service.init_multi_tenant_tables(db)
         return get_scheduled_monitor(db, test_id)
     return multi_tenant_service.get_test_live_monitor(db, test_id)

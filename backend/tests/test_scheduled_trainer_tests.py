@@ -209,3 +209,17 @@ def test_duration_caps_deadline_when_scheduled_window_is_longer(clients):
     attempt = response.json()
     deadline = datetime.fromisoformat(attempt["deadline_at"])
     assert timedelta(minutes=14) < deadline - datetime.fromisoformat(attempt["server_time"]) <= timedelta(minutes=15)
+
+
+def test_scheduled_endpoints_initialize_missing_schema(clients, monkeypatch):
+    admin, student, path = clients
+    with sqlite3.connect(path) as db:
+        for table in ("trainer_test_results", "trainer_test_assignments", "trainer_test_schedules", "student_cohort_memberships"):
+            db.execute(f"DROP TABLE IF EXISTS {table}")
+    monkeypatch.setattr(question_bank_admin, "_schema_ready", False)
+
+    audiences = admin.get(f"{BANK}/audiences")
+    assert audiences.status_code == 200, audiences.text
+    assert audiences.json() == {"groups": []}
+    assert published(student) == []
+    assert api.expire_scheduled_attempts() == 0
