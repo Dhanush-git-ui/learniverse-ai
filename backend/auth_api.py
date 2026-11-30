@@ -235,25 +235,35 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
         raise HTTPException(status_code=401, detail="Google account email is not verified.")
     name = idinfo.get("name") or idinfo.get("given_name") or email.split("@")[0]
 
-    # A student must control a verified Google account that exactly matches a
-    # provisioned roster email. Roll numbers and email claims alone are not proof.
+    # Admins come strictly from ADMIN_EMAILS. Students must either match the
+    # provisioned roster or hold a verified @hitam.org Google account.
     is_admin = is_admin_email(email)
     role = "admin" if is_admin else "student"
     student_record = None
+    demographics = parse_student_credentials(email)
     if is_admin:
         user_id = str(idinfo.get("sub") or "").strip()
         if not user_id:
             raise HTTPException(status_code=401, detail="Google identity has no subject.")
+        roll_number = "ADMIN"
     else:
         student_record = _verified_student_for_email(email)
-        if not student_record:
+        if student_record:
+            user_id = str(student_record.get("roll_number") or "").strip().upper()
+            if not user_id:
+                raise HTTPException(status_code=403, detail="Roster record has no student identity.")
+            roll_number = user_id
+        elif email.partition("@")[2] == "hitam.org":
+            if demographics.get("isValid") and demographics.get("rollNumber"):
+                roll_number = str(demographics["rollNumber"]).strip().upper()
+            else:
+                local_alnum = re.sub(r"[^A-Z0-9]", "", email.partition("@")[0].upper())
+                sub_alnum = re.sub(r"[^A-Z0-9]", "", str(idinfo.get("sub") or "").upper())
+                roll_number = local_alnum[:12] if len(local_alnum) >= 8 else (local_alnum or sub_alnum[:12] or "HITAMSTUDENT")
+            user_id = roll_number
+        else:
             raise HTTPException(status_code=403, detail="This verified Google account is not enrolled.")
-        user_id = str(student_record.get("roll_number") or "").strip().upper()
-        if not user_id:
-            raise HTTPException(status_code=403, detail="Roster record has no student identity.")
 
-    demographics = parse_student_credentials(email)
-    roll_number = str(student_record.get("roll_number")).strip().upper() if student_record else "ADMIN"
     display_name = (student_record.get("name") if student_record else None) or name
     branch = (student_record.get("branch") if student_record else None) or demographics.get("branch", "Computer Science & Engineering (CSE)")
     student_data = {
