@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
@@ -16,7 +17,8 @@ from placement_assessment_system.api import SQLiteCursorAdapter
 from placement_assessment_system import question_bank_admin
 from placement_assessment_system.question_bank_admin import (
     TrainerTestRequest, QuestionReviewRequest, CreateQuestionRequest, list_questions, review_question,
-    create_question, save_trainer_test, get_question_bank_facets, router as question_bank_router,
+    create_question, save_trainer_test, delete_trainer_test, archive_trainer_test,
+    get_question_bank_facets, router as question_bank_router,
 )
 
 
@@ -26,6 +28,8 @@ class TestAdminQuestionBank(unittest.TestCase):
         os.environ.setdefault("API_SECRET_KEY", "question-bank-tests-secret")
         cls.connection = sqlite3.connect(":memory:", check_same_thread=False)
         cls.connection.row_factory = sqlite3.Row
+        cls.connection.execute("CREATE TABLE test_sessions (session_id TEXT PRIMARY KEY, test_id TEXT)")
+        cls.connection.execute("CREATE TABLE test_candidate_sessions (session_id TEXT PRIMARY KEY, test_id TEXT)")
         cls.connection.execute("""CREATE TABLE questions (
             id TEXT PRIMARY KEY, category TEXT NOT NULL, question_type TEXT DEFAULT 'mcq', topic TEXT NOT NULL,
             subtopic TEXT, difficulty TEXT NOT NULL, question TEXT NOT NULL,
@@ -57,6 +61,8 @@ class TestAdminQuestionBank(unittest.TestCase):
         self.connection.execute("DELETE FROM questions WHERE id NOT IN ('approved-1', 'pending-1')")
         self.connection.execute("UPDATE questions SET review_status='Pending Review' WHERE id='pending-1'")
         self.connection.execute("DELETE FROM trainer_tests")
+        self.connection.execute("DELETE FROM test_sessions")
+        self.connection.execute("DELETE FROM test_candidate_sessions")
         self.connection.execute("DELETE FROM question_review_events")
         self.connection.commit()
 
@@ -84,7 +90,7 @@ class TestAdminQuestionBank(unittest.TestCase):
         pending_test = TrainerTestRequest(id="test-1", title="Test", roleName="Software Engineer", status="Draft", sections=[{"id": "s1", "type": "MCQ", "selectedQuestionIds": ["pending-1"]}])
         with self.assertRaises(HTTPException) as denied:
             save_trainer_test("test-1", pending_test, User(id="admin-1", role="admin"), self.db)
-        self.assertEqual(denied.exception.status_code, 422)
+        self.assertEqual(denied.exception.status_code, 400)
         with self.assertRaises(HTTPException) as approval_without_evidence:
             review_question("pending-1", QuestionReviewRequest(status="Approved", note="Verified answer and explanations."), User(id="admin-1", role="admin"), self.db)
         self.assertEqual(approval_without_evidence.exception.status_code, 422)
@@ -98,42 +104,96 @@ class TestAdminQuestionBank(unittest.TestCase):
         self.db.execute("SELECT section_data FROM trainer_test_sections WHERE test_id=%s", ("test-1",))
         self.assertEqual(self.db.fetchone()["section_data"]["selectedQuestionIds"], ["pending-1"])
 
-    def test_create_custom_question_and_sample_auto_seed(self):
-        # 1. Custom question creation endpoint
-        custom_req = CreateQuestionRequest(
-            id="custom-test-1",
-            question="What is the capital of France?",
-            topic="General Knowledge",
-            difficulty="Easy",
-            options=["Paris", "London", "Berlin", "Madrid"],
-            correct_option="A",
-            explanation="Paris is the capital."
-        )
-        created = create_question(custom_req, User(id="admin-1", role="admin"), self.db)
-        self.assertEqual(created["id"], "custom-test-1")
-        self.assertEqual(created["status"], "Approved")
+    def test_rejected_references_list_every_bad_id_without_writes(self):
+        for question_id in ("custom-q-legacy", "my-q-legacy", "q-101"):
+            self.connection.execute(
+                "INSERT INTO questions (id, category, topic, difficulty, question, review_status) "
+                "VALUES (?, 'Programming', 'Python', 'Easy', 'Legacy question', 'Approved')",
+                (question_id,),
+            )
+        before = self.connection.execute("SELECT id, review_status FROM questions ORDER BY id").fetchall()
+        bad_ids = [
+            "missing", "custom-q-legacy", "custom-q-missing", "my-q-legacy", "my-q-missing",
+            "q-101", "q-102", "pending-1",
+        ]
+        with self.assertRaises(HTTPException) as denied:
+            question_bank_admin._assert_approved_questions(self.db, bad_ids)
+        self.assertEqual(denied.exception.status_code, 400)
+        problems = denied.exception.detail["invalid_questions"]
+        self.assertEqual([problem["id"] for problem in problems], bad_ids)
+        self.assertEqual(len(problems), sum(bool(problem["reason"]) for problem in problems))
+        self.assertEqual(self.connection.execute("SELECT id, review_status FROM questions ORDER BY id").fetchall(), before)
 
-        # 2. Saving a test with sample question q-101 and custom question
-        test_req = TrainerTestRequest(
-            id="test-creator-1",
-            title="Modern Full Stack Screening",
-            roleName="Full Stack",
-            status="In Progress",
-            totalTime=30,
-            totalScore=2,
-            sections=[{
-                "id": "sec-1",
-                "name": "General",
-                "type": "MCQ",
-                "timeLimit": 30,
-                "questionsCount": 2,
-                "score": 2,
-                "selectedQuestionIds": ["q-101", "custom-test-1"]
-            }]
+    def test_custom_question_is_pending_until_explicit_review(self):
+        request_data = {
+            "question": "  What is the capital of France?  ",
+            "topic": "  General Knowledge  ",
+            "difficulty": "Easy",
+            "options": [" Paris ", "London"],
+            "correct_option": "a",
+            "explanation": "Paris is the capital.",
+        }
+        for invalid_change in (
+            {"question": "   "}, {"topic": " "}, {"difficulty": "Unknown"},
+            {"options": ["Only option"]}, {"options": ["Paris", " "]},
+            {"options": ["Paris", "paris"]}, {"correct_option": "C"},
+            {"correct_option": "AB"}, {"id": "approved-1"}, {"review_status": "Approved"},
+        ):
+            with self.subTest(invalid_change=invalid_change), self.assertRaises(ValidationError):
+                CreateQuestionRequest(**{**request_data, **invalid_change})
+
+        admin = User(id="admin-1", role="admin")
+        created = create_question(CreateQuestionRequest(**request_data), admin, self.db)
+        self.assertTrue(created["id"].startswith("question-"))
+        self.assertEqual(created["status"], "Pending Review")
+        self.assertEqual(
+            tuple(self.connection.execute(
+                "SELECT question, topic, options, correct_option, answer FROM questions WHERE id=?",
+                (created["id"],),
+            ).fetchone()),
+            ("What is the capital of France?", "General Knowledge", '["Paris", "London"]', "A", "Paris"),
         )
-        saved = save_trainer_test("test-creator-1", test_req, User(id="admin-1", role="admin"), self.db)
-        self.assertEqual(saved["id"], "test-creator-1")
-        self.assertEqual(saved["question_count"], 2)
+        test_request = TrainerTestRequest(
+            id="authored-test", title="Authored test",
+            sections=[{"id": "authored-section", "selectedQuestionIds": [created["id"]]}],
+        )
+        with self.assertRaises(HTTPException) as denied:
+            save_trainer_test("authored-test", test_request, admin, self.db)
+        self.assertEqual(denied.exception.status_code, 400)
+        self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM question_review_events").fetchone()[0], 0)
+
+        review_question(
+            created["id"],
+            QuestionReviewRequest(
+                status="Approved", note="Verified answer and options.",
+                answer_status="Answer Verified", expert_review_status="Expert Reviewed",
+                evidence="Verified the answer using an authoritative reference.",
+            ),
+            admin, self.db,
+        )
+        self.assertEqual(save_trainer_test("authored-test", test_request, admin, self.db)["question_count"], 1)
+        event = self.connection.execute("SELECT question_id, status, reviewer_id FROM question_review_events").fetchone()
+        self.assertEqual(tuple(event), (created["id"], "Approved", admin.id))
+
+    def test_attempts_and_monitor_sessions_block_delete_but_allow_archive(self):
+        admin = User(id="admin-1", role="admin")
+        for test_id in ("with-attempt", "with-monitor", "unused"):
+            save_trainer_test(test_id, TrainerTestRequest(id=test_id, title="Test draft"), admin, self.db)
+        self.connection.execute("INSERT INTO test_sessions VALUES ('session-1', 'with-attempt')")
+        self.connection.execute("INSERT INTO test_candidate_sessions VALUES ('monitor-1', 'with-monitor')")
+        for test_id in ("with-attempt", "with-monitor"):
+            with self.assertRaises(HTTPException) as denied:
+                delete_trainer_test(test_id, admin, self.db)
+            self.assertEqual(denied.exception.status_code, 409)
+            self.assertEqual(archive_trainer_test(test_id, admin, self.db)["status"], "Archived")
+
+        self.assertTrue(delete_trainer_test("unused", admin, self.db)["deleted"])
+        self.assertEqual(
+            [tuple(row) for row in self.connection.execute("SELECT test_id, status FROM trainer_tests ORDER BY test_id")],
+            [("with-attempt", "Archived"), ("with-monitor", "Archived")],
+        )
+        self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM test_sessions").fetchone()[0], 1)
+        self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM test_candidate_sessions").fetchone()[0], 1)
 
 
 if __name__ == "__main__":

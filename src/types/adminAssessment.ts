@@ -37,9 +37,12 @@ export interface AdminAssessment {
   endTime: string;
   totalScore: number;
   totalTime: number; // in minutes
-  status: 'In Progress' | 'Draft' | 'Completed' | 'Upcoming';
+  status: 'Published' | 'In Progress' | 'Draft' | 'Completed' | 'Upcoming' | 'Archived';
   sections: AssessmentSection[];
   createdBy?: string;
+  scheduledUpload?: boolean;
+  scheduledStartsAt?: string;
+  scheduledEndsAt?: string;
 }
 
 export interface RoleTemplate {

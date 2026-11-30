@@ -565,6 +565,8 @@ def _init_sqlite_db():
             if name not in columns:
                 cur.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
     conn.commit()
+    from placement_assessment_system.scheduled_tests import SCHEMA_PATH
+    cur.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
     conn.close()
 
 class SQLiteCursorAdapter:
@@ -1319,10 +1321,39 @@ def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False
 
 
 def _saved_result(db, session):
-    result = _existing_submission_result(db, str(session["session_id"]))
+    if str(session.get("test_id") or "").startswith("scheduled-"):
+        db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=%s", (str(session["session_id"]),))
+        row = db.fetchone()
+        result = row["result_data"] if row else None
+        if isinstance(result, str):
+            result = json.loads(result)
+    else:
+        result = _existing_submission_result(db, str(session["session_id"]))
     if result is None:
         raise HTTPException(status_code=409, detail="This attempt is closed and its result is unavailable. Contact the placement team.")
     return result
+
+
+def expire_scheduled_attempts(batch_size: int = 20) -> int:
+    """Finalize saved drafts even when the candidate's browser is offline."""
+    from contextlib import contextmanager
+
+    count = 0
+    for _ in range(batch_size):
+        with contextmanager(get_db_cursor)() as db:
+            _lock_sqlite_writes(db)
+            lock = " FOR UPDATE OF ts SKIP LOCKED" if isinstance(db, PostgresCursorAdapter) else ""
+            db.execute("""
+                SELECT ts.* FROM test_sessions ts JOIN trainer_test_schedules s ON s.test_id=ts.test_id
+                WHERE ts.status='started' AND ts.deadline_at <= %s
+                ORDER BY ts.deadline_at LIMIT 1
+            """ + lock, (datetime.now(timezone.utc),))
+            session = db.fetchone()
+            if not session:
+                break
+            _finalize_assessment(db, session, _draft_submission(session), BackgroundTasks(), "auto_submitted")
+            count += 1
+    return count
 
 
 def _draft_submission(session):
@@ -1369,31 +1400,62 @@ def _attempt_response(db, session, background_tasks):
 
 @router.get("/published-tests")
 def list_published_trainer_tests(current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+    from placement_assessment_system.scheduled_tests import as_utc, schedule_status
+
     if current_user.role == "admin":
         raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
-    db.execute(
-        "SELECT t.test_id, t.title, t.role_name, t.total_time, t.total_score, COUNT(DISTINCT q.question_id) AS question_count FROM trainer_tests t LEFT JOIN trainer_test_questions q ON q.test_id=t.test_id WHERE t.status IN ('Published', 'In Progress') GROUP BY t.test_id, t.title, t.role_name, t.total_time, t.total_score ORDER BY MAX(t.updated_at) DESC"
-    )
-    return {"items": db.fetchall()}
+    now = datetime.now(timezone.utc)
+    roll = current_user.id.strip().upper()
+    db.execute("""
+        SELECT t.test_id, t.title, t.role_name, t.total_time, t.total_score, s.starts_at, s.ends_at, s.description,
+               COALESCE(s.question_count, (SELECT COUNT(DISTINCT q.question_id) FROM trainer_test_questions q
+                                         WHERE q.test_id=t.test_id)) AS question_count,
+               EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id AND ts.student_roll_number=%s
+                      AND ts.status IN ('completed', 'auto_submitted', 'disqualified')) AS submitted
+        FROM trainer_tests t LEFT JOIN trainer_test_schedules s ON s.test_id=t.test_id
+        WHERE t.status IN ('Published', 'In Progress')
+          AND (s.test_id IS NULL OR EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id AND a.roll_number=%s))
+        ORDER BY t.updated_at DESC
+    """, (roll, roll))
+    items = [dict(row) for row in db.fetchall()]
+    for item in items:
+        item["submitted"] = bool(item["submitted"])
+        if item["starts_at"] is not None:
+            item["status"] = schedule_status(item["starts_at"], item["ends_at"], now)
+            item["starts_at"] = as_utc(item["starts_at"]).isoformat()
+            item["ends_at"] = as_utc(item["ends_at"]).isoformat()
+    return {"items": items, "server_time": now.isoformat()}
 
 
 @router.post("/start")
 def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+    from placement_assessment_system import scheduled_tests
+
     clean_roll = (req.roll_number or req.user_id or "").strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{8,12}", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
     assessment_test_id = (req.trainer_test_id or PLACEMENT_TEST_ID).strip()
+    _lock_sqlite_writes(db)
     trainer_test = None
+    schedule = None
+    assignment = None
     if req.trainer_test_id:
+        lock = " FOR SHARE" if isinstance(db, PostgresCursorAdapter) else ""
         db.execute(
-            "SELECT test_id, title, role_name, status, total_time FROM trainer_tests WHERE test_id=%s AND status IN ('Published', 'In Progress')",
+            "SELECT test_id, title, role_name, status, total_time FROM trainer_tests WHERE test_id=%s" + lock,
             (assessment_test_id,),
         )
         trainer_test = db.fetchone()
         if not trainer_test:
             raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
-    _lock_sqlite_writes(db)
+        schedule = scheduled_tests.schedule_for(db, assessment_test_id)
+        if schedule:
+            if current_user.role != "student":
+                raise HTTPException(403, "Open this assessment with an assigned student account.")
+            assignment = scheduled_tests.assignment_for(db, assessment_test_id, current_user.id.strip().upper())
+            if not assignment or assignment["roll_number"] != clean_roll:
+                raise HTTPException(404, "This assessment is unavailable for your account.")
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{assessment_test_id}:{clean_roll}",))
 
@@ -1404,14 +1466,35 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
             if session["student_roll_number"] != clean_roll or session["test_id"] != assessment_test_id:
                 raise HTTPException(status_code=409, detail="The selected attempt belongs to another assessment.")
             return _attempt_response(db, session, background_tasks)
-    active_session = _find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id)
+    if schedule:
+        lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+        db.execute("""
+            SELECT * FROM test_sessions WHERE test_id=%s AND student_roll_number=%s
+            ORDER BY start_time DESC, session_id DESC LIMIT 1
+        """ + lock, (assessment_test_id, clean_roll))
+        active_session = db.fetchone()
+    else:
+        active_session = _find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id)
     if active_session:
         return _attempt_response(db, active_session, background_tasks)
+    if trainer_test and trainer_test["status"] not in {"Published", "In Progress"}:
+        raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
 
     registered = next((s for s in _get_roster() if _normalized_candidate_identity(s.get("roll_number")) == clean_roll), None) or {}
     student_name = registered.get("name") or req.student_name or "Candidate"
     branch = registered.get("branch") or req.branch or "CSE"
-    if trainer_test:
+    year = req.year or "3rd/4th Year"
+    if schedule:
+        status = scheduled_tests.schedule_status(schedule["starts_at"], schedule["ends_at"], datetime.now(timezone.utc))
+        if status != "Live":
+            detail = "This assessment has not started yet." if status == "Upcoming" else "This assessment has closed."
+            raise HTTPException(409, detail)
+        questions = scheduled_tests.candidate_questions(schedule)
+        assessment_duration = int(trainer_test["total_time"]) * 60
+        student_name = registered.get("name") or clean_roll
+        branch = assignment["department"]
+        year = assignment["academic_year"]
+    elif trainer_test:
         db.execute(
             "SELECT q.id, q.category, q.question_type, q.topic, q.difficulty, q.question, q.options, q.correct_option, q.answer, q.explanation, ttq.marks, s.name AS section_name FROM trainer_test_questions ttq JOIN trainer_test_sections s ON s.section_id=ttq.section_id JOIN questions q ON q.id=ttq.question_id WHERE ttq.test_id=%s ORDER BY s.position, ttq.position",
             (assessment_test_id,),
@@ -1459,6 +1542,10 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
     session_id = str(req.attempt_id or uuid.uuid4())
     now = datetime.now(timezone.utc)
     deadline = now + timedelta(seconds=assessment_duration)
+    if schedule:
+        deadline = min(deadline, scheduled_tests.as_utc(schedule["ends_at"]))
+        if now >= deadline:
+            raise HTTPException(409, "This assessment has closed.")
     db.execute(
         """
         INSERT INTO test_sessions (
@@ -1469,7 +1556,7 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
         ON CONFLICT (session_id) DO NOTHING;
         """,
         (session_id, assessment_test_id, clean_roll, student_name[:100], branch[:50],
-         (req.year or "3rd/4th Year")[:20], len(questions), len(questions),
+         year[:20], len(questions), len(questions),
          str(req.browser_info.get("user_agent", "Web Browser"))[:500], questions, now, deadline),
     )
     if db.rowcount != 1:
@@ -1859,6 +1946,18 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             },
             "report": detailed_report
         }
+        if str(session.get("test_id") or "").startswith("scheduled-"):
+            result["report"] = []
+            result["scheduled_assessment"] = True
+            result["score"]["max_marks"] = round(max_marks, 2)
+            result["score"]["attempted"] = total_attempted
+            result["score"]["question_count"] = total_q_count
+            db.execute(
+                "INSERT INTO trainer_test_results (session_id, result_data) VALUES (%s,%s)",
+                (str(session["session_id"]), json.dumps(result)),
+            )
+            db.commit()
+            return result
 
         # 2. Extract clean question answers breakdown
         each_question_answer = [
@@ -2330,6 +2429,15 @@ def lookup_candidate(identifier: str = Query(...), current_user: User = Depends(
 @router.get("/admin/tests/{test_id}/live")
 def get_test_live_monitoring(test_id: str, _admin=Depends(require_admin), db=Depends(get_db_cursor)):
     """Full real-time command center: in-progress, completed, not started, live timer & violations."""
+    return get_assessment_drive_monitor(db, test_id)
+
+
+def get_assessment_drive_monitor(db, test_id: str):
+    if test_id.startswith("scheduled-"):
+        from placement_assessment_system.scheduled_tests import get_scheduled_monitor
+
+        multi_tenant_service.init_multi_tenant_tables(db)
+        return get_scheduled_monitor(db, test_id)
     return multi_tenant_service.get_test_live_monitor(db, test_id)
 
 class CreateTestRequest(BaseModel):
@@ -2373,8 +2481,22 @@ def candidate_heartbeat(req: HeartbeatRequest, current_user: User = Depends(get_
     """Live heartbeat from candidate browser during assessment."""
     _assert_candidate_identity(current_user, req.roll_number)
     test_id = req.test_id or "default"
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        key = f"heartbeat:{test_id}:{req.roll_number.strip().upper()}"
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (key,))
     student_name = req.student_name or "Candidate"
     session_id = req.session_id or ""
+    if test_id.startswith("scheduled-"):
+        if not session_id:
+            raise HTTPException(404, "Assessment attempt not found.")
+        session = _find_assessment_session(db, attempt_id=session_id)
+        if not session or session["test_id"] != test_id or session["student_roll_number"] != req.roll_number.strip().upper():
+            raise HTTPException(404, "Assessment attempt not found.")
+        _assert_session_owner(current_user, session)
+        if session["status"] != "started" or datetime.now(timezone.utc) >= _attempt_deadline(session):
+            return {"status": "closed"}
+        student_name = session["student_name"]
     return multi_tenant_service.heartbeat_candidate_session(
         db, test_id, req.roll_number, student_name, session_id, req.current_question, req.violations
     )

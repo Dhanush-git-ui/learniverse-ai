@@ -1,0 +1,211 @@
+"""Exercise workbook publication and the existing runner with isolated data."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+import json
+import sqlite3
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from openpyxl import Workbook, load_workbook
+import pytest
+
+from app import app
+from auth import create_access_token
+from placement_assessment_system import api, question_bank_admin
+from placement_assessment_system.scheduled_tests import KOLKATA
+
+
+BANK = "/api/admin/question-bank/custom-tests"
+ASSESSMENT = "/api/assessment"
+COHORTS = [
+    ("SCHED0001", "3rd Year", "CSE", "A"),
+    ("SCHED0002", "3rd Year", "CSE", "B"),
+    ("SCHED0003", "3rd Year", "ECE", "A"),
+    ("SCHED0004", "2nd Year", "CSE", "A"),
+    ("SCHED0005", "3rd Year", "ECE", "B"),
+]
+
+
+def client(user_id, role="student"):
+    return TestClient(app, headers={"Authorization": f"Bearer {create_access_token(user_id, role=role)}"})
+
+
+@pytest.fixture
+def clients(tmp_path, monkeypatch):
+    path = tmp_path / "assessment.db"
+    monkeypatch.setattr(api, "SQLITE_DB_PATH", str(path))
+    monkeypatch.setattr(api, "DB_URL", None)
+    monkeypatch.setattr(api, "_sqlite_schema_initialized", True)
+    monkeypatch.setattr(question_bank_admin, "_schema_ready", False)
+    monkeypatch.setattr(api, "_get_roster", lambda: [])
+    api._init_sqlite_db()
+    with sqlite3.connect(path) as db:
+        db.executemany("INSERT INTO student_cohort_memberships VALUES (?, ?, ?, ?)", COHORTS)
+    return client("test-admin", "admin"), client("SCHED0001"), path
+
+
+def as_payload(rows):
+    return {
+        "request_id": str(uuid4()),
+        "title": "Upload-only demo",
+        "description": "Synthetic cohort assessment",
+        "academic_year": "3rd Year",
+        "groups": [{"department": "CSE", "section": "A"}, {"department": "ECE", "section": "B"}],
+        "scheduled_date": (datetime.now(KOLKATA).date() + timedelta(days=1)).isoformat(),
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "duration_minutes": 15,
+        "marks_per_question": "2.50",
+        "shuffle_questions": True,
+        "shuffle_options": True,
+        "questions": rows,
+    }
+
+
+def start(student, test_id, roll="SCHED0001", attempt_id=None):
+    return student.post(f"{ASSESSMENT}/start", json={
+        "trainer_test_id": test_id, "roll_number": roll, "attempt_id": attempt_id or str(uuid4()),
+    })
+
+
+def published(student):
+    response = student.get(f"{ASSESSMENT}/published-tests")
+    assert response.status_code == 200, response.text
+    return response.json()["items"]
+
+
+def test_template_workbook_errors_and_server_validation(clients):
+    admin, student, _ = clients
+    assert student.get(f"{BANK}/template").status_code == 403
+    assert student.get(f"{BANK}/audiences").status_code == 403
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(("Question", "Option A", "Option B", "Option C", "Option D", "Correct Option"))
+    sheet.append(("  Repeat me  ", "One", "Two", "Three", "Four", "B"))
+    sheet.append(("repeat   me", "One", None, "Three", "Four", "E"))
+    sheet.append(("Formula row", "One", "=1+1", "Three", "Four", "B"))
+    output = BytesIO()
+    workbook.save(output)
+    response = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=output.getvalue())
+    assert response.status_code == 200, response.text
+    rows = response.json()["rows"]
+    assert [row["row_number"] for row in rows] == [2, 3, 4]
+    assert all("Duplicate question" in row["errors"][0] for row in rows[:2])
+    assert "All four options are required." in rows[1]["errors"]
+    assert "Correct Option must be A, B, C or D." in rows[1]["errors"]
+    assert rows[2]["import_errors"] and rows[2]["options"][1] == ""
+    assert admin.post(f"{BANK}/preview?filename=broken.xlsx", content=b"broken").status_code == 422
+    assert admin.post(f"{BANK}/preview?filename=questions.csv", content=b"question").status_code == 415
+    assert admin.post(BANK, json=as_payload(rows)).status_code == 422
+
+
+def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
+    admin, student, path = clients
+    template = admin.get(f"{BANK}/template")
+    assert template.status_code == 200
+    workbook = load_workbook(BytesIO(template.content), read_only=True)
+    assert workbook.active["F1"].value == "Correct Option"
+    workbook.close()
+    preview = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
+    assert len(preview) == 2 and all(not row["errors"] for row in preview)
+    assert admin.get(f"{BANK}/audiences").json()["groups"] == [
+        {"academic_year": year, "department": department, "section": section, "student_count": 1}
+        for _, year, department, section in sorted(COHORTS, key=lambda row: row[1:])
+    ]
+    payload = as_payload(preview)
+    assert student.post(BANK, json=payload).status_code == 403
+    creation = admin.post(BANK, json=payload)
+    assert creation.status_code == 201, creation.text
+    saved = creation.json()
+    test_id = saved["id"]
+    assert saved["assigned_count"] == 2
+    assert admin.post(BANK, json=payload).json() == saved
+
+    for roll in ("SCHED0002", "SCHED0003", "SCHED0004"):
+        other = client(roll)
+        assert published(other) == []
+        assert start(other, test_id, roll).status_code == 404
+        assert start(other, test_id).status_code == 403
+    assert published(client("SCHED0005"))[0]["test_id"] == test_id
+    tester = published(student)[0]
+    assert tester["status"] == "Upcoming"
+    assert tester["starts_at"] == f"{payload['scheduled_date']}T04:30:00+00:00"
+    assert tester["total_score"] == 5
+    assert "questions" not in tester
+    assert start(student, test_id).status_code == 409
+
+    now = datetime.now(timezone.utc)
+    end = now + timedelta(minutes=5)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
+                   ((now - timedelta(minutes=2)).isoformat(), end.isoformat(), test_id))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        response, concurrent = list(pool.map(lambda _: start(client("SCHED0001"), test_id), range(2)))
+    assert response.status_code == 200, response.text
+    attempt = response.json()
+    attempt_id = attempt["attempt_id"]
+    assert concurrent.status_code == 200 and concurrent.json()["attempt_id"] == attempt_id
+    assert datetime.fromisoformat(attempt["deadline_at"]) == end
+    assert len(attempt["questions"]) == 2
+    assert all("correct_option" not in row and "answer" not in row for row in attempt["questions"])
+    assert start(student, test_id).json()["questions"] == attempt["questions"]
+    correct_text = {row["question"]: row["options"]["ABCD".index(row["correct_option"])] for row in preview}
+    answers = {
+        row["id"]: "ABCD"[row["options"].index(correct_text[row["question"]])]
+        for row in attempt["questions"]
+    }
+    assert student.post(f"{ASSESSMENT}/heartbeat", json={
+        "test_id": test_id, "session_id": attempt_id, "roll_number": "SCHED0001", "current_question": 2,
+    }).status_code == 200
+    monitor_path = f"{ASSESSMENT}/admin/tests/{test_id}/live"
+    assert student.get(monitor_path).status_code == 403
+    monitor = admin.get(monitor_path).json()
+    assert monitor["metrics"]["in_progress"] == 1 and monitor["metrics"]["not_started"] == 1
+    assert monitor["in_progress"][0]["current_question"] == 2
+    assert student.post(f"{ASSESSMENT}/autosave", json={
+        "attempt_id": attempt_id, "draft_revision": 0, "answers": answers,
+    }).status_code == 200
+
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE test_sessions SET deadline_at=? WHERE session_id=?",
+                   ((datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(), attempt_id))
+    assert api.expire_scheduled_attempts() == 1
+    assert api.expire_scheduled_attempts() == 0
+    result = student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt_id, "answers": {}}).json()
+    assert result["assessment_status"] == "auto_submitted"
+    assert result["score"]["total"] == 5 and result["score"]["max_marks"] == 5
+    assert result["report"] == []
+    assert student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt_id}).json() == result
+    assert start(student, test_id).json()["result"] == result
+    assert published(student)[0]["submitted"] is True
+    assert admin.get(monitor_path).json()["completed"][0]["total_marks"] == 5
+    assert admin.get(f"{ASSESSMENT}/admin/session/{attempt_id}").status_code == 200
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM test_sessions").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM fixly_test_submissions").fetchone()[0] == 0
+        assert json.loads(db.execute("SELECT result_data FROM trainer_test_results").fetchone()[0]) == result
+        db.execute("UPDATE trainer_test_schedules SET ends_at=? WHERE test_id=?",
+                   ((datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(), test_id))
+    eligible_without_attempt = client("SCHED0005")
+    assert published(eligible_without_attempt)[0]["status"] == "Completed"
+    assert start(eligible_without_attempt, test_id, "SCHED0005").status_code == 409
+
+
+def test_duration_caps_deadline_when_scheduled_window_is_longer(clients):
+    admin, student, path = clients
+    workbook = admin.get(f"{BANK}/template").content
+    preview = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=workbook).json()["rows"]
+    payload = as_payload(preview)
+    created = admin.post(BANK, json=payload)
+    assert created.status_code == 201, created.text
+    test_id = created.json()["id"]
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
+                   ((now - timedelta(minutes=1)).isoformat(), (now + timedelta(hours=2)).isoformat(), test_id))
+    response = start(student, test_id)
+    assert response.status_code == 200, response.text
+    attempt = response.json()
+    deadline = datetime.fromisoformat(attempt["deadline_at"])
+    assert timedelta(minutes=14) < deadline - datetime.fromisoformat(attempt["server_time"]) <= timedelta(minutes=15)

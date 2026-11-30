@@ -9,6 +9,10 @@ import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, Cart
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import AdminAssessmentHub from './AdminAssessmentHub';
 import { TOP_100_QUESTION_COUNT } from '@/data/top100Data';
+import {
+  assessmentClockOffset, assessmentCountdown, formatAssessmentSchedule, publishedStatus,
+  PublishedAssessment, useAssessmentClock,
+} from '@/utils/scheduledAssessment';
 
 type CodingSubmissions = Record<string, {
   passed_cases: number;
@@ -289,7 +293,12 @@ const getDefaultCodeTemplate = (q: Question, lang: string): string => {
 
 export default function PlacementAssessment() {
   const trainerTestId = new URLSearchParams(window.location.search).get('trainerTestId');
-  const [publishedTest, setPublishedTest] = useState<any>(null);
+  const isUploadedAssessment = Boolean(trainerTestId?.startsWith('scheduled-'));
+  const [publishedTest, setPublishedTest] = useState<PublishedAssessment | null>(null);
+  const [publishedClockOffset, setPublishedClockOffset] = useState(0);
+  const publishedNow = useAssessmentClock(Boolean(publishedTest?.starts_at), publishedClockOffset);
+  const scheduledStatus = publishedTest ? publishedStatus(publishedTest, publishedNow) : null;
+  const monitorLinkId = new URLSearchParams(window.location.search).get('monitorTestId');
   const [step, setStep] = useState<'landing' | 'instructions' | 'system_check' | 'camera_check' | 'fullscreen_gate' | 'test' | 'score'>('landing');
   const [violations, setViolations] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
@@ -675,7 +684,7 @@ export default function PlacementAssessment() {
     }
   };
 
-  const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'legacy_builder'>('topin_suite');
+  const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
   const [catalogCategory, setCatalogCategory] = useState<'ongoing' | 'upcoming' | 'past'>('ongoing');
   const [catalogData, setCatalogData] = useState<any>(null);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
@@ -691,6 +700,8 @@ export default function PlacementAssessment() {
   const [studentsList, setStudentsList] = useState<any[]>([]);
   const [studentsTotal, setStudentsTotal] = useState<number>(0);
   const [studentsLoading, setStudentsLoading] = useState<boolean>(false);
+  const [studentsError, setStudentsError] = useState(false);
+  const studentsRequest = useRef<AbortController | null>(null);
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [studentBranchFilter, setStudentBranchFilter] = useState<string>('');
   const [selectedStudentDetail, setSelectedStudentDetail] = useState<any>(null);
@@ -698,21 +709,31 @@ export default function PlacementAssessment() {
   const [studentDetailActiveTab, setStudentDetailActiveTab] = useState<'overview' | 'analytics' | 'mcq' | 'chat' | 'coding' | 'violations'>('overview');
   const [expandedCodingIdx, setExpandedCodingIdx] = useState<number | null>(null);
 
+  useEffect(() => () => studentsRequest.current?.abort(), []);
+
   const fetchStudents = async (query = studentSearch, branch = studentBranchFilter) => {
+    studentsRequest.current?.abort();
+    const controller = new AbortController();
+    studentsRequest.current = controller;
     setStudentsLoading(true);
+    setStudentsError(false);
     try {
       const res = await fetch(`/api/analytics/admin/students?search=${encodeURIComponent(query)}&branch=${encodeURIComponent(branch)}`, {
-        headers: getAuthHeaders()
+        headers: getAuthHeaders(),
+        signal: controller.signal,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setStudentsList(data.students || []);
-        setStudentsTotal(data.total || 0);
-      }
-    } catch (e) {
-      console.error('Error fetching students:', e);
+      if (!res.ok) throw new Error(`Student analytics request failed (${res.status})`);
+      const data = await res.json();
+      if (controller.signal.aborted) return;
+      setStudentsList(data.students);
+      setStudentsTotal(data.total);
+    } catch {
+      if (controller.signal.aborted) return;
+      setStudentsList([]);
+      setStudentsTotal(0);
+      setStudentsError(true);
     } finally {
-      setStudentsLoading(false);
+      if (!controller.signal.aborted) setStudentsLoading(false);
     }
   };
 
@@ -760,8 +781,13 @@ export default function PlacementAssessment() {
   };
 
   // Live Monitor State
-  const [activeMonitorTestId, setActiveMonitorTestId] = useState<string>('test_techhash_fall_2026');
-  const [liveMonitorData, setLiveMonitorData] = useState<any>(null);
+  const [activeMonitorTestId, setActiveMonitorTestId] = useState<string>(monitorLinkId || 'test_techhash_fall_2026');
+  const [monitorResponse, setLiveMonitorData] = useState<any>(null);
+  const [unavailableMonitor, setUnavailableMonitor] = useState<string | null>(null);
+  const liveMonitorUnavailable = unavailableMonitor === activeMonitorTestId;
+  const liveMonitorData = !liveMonitorUnavailable && monitorResponse?.test?.id === activeMonitorTestId
+    ? monitorResponse
+    : null;
   const [liveMonitorLoading, setLiveMonitorLoading] = useState<boolean>(false);
   const [monitorSearch, setMonitorSearch] = useState<string>('');
   const [resettingCandidateRoll, setResettingCandidateRoll] = useState<string | null>(null);
@@ -803,8 +829,9 @@ export default function PlacementAssessment() {
     fetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
       .then(response => response.ok ? response.json() : Promise.reject(new Error('Could not load this published test.')))
       .then(data => {
-        const test = (data.items || []).find((item: any) => item.test_id === trainerTestId) || null;
+        const test = (data.items || []).find((item: PublishedAssessment) => item.test_id === trainerTestId) || null;
         setPublishedTest(test);
+        setPublishedClockOffset(assessmentClockOffset(data.server_time));
         if (test?.role_name) setAssignedRole(test.role_name);
         if (!test) setErrorMsg('This test is no longer published. Return to the dashboard and choose an available test.');
       })
@@ -860,9 +887,11 @@ export default function PlacementAssessment() {
       if (res.ok) {
         const data = await res.json();
         setLiveMonitorData(data);
+        setUnavailableMonitor(current => current === tId ? null : current);
         setDbConnected(true);
         setLastSyncTime(new Date().toLocaleTimeString());
       } else {
+        if (res.status === 404) setUnavailableMonitor(tId);
         setDbConnected(false);
       }
     } catch (e) {
@@ -1098,8 +1127,9 @@ export default function PlacementAssessment() {
         ws.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
-            if (data && data.status !== 'error') {
+            if (data?.test?.id === activeMonitorTestId && data.status === 'success') {
               setLiveMonitorData(data);
+              setUnavailableMonitor(current => current === activeMonitorTestId ? null : current);
               setDbConnected(true);
               setLastSyncTime(new Date().toLocaleTimeString());
             }
@@ -1136,6 +1166,9 @@ export default function PlacementAssessment() {
 
     return () => {
       if (ws) {
+        ws.onmessage = null;
+        ws.onclose = null;
+        ws.onerror = null;
         try {
           ws.close();
         } catch {
@@ -1182,6 +1215,7 @@ export default function PlacementAssessment() {
       setShowCandidateLogin(true);
       return;
     }
+    if (trainerTestId && scheduledStatus !== 'Live' && scheduledStatus !== 'Ready') return;
     const validRoll = validateRollNumber(rollNumber);
     const validName = Boolean(studentName.trim());
     setRollNumberError(validRoll ? null : 'Enter a valid roll number.');
@@ -2623,6 +2657,9 @@ export default function PlacementAssessment() {
                           className="bg-white border border-slate-300 text-xs font-bold px-3 py-2 rounded-xl text-slate-900 outline-none cursor-pointer shadow-xs"
                         >
                           <option value="test_techhash_fall_2026">TechHash Internship Screening Drive 2026</option>
+                          {activeMonitorTestId.startsWith('scheduled-') && (
+                            <option value={activeMonitorTestId}>{liveMonitorData?.test?.test_name || 'Uploaded assessment'}</option>
+                          )}
                           
                           <optgroup label="Ongoing Drives">
                             {(catalogData?.ongoing_tests || []).map((t: any) => (
@@ -2660,7 +2697,7 @@ export default function PlacementAssessment() {
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${liveMonitorLoading ? 'animate-spin' : ''}`} />
                         </button>
-                        <button
+                        {!activeMonitorTestId.startsWith('scheduled-') && <button
                           onClick={() => {
                             setShowBulkAssignModal(true);
                             setBulkAssignResult(null);
@@ -2670,12 +2707,16 @@ export default function PlacementAssessment() {
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Bulk Assign</span>
-                        </button>
+                        </button>}
                       </div>
                     </div>
 
-                    {/* Real-time Candidate Monitor Table */}
-                    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                    {liveMonitorUnavailable && (
+                      <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                        Assessment drive not found. Select a different drive.
+                      </p>
+                    )}
+                    <div hidden={liveMonitorUnavailable} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                       <div className="p-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between text-xs font-bold">
                         <span className="text-slate-700">Enrolled Candidates ({liveMonitorData?.metrics?.total_registered || 0})</span>
                         <div className="flex items-center gap-3">
@@ -2722,9 +2763,9 @@ export default function PlacementAssessment() {
                                       <span className="bg-white text-blue-700 border border-blue-400 px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 w-fit shadow-xs">
                                         <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" /> WRITING
                                       </span>
-                                    ) : c.status === 'COMPLETED' ? (
+                                    ) : ['COMPLETED', 'AUTO_SUBMITTED', 'DISQUALIFIED'].includes(c.status) ? (
                                       <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-bold text-[10px]">
-                                        COMPLETED
+                                        {c.status.replace('_', ' ')}
                                       </span>
                                     ) : (
                                       <span className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-bold text-[10px]">
@@ -2733,7 +2774,7 @@ export default function PlacementAssessment() {
                                     )}
                                   </td>
                                   <td className="p-3 font-sans">
-                                    {c.status === 'COMPLETED' ? (
+                                    {['COMPLETED', 'AUTO_SUBMITTED', 'DISQUALIFIED'].includes(c.status) ? (
                                       <span className="font-bold text-slate-900">{c.total_marks} / {c.max_marks} ({c.percentage}%)</span>
                                     ) : c.status === 'IN_PROGRESS' ? (
                                       <span className="text-blue-600 font-medium">Question {c.current_question || 1}</span>
@@ -2749,7 +2790,7 @@ export default function PlacementAssessment() {
                                     </span>
                                   </td>
                                   <td className="p-3 text-right">
-                                    {c.status === 'IN_PROGRESS' && c.session_id && (
+                                    {c.status === 'IN_PROGRESS' && c.session_id && !activeMonitorTestId.startsWith('scheduled-') && (
                                       <button
                                         onClick={() => handleResetCandidate(c.roll_number, c.session_id)}
                                         disabled={resettingCandidateRoll === c.roll_number}
@@ -2906,8 +2947,21 @@ export default function PlacementAssessment() {
                   </div>
                 )}
 
+                {(catalogSubTab === 'students' || catalogSubTab === 'leaderboard') && studentsError && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    <span>Student analytics could not be loaded.</span>
+                    <button
+                      type="button"
+                      className="rounded-lg border border-amber-400 px-3 py-1.5 font-semibold hover:bg-amber-100"
+                      onClick={() => fetchStudents()}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+
                 {/* SubTab 4: All Students Analytics & Learning History */}
-                {catalogSubTab === 'students' && (
+                {catalogSubTab === 'students' && !studentsError && (
                   <div className="space-y-6 animate-fade-in">
                     {/* Header & Search Toolbar */}
                     <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
@@ -3719,7 +3773,7 @@ export default function PlacementAssessment() {
                 )}
 
                 {/* SubTab 5: Leaderboard & Gamification */}
-                {catalogSubTab === 'leaderboard' && (
+                {catalogSubTab === 'leaderboard' && !studentsError && (
                   <div className="space-y-6 animate-fade-in">
                     {/* Leaderboard Header Banner */}
                     <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 rounded-3xl shadow-lg border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -4076,15 +4130,26 @@ export default function PlacementAssessment() {
             {trainerTestId && (
               <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-slate-900">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Published assessment</p>
-                <h3 className="mt-1 text-base font-extrabold text-slate-950">{publishedTest?.title || 'Loading test details…'}</h3>
+                <h3 className="mt-1 text-base font-extrabold text-slate-950">{publishedTest?.title || (errorMsg ? 'Assessment unavailable' : 'Loading test details…')}</h3>
                 <p className="mt-1 text-xs font-medium text-slate-700">
                   {publishedTest ? `${publishedTest.role_name || 'Assessment'} · ${publishedTest.question_count} questions · ${publishedTest.total_time} minutes` : 'This test will open here after its details load.'}
                 </p>
+                {publishedTest?.description && <p className="mt-2 text-sm">{publishedTest.description}</p>}
+                {publishedTest?.starts_at && publishedTest.ends_at && (
+                  <div className="mt-2 text-xs font-medium text-slate-700">
+                    <p>{formatAssessmentSchedule(publishedTest.starts_at, publishedTest.ends_at)}</p>
+                    {scheduledStatus === 'Upcoming' || scheduledStatus === 'Live' ? (
+                      <p className="mt-1 font-semibold tabular-nums">{scheduledStatus === 'Upcoming' ? 'Starts in' : 'Closes in'}{' '}
+                        {assessmentCountdown(scheduledStatus === 'Upcoming' ? publishedTest.starts_at : publishedTest.ends_at, publishedNow)}
+                      </p>
+                    ) : <p className="mt-1 font-semibold">This assessment is closed.</p>}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Candidate Test Routing Preview Card */}
-            {candidateLookupResult && candidateLookupResult.test && (
+            {!trainerTestId && candidateLookupResult && candidateLookupResult.test && (
               <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 animate-fade-in shadow-sm text-black">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
                   <div className="flex items-center gap-2.5">
@@ -4189,12 +4254,14 @@ export default function PlacementAssessment() {
 
           <Button 
             onClick={prepareAssessment}
-            disabled={loadingQuestions || lookupLoading || (candidateLookupResult?.test?.window_state === 'upcoming')}
+            disabled={loadingQuestions || (trainerTestId
+              ? Boolean(getAuthToken()) && scheduledStatus !== 'Live' && scheduledStatus !== 'Ready'
+              : lookupLoading || candidateLookupResult?.test?.window_state === 'upcoming')}
             className="w-full bg-black hover:bg-slate-800 text-white font-bold text-base py-4 rounded-xl border border-black shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
           >
             {loadingQuestions 
               ? 'Preparing Assessment...' 
-              : candidateLookupResult?.test?.window_state === 'upcoming' 
+              : !trainerTestId && candidateLookupResult?.test?.window_state === 'upcoming'
               ? '⏳ Test Not Started Yet (See Countdown Above)' 
             : trainerTestId ? 'Continue to Test Instructions →' : 'Begin Assessment Setup →'}
           </Button>
@@ -4954,8 +5021,13 @@ export default function PlacementAssessment() {
                 {assessmentStatus === 'auto_submitted' ? 'Time Expired · Saved Answers Submitted' : 'Assessment Submitted'}
               </h2>
               <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-                Thank you for completing the Fixly Technical Assessment. Your responses and security telemetry have been recorded securely.
+                {isUploadedAssessment
+                  ? 'Your responses have been recorded for your instructor.'
+                  : 'Thank you for completing the Fixly Technical Assessment. Your responses and security telemetry have been recorded securely.'}
               </p>
+              {isUploadedAssessment && resultsData && <p className="font-semibold text-slate-900">
+                Score {resultsData.total} / {resultsData.max_marks}
+              </p>}
             </div>
           )}
 
@@ -4975,7 +5047,10 @@ export default function PlacementAssessment() {
             </div>
             <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200">
               <span className="text-[10px] text-emerald-700 block uppercase font-bold tracking-wider mb-1">Attempted</span>
-              <span className="text-sm font-extrabold text-emerald-800">{Object.values(answers).filter(Boolean).length} <span className="text-xs text-emerald-600 font-normal">/ {questions.length}</span></span>
+              <span className="text-sm font-extrabold text-emerald-800">
+                {isUploadedAssessment ? resultsData?.attempted ?? 0 : Object.values(answers).filter(Boolean).length}{' '}
+                <span className="text-xs text-emerald-600 font-normal">/ {isUploadedAssessment ? resultsData?.question_count ?? 0 : questions.length}</span>
+              </span>
             </div>
           </div>
 
@@ -4985,7 +5060,9 @@ export default function PlacementAssessment() {
               <span>Next Steps & Evaluation</span>
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Your test responses and code submissions are securely stored in the evaluation database. The Fixly recruitment team and college placement coordinators will assess results and contact shortlisted candidates directly.
+              {isUploadedAssessment
+                ? 'Contact your instructor if you have questions about this assessment.'
+                : 'Your test responses and code submissions are securely stored in the evaluation database. The Fixly recruitment team and college placement coordinators will assess results and contact shortlisted candidates directly.'}
             </p>
           </div>
 

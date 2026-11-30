@@ -121,7 +121,25 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Failed to preload topics: {e}")
         
-    yield
+    async def finalize_expired_uploads():
+        from placement_assessment_system.api import expire_scheduled_attempts
+
+        while True:
+            await asyncio.sleep(10)
+            try:
+                await asyncio.to_thread(expire_scheduled_attempts)
+            except Exception:
+                logger.exception("Could not finalize expired trainer assessment attempts")
+
+    expiry_task = asyncio.create_task(finalize_expired_uploads())
+    try:
+        yield
+    finally:
+        expiry_task.cancel()
+        try:
+            await expiry_task
+        except asyncio.CancelledError:
+            pass
     
     # Shutdown: Close DB pool
     close_shared_db_pool()
@@ -379,15 +397,17 @@ async def websocket_test_monitor(websocket: WebSocket, test_id: str):
     await websocket.accept(subprotocol="learniverse.admin")
     logger.info("[WS MONITOR] Live monitoring connected for test: %s", test_id)
     try:
-        from placement_assessment_system.api import get_db_cursor
-        from placement_assessment_system import multi_tenant_service
+        from placement_assessment_system.api import get_db_cursor, get_assessment_drive_monitor
         while True:
             live_data = None
             try:
                 for db in get_db_cursor():
-                    live_data = multi_tenant_service.get_test_live_monitor(db, test_id)
+                    live_data = get_assessment_drive_monitor(db, test_id)
                     break
             except Exception as db_err:
+                if isinstance(db_err, HTTPException) and db_err.status_code == 404:
+                    await websocket.close(code=1008, reason="Assessment drive not found")
+                    return
                 logger.warning("[WS MONITOR] DB fetch error for test %s: %s", test_id, db_err)
 
             if live_data:

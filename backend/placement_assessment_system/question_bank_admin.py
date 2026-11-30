@@ -5,13 +5,18 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from typing import Any, Dict, List, Optional
+from collections import Counter
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from auth import User, require_admin
-from placement_assessment_system.api import SQLiteCursorAdapter, get_db_cursor
+from placement_assessment_system.api import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
+from placement_assessment_system.assessment_workbooks import MAX_UPLOAD_BYTES, parse_workbook, template_bytes
+from placement_assessment_system import scheduled_tests
 
 
 router = APIRouter(
@@ -143,16 +148,33 @@ class QuestionReviewRequest(BaseModel):
 
 
 class CreateQuestionRequest(BaseModel):
-    id: Optional[str] = None
+    model_config = ConfigDict(extra="forbid")
+
     question: str = Field(min_length=3, max_length=4000)
     topic: str = Field(min_length=1, max_length=100)
     subtopic: Optional[str] = Field(default="General", max_length=100)
-    difficulty: str = Field(default="Medium", max_length=20)
+    difficulty: Literal["Easy", "Medium", "Hard"] = "Medium"
     category: Optional[str] = Field(default="General", max_length=100)
     options: List[str] = Field(min_length=2, max_length=10)
     correct_option: str = Field(min_length=1, max_length=10)
     explanation: Optional[str] = Field(default="", max_length=4000)
     tags: Optional[List[str]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_mcq(self):
+        self.question = self.question.strip()
+        self.topic = self.topic.strip()
+        self.options = [option.strip() for option in self.options]
+        self.correct_option = self.correct_option.strip().upper()
+        if len(self.question) < 3 or not self.topic:
+            raise ValueError("Enter a question and topic.")
+        if any(not option for option in self.options):
+            raise ValueError("All options must contain text.")
+        if len({option.casefold() for option in self.options}) != len(self.options):
+            raise ValueError("Options must be distinct.")
+        if len(self.correct_option) != 1 or self.correct_option not in "ABCDEFGHIJ"[:len(self.options)]:
+            raise ValueError("Select exactly one correct answer from the provided options.")
+        return self
 
 
 class CollectionRequest(BaseModel):
@@ -169,6 +191,42 @@ class TrainerTestRequest(BaseModel):
     totalTime: int = Field(default=0, ge=0, le=1440)
     totalScore: float = Field(default=0, ge=0)
     sections: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
+
+
+@router.get("/custom-tests/template")
+def download_assessment_template():
+    return Response(
+        template_bytes(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="learniverse-question-template.xlsx"'},
+    )
+
+
+@router.post("/custom-tests/preview")
+async def preview_assessment_workbook(request: Request, filename: str = Query(max_length=250)):
+    contents = bytearray()
+    async for chunk in request.stream():
+        if len(contents) + len(chunk) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Upload a workbook no larger than 5 MB.")
+        contents.extend(chunk)
+    rows = await run_in_threadpool(parse_workbook, bytes(contents), filename)
+    return {"rows": rows}
+
+
+@router.get("/custom-tests/audiences")
+def list_assessment_audiences(db=Depends(get_db_cursor)):
+    return {"groups": scheduled_tests.audience_groups(db)}
+
+
+@router.post("/custom-tests", status_code=201)
+def publish_uploaded_assessment(
+    payload: scheduled_tests.ScheduledTestInput, user: User = Depends(require_admin), db=Depends(get_db_cursor),
+):
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
+    return scheduled_tests.create_scheduled_test(db, user.id, payload, datetime.now(timezone.utc))
 
 
 @router.get("/facets")
@@ -312,117 +370,61 @@ def review_question(question_id: str, payload: QuestionReviewRequest, user: User
     return {"question_id": question_id, "review_status": payload.status, "structural_status": payload.structural_status, "answer_status": payload.answer_status, "source_status": payload.source_status, "expert_review_status": payload.expert_review_status}
 
 
-FALLBACK_APPROVED_SAMPLE_QUESTIONS = [
-    {
-        "id": "q-101", "topic": "Java", "difficulty": "Easy", "question": "What is the purpose of wrapper classes in Java?",
-        "options": ["To provide a mechanism to convert primitive into object and object into primitive", "To speed up compilation of large Java packages", "To hide private methods from reflection APIs", "To wrap network sockets in safe stream handlers"], "correct_option": "A", "answer": "A", "explanation": "Wrapper classes wrap primitive types into objects for collections."
-    },
-    {
-        "id": "q-102", "topic": "Javascript", "difficulty": "Easy", "question": "What is the output of the following code?\nconst a = [1, 2, 3];\nconst b = a;\nb.push(4);\nconsole.log(a.length);",
-        "options": ["3", "4", "undefined", "TypeError"], "correct_option": "B", "answer": "B", "explanation": "Arrays are assigned by reference in JavaScript."
-    },
-    {
-        "id": "q-103", "topic": "DSA", "difficulty": "Medium", "question": "What will happen if we try to compile and run the following C++ code with a non-type template parameter passing a double?",
-        "options": ["It compiles cleanly in standard C++17", "Compilation error: Floating-point values were historically disallowed as non-type template parameters prior to C++20", "It triggers a runtime segmentation fault", "The double value is implicitly truncated to an integer at runtime"], "correct_option": "B", "answer": "B", "explanation": "Non-type template parameters historically required integral types."
-    },
-    {
-        "id": "q-104", "topic": "SQL", "difficulty": "Medium", "question": "Which index type is best suited in PostgreSQL for full-text search against unstructured document text columns?",
-        "options": ["B-Tree", "GIN (Generalized Inverted Index)", "Hash", "BRIN"], "correct_option": "B", "answer": "B", "explanation": "GIN is optimal for tsvector full-text search in PostgreSQL."
-    },
-    {
-        "id": "q-105", "topic": "CS Fundamentals", "difficulty": "Hard", "question": "How does the Node.js event loop handle unhandled Promise rejections during asynchronous microtask execution?",
-        "options": ["They are ignored silently in modern Node.js versions", "They trigger an unhandledRejection event and terminate the process with a non-zero exit code in Node.js 15+", "They are automatically pushed to the macrotask timer queue", "The worker thread halts while the main thread continues"], "correct_option": "B", "answer": "B", "explanation": "Modern Node.js treats unhandled rejections as fatal exceptions."
-    },
-    {
-        "id": "q-106", "topic": "HTML and CSS", "difficulty": "Easy", "question": "Which HTML5 semantic element should encapsulate autonomous, distributable composition such as a blog post or news story?",
-        "options": ["<article>", "<section>", "<aside>", "<main>"], "correct_option": "A", "answer": "A", "explanation": "The <article> element is for standalone content."
-    },
-    {
-        "id": "q-107", "topic": "HTML and CSS", "difficulty": "Medium", "question": "What CSS property allows text to truncate with an ellipsis (...) when overflowing its container?",
-        "options": ["text-overflow: ellipsis; along with overflow: hidden; white-space: nowrap;", "overflow: ellipsis;", "text-truncate: true;", "text-wrap: dot;"], "correct_option": "A", "answer": "A", "explanation": "Requires text-overflow: ellipsis with overflow: hidden and white-space: nowrap."
-    },
-    {
-        "id": "q-108", "topic": "React", "difficulty": "Hard", "question": "In React 18, what is the main purpose of the `useTransition` hook?",
-        "options": ["To mark certain state updates as non-blocking transitions so urgent updates like typing remain responsive", "To manage CSS page entrance and exit animations", "To create synchronous transitions between Redux actions", "To convert promises into React suspense boundaries automatically"], "correct_option": "A", "answer": "A", "explanation": "useTransition keeps typing and immediate interactions responsive."
-    },
-    {
-        "id": "q-109", "topic": "DSA", "difficulty": "Hard", "question": "What is the time complexity to find the median of two sorted arrays of lengths m and n using binary search?",
-        "options": ["O(log(min(m, n)))", "O(m + n)", "O(log(m + n))", "O(m * n)"], "correct_option": "A", "answer": "A", "explanation": "Binary searching the smaller partition achieves O(log(min(m, n)))."
-    },
-    {
-        "id": "q-110", "topic": "Python", "difficulty": "Medium", "question": "What is the GIL (Global Interpreter Lock) in CPython and why does it exist?",
-        "options": ["A mutex that protects access to Python objects, preventing multiple native threads from executing Python bytecodes simultaneously", "A garbage collection lock that prevents memory fragmentation during malloc calls", "A security boundary that isolates global variables across virtual environments", "A compiler cache lock that serializes module bytecode compilation"], "correct_option": "A", "answer": "A", "explanation": "GIL coordinates memory safety for reference counting in CPython."
-    },
-    {
-        "id": "my-q-1", "topic": "CS Fundamentals", "difficulty": "Medium", "question": "What is the key difference between optimistic locking and pessimistic locking in distributed systems?",
-        "options": ["Optimistic locking verifies record versions at commit time; pessimistic locking holds locks during the transaction", "Optimistic locking locks the entire database; pessimistic locking locks individual rows", "Pessimistic locking does not require transaction rollbacks", "Optimistic locking is only supported in NoSQL databases"], "correct_option": "A", "answer": "A", "explanation": "Optimistic verifies versions at commit; pessimistic acquires exclusive locks upfront."
-    },
-    {
-        "id": "my-q-2", "topic": "Backend Architecture", "difficulty": "Easy", "question": "Which HTTP status code should be returned when a valid JWT token has expired?",
-        "options": ["401 Unauthorized", "403 Forbidden", "400 Bad Request", "422 Unprocessable Entity"], "correct_option": "A", "answer": "A", "explanation": "401 indicates invalid or expired authentication credentials."
-    }
-]
+LEGACY_SAMPLE_QUESTION_IDS = frozenset(f"q-{number}" for number in range(101, 111))
 
 
 def _assert_approved_questions(db, ids: List[str]) -> None:
-    unique_ids = list(dict.fromkeys(ids))
-    if len(unique_ids) != len(ids):
-        raise HTTPException(status_code=422, detail="Question IDs must not repeat")
-    if not unique_ids:
+    if not ids:
         return
-    placeholders = ",".join(["%s"] * len(unique_ids))
-    db.execute(f"SELECT id FROM questions WHERE review_status='Approved' AND id IN ({placeholders})", tuple(unique_ids))
-    approved = {r["id"] for r in db.fetchall()}
-    missing = set(unique_ids) - approved
-    if missing:
-        for mid in list(missing):
-            sample = next((s for s in FALLBACK_APPROVED_SAMPLE_QUESTIONS if s["id"] == mid), None)
-            if sample:
-                db.execute(
-                    "INSERT INTO questions (id, category, question_type, topic, subtopic, difficulty, question, options, correct_option, answer, explanation, review_status, tags) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Approved',%s) ON CONFLICT(id) DO UPDATE SET review_status='Approved'",
-                    (sample["id"], "General", "mcq", sample["topic"], "Core", sample["difficulty"], sample["question"], json.dumps(sample["options"]), sample["correct_option"], sample["answer"], sample["explanation"], json.dumps([sample["topic"].lower()]))
-                )
-                missing.remove(mid)
-            elif mid.startswith("custom-") or mid.startswith("my-q-"):
-                db.execute(
-                    "INSERT INTO questions (id, category, question_type, topic, subtopic, difficulty, question, options, correct_option, answer, explanation, review_status, tags) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Approved',%s) ON CONFLICT(id) DO UPDATE SET review_status='Approved'",
-                    (mid, "Custom", "mcq", "General", "Custom", "Medium", f"Question {mid}", json.dumps(["A", "B", "C", "D"]), "A", "A", "", json.dumps(["custom"]))
-                )
-                missing.remove(mid)
-    if missing:
-        raise HTTPException(status_code=422, detail="All selected questions must exist and be approved")
+
+    counts = Counter(ids)
+    placeholders = ",".join(["%s"] * len(counts))
+    db.execute(f"SELECT id, review_status FROM questions WHERE id IN ({placeholders})", tuple(counts))
+    statuses = {row["id"]: row["review_status"] for row in db.fetchall()}
+    invalid = {}
+    for question_id, count in counts.items():
+        reasons = []
+        if question_id.startswith(("custom-", "my-q-")):
+            reasons.append("Legacy custom ID. Create the question in the question bank and review it first.")
+        elif question_id in LEGACY_SAMPLE_QUESTION_IDS:
+            reasons.append("Legacy sample ID. Select a reviewed question from the question bank.")
+        elif question_id not in statuses:
+            reasons.append("Question does not exist.")
+        elif statuses[question_id] != "Approved":
+            reasons.append(f"Question is not Approved (current status: {statuses[question_id]}).")
+        if count > 1:
+            reasons.append("Question ID appears more than once.")
+        if reasons:
+            invalid[question_id] = " ".join(reasons)
+
+    if invalid:
+        raise HTTPException(status_code=400, detail={
+            "message": "Select distinct, approved questions from the question bank.",
+            "invalid_questions": [{"id": question_id, "reason": reason} for question_id, reason in invalid.items()],
+        })
 
 
 @router.post("/questions")
 def create_question(payload: CreateQuestionRequest, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
-    qid = payload.id or f"custom-{uuid.uuid4().hex[:12]}"
+    qid = f"question-{uuid.uuid4().hex}"
+    answer = payload.options[ord(payload.correct_option) - ord("A")]
     db.execute(
         """
         INSERT INTO questions (
             id, category, question_type, topic, subtopic, difficulty, question,
             options, correct_option, answer, explanation, marks, negative_marks,
-            review_status, structural_status, answer_status, expert_review_status, tags
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT(id) DO UPDATE SET
-            question = EXCLUDED.question,
-            options = EXCLUDED.options,
-            correct_option = EXCLUDED.correct_option,
-            explanation = EXCLUDED.explanation,
-            topic = EXCLUDED.topic,
-            subtopic = EXCLUDED.subtopic,
-            difficulty = EXCLUDED.difficulty,
-            review_status = 'Approved'
+            review_status, tags
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending Review', %s)
         """,
         (
             qid, payload.category or "General", "mcq", payload.topic, payload.subtopic or "General",
-            payload.difficulty, payload.question.strip(), json.dumps(payload.options), payload.correct_option.strip(),
-            payload.correct_option.strip(), payload.explanation or "", 1, 0,
-            "Approved", "Structurally Validated", "Answer Verified", "Expert Reviewed",
+            payload.difficulty, payload.question, json.dumps(payload.options), payload.correct_option,
+            answer, payload.explanation or "", 1, 0,
             json.dumps(payload.tags or [payload.topic.lower()])
         )
     )
-    return {"id": qid, "status": "Approved", "question": payload.question.strip()}
+    return {"id": qid, "status": "Pending Review", "question": payload.question}
 
 
 @router.post("/collections")
@@ -474,6 +476,8 @@ def list_trainer_tests(user: User = Depends(require_admin), db=Depends(get_db_cu
 @router.put("/tests/{test_id}")
 def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
+    if test_id.startswith("scheduled-"):
+        raise HTTPException(409, "An uploaded assessment is fixed after publication. Archive it or create a replacement.")
     if payload.id and payload.id != test_id:
         raise HTTPException(status_code=422, detail="Path and payload test IDs must match")
     if payload.status not in {"Draft", "Published", "In Progress", "Completed", "Upcoming"}:
@@ -508,7 +512,36 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
 @router.delete("/tests/{test_id}")
 def delete_trainer_test(test_id: str, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    db.execute("SELECT test_id FROM trainer_tests WHERE test_id=%s AND owner_id=%s" + lock, (test_id, user.id))
+    if not db.fetchone():
+        raise HTTPException(status_code=404, detail="Test not found")
+
+    db.execute("SELECT 1 FROM test_sessions WHERE test_id=%s LIMIT 1", (test_id,))
+    has_sessions = db.fetchone() is not None
+    if not has_sessions:
+        if isinstance(db, SQLiteCursorAdapter):
+            db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='test_candidate_sessions'")
+        else:
+            db.execute("SELECT 1 WHERE to_regclass('test_candidate_sessions') IS NOT NULL")
+        if db.fetchone():
+            db.execute("SELECT 1 FROM test_candidate_sessions WHERE test_id=%s LIMIT 1", (test_id,))
+            has_sessions = db.fetchone() is not None
+    if has_sessions:
+        raise HTTPException(status_code=409, detail="This assessment has candidate sessions. Archive it to preserve their records.")
+
     db.execute("DELETE FROM trainer_tests WHERE test_id=%s AND owner_id=%s", (test_id, user.id))
+    return {"deleted": True}
+
+
+@router.patch("/tests/{test_id}/archive")
+def archive_trainer_test(test_id: str, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    db.execute(
+        "UPDATE trainer_tests SET status='Archived', updated_at=CURRENT_TIMESTAMP WHERE test_id=%s AND owner_id=%s",
+        (test_id, user.id),
+    )
     if db.rowcount == 0:
         raise HTTPException(status_code=404, detail="Test not found")
-    return {"deleted": True}
+    return {"id": test_id, "status": "Archived"}

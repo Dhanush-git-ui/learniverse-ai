@@ -456,19 +456,35 @@ def get_test_live_monitor(db, test_id: str) -> Dict[str, Any]:
     """, (test_id,))
     t_info = db.fetchone()
     if not t_info:
-        # Fallback to first test
-        db.execute("SELECT t.*, c.name as company_name FROM assessment_tests t LEFT JOIN startup_companies c ON t.company_id = c.id LIMIT 1;")
-        t_info = db.fetchone()
-        if not t_info:
-            return {"status": "error", "message": "Test not found"}
-        test_id = t_info["id"]
+        raise HTTPException(status_code=404, detail="Assessment drive not found.")
 
     # 2. Fetch full roster
     db.execute("SELECT * FROM test_rosters WHERE test_id = %s ORDER BY full_name ASC;", (test_id,))
     roster_rows = [dict(r) for r in (db.fetchall() or [])]
 
-    # 3. Fetch submissions
-    db.execute("SELECT * FROM fixly_test_submissions ORDER BY submitted_at DESC;")
+    # A legacy submission can be assigned to a drive through its exact live
+    # session. A test-specific attempt takes precedence over that association.
+    db.execute("""
+        SELECT f.* FROM fixly_test_submissions f
+        LEFT JOIN test_sessions s ON s.session_id::text = f.session_id
+        WHERE (s.session_id IS NULL OR UPPER(s.student_roll_number) = UPPER(f.roll_number))
+          AND (
+            s.test_id = %s OR (
+                (s.test_id IS NULL OR s.test_id = 'placement_assessment_v1')
+                AND EXISTS (
+                    SELECT 1 FROM test_candidate_sessions c
+                    WHERE c.test_id = %s AND c.session_id = f.session_id
+                      AND UPPER(c.roll_number) = UPPER(f.roll_number)
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM test_candidate_sessions c
+                    WHERE c.test_id <> %s AND c.session_id = f.session_id
+                      AND UPPER(c.roll_number) = UPPER(f.roll_number)
+                )
+            )
+          )
+        ORDER BY f.submitted_at DESC, f.id DESC;
+    """, (test_id, test_id, test_id))
     submissions = [dict(s) for s in (db.fetchall() or [])]
     sub_by_roll = {}
     for s in submissions:
@@ -477,7 +493,10 @@ def get_test_live_monitor(db, test_id: str) -> Dict[str, Any]:
             sub_by_roll[r_num] = s
 
     # 4. Fetch live sessions
-    db.execute("SELECT * FROM test_candidate_sessions WHERE test_id = %s;", (test_id,))
+    db.execute(
+        "SELECT * FROM test_candidate_sessions WHERE test_id = %s ORDER BY last_heartbeat ASC NULLS FIRST, id;",
+        (test_id,),
+    )
     sessions = [dict(ss) for ss in (db.fetchall() or [])]
     sess_by_roll = {str(ss.get("roll_number", "")).strip().upper(): ss for ss in sessions}
 
@@ -655,34 +674,28 @@ def reset_candidate_session(db, test_id: str, roll_number: str, session_id: str)
 def heartbeat_candidate_session(db, test_id: str, roll_number: str, student_name: str, session_id: str, current_question: int = 1, violations: int = 0) -> Dict[str, Any]:
     """Updates candidate live heartbeat and proctor status in real-time."""
     init_multi_tenant_tables(db)
+    test_id = test_id or "default"
     roll = roll_number.strip().upper()
     now_utc = datetime.now(timezone.utc)
     expires_at = now_utc + timedelta(hours=2)
 
     db.execute("""
-        SELECT id FROM test_candidate_sessions
-        WHERE roll_number = %s;
-    """, (roll,))
-    existing = db.fetchone()
-
-    if existing:
-        db.execute("""
-            UPDATE test_candidate_sessions
-            SET last_heartbeat = %s, current_question_index = %s, violations_count = %s, status = 'in_progress'
-            WHERE roll_number = %s;
-        """, (now_utc, current_question, violations, roll))
-    else:
+        UPDATE test_candidate_sessions
+        SET last_heartbeat = %s, current_question_index = %s, violations_count = %s, status = 'in_progress'
+        WHERE test_id = %s AND roll_number = %s AND (session_id = %s OR %s = '');
+    """, (now_utc, current_question, violations, test_id, roll, session_id, session_id))
+    if db.rowcount == 0:
         db.execute("""
             INSERT INTO test_candidate_sessions (id, test_id, session_id, roll_number, student_name, started_at, expires_at, last_heartbeat, current_question_index, violations_count, status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'in_progress');
-        """, (str(uuid.uuid4()), test_id or "default", session_id or str(uuid.uuid4()), roll, student_name, now_utc, expires_at, now_utc, current_question, violations))
+        """, (str(uuid.uuid4()), test_id, session_id or str(uuid.uuid4()), roll, student_name, now_utc, expires_at, now_utc, current_question, violations))
 
     # Also mark roster in progress
     db.execute("""
         UPDATE test_rosters
         SET attempt_status = 'IN_PROGRESS'
-        WHERE roll_number = %s;
-    """, (roll,))
+        WHERE test_id = %s AND roll_number = %s;
+    """, (test_id, roll))
 
     return {"status": "ok"}
 
@@ -695,12 +708,7 @@ def bulk_assign_to_test(db, test_id: str, identifiers: List[str], branch: str = 
     db.execute("SELECT id, test_name FROM assessment_tests WHERE id = %s;", (test_id,))
     t_row = db.fetchone()
     if not t_row:
-        # Fallback to first test
-        db.execute("SELECT id, test_name FROM assessment_tests LIMIT 1;")
-        t_row = db.fetchone()
-        if not t_row:
-            return {"status": "error", "message": "No assessment test found"}
-        test_id = t_row["id"]
+        raise HTTPException(status_code=404, detail="Assessment drive not found.")
         
     assigned_count = 0
     skipped_count = 0

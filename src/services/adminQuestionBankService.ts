@@ -12,7 +12,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     let detail = `Request failed (${response.status})`;
     try {
       const body = await response.json();
-      detail = body.detail || detail;
+      if (typeof body.detail === 'string') {
+        detail = body.detail;
+      } else if (Array.isArray(body.detail)) {
+        detail = body.detail.map((issue: { msg: string }) => issue.msg).join(' ');
+      } else if (Array.isArray(body.detail?.invalid_questions)) {
+        detail = body.detail.invalid_questions
+          .map((issue: { id: string; reason: string }) => `${issue.id}: ${issue.reason}`)
+          .join(' ');
+      } else if (Array.isArray(body.detail?.rows)) {
+        detail = body.detail.rows
+          .map((row: { row_number: number; errors: string[] }) => `Row ${row.row_number}: ${row.errors.join(' ')}`)
+          .join(' ');
+      }
     } catch {
       // Keep the status-based message when the backend does not return JSON.
     }
@@ -23,6 +35,66 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
+
+export type WorkbookQuestion = {
+  row_number: number;
+  question: string;
+  options: string[];
+  correct_option: string;
+};
+
+export type WorkbookPreviewRow = WorkbookQuestion & { errors: string[]; import_errors?: string[] };
+export type StudentCohort = {
+  academic_year: string;
+  department: string;
+  section: string;
+  student_count: number;
+};
+
+export type ScheduledTestDraft = {
+  request_id: string;
+  title: string;
+  description: string;
+  academic_year: string;
+  scheduled_date: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  marks_per_question: string;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
+  groups: Pick<StudentCohort, 'department' | 'section'>[];
+  questions: WorkbookQuestion[];
+};
+
+export type CreatedScheduledTest = { id: string; title: string; question_count: number; assigned_count: number };
+
+export async function downloadQuestionTemplate(): Promise<void> {
+  const response = await fetch(`${BASE}/custom-tests/template`, { headers: getAuthHeaders() });
+  if (!response.ok) throw new Error('Could not download the Excel template. Check your admin session and retry.');
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'learniverse-question-template.xlsx';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const previewQuestionWorkbook = (file: File) =>
+  request<{ rows: WorkbookPreviewRow[] }>(`/custom-tests/preview?filename=${encodeURIComponent(file.name)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+
+export const listScheduledTestCohorts = () => request<{ groups: StudentCohort[] }>('/custom-tests/audiences');
+
+export const createScheduledTest = (draft: ScheduledTestDraft) => request<CreatedScheduledTest>('/custom-tests', {
+  method: 'POST',
+  body: JSON.stringify(draft),
+});
 
 export interface QuestionBankFilters {
   search?: string;
@@ -113,6 +185,18 @@ export async function getAdminQuestionPage(filters: QuestionBankFilters): Promis
 
 export const getQuestionBankFacets = () => request<QuestionBankFacets>('/facets');
 
+export const createQuestion = (question: {
+  question: string;
+  topic: string;
+  difficulty: QuestionItem['difficulty'];
+  options: string[];
+  correct_option: string;
+  explanation: string;
+}) => request<{ id: string; status: 'Pending Review'; question: string }>('/questions', {
+  method: 'POST',
+  body: JSON.stringify(question),
+});
+
 export const reviewQuestion = (questionId: string, status: string, note: string, evidence?: string) =>
   request<{ question_id: string; review_status: string }>(`/questions/${encodeURIComponent(questionId)}/review`, {
     method: 'PATCH',
@@ -131,6 +215,9 @@ export const saveTrainerTest = (assessment: AdminAssessment) =>
 
 export const deleteTrainerTest = (testId: string) =>
   request<{ deleted: boolean }>(`/tests/${encodeURIComponent(testId)}`, { method: 'DELETE' });
+
+export const archiveTrainerTest = (testId: string) =>
+  request<{ id: string; status: 'Archived' }>(`/tests/${encodeURIComponent(testId)}/archive`, { method: 'PATCH' });
 
 export const saveQuestionCollection = (name: string, questionIds: string[], description = '') =>
   request<{ collection_id: string; question_count: number }>('/collections', {

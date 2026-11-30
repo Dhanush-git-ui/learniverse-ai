@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { 
-  Search, 
+  Archive,
+  Search,
   Plus, 
   RotateCw, 
   ChevronDown, 
@@ -13,6 +14,23 @@ import {
   Layers
 } from 'lucide-react';
 import { AdminAssessment } from '../../types/adminAssessment';
+import { trainerTestLink } from '../../utils/trainerTestLink';
+
+const assessmentTabs = [
+  { id: 'active', label: 'Active', statuses: ['Published', 'In Progress', 'Upcoming', 'Live'] },
+  { id: 'drafts', label: 'Drafts', statuses: ['Draft'] },
+  { id: 'completed', label: 'Completed', statuses: ['Completed'] },
+  { id: 'archived', label: 'Archived', statuses: ['Archived'] },
+] as const;
+
+function assessmentStatus(assessment: AdminAssessment) {
+  if (!assessment.scheduledStartsAt || !assessment.scheduledEndsAt || assessment.status === 'Archived') {
+    return assessment.status;
+  }
+  const now = Date.now();
+  if (now >= Date.parse(assessment.scheduledEndsAt)) return 'Completed';
+  return now < Date.parse(assessment.scheduledStartsAt) ? 'Upcoming' : 'Live';
+}
 
 interface MyAssessmentsDashboardProps {
   userName?: string;
@@ -20,6 +38,7 @@ interface MyAssessmentsDashboardProps {
   onCreateClick: () => void;
   onEditAssessment: (assessment: AdminAssessment) => void;
   onDeleteAssessment: (id: string) => void;
+  onArchiveAssessment: (id: string) => void;
   onRefresh?: () => void;
 }
 
@@ -29,10 +48,11 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
   onCreateClick,
   onEditAssessment,
   onDeleteAssessment,
+  onArchiveAssessment,
   onRefresh,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'active' | 'drafts' | 'completed'>('active');
+  const [activeTab, setActiveTab] = useState<(typeof assessmentTabs)[number]>(assessmentTabs[0]);
   const [filterAuthor, setFilterAuthor] = useState('Created by me');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -48,21 +68,11 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
       if (asmt.createdBy !== 'Learniverse Admin') return false;
     }
 
-    if (activeTab === 'active') {
-      return matchesSearch && (asmt.status === 'In Progress' || asmt.status === 'Upcoming');
-    } else if (activeTab === 'drafts') {
-      return matchesSearch && asmt.status === 'Draft';
-    } else {
-      return matchesSearch && asmt.status === 'Completed';
-    }
+    return matchesSearch && activeTab.statuses.some(status => status === assessmentStatus(asmt));
   });
 
-  const activeCount = assessments.filter(a => a.status === 'In Progress' || a.status === 'Upcoming').length;
-  const draftsCount = assessments.filter(a => a.status === 'Draft').length;
-  const completedCount = assessments.filter(a => a.status === 'Completed').length;
-
   const handleCopyLink = (asmt: AdminAssessment) => {
-    const url = `${window.location.origin}/assessment?drive=${asmt.id}`;
+    const url = new URL(trainerTestLink(asmt.id), window.location.origin).href;
     navigator.clipboard.writeText(url);
     setCopiedId(asmt.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -115,36 +125,19 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
       <div className="flex items-center justify-between border-b border-slate-200/90 mb-6 pb-0.5">
         {/* Status Tabs with counts */}
         <div className="flex items-center gap-8 text-sm font-semibold">
-          <button
-            onClick={() => setActiveTab('active')}
-            className={`pb-3.5 transition-colors relative cursor-pointer ${
-              activeTab === 'active'
-                ? 'text-blue-600 after:content-[""] after:absolute after:bottom-[-2px] after:left-0 after:right-0 after:h-[2.5px] after:bg-blue-600 font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Active ({activeCount})
-          </button>
-          <button
-            onClick={() => setActiveTab('drafts')}
-            className={`pb-3.5 transition-colors relative cursor-pointer ${
-              activeTab === 'drafts'
-                ? 'text-blue-600 after:content-[""] after:absolute after:bottom-[-2px] after:left-0 after:right-0 after:h-[2.5px] after:bg-blue-600 font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Drafts ({draftsCount})
-          </button>
-          <button
-            onClick={() => setActiveTab('completed')}
-            className={`pb-3.5 transition-colors relative cursor-pointer ${
-              activeTab === 'completed'
-                ? 'text-blue-600 after:content-[""] after:absolute after:bottom-[-2px] after:left-0 after:right-0 after:h-[2.5px] after:bg-blue-600 font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Completed ({completedCount})
-          </button>
+          {assessmentTabs.map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab)}
+              className={`pb-3.5 transition-colors relative cursor-pointer ${
+                activeTab === tab
+                  ? 'text-blue-600 after:content-[""] after:absolute after:bottom-[-2px] after:left-0 after:right-0 after:h-[2.5px] after:bg-blue-600 font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label} ({assessments.filter(assessment => tab.statuses.some(status => status === assessmentStatus(assessment))).length})
+            </button>
+          ))}
         </div>
 
         {/* Refresh & Filter Controls matching Screenshot 1 */}
@@ -215,14 +208,14 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                     </div>
                     <div className="space-y-1">
                       <h3 className="text-base font-bold text-slate-800">
-                        No {activeTab} assessments found
+                        No {activeTab.label.toLowerCase()} assessments found
                       </h3>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                        {activeTab === 'active'
+                        {activeTab.id === 'active'
                           ? 'You currently have 0 active assessments running. Click below to create and launch a new test for your students.'
-                          : activeTab === 'drafts'
+                          : activeTab.id === 'drafts'
                           ? 'You have 0 saved drafts. Create an assessment and save it as a draft anytime.'
-                          : 'No completed assessments are archived yet.'}
+                          : 'Assessments will appear here when they reach this status.'}
                       </p>
                     </div>
                     <button
@@ -249,8 +242,8 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                   {/* Assessment Name */}
                   <td className="py-4 px-6">
                     <div 
-                      onClick={() => onEditAssessment(asmt)}
-                      className="font-semibold text-slate-800 hover:text-blue-600 cursor-pointer transition-colors"
+                      onClick={asmt.scheduledUpload ? undefined : () => onEditAssessment(asmt)}
+                      className={`font-semibold text-slate-800 ${asmt.scheduledUpload ? '' : 'hover:text-blue-600 cursor-pointer transition-colors'}`}
                     >
                       {asmt.title}
                     </div>
@@ -284,7 +277,7 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                   {/* Status Badge matching Screenshot 1 */}
                   <td className="py-4 px-4 text-center">
                     <span className="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200/60">
-                      {asmt.status}
+                      {assessmentStatus(asmt)}
                     </span>
                   </td>
 
@@ -292,6 +285,8 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                   <td className="py-4 px-4 text-center relative">
                     <button
                       onClick={() => setOpenMenuId(openMenuId === asmt.id ? null : asmt.id)}
+                      aria-label={`Actions for ${asmt.title}`}
+                      aria-expanded={openMenuId === asmt.id}
                       className="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
                     >
                       <MoreVertical className="w-4 h-4" />
@@ -303,6 +298,12 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                         className="absolute right-6 top-10 w-48 bg-white border border-slate-200 rounded-lg shadow-2xs py-1.5 z-30 text-left text-xs font-medium text-slate-700 animate-in fade-in zoom-in-95 duration-100"
                         onMouseLeave={() => setOpenMenuId(null)}
                       >
+                        {asmt.scheduledUpload ? (
+                          <a href={`/assessment?admin=true&monitorTestId=${encodeURIComponent(asmt.id)}`} target="_blank" rel="noopener noreferrer"
+                            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-slate-700 hover:bg-slate-50">
+                            <ExternalLink className="h-3.5 w-3.5" /> Monitor assessment
+                          </a>
+                        ) : (
                         <button
                           onClick={() => {
                             onEditAssessment(asmt);
@@ -313,6 +314,7 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                           <Edit3 className="w-3.5 h-3.5 text-blue-600" />
                           <span>Configure Assessment</span>
                         </button>
+                        )}
 
                         <button
                           onClick={() => handleCopyLink(asmt)}
@@ -323,7 +325,7 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                         </button>
 
                         <a
-                          href={`/assessment?drive=${asmt.id}`}
+                          href={trainerTestLink(asmt.id)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 text-slate-700"
@@ -333,6 +335,19 @@ export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
                         </a>
 
                         <div className="border-t border-slate-100 my-1" />
+
+                        {asmt.status !== 'Archived' && (
+                          <button
+                            onClick={() => {
+                              onArchiveAssessment(asmt.id);
+                              setOpenMenuId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            <span>Archive Assessment</span>
+                          </button>
+                        )}
 
                         <button
                           onClick={() => {

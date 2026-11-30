@@ -226,7 +226,7 @@ def admin_list_students(
         from psycopg2.extras import RealDictCursor
         conn = get_db_conn()
         if not conn:
-            return {"status": "ok", "students": [], "total": 0}
+            raise RuntimeError("Student analytics database is unavailable")
         try:
             cur = conn.cursor(cursor_factory=RealDictCursor)
             filters = []
@@ -257,9 +257,9 @@ def admin_list_students(
             return {"status": "ok", "students": students, "total": total}
         finally:
             release_db_conn(conn)
-    except Exception as e:
-        logger.error("[analytics/admin/students] %s", e)
-        return {"status": "ok", "students": [], "total": 0}
+    except Exception:
+        logger.exception("[analytics/admin/students] Student analytics query failed")
+        raise HTTPException(status_code=503, detail="Student analytics could not be loaded. Please retry.")
 
 
 # ──────────────────────────────────────────────────────────────────────────────

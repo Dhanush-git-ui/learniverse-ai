@@ -22,12 +22,14 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { AdminAssessment, AssessmentSection, QuestionItem } from '../../types/adminAssessment';
-import { LEARNIVERSE_SAMPLE_QUESTIONS, INITIAL_MY_QUESTIONS } from '../../data/mockAdminData';
-import { getAdminQuestionPage } from '../../services/adminQuestionBankService';
+import { createQuestion, getAdminQuestionPage, reviewQuestion } from '../../services/adminQuestionBankService';
+import { trainerTestLink } from '../../utils/trainerTestLink';
+import { CustomQuestionUpload } from './CustomQuestionUpload';
 
 interface TestCreatorProps {
   onBack: () => void;
   onSave: (assessment: AdminAssessment, status: 'Draft' | 'In Progress') => Promise<boolean>;
+  onUploadedTestCreated?: () => void;
   editingAssessment?: AdminAssessment | null;
   authorName?: string;
 }
@@ -57,11 +59,13 @@ const TOPIC_CHIPS = [
 export const TestCreator: React.FC<TestCreatorProps> = ({
   onBack,
   onSave,
+  onUploadedTestCreated,
   editingAssessment,
   authorName = 'Learniverse Admin',
 }) => {
   // Current Wizard Step: 1 = Details, 2 = Questions, 3 = Review & Publish
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
+  const [showWorkbookUpload, setShowWorkbookUpload] = useState(false);
 
   // STEP 1 STATE: Details
   const [title, setTitle] = useState(editingAssessment?.title || '');
@@ -88,13 +92,16 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   const [showSelectedDrawer, setShowSelectedDrawer] = useState(false);
   const [isAddCustomModalOpen, setIsAddCustomModalOpen] = useState(false);
 
-  // Live Question Bank items (from DB + builtin sample fallback)
+  // Approved questions from the server.
   const [dbQuestions, setDbQuestions] = useState<QuestionItem[]>([]);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [questionBankError, setQuestionBankError] = useState('');
 
-  // Custom added questions in this creator session
-  const [customQuestions, setCustomQuestions] = useState<QuestionItem[]>([]);
+  const [approvedCustomQuestions, setApprovedCustomQuestions] = useState<QuestionItem[]>([]);
+  const [createdQuestion, setCreatedQuestion] = useState<QuestionItem | null>(null);
+  const [customQuestionSaving, setCustomQuestionSaving] = useState(false);
+  const [customQuestionError, setCustomQuestionError] = useState('');
+  const [reviewEvidence, setReviewEvidence] = useState('');
 
   // New Custom Question form fields
   const [newQPrompt, setNewQPrompt] = useState('');
@@ -114,7 +121,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     () => editingAssessment?.id || `drive-${Date.now().toString(36)}`
   );
 
-  const shareableUrl = `${window.location.origin}/assessment?drive=${assessmentId}`;
+  const shareableUrl = new URL(trainerTestLink(assessmentId), window.location.origin).href;
 
   // Fetch approved questions from database on mount
   useEffect(() => {
@@ -143,28 +150,11 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     };
   }, []);
 
-  // Combined master pool of questions (DB + built-in samples + session custom)
-  const masterQuestionPool = useMemo<QuestionItem[]>(() => {
-    const poolMap = new Map<string, QuestionItem>();
-
-    // 1. Session-authored custom questions
-    customQuestions.forEach(q => poolMap.set(q.id, q));
-
-    // 2. Database questions
-    dbQuestions.forEach(q => poolMap.set(q.id, q));
-
-    // 3. Built-in verified sample questions
-    (LEARNIVERSE_SAMPLE_QUESTIONS as QuestionItem[]).forEach(q => {
-      if (!poolMap.has(q.id)) poolMap.set(q.id, q);
-    });
-
-    // 4. Initial my questions
-    (INITIAL_MY_QUESTIONS as QuestionItem[]).forEach(q => {
-      if (!poolMap.has(q.id)) poolMap.set(q.id, q);
-    });
-
-    return Array.from(poolMap.values());
-  }, [dbQuestions, customQuestions]);
+  const masterQuestionPool = useMemo(() => {
+    const approved = new Map(dbQuestions.map(question => [question.id, question]));
+    approvedCustomQuestions.forEach(question => approved.set(question.id, question));
+    return Array.from(approved.values());
+  }, [dbQuestions, approvedCustomQuestions]);
 
   // Filtered questions based on search, topic chip, difficulty
   const filteredQuestions = useMemo(() => {
@@ -192,6 +182,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     const selectedSet = new Set(selectedQuestionIds);
     return masterQuestionPool.filter(q => selectedSet.has(q.id));
   }, [masterQuestionPool, selectedQuestionIds]);
+  const hasUnavailableSelections = selectedQuestions.length !== selectedQuestionIds.length;
 
   const totalScore = selectedQuestions.length; // 1 point per question by default
 
@@ -211,30 +202,77 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     setSelectedQuestionIds(Array.from(new Set([...selectedQuestionIds, ...picked])));
   };
 
-  // Add custom question
-  const handleSaveCustomQuestion = () => {
-    if (!newQPrompt.trim()) return;
-    const newId = `custom-q-${Date.now()}`;
-    const newQuestion: QuestionItem = {
-      id: newId,
-      prompt: newQPrompt.trim(),
-      topic: newQTopic,
-      subTopic: 'Custom',
-      difficulty: newQDifficulty,
-      tags: 'CUSTOM',
-      options: newQOptions.filter(o => o.trim().length > 0),
-      correctAnswer: newQCorrect,
-      explanation: newQExplanation.trim() || undefined,
-      library: 'My Questions',
-      reviewStatus: 'Approved',
-    };
-    setCustomQuestions(prev => [newQuestion, ...prev]);
-    setSelectedQuestionIds(prev => [newId, ...prev]);
+  const closeCustomQuestion = () => {
     setIsAddCustomModalOpen(false);
-    // Reset form
+    setCreatedQuestion(null);
+    setCustomQuestionError('');
+    setReviewEvidence('');
     setNewQPrompt('');
     setNewQOptions(['', '', '', '']);
+    setNewQCorrect('A');
     setNewQExplanation('');
+  };
+
+  const handleSaveCustomQuestion = async () => {
+    const filledOptions = newQOptions
+      .map((text, index) => ({ text: text.trim(), letter: String.fromCharCode(65 + index) }))
+      .filter(option => option.text);
+    const answerIndex = filledOptions.findIndex(option => option.letter === newQCorrect);
+    if (filledOptions.length < 2 || answerIndex < 0) {
+      setCustomQuestionError('Enter at least two options and select a correct answer with text.');
+      return;
+    }
+
+    setCustomQuestionSaving(true);
+    setCustomQuestionError('');
+    const options = filledOptions.map(option => option.text);
+    const correctOption = String.fromCharCode(65 + answerIndex);
+    try {
+      const saved = await createQuestion({
+        question: newQPrompt.trim(),
+        topic: newQTopic,
+        difficulty: newQDifficulty,
+        options,
+        correct_option: correctOption,
+        explanation: newQExplanation.trim(),
+      });
+      setCreatedQuestion({
+        id: saved.id,
+        prompt: saved.question,
+        topic: newQTopic,
+        subTopic: 'General',
+        difficulty: newQDifficulty,
+        tags: 'CUSTOM',
+        options,
+        correctAnswer: correctOption,
+        explanation: newQExplanation.trim(),
+        library: 'Learniverse Question Bank',
+        reviewStatus: saved.status,
+      });
+    } catch (error) {
+      setCustomQuestionError(error instanceof Error ? error.message : 'Could not save the question.');
+    } finally {
+      setCustomQuestionSaving(false);
+    }
+  };
+
+  const handleApproveCustomQuestion = async () => {
+    if (!createdQuestion || reviewEvidence.trim().length < 20) return;
+    setCustomQuestionSaving(true);
+    setCustomQuestionError('');
+    try {
+      const review = await reviewQuestion(
+        createdQuestion.id, 'Approved', 'Approved during test creation.', reviewEvidence.trim(),
+      );
+      if (review.review_status !== 'Approved') throw new Error('The question is still awaiting approval.');
+      setApprovedCustomQuestions(current => [{ ...createdQuestion, reviewStatus: 'Approved' }, ...current]);
+      setSelectedQuestionIds(current => [createdQuestion.id, ...current]);
+      closeCustomQuestion();
+    } catch (error) {
+      setCustomQuestionError(error instanceof Error ? error.message : 'Could not approve the question.');
+    } finally {
+      setCustomQuestionSaving(false);
+    }
   };
 
   // Copy candidate link
@@ -308,6 +346,11 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
       setSaveError('Please select at least 1 question for your assessment.');
       return;
     }
+    if (hasUnavailableSelections) {
+      setCurrentStep(2);
+      setSaveError('Resolve unavailable question selections before saving.');
+      return;
+    }
     if (status === 'In Progress') {
       const unsupportedQuestion = selectedQuestions.find((question) => {
         const type = question.questionType?.toLowerCase();
@@ -349,6 +392,11 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     setSaveError('');
     setCurrentStep(2);
   };
+
+  if (showWorkbookUpload) {
+    return <CustomQuestionUpload initialTitle={title} onBack={() => setShowWorkbookUpload(false)}
+      onCreated={onUploadedTestCreated ?? onBack} />;
+  }
 
   return (
     <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-24 animate-fade-in">
@@ -641,6 +689,14 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setShowWorkbookUpload(true)}
+              className="flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              Custom Questions
+            </button>
+            <button
+              type="button"
               onClick={continueToQuestions}
               className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer"
             >
@@ -658,7 +714,19 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
         <div className="mt-8 space-y-6 animate-fade-in">
           {questionBankError && (
             <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
-              Approved question bank unavailable: {questionBankError}. Built-in sample questions remain available while it reconnects.
+              {questionBankError}
+            </div>
+          )}
+          {!isLoadingQuestions && !questionBankError && hasUnavailableSelections && (
+            <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {selectedQuestionIds.length - selectedQuestions.length} selected questions are unavailable or awaiting review.
+              <button
+                type="button"
+                className="ml-2 font-semibold underline"
+                onClick={() => setSelectedQuestionIds(selectedQuestions.map(question => question.id))}
+              >
+                Remove unavailable selections
+              </button>
             </div>
           )}
           {/* Top Control Bar: Search & Magic Auto-Select */}
@@ -703,7 +771,15 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                   className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>+ Custom Question</span>
+                  <span>Add one question</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWorkbookUpload(true)}
+                  className="flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Custom Questions
                 </button>
               </div>
             </div>
@@ -1088,13 +1164,31 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                 <span>Add Custom Question</span>
               </h3>
               <button
-                onClick={() => setIsAddCustomModalOpen(false)}
+                onClick={closeCustomQuestion}
+                disabled={customQuestionSaving}
+                aria-label="Close custom question"
                 className="text-slate-400 hover:text-slate-700 p-1"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {createdQuestion ? (
+              <div className="space-y-3 text-sm">
+                <p role="status">Saved as Pending Review. Approve the question before using it in a test.</p>
+                <label className="block space-y-1 font-semibold">
+                  <span>Review evidence</span>
+                  <textarea
+                    value={reviewEvidence}
+                    onChange={event => setReviewEvidence(event.target.value)}
+                    placeholder="Explain how you verified the question and answer."
+                    maxLength={4000}
+                    disabled={customQuestionSaving}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-normal"
+                  />
+                </label>
+              </div>
+            ) : (
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Question Prompt *</label>
@@ -1181,21 +1275,24 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
               </div>
             </div>
 
+            )}
+            {customQuestionError && <p role="alert" className="text-xs font-medium text-red-700">{customQuestionError}</p>}
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setIsAddCustomModalOpen(false)}
+                onClick={closeCustomQuestion}
+                disabled={customQuestionSaving}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors"
               >
-                Cancel
+                {createdQuestion ? 'Leave Pending' : 'Cancel'}
               </button>
               <button
                 type="button"
-                disabled={!newQPrompt.trim()}
-                onClick={handleSaveCustomQuestion}
+                disabled={customQuestionSaving || (createdQuestion ? reviewEvidence.trim().length < 20 : newQPrompt.trim().length < 3)}
+                onClick={createdQuestion ? handleApproveCustomQuestion : handleSaveCustomQuestion}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-2xs transition-all disabled:opacity-50"
               >
-                Save & Add to Test
+                {createdQuestion ? 'Approve & Add to Test' : 'Save for Review'}
               </button>
             </div>
           </div>

@@ -88,6 +88,20 @@ class TestAPI(unittest.TestCase):
                 self.assertTrue(lesson["coding_problems"])
                 self.assertTrue(all(problem["examples"] for problem in lesson["coding_problems"]))
 
+    def test_admin_student_analytics_returns_retryable_failure_when_db_is_unavailable(self):
+        from analytics_api import admin_list_students
+        from fastapi import HTTPException
+
+        for failure in (None, RuntimeError("private connection error")):
+            with self.subTest(failure=failure), \
+                 patch("analytics_api._require_admin"), \
+                 patch("app.get_db_conn", return_value=None, side_effect=failure), \
+                 self.assertLogs("learniverse.analytics", level="ERROR"), \
+                 self.assertRaises(HTTPException) as error:
+                admin_list_students(None)
+            self.assertEqual(error.exception.status_code, 503)
+            self.assertEqual(error.exception.detail, "Student analytics could not be loaded. Please retry.")
+
     @patch.dict(os.environ, {"ALLOW_LOCAL_EXECUTION": "false", "ENV": "production"}, clear=False)
     def test_execute_code_locally_disabled(self):
         """Local execution should return a disabled response instead of crashing."""

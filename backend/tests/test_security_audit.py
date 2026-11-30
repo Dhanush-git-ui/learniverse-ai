@@ -227,6 +227,19 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["user"]["id"], "24E51A0501")
 
+    def test_verified_hitam_domain_google_identity_grants_student_access_without_roster(self):
+        claims = {"email": "24e51a0501@hitam.org", "email_verified": True, "sub": "google-sub-hitam-1"}
+        with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
+             patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
+             patch("auth_api._verified_student_for_email", return_value=None), \
+             patch.dict(os.environ, {"ADMIN_EMAILS": "admin@example.org"}, clear=False):
+            response = self.client.post("/api/auth/google-hitam-login", json={"token": "verified-token"})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["user"]["role"], "student")
+        self.assertEqual(body["user"]["id"], "24E51A0501")
+        self.assertFalse(body["student"]["is_admin"])
+
     def test_forged_google_token_is_rejected(self):
         with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
              patch("auth_api.id_token.verify_oauth2_token", side_effect=ValueError("invalid token")):
@@ -342,6 +355,61 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT answers FROM test_sessions").fetchall(), [("saved-answer",)])
             self.assertEqual(conn.execute("SELECT session_id FROM fixly_test_submissions").fetchall(), [("completed",)])
             self.assertEqual(conn.execute("SELECT attempt_status FROM test_rosters WHERE test_id = 'b'").fetchone(), ("IN_PROGRESS",))
+
+    def test_drive_monitor_and_heartbeat_isolate_shared_candidate(self):
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.row_factory = sqlite3.Row
+            db = SQLiteCursorAdapter(conn)
+            multi_tenant_service.init_multi_tenant_tables(db)
+            conn.execute("CREATE TABLE test_sessions (session_id TEXT PRIMARY KEY, test_id TEXT, student_roll_number TEXT)")
+            conn.execute("""CREATE TABLE fixly_test_submissions (
+                id INTEGER PRIMARY KEY, session_id TEXT, roll_number TEXT,
+                total_marks INTEGER, submitted_at TEXT
+            )""")
+            conn.executemany(
+                "INSERT INTO assessment_tests (id, company_id, test_name, role_track, start_time, end_time) "
+                "VALUES (?, 'company', ?, 'Engineering', '2026-01-01', '2026-12-31')",
+                [("drive-a", "Drive A"), ("drive-b", "Drive B")],
+            )
+            conn.executemany(
+                "INSERT INTO test_rosters (id, test_id, full_name, roll_number) "
+                "VALUES (?, ?, 'Synthetic candidate', 'SHARED001')",
+                [("roster-a", "drive-a"), ("roster-b", "drive-b")],
+            )
+            conn.executemany(
+                "INSERT INTO test_sessions VALUES (?, ?, 'SHARED001')",
+                [("attempt-a", "drive-a"), ("attempt-b", "placement_assessment_v1")],
+            )
+            conn.executemany(
+                "INSERT INTO fixly_test_submissions VALUES (?, ?, 'SHARED001', ?, ?)",
+                [(1, "attempt-a", 11, "2026-04-01"), (2, "attempt-b", 22, "2026-05-01"),
+                 (3, "unlinked", 33, "2026-06-01")],
+            )
+
+            multi_tenant_service.heartbeat_candidate_session(db, "drive-a", "SHARED001", "Candidate", "attempt-a", 3, 1)
+            first_status = conn.execute("SELECT attempt_status FROM test_rosters WHERE id='roster-b'").fetchone()
+            self.assertEqual(first_status[0], "NOT_ATTEMPTED")
+            multi_tenant_service.heartbeat_candidate_session(db, "drive-b", "SHARED001", "Candidate", "attempt-b", 7, 2)
+            multi_tenant_service.heartbeat_candidate_session(db, "drive-b", "SHARED001", "Candidate", "attempt-b", 9, 3)
+
+            self.assertEqual(
+                [tuple(row) for row in conn.execute(
+                    "SELECT test_id, session_id, current_question_index, violations_count FROM test_candidate_sessions ORDER BY test_id"
+                )],
+                [("drive-a", "attempt-a", 3, 1), ("drive-b", "attempt-b", 9, 3)],
+            )
+            for test_id, marks in (("drive-a", 11), ("drive-b", 22)):
+                monitor = multi_tenant_service.get_test_live_monitor(db, test_id)
+                self.assertEqual([candidate["total_marks"] for candidate in monitor["completed"]], [marks])
+
+            for operation in (
+                lambda: multi_tenant_service.get_test_live_monitor(db, "missing-drive"),
+                lambda: multi_tenant_service.bulk_assign_to_test(db, "missing-drive", ["OTHER001"]),
+            ):
+                with self.assertRaises(HTTPException) as denied:
+                    operation()
+                self.assertEqual(denied.exception.status_code, 404)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM test_rosters").fetchone()[0], 2)
 
     def test_student_assignment_lookup_requires_the_canonical_roster_roll(self):
         with closing(sqlite3.connect(":memory:")) as conn:

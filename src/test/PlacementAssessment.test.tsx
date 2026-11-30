@@ -12,10 +12,31 @@ vi.mock('@/utils/apiAuth', () => ({
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   Reflect.deleteProperty(navigator, 'mediaDevices');
   Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
   vi.unstubAllGlobals();
+});
+
+it('shows an analytics error and allows retrying the cohort request', async () => {
+  window.history.replaceState(null, '', '/assessment?admin=true');
+  localStorage.setItem('learniverse_student', JSON.stringify({ role: 'admin' }));
+  const loadStudents = vi.fn()
+    .mockResolvedValueOnce(Response.json({ detail: 'Student analytics could not be loaded.' }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ students: [], total: 0 }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.startsWith('/api/analytics/admin/students')) return loadStudents(url);
+    return Response.json({ items: [] });
+  }));
+
+  render(<PlacementAssessment />);
+  fireEvent.click(screen.getByRole('button', { name: 'Students Analytics' }));
+  expect(await screen.findByText('Student analytics could not be loaded.')).toBeInTheDocument();
+  expect(screen.queryByText('No students match your query')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('No students match your query')).toBeInTheDocument();
+  expect(loadStudents).toHaveBeenCalledTimes(2);
 });
 
 it('starts only from the fullscreen gate and reuses the attempt after a lost response', async () => {

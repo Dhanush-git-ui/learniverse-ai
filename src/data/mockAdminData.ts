@@ -400,7 +400,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   }
 ];
 
-export const LEARNIVERSE_SAMPLE_QUESTIONS = [
+export const LEARNIVERSE_SAMPLE_QUESTIONS = import.meta.env.DEV ? [
   {
     id: 'q-101',
     prompt: 'What is the purpose of wrapper classes in Java?',
@@ -541,9 +541,9 @@ export const LEARNIVERSE_SAMPLE_QUESTIONS = [
     correctAnswer: 'A',
     explanation: 'The GIL prevents multi-threaded race conditions in CPython because CPython memory management and reference counting is not inherently thread-safe.'
   }
-];
+] : [];
 
-export const INITIAL_MY_QUESTIONS = [
+export const INITIAL_MY_QUESTIONS = import.meta.env.DEV ? [
   {
     id: 'my-q-1',
     prompt: 'What is the key difference between optimistic locking and pessimistic locking in distributed systems?',
@@ -575,6 +575,6 @@ export const INITIAL_MY_QUESTIONS = [
     library: 'My Questions' as const,
     createdAt: '14 October 2026'
   }
-];
+] : [];
 
 export const TOPIN_SAMPLE_QUESTIONS = LEARNIVERSE_SAMPLE_QUESTIONS;

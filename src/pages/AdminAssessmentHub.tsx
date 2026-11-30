@@ -21,7 +21,7 @@ import {
   QuestionItem
 } from '../types/adminAssessment';
 import { ROLE_TEMPLATES, INITIAL_MY_QUESTIONS } from '../data/mockAdminData';
-import { deleteTrainerTest, listTrainerTests, saveTrainerTest } from '../services/adminQuestionBankService';
+import { archiveTrainerTest, deleteTrainerTest, listTrainerTests, saveTrainerTest } from '../services/adminQuestionBankService';
 
 interface AdminAssessmentHubProps {
   hideNavbar?: boolean;
@@ -295,6 +295,18 @@ export const AdminAssessmentHub: React.FC<AdminAssessmentHubProps> = ({ hideNavb
     }
   };
 
+  const handleArchiveAssessment = async (id: string) => {
+    try {
+      const archived = await archiveTrainerTest(id);
+      setAssessments(current => current.map(assessment => (
+        assessment.id === archived.id ? { ...assessment, status: archived.status } : assessment
+      )));
+      setAssessmentStorageError('');
+    } catch (error) {
+      setAssessmentStorageError(error instanceof Error ? error.message : 'Could not archive the assessment.');
+    }
+  };
+
   // 12. Final Publish Complete
   const persistAssessment = async (assessment: AdminAssessment): Promise<boolean> => {
     const savedAssessment = {
@@ -450,6 +462,7 @@ export const AdminAssessmentHub: React.FC<AdminAssessmentHubProps> = ({ hideNavb
                 onCreateClick={handleOpenCreateModal}
                 onEditAssessment={handleEditExistingAssessment}
                 onDeleteAssessment={handleDeleteAssessment}
+                onArchiveAssessment={handleArchiveAssessment}
                 onRefresh={handleRefreshAssessments}
               />
             )}
@@ -464,6 +477,12 @@ export const AdminAssessmentHub: React.FC<AdminAssessmentHubProps> = ({ hideNavb
                 }}
                 onSave={async (asmt) => {
                   return await persistAssessment(asmt);
+                }}
+                onUploadedTestCreated={() => {
+                  setEditingAssessment(null);
+                  setEditingAssessmentId(null);
+                  setCurrentView('dashboard');
+                  void handleRefreshAssessments();
                 }}
                 editingAssessment={editingAssessment}
                 authorName={adminUser}

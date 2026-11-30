@@ -47,6 +47,11 @@ import {
 import { Progress } from "@/components/ui/progress";
 import jsPDF from "jspdf";
 import { getAuthHeaders } from "@/utils/apiAuth";
+import { trainerTestLink } from "@/utils/trainerTestLink";
+import {
+  assessmentClockOffset, assessmentCountdown, formatAssessmentSchedule, publishedStatus,
+  PublishedAssessment, useAssessmentClock,
+} from "@/utils/scheduledAssessment";
 import { TOP_100_DIFFICULTY_COUNTS, TOP_100_QUESTION_COUNT } from "@/data/top100Data";
 
 export default function StudentDashboard() {
@@ -61,7 +66,26 @@ export default function StudentDashboard() {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [activityTab, setActivityTab] = useState<"coding" | "mcq" | "topics">("coding");
   const [expandedMcqId, setExpandedMcqId] = useState<number | null>(null);
-  const [publishedTests, setPublishedTests] = useState<Array<{ test_id: string; title: string; role_name: string; total_time: number; question_count: number }>>([]);
+  const [publishedTests, setPublishedTests] = useState<PublishedAssessment[]>([]);
+  const [publishedState, setPublishedState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [publishedClockOffset, setPublishedClockOffset] = useState(0);
+  const publishedNow = useAssessmentClock(publishedTests.some(test => Boolean(test.starts_at)), publishedClockOffset);
+
+  const loadPublishedTests = async () => {
+    setPublishedState('loading');
+    try {
+      const response = await fetch('/api/assessment/published-tests', { headers: getAuthHeaders() });
+      if (!response.ok) throw new Error('Could not load published tests.');
+      const data = await response.json();
+      if (!Array.isArray(data.items)) throw new Error('Could not load published tests.');
+      setPublishedTests(data.items);
+      setPublishedClockOffset(assessmentClockOffset(data.server_time));
+      setPublishedState('ready');
+    } catch {
+      setPublishedTests([]);
+      setPublishedState('error');
+    }
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("learniverse_student");
@@ -107,10 +131,7 @@ export default function StudentDashboard() {
 
       if (parsed) {
         setStudent(parsed);
-        fetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
-          .then(response => response.ok ? response.json() : Promise.reject(new Error('Could not load published tests.')))
-          .then(data => setPublishedTests(Array.isArray(data.items) ? data.items : []))
-          .catch(() => setPublishedTests([]));
+        void loadPublishedTests();
         const roll = parsed.roll_number || parsed.rollNumber || localStorage.getItem("learniverse_roll_number");
         const token = localStorage.getItem("learniverse_token") || parsed.token;
 
@@ -561,6 +582,13 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          {publishedState === 'loading' && <p role="status" className="text-sm text-slate-600">Loading assigned assessments…</p>}
+          {publishedState === 'error' && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <span>Assigned assessments could not be loaded.</span>
+              <button type="button" className="font-semibold underline" onClick={loadPublishedTests}>Retry</button>
+            </div>
+          )}
           {publishedTests.length > 0 && (
             <section aria-labelledby="published-tests-heading" className="space-y-3">
               <div className="flex items-center justify-between gap-3">
@@ -571,20 +599,39 @@ export default function StudentDashboard() {
                 <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{publishedTests.length} available</span>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {publishedTests.map(test => (
-                  <article key={test.test_id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+                {publishedTests.map(test => {
+                  const status = publishedStatus(test, publishedNow);
+                  const canStart = status === 'Ready' || status === 'Live';
+                  const countdownUntil = status === 'Upcoming' ? test.starts_at : status === 'Live' ? test.ends_at : null;
+                  return (
+                  <article key={test.test_id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-700 dark:bg-slate-900">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100 text-blue-700"><ClipboardCheck className="h-5 w-5" /></div>
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold uppercase text-emerald-800">Ready</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${canStart ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{status}</span>
                     </div>
-                    <h3 className="mt-4 text-lg font-extrabold leading-snug text-slate-950">{test.title}</h3>
-                    <p className="mt-1 text-sm font-medium text-slate-700">{test.role_name || 'Assessment'}</p>
-                    <p className="mt-4 text-xs font-semibold text-slate-600">{test.question_count} questions <span className="mx-1 text-slate-400">·</span> {test.total_time} minutes</p>
-                    <Link to={`/assessment?trainerTestId=${encodeURIComponent(test.test_id)}`} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700">
-                      Start test <ArrowRight className="h-4 w-4" />
-                    </Link>
+                    <h3 className="mt-4 text-lg font-extrabold leading-snug text-slate-950 dark:text-slate-100">{test.title}</h3>
+                    <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">{test.description || test.role_name || 'Assessment'}</p>
+                    <p className="mt-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {test.question_count} questions · {test.total_score ?? 0} marks · {test.total_time} minutes
+                    </p>
+                    {test.starts_at && test.ends_at && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                      {formatAssessmentSchedule(test.starts_at, test.ends_at)}
+                    </p>}
+                    {countdownUntil && <p className="mt-2 text-sm font-semibold tabular-nums text-blue-700 dark:text-blue-300">
+                      {status === 'Upcoming' ? 'Starts in' : 'Closes in'} {assessmentCountdown(countdownUntil, publishedNow)}
+                    </p>}
+                    {canStart ? (
+                      <Link to={trainerTestLink(test.test_id)} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700">
+                        Start test <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    ) : (
+                      <button disabled className="mt-5 w-full rounded-xl bg-slate-100 px-4 py-3 text-sm font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {status === 'Upcoming' ? 'Start test' : test.submitted ? 'Submitted' : 'Test closed'}
+                      </button>
+                    )}
                   </article>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
