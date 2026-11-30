@@ -1,0 +1,66 @@
+{
+  "topic": "Hash Tables",
+  "overview": {
+    "what_is_it": "A hash table stores keys or key–value pairs in buckets chosen by a hash function.",
+    "why_it_matters": "A set or map can replace repeated scans when you need to track membership, count frequencies, or look up a complement.",
+    "core_idea": "Hash the key to find a bucket, then compare actual keys to resolve collisions. Common strategies include storing a chain in each bucket or probing for another slot.",
+    "time_complexity": "Expected O(1) lookup and deletion with a good hash and bounded load; amortized expected O(1) insertion; O(n) worst case per operation.",
+    "space_complexity": "O(n) when the bucket count stays proportional to the number of entries.",
+    "when_to_use": ["Fast membership checks and duplicate detection", "Frequency counts and grouping by key", "Looking up a complementary value during a scan"],
+    "common_mistakes": ["Treating a matching hash as proof that two keys are equal", "Assuming iteration is sorted by key", "Ignoring collisions or the cost of resizing"]
+  },
+  "pseudocode": "FUNCTION frequencies(values):\n    counts = empty hash map\n    FOR value IN values:\n        counts[value] = counts.get(value, default=0) + 1\n    RETURN counts\n\nfrequencies([4, 7, 4]) -> {4: 2, 7: 1}",
+  "real_world_usage": [
+    {"use_case": "Caching", "description": "Look up a previously computed result using its request key."},
+    {"use_case": "Event analytics", "description": "Count occurrences of each event type in one pass."}
+  ],
+  "recognition_guide": {
+    "keywords": ["frequency", "membership", "duplicates", "complement"],
+    "patterns": ["Use a set to track what you have seen.", "Use a map when each key needs an associated value or count."],
+    "constraints": ["Fast lookup matters more than sorted iteration.", "There is enough memory to store up to n distinct keys."]
+  },
+  "mcqs": [
+    {
+      "id": "hash-collision",
+      "question": "In a hash table with separate chaining, what happens if two different keys map to the same bucket?",
+      "options": ["Both entries are stored in the bucket and distinguished by key.", "The new key overwrites the old key.", "Both keys are moved to the next empty bucket.", "The table rejects the new key."],
+      "answer": "Both entries are stored in the bucket and distinguished by key.",
+      "hint_teacher": "A bucket in separate chaining can hold multiple entries.",
+      "hint_peer": "Two people can share a last name and still be different people.",
+      "explanation_teacher": "The hash chooses a bucket. Comparisons within that bucket determine which entry matches the requested key.",
+      "explanation_peer": "Keep both entries in the bucket, then check the full key."
+    },
+    {
+      "id": "hash-frequency",
+      "question": "What should a hash map store to count the occurrences of each integer in one pass?",
+      "options": ["Array index → integer", "Integer → number of occurrences", "Number of occurrences → array index", "Integer → hash value"],
+      "answer": "Integer → number of occurrences",
+      "hint_teacher": "The key should identify which count to update.",
+      "hint_peer": "Give each number its own counter.",
+      "explanation_teacher": "Look up the counter by integer and increment it whenever that integer reappears.",
+      "explanation_peer": "Each number points to its own tally."
+    }
+  ],
+  "coding_problems": [
+    {
+      "id": "hash-tables-first-repeat",
+      "title": "First Repeated Value",
+      "difficulty": "Easy",
+      "statement": "Scan nums from left to right. Return the first value you encounter that has already appeared, or -1 if no value repeats.",
+      "examples": [
+        {"input": "nums = [4, 2, 2, 4]", "output": "2"},
+        {"input": "nums = [1, 2, 3]", "output": "-1"},
+        {"input": "nums = [0, 0]", "output": "0"}
+      ],
+      "constraints": ["0 ≤ nums.length ≤ 100,000", "0 ≤ nums[i] ≤ 1,000,000,000"],
+      "starter_code": {
+        "cpp": "int solve(const vector<int>& nums) {\n    // Write your solution here\n    return -1;\n}",
+        "java": "class Solution {\n    public int solve(int[] nums) {\n        // Write your solution here\n        return -1;\n    }\n}"
+      },
+      "hint1_teacher": "Maintain a set of values from earlier indices.",
+      "hint1_peer": "Keep a list of which numbers you have already seen. What gives fast membership checks?",
+      "hint2_teacher": "Check membership before inserting the current value.",
+      "hint2_peer": "Return as soon as you find a repeat."
+    }
+  ]
+}

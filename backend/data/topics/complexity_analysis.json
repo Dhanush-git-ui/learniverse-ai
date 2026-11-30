@@ -1,0 +1,66 @@
+{
+  "topic": "Complexity Analysis",
+  "overview": {
+    "what_is_it": "Complexity analysis describes how the time and memory an algorithm needs grow as its input grows.",
+    "why_it_matters": "Growth rates help you predict what will run within time and memory limits before benchmarking or choosing hardware.",
+    "core_idea": "Define the input size, count work and additional memory, and keep the dominant term for asymptotic growth. Big O gives an upper bound, while Big Theta gives a tight bound.",
+    "time_complexity": "Common growth rates include O(1), O(log n), O(n), O(n log n), and O(n²). Specify the case being analyzed.",
+    "space_complexity": "Count auxiliary allocations and the deepest active call stack. State whether output storage is included.",
+    "when_to_use": ["Comparing approaches for large inputs", "Checking whether nested loops or recursion fit constraints", "Measuring the trade-off between caching and recomputation"],
+    "common_mistakes": ["Multiplying the costs of sequential loops", "Assuming every nested loop is quadratic without counting iterations", "Ignoring recursive stack frames or library operation costs"]
+  },
+  "pseudocode": "FUNCTION countHalvings(n):\n    count = 0\n    WHILE n > 1:\n        n = floor(n / 2)\n        count = count + 1\n    RETURN count\n\ncountHalvings(10) -> 3  // 10 -> 5 -> 2 -> 1\nTime: Θ(log n) for n >= 2. Auxiliary space: Θ(1).",
+  "real_world_usage": [
+    {"use_case": "Choosing a lookup strategy", "description": "Compare a linear scan with binary search on sorted data when lookups become frequent."},
+    {"use_case": "Memory budgeting", "description": "Check whether a dynamic programming table fits in memory, then see if a rolling row is sufficient."}
+  ],
+  "recognition_guide": {
+    "keywords": ["Big O", "Big Theta", "worst case", "auxiliary space"],
+    "patterns": ["Sequential blocks add their costs.", "Repeatedly halving the remaining input usually gives logarithmic iterations."],
+    "constraints": ["Use separate variables for independent input dimensions.", "Account for the complexity of helper and library calls."]
+  },
+  "mcqs": [
+    {
+      "id": "complexity-sequential",
+      "question": "Two consecutive loops each run n iterations and do constant work per iteration. What is their combined tight time bound?",
+      "options": ["Θ(1)", "Θ(log n)", "Θ(n)", "Θ(n²)"],
+      "answer": "Θ(n)",
+      "hint_teacher": "Add the iteration counts of consecutive loops.",
+      "hint_peer": "Each loop takes n steps, for 2n steps total.",
+      "explanation_teacher": "The loops do work proportional to n + n. Dropping the constant factor gives Θ(n).",
+      "explanation_peer": "Twice as many steps still grows linearly with n."
+    },
+    {
+      "id": "complexity-recursion-space",
+      "question": "A recursive function reduces n by 1 per call and uses constant local memory in each frame. Without tail-call optimization, what is its auxiliary space?",
+      "options": ["Θ(1)", "Θ(log n)", "Θ(n)", "Θ(n²)"],
+      "answer": "Θ(n)",
+      "hint_teacher": "Count how many frames are still active when the base case starts.",
+      "hint_peer": "The earlier calls wait on the stack while the next call runs.",
+      "explanation_teacher": "The deepest point holds a linear number of constant-size frames at once.",
+      "explanation_peer": "Each unfinished call takes a little memory, and there can be n of them."
+    }
+  ],
+  "coding_problems": [
+    {
+      "id": "complexity-analysis-halving-steps",
+      "title": "Count Halving Steps",
+      "difficulty": "Easy",
+      "statement": "Repeatedly replace n with floor(n / 2) until it reaches 1. Return the number of replacements. Aim for O(log n) time and O(1) auxiliary space.",
+      "examples": [
+        {"input": "n = 1", "output": "0"},
+        {"input": "n = 10", "output": "3"},
+        {"input": "n = 32", "output": "5"}
+      ],
+      "constraints": ["1 ≤ n ≤ 1,000,000,000"],
+      "starter_code": {
+        "cpp": "int solve(int n) {\n    // Write your solution here\n    return 0;\n}",
+        "java": "class Solution {\n    public int solve(int n) {\n        // Write your solution here\n        return 0;\n    }\n}"
+      },
+      "hint1_teacher": "Integer division by 2 discards the fractional part for positive integers.",
+      "hint1_peer": "Divide 10 by 2, then halve the result again until you reach 1.",
+      "hint2_teacher": "Increment a counter each time you halve n. The loop ends when n is 1.",
+      "hint2_peer": "You only need the current number and a counter."
+    }
+  ]
+}

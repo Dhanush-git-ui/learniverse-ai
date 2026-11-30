@@ -1,0 +1,66 @@
+{
+  "topic": "Dynamic Programming",
+  "overview": {
+    "what_is_it": "Dynamic programming solves a problem by defining smaller states and reusing their computed results.",
+    "why_it_matters": "When a recursive search reaches the same state many times, caching or tabulating that state can avoid exponential recomputation.",
+    "core_idea": "Define what each state means, write the recurrence and base cases, then use top-down memoization or fill a bottom-up table in dependency order.",
+    "time_complexity": "Typically the number of reachable states multiplied by the work per state.",
+    "space_complexity": "Depends on stored states and recursion depth. Rolling variables can save space when transitions only need recent states.",
+    "when_to_use": ["Counting ways to reach a state through overlapping paths", "Optimizing over choices such as taking or skipping an item", "Comparing prefixes of strings or sequences"],
+    "common_mistakes": ["Leaving information that affects future choices out of the state", "Reading a table entry before it has been computed", "Using zero as the initial value for an unreachable state when zero is a valid score"]
+  },
+  "pseudocode": "FUNCTION climbWays(n):\n    ways[0] = 1\n    IF n >= 1: ways[1] = 1\n    FOR step FROM 2 TO n:\n        ways[step] = ways[step - 1] + ways[step - 2]\n    RETURN ways[n]\n\nclimbWays(4) -> 5",
+  "real_world_usage": [
+    {"use_case": "Sequence alignment", "description": "Reuse optimal alignments of shorter prefixes when comparing biological sequences."},
+    {"use_case": "Edit distance", "description": "Compute the minimum number of edits between two strings using smaller prefix pairs."}
+  ],
+  "recognition_guide": {
+    "keywords": ["number of ways", "minimum cost", "subsequence", "memoization"],
+    "patterns": ["Several sequences of choices reach the same state.", "The solution depends on results for smaller inputs or prefixes."],
+    "constraints": ["Estimate the number of states before allocating a table.", "Choose a dependency order that makes every required state available."]
+  },
+  "mcqs": [
+    {
+      "id": "dp-overlap",
+      "question": "What makes memoization helpful for the naive recursive Fibonacci algorithm?",
+      "options": ["The recursive calls always have distinct inputs.", "The same Fibonacci inputs occur in multiple branches.", "Fibonacci calls require sorting before recursion.", "Memoization reduces the cost of integer addition."],
+      "answer": "The same Fibonacci inputs occur in multiple branches.",
+      "hint_teacher": "Expand F(5) and look for repeated calls.",
+      "hint_peer": "Notice how often F(3) appears.",
+      "explanation_teacher": "Caching the first result for each input avoids recomputing it from another branch.",
+      "explanation_peer": "Compute each Fibonacci value once and look it up the next time."
+    },
+    {
+      "id": "dp-stair-base",
+      "question": "When counting ways to climb n stairs using steps of size 1 or 2, what should ways[0] be?",
+      "options": ["0", "1", "2", "It must equal n."],
+      "answer": "1",
+      "hint_teacher": "Count the empty sequence of moves.",
+      "hint_peer": "There is one way to be where you are with no moves.",
+      "explanation_teacher": "The empty path is valid. Counting it lets the recurrence include a single two-step jump to stair 2.",
+      "explanation_peer": "Staying at the start counts as one way to reach stair zero."
+    }
+  ],
+  "coding_problems": [
+    {
+      "id": "dynamic-programming-stair-ways",
+      "title": "Count Staircase Paths",
+      "difficulty": "Easy",
+      "statement": "Return the number of distinct sequences of 1-step and 2-step moves that reach exactly stair n from stair 0. For n = 0, count the empty sequence.",
+      "examples": [
+        {"input": "n = 0", "output": "1"},
+        {"input": "n = 3", "output": "3"},
+        {"input": "n = 5", "output": "8"}
+      ],
+      "constraints": ["0 ≤ n ≤ 45", "The answer fits in a signed 32-bit integer."],
+      "starter_code": {
+        "cpp": "int solve(int n) {\n    // Write your solution here\n    return 0;\n}",
+        "java": "class Solution {\n    public int solve(int n) {\n        // Write your solution here\n        return 0;\n    }\n}"
+      },
+      "hint1_teacher": "Split all paths according to the length of their final move.",
+      "hint1_peer": "You arrived from either one stair below or two stairs below.",
+      "hint2_teacher": "Initialize the counts for stairs 0 and 1, then build the rest in increasing order.",
+      "hint2_peer": "Try writing the counts for stairs 0, 1, 2, and 3 on paper."
+    }
+  ]
+}

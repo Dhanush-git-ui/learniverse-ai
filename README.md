@@ -49,9 +49,10 @@ learniverse-ai/
 │   ├── tests/               # Backend regression and security tests
 │   ├── migrations/          # Database migration notes and scripts
 │   └── requirements.txt     # Backend dependencies
-├── frontend/src/            # Standalone Top 100 problem component sources
-├── docs/                    # Audit, deployment, and user/developer guides
+├── data-engine/astra/       # Astra data integration and synthetic tests
+├── docs/                    # Architecture, audits, deployment, guides, and testing
 ├── public/                  # Static assets served by Vite
+├── scripts/                 # Project tooling and verification scripts
 ├── .github/workflows/       # CI workflows
 ├── package.json              # Frontend scripts and dependencies
 └── vite.config.ts            # Vite development/build configuration

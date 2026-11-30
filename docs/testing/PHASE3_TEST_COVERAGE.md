@@ -78,4 +78,4 @@ python backend/tests/verification_load_test.py
 - Tests run in this audit: **0**.
 - Pass/fail/skip counts for this audit: **not applicable** (inspection only).
 - Existing Phase 2.2 CI result supplied by the user: run `42474105281`, SUCCESS; not evidence for Phase 3 UI, hidden-test secrecy, scoring, WebSocket tenant scoping, or 120-user concurrency.
-- Full missing test inventory: see table above and the findings in `PHASE3_ASSESSMENT_AUDIT.md`.
+- For the full test inventory, see the table above and the [assessment integrity audit](../audit/PHASE3_ASSESSMENT_AUDIT.md).
