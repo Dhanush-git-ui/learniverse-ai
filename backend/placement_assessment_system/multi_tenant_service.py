@@ -236,6 +236,13 @@ def seed_default_multi_tenant_data(db, root_dir: str):
             pass
 
 
+def _drive_timestamp(value: str | datetime) -> datetime:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    # Legacy PostgreSQL columns store UTC wall time without a timezone.
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def get_all_tests_catalog(db) -> Dict[str, Any]:
     """Returns the multi-tenant catalog categorized into ongoing, upcoming, and past tests."""
     init_multi_tenant_tables(db)
@@ -290,17 +297,16 @@ def get_all_tests_catalog(db) -> Dict[str, Any]:
         s_time = t.get("start_time")
         e_time = t.get("end_time")
         try:
-            if isinstance(s_time, str):
-                s_dt = datetime.fromisoformat(s_time.replace("Z", "+00:00"))
-            else:
-                s_dt = s_time
-            if isinstance(e_time, str):
-                e_dt = datetime.fromisoformat(e_time.replace("Z", "+00:00"))
-            else:
-                e_dt = e_time
-        except Exception:
+            s_dt = _drive_timestamp(s_time) if s_time else None
+            e_dt = _drive_timestamp(e_time) if e_time else None
+        except (TypeError, ValueError):
             s_dt = now_utc - timedelta(days=1)
             e_dt = now_utc + timedelta(days=1)
+        else:
+            if s_dt is not None:
+                t["start_time"] = s_dt.isoformat()
+            if e_dt is not None:
+                t["end_time"] = e_dt.isoformat()
 
         t["is_window_active"] = bool(s_dt <= now_utc <= e_dt) if (s_dt and e_dt) else True
 
@@ -384,9 +390,9 @@ def lookup_candidate_assessment(db, identifier: str, *, exact_roll: bool = False
     s_time = matched_candidate.get("start_time")
     e_time = matched_candidate.get("end_time")
     try:
-        s_dt = datetime.fromisoformat(str(s_time).replace("Z", "+00:00")) if s_time else now_utc
-        e_dt = datetime.fromisoformat(str(e_time).replace("Z", "+00:00")) if e_time else now_utc + timedelta(days=1)
-    except Exception:
+        s_dt = _drive_timestamp(s_time) if s_time else now_utc
+        e_dt = _drive_timestamp(e_time) if e_time else now_utc + timedelta(days=1)
+    except (TypeError, ValueError):
         s_dt = now_utc
         e_dt = now_utc + timedelta(days=1)
 
@@ -432,8 +438,8 @@ def lookup_candidate_assessment(db, identifier: str, *, exact_roll: bool = False
             "role_track": matched_candidate["role_track"],
             "duration_minutes": matched_candidate.get("duration_minutes", 60),
             "total_marks": matched_candidate.get("total_marks", 70.0),
-            "start_time": str(matched_candidate.get("start_time")),
-            "end_time": str(matched_candidate.get("end_time")),
+            "start_time": s_dt.isoformat(),
+            "end_time": e_dt.isoformat(),
             "window_state": window_state,
             "window_message": window_message,
             "time_until_start_seconds": max(0, time_until_start_seconds),

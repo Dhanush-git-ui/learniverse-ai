@@ -71,7 +71,12 @@ export type CreatedScheduledTest = { id: string; title: string; question_count: 
 
 export async function downloadQuestionTemplate(): Promise<void> {
   const response = await fetch(`${BASE}/custom-tests/template`, { headers: getAuthHeaders() });
-  if (!response.ok) throw new Error('Could not download the Excel template. Check your admin session and retry.');
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('Sign in as an administrator to download the Excel template.');
+  }
+  if (!response.ok) {
+    throw new Error(`Could not download the Excel template (${response.status}). Please retry.`);
+  }
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;

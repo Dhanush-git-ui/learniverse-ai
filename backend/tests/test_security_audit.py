@@ -3,6 +3,7 @@ import sqlite3
 import sys
 import unittest
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from unittest.mock import MagicMock, patch
 
@@ -355,6 +356,36 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT answers FROM test_sessions").fetchall(), [("saved-answer",)])
             self.assertEqual(conn.execute("SELECT session_id FROM fixly_test_submissions").fetchall(), [("completed",)])
             self.assertEqual(conn.execute("SELECT attempt_status FROM test_rosters WHERE test_id = 'b'").fetchone(), ("IN_PROGRESS",))
+
+    def test_drive_catalog_and_lookup_use_utc_for_legacy_timestamp_columns(self):
+        with closing(sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)) as conn:
+            conn.row_factory = sqlite3.Row
+            db = SQLiteCursorAdapter(conn)
+            multi_tenant_service.init_multi_tenant_tables(db)
+            conn.execute("INSERT INTO startup_companies (id, name, slug) VALUES ('company', 'Synthetic', 'synthetic')")
+            conn.execute("""CREATE TABLE fixly_test_submissions (
+                id INTEGER, total_marks INTEGER, max_marks INTEGER, percentage REAL,
+                status TEXT, submitted_at TIMESTAMP, roll_number TEXT
+            )""")
+            utc_wall_time = datetime.now(timezone.utc).replace(tzinfo=None)
+            conn.executemany(
+                "INSERT INTO assessment_tests (id, company_id, test_name, role_track, start_time, end_time) "
+                "VALUES (?, 'company', ?, 'Engineering', ?, ?)",
+                [(drive, drive, str(utc_wall_time + timedelta(hours=start)), str(utc_wall_time + timedelta(hours=end)))
+                 for drive, start, end in (("past", -3, -2), ("live", -1, 1), ("next", 2, 3))],
+            )
+            conn.execute("INSERT INTO test_rosters (id, test_id, full_name, roll_number) VALUES ('roster', 'next', 'Synthetic', 'TEST001')")
+
+            catalog = multi_tenant_service.get_all_tests_catalog(db)
+            for category, drive in (("past", "past"), ("ongoing", "live"), ("upcoming", "next")):
+                with self.subTest(category=category):
+                    item, = catalog[f"{category}_tests"]
+                    self.assertEqual(item["id"], drive)
+                    self.assertTrue(item["start_time"].endswith("+00:00"))
+
+            result = multi_tenant_service.lookup_candidate_assessment(db, "TEST001", exact_roll=True)
+            self.assertEqual(result["test"]["window_state"], "upcoming")
+            self.assertGreater(result["test"]["time_until_start_seconds"], 0)
 
     def test_drive_monitor_and_heartbeat_isolate_shared_candidate(self):
         with closing(sqlite3.connect(":memory:")) as conn:
