@@ -56,6 +56,10 @@ function readTopicCodeDraft(topicSlug: string, challengeId: string, language: st
 
 const TopicDetailPage = () => {
   const { slug } = useParams<{ slug: string }>();
+  return <TopicLesson key={slug} slug={slug || ''} />;
+};
+
+const TopicLesson = ({ slug }: { slug: string }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -65,7 +69,7 @@ const TopicDetailPage = () => {
   const [topicData, setTopicData] = useState<any>(null);
   const [mcqs, setMcqs] = useState<any[]>([]);
   const [codingChallenges, setCodingChallenges] = useState<any[]>([]);
-  const [loadingContent, setLoadingContent] = useState(false);
+  const [loadingContent, setLoadingContent] = useState(true);
   const [contentLoadError, setContentLoadError] = useState(false);
 
   // Chat mode — persists per tab switch
@@ -114,7 +118,8 @@ const TopicDetailPage = () => {
   const [mcqSummary, setMcqSummary] = useState<{ strong: string[]; improve: string[] } | null>(null);
   const [genealogyResult, setGenealogyResult] = useState<any>(null);
 
-  const topic = getTopicBySlug(slug || '');
+  const topic = getTopicBySlug(slug);
+  const topicTitle = topic?.title;
 
   // ── Analytics: fire-and-forget helper ────────────────────────────────────
   const logAnalytics = (path: string, body: object) => {
@@ -165,33 +170,36 @@ const TopicDetailPage = () => {
   ));
   // Effect to load data from backend preloaded endpoints
   useEffect(() => {
-    if (topic) {
-      setLoadingContent(true);
-      fetch(`/api/topic/all-content?topic=${encodeURIComponent(topic.title)}`)
-        .then(res => {
-          if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-          return res.json();
-        })
-        .then(data => {
-          const normalizedMcqs = (data.mcqs || []).map((question: any, index: number) => ({
-            ...question,
-            id: getStableQuestionId(slug || topic.slug, question.id, index),
-            correctOption: resolveCorrectOption(question.options, question.answer),
-          }));
-          setTopicData(data);
-          setMcqs(normalizedMcqs);
-          setCodingChallenges(data.coding_problems || []);
-          setContentLoadError(false);
-          setLoadingContent(false);
-        })
-        .catch(err => {
-          console.error("Error loading preloaded content:", err);
-          setTopicData(null);
-          setContentLoadError(true);
-          setLoadingContent(false);
-        });
-    }
-  }, [slug, topic?.title]);
+    if (!topicTitle) return;
+
+    const controller = new AbortController();
+    fetch(`/api/topic/all-content?topic=${encodeURIComponent(topicTitle)}`, { signal: controller.signal })
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        const normalizedMcqs = (data.mcqs || []).map((question: any, index: number) => ({
+          ...question,
+          id: getStableQuestionId(slug, question.id, index),
+          correctOption: resolveCorrectOption(question.options, question.answer),
+        }));
+        setTopicData(data);
+        setMcqs(normalizedMcqs);
+        setCodingChallenges(data.coding_problems || []);
+      })
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        console.error("Error loading preloaded content:", err);
+        setContentLoadError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingContent(false);
+      });
+
+    return () => controller.abort();
+  }, [slug, topicTitle]);
 
   // Helper to dynamically extract parameter names from the first example input
   const getParamsFromExample = (inputStr: string): string[] => {
@@ -226,6 +234,12 @@ const TopicDetailPage = () => {
       const savedDraft = readTopicCodeDraft(slug || topic?.slug || '', String(p.id || currentIdx), selectedLang);
       if (savedDraft !== null) {
         setUserCode(savedDraft);
+        return;
+      }
+
+      const starterCode = p.starter_code?.[selectedLang];
+      if (typeof starterCode === 'string') {
+        setUserCode(starterCode);
         return;
       }
 
@@ -985,6 +999,9 @@ const TopicDetailPage = () => {
                         revealCodingHint2={revealCodingHint2}
                         setRevealCodingHint2={setRevealCodingHint2}
                       />
+                    )}
+                    {codingChallenges.length === 0 && !contentLoadError && (
+                      <p className="py-12 text-center text-slate-500">This topic has no published coding challenges yet.</p>
                     )}
                   </div>
                 </div>

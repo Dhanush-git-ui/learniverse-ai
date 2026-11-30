@@ -278,16 +278,16 @@ export default function StudentDashboard() {
               Dashboard
             </button>
 
-            <Link
-              to="/topics"
+            <a
+              href="#learning-roadmap"
               className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
             >
               <BookOpen className="w-4 h-4 text-slate-500" />
               Learn
-            </Link>
+            </a>
 
             <Link
-              to="/topics"
+              to="/top-100-codes"
               className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
             >
               <Code2 className="w-4 h-4 text-slate-500" />
@@ -302,13 +302,15 @@ export default function StudentDashboard() {
               Topics
             </Link>
 
-            <Link
-              to="/top-100-codes"
+            <a
+              href="https://cdc-hitam.onrender.com/"
+              target="_blank"
+              rel="noopener noreferrer"
               className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
             >
-              <Award className="w-4 h-4 text-slate-500" />
-              Top 100 Codes
-            </Link>
+              <ExternalLink className="w-4 h-4 text-slate-500" aria-hidden="true" />
+              CDC Explorer
+            </a>
 
             <Link
               to="/assessment"
@@ -1442,7 +1444,7 @@ export default function StudentDashboard() {
               {/* ─────────────────────────────────────────────────────────────
                   BOTTOM SECTION: Tailored Learning Roadmap
               ───────────────────────────────────────────────────────────── */}
-              <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
+              <div id="learning-roadmap" tabIndex={-1} className="scroll-mt-20 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">

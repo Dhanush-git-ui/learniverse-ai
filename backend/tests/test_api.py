@@ -66,6 +66,28 @@ class TestAPI(unittest.TestCase):
         self.assertIn("topics", data)
         self.assertIn("DSA", data["categories"])
 
+    def test_reported_topics_serve_distinct_lessons(self):
+        topics = {
+            "Hash Tables": "frequencies",
+            "Linked Lists": "REVERSE",
+            "Dynamic Programming": "climbWays",
+            "Greedy Algorithms": "maxCompatible",
+            "Complexity Analysis": "countHalvings",
+        }
+        for topic, example in topics.items():
+            with self.subTest(topic=topic):
+                response = self.client.get("/api/topic/all-content", params={"topic": topic})
+                self.assertEqual(response.status_code, 200)
+                lesson = response.json()
+                self.assertEqual(lesson["topic"], topic)
+                self.assertTrue(lesson["overview"]["when_to_use"])
+                self.assertIn(example.lower(), lesson["pseudocode"].lower())
+                self.assertTrue(lesson["mcqs"])
+                for question in lesson["mcqs"]:
+                    self.assertIn(question["answer"], question["options"])
+                self.assertTrue(lesson["coding_problems"])
+                self.assertTrue(all(problem["examples"] for problem in lesson["coding_problems"]))
+
     @patch.dict(os.environ, {"ALLOW_LOCAL_EXECUTION": "false", "ENV": "production"}, clear=False)
     def test_execute_code_locally_disabled(self):
         """Local execution should return a disabled response instead of crashing."""

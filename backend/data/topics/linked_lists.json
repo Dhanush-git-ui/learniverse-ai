@@ -1,5 +1,5 @@
 {
-  "topic": "Linked List",
+  "topic": "Linked Lists",
   "overview": {
     "what_is_it": "A linked list is a linear data structure made of nodes, where each node stores data and a reference to the next node, and optionally the previous node.",
     "why_it_matters": "It enables efficient insertion and deletion without shifting elements, which is useful for dynamic collections and pointer-based algorithms.",
@@ -316,6 +316,10 @@
         "The number of nodes in the list is the range [0, 5000].",
         "-5000 <= Node.val <= 5000"
       ],
+      "starter_code": {
+        "cpp": "ListNode* solve(ListNode* head) {\n    // Write your solution here\n    return head;\n}",
+        "java": "class Solution {\n    public Main.ListNode solve(Main.ListNode head) {\n        // Write your solution here\n        return head;\n    }\n}"
+      },
       "hint1_teacher": "Use three pointers (prev, curr, next) to reverse the links iteratively.",
       "hint1_peer": "Keep track of the previous node, the current node, and the next node as you traverse.",
       "hint2_teacher": "Change curr.next to prev, then slide prev and curr forward.",
@@ -337,31 +341,40 @@
       "id": "medium_1",
       "title": "Linked List Cycle",
       "difficulty": "Medium",
-      "statement": "Given head, the head of a linked list, determine if the linked list has a cycle in it. Return true if there is a cycle, and false otherwise.",
+      "statement": "Return true if the linked list reachable from head contains a cycle, or false otherwise. The runner uses pos to construct the links. Solve the problem by traversing the list from head.",
       "examples": [
         {
           "input": "head = [3,2,0,-4], pos = 1",
           "output": "true",
           "explanation": "There is a cycle in the linked list, where the tail connects to the 1st node (0-indexed)."
+        },
+        {
+          "input": "head = [1,2,3], pos = -1",
+          "output": "false",
+          "explanation": "The tail points to null."
         }
       ],
       "constraints": [
         "The number of nodes in the list is in the range [0, 10^4].",
         "-10^5 <= Node.val <= 10^5"
       ],
+      "starter_code": {
+        "cpp": "bool solve(ListNode* head, int pos) {\n    // Write your solution here\n    return false;\n}",
+        "java": "class Solution {\n    public boolean solve(Main.ListNode head, int pos) {\n        // Write your solution here\n        return false;\n    }\n}"
+      },
       "hint1_teacher": "Use a hash set to store visited nodes, or use two pointers moving at different speeds.",
       "hint1_peer": "You can either remember nodes you've seen, or use the tortoise and hare method.",
       "hint2_teacher": "If a cycle exists, the fast pointer will eventually meet the slow pointer.",
       "hint2_peer": "Move one pointer by 1 step and the other by 2 steps. If they meet, there is a loop.",
       "solution_regular": {
         "approach": "Traverse the list and store each visited node's reference in a set. If we encounter a node that is already in the set, there is a cycle.",
-        "code": "def solve(head):\n    visited = set()\n    curr = head\n    while curr:\n        if curr in visited:\n            return True\n        visited.add(curr)\n        curr = curr.next\n    return False",
+        "code": "def solve(head, pos):\n    visited = set()\n    curr = head\n    while curr:\n        if curr in visited:\n            return True\n        visited.add(curr)\n        curr = curr.next\n    return False",
         "time": "O(n)",
         "space": "O(n)"
       },
       "solution_optimal": {
         "approach": "Use Floyd's Cycle-Finding Algorithm (two pointers). The slow pointer moves one step at a time, while the fast pointer moves two steps. If they meet, a cycle exists. If the fast pointer reaches null, there is no cycle.",
-        "code": "def solve(head):\n    if not head or not head.next:\n        return False\n    slow = head\n    fast = head.next\n    while slow != fast:\n        if not fast or not fast.next:\n            return False\n        slow = slow.next\n        fast = fast.next.next\n    return True",
+        "code": "def solve(head, pos):\n    slow = fast = head\n    while fast and fast.next:\n        slow = slow.next\n        fast = fast.next.next\n        if slow is fast:\n            return True\n    return False",
         "time": "O(n)",
         "space": "O(1)"
       }

@@ -1,7 +1,7 @@
 # Phase 3 — Assessment Integrity Remediation Plan
 
 **Status:** P0 implemented and locally verified; P1/P2 remain pending.
-**Basis:** Static audit of revision `d5cf12a1129ba322525d90ca5558c1fe7260e1b5`. See `PHASE3_ASSESSMENT_AUDIT.md` and `PHASE3_TEST_COVERAGE.md`.
+**Basis:** Static audit of revision `d5cf12a1129ba322525d90ca5558c1fe7260e1b5`. See the [assessment integrity audit](PHASE3_ASSESSMENT_AUDIT.md) and [test coverage](../testing/PHASE3_TEST_COVERAGE.md).
 
 ## P0 implementation record (2026-11-08)
 

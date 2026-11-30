@@ -303,24 +303,24 @@ export const getDSATopics = (): Topic[] => {
       questions: [
         {
           id: "greedy-algorithms-q1",
-          prompt: "Implement a greedy algorithm to find the minimum number of coins needed to make change.",
+          prompt: "Show why picking the largest coin first can fail for denominations 1, 3, and 4.",
           difficulty: "easy",
-          solution: "Use a greedy algorithm by selecting the largest coin denominations first. Base cases: if amount is 0, return 0. Recursive relation: subtract largest coin denomination and repeat until amount is 0.",
-          hints: ["Understand the greedy algorithm", "Use a greedy algorithm to find minimum coins", "Practice implementing greedy algorithms"]
+          solution: "For amount 6, the greedy choice produces 4 + 1 + 1, but 3 + 3 uses one fewer coin.",
+          hints: ["Try making 6", "Start with 4 to see the greedy result", "Try two coins of value 3"]
         },
         {
           id: "greedy-algorithms-q2",
-          prompt: "Implement a greedy algorithm to find the minimum number of coins needed to make change for a given amount.",
+          prompt: "Choose the maximum number of non-overlapping activities from a list of start and end times.",
           difficulty: "medium",
-          solution: "Use a greedy algorithm by selecting the largest coin denominations first. Base cases: if amount is 0, return 0. Recursive relation: subtract largest coin denomination and repeat until amount is 0.",
-          hints: ["Understand the greedy algorithm", "Use a greedy algorithm to find minimum coins", "Practice implementing greedy algorithms"]
+          solution: "Sort by finish time and take the next activity whose start is at least the previous finish. The runtime is O(n log n).",
+          hints: ["Think about how to leave the most room for later activities", "Sort by finish time", "Track the last finish time"]
         },
         {
           id: "greedy-algorithms-q3",
-          prompt: "Design a greedy algorithm to find the minimum number of coins needed to make change for a given amount.",
+          prompt: "Prove that the earliest-finish rule is optimal for unweighted interval scheduling.",
           difficulty: "hard",
-          solution: "Use a greedy algorithm by selecting the largest coin denominations first. Base cases: if amount is 0, return 0. Recursive relation: subtract largest coin denomination and repeat until amount is 0.",
-          hints: ["Understand the greedy algorithm", "Use a greedy algorithm to find minimum coins", "Practice implementing greedy algorithms"]
+          solution: "Replace the first interval in an optimal schedule with the earliest-finishing interval. Every later interval still fits. Apply the same exchange to the remaining intervals.",
+          hints: ["Compare the greedy choice to the first interval of an optimal schedule", "An earlier finish leaves the later schedule feasible", "Repeat on the remaining intervals"]
         }
       ]
     },

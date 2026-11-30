@@ -1,15 +1,30 @@
 # Learniverse AI documentation
 
-Use this index to find project guidance. Keep security findings and verification evidence in the audit section, operational procedures in deployment, and contributor/product guidance in guides.
+Use this index to find architecture notes, audit findings, deployment runbooks, contributor guides, and test evidence. Audit and verification reports record the state of the project at the time each report was written.
+
+## Architecture
+
+- [System architecture](architecture/SYSTEM_ARCHITECTURE.md)
+- [Engineering baseline](architecture/ENGINEERING_BASELINE.md)
 
 ## Security and audit
 
 - [Initial engineering audit](audit/INITIAL_AUDIT_REPORT.md)
 - [Authentication, authorization, and assessment security review](audit/AUTH_ASSESSMENT_REVIEW.md)
+- [Comprehensive security and functional audit](audit/COMPREHENSIVE_AUDIT_REPORT.md)
+- [Assessment integrity audit](audit/PHASE3_ASSESSMENT_AUDIT.md)
+- [Assessment remediation plan](audit/PHASE3_REMEDIATION_PLAN.md)
+- [Backend reliability report](audit/BACKEND_RELIABILITY_REPORT.md)
+- [Critical engineering remediation report](audit/PHASE4_CRITICAL_REMEDIATION_REPORT.md)
+- [Remediation progress](audit/REMEDIATION_PROGRESS.md)
+- [Security findings by priority](audit/SECURITY_FIXES_PRIORITY.md)
+- [Security remediation report](audit/SECURITY_REMEDIATION_REPORT.md)
 
 ## Deployment and operations
 
 - [Deployment guide](deployment/DEPLOYMENT_GUIDE.md)
+- [Production deployment guide](deployment/PRODUCTION_DEPLOYMENT_GUIDE.md)
+- [Environment variables](deployment/ENVIRONMENT_VARIABLES.md)
 - [Deployment readiness checklist](deployment/DEPLOYMENT_READY.md)
 - [Deployment summary](deployment/FINAL_DEPLOYMENT_SUMMARY.md)
 - [Compiler verification on Vercel](deployment/COMPILER_VERIFICATION_VERCEL_GUIDE.md)
@@ -24,9 +39,20 @@ Use this index to find project guidance. Keep security findings and verification
 - [Quick reference](guides/QUICK_REFERENCE.md)
 - [Top 100 problems integration](guides/TOP_100_PROBLEMS_INTEGRATION.md)
 - [Platform improvements](guides/TESTING_PLATFORM_IMPROVEMENTS.md)
+- [Admin dashboard styling changes](guides/SHADOW_FIX_SUMMARY.md)
 - [Pro version guide](guides/PRO_VERSION_GUIDE.md)
 - [Copyright guide](guides/COPYRIGHT_GUIDE.md)
 - [DIY guide](guides/diy_guide.md)
+
+## Testing and verification
+
+- [Regression test report](testing/REGRESSION_TEST_REPORT.md)
+- [Staging browser journey checklist](testing/STAGING_JOURNEY_CHECKLIST.md)
+- [Staging pilot load runbook](testing/PILOT_LOAD_RUNBOOK.md)
+- [Assessment test coverage](testing/PHASE3_TEST_COVERAGE.md)
+- [Assessment CI verification](testing/PHASE3_P0_CI_VERIFICATION.md)
+- [PostgreSQL verification](testing/POSTGRESQL_VERIFICATION_REPORT.md)
+- [PostgreSQL CI execution report](testing/POSTGRESQL_CI_EXECUTION_REPORT.md)
 
 ## Project entry points
 
