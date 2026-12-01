@@ -12,7 +12,7 @@ The existing identity registry records a roll number and branch. The configured 
 python backend/scripts/import_student_cohorts.py <private-cohorts.json>
 ```
 
-After reviewing the counts and verifying `DATABASE_URL`, add `--apply` to upsert the memberships in one transaction. This command updates roll numbers present in the supplied file. The Test Creator lists only available combinations from the assessment database.
+After reviewing the counts and verifying `DATABASE_URL`, add `--apply` to upsert the memberships in one transaction. This command updates roll numbers present in the supplied file. The Test Creator displays Years 1–4, six branches, and Sections A–E. Use `1st Year` through `4th Year` for the year and `CSE`, `CSM` (AI/ML), `CSD` (Data Science), `ECE`, `EEE`, or `MECH` for the branch to match these options. A section can be added once its student memberships are imported.
 
 Publishing records the exact selected audience and the uploaded question snapshot. Later roster changes apply to future tests. Archive and replace a published test if its roster or questions need to change. Existing attempt snapshots remain available to the assessment runner.
 

@@ -14,6 +14,16 @@ import { trainerTestLink } from '@/utils/trainerTestLink';
 
 const letters = ['A', 'B', 'C', 'D'];
 const columns = ['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Option'];
+const academicYears = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+const branches = new Map([
+  ['CSE', 'Computer Science Engineering (CSE)'],
+  ['CSM', 'AI/ML (CSM)'],
+  ['CSD', 'Data Science (CSD)'],
+  ['ECE', 'ECE'],
+  ['EEE', 'EEE'],
+  ['MECH', 'MECH'],
+]);
+const sections = ['A', 'B', 'C', 'D', 'E'];
 const fieldClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const cohortKey = (row: StudentCohort) => JSON.stringify([row.department, row.section]);
 const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -75,10 +85,12 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const rowErrors = useMemo(() => validateRows(rows), [rows]);
   const invalid = rowErrors.filter(issues => issues.length).length;
   const assigned = selected.reduce((count, group) => count + group.student_count, 0);
-  const years = [...new Set(cohorts.map(cohort => cohort.academic_year))];
+  const years = [...new Set([...academicYears, ...cohorts.map(cohort => cohort.academic_year)])];
   const yearGroups = cohorts.filter(cohort => cohort.academic_year === year);
-  const departments = [...new Set(yearGroups.map(cohort => cohort.department))];
+  const departments = [...new Set([...branches.keys(), ...yearGroups.map(cohort => cohort.department)])];
   const departmentGroups = yearGroups.filter(cohort => cohort.department === department);
+  const sectionOptions = [...new Set([...sections, ...departmentGroups.map(cohort => cohort.section)])];
+  const activeGroup = departmentGroups.find(group => group.section === section && group.student_count > 0);
 
   const upload = async (file: File) => {
     setError('');
@@ -118,6 +130,9 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
     try {
       const data = await listScheduledTestCohorts();
       setCohorts(data.groups);
+      setSelected(current => data.groups.filter(group => group.academic_year === year
+        && group.student_count > 0
+        && current.some(item => cohortKey(item) === cohortKey(group))));
       setStep('configure');
     } catch (failure) {
       setError(message(failure, 'Could not load student cohorts.'));
@@ -289,7 +304,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
           event.preventDefault();
           if (startTime >= endTime) {
             setError('End time must be after start time.');
-          } else if (selected.length && !invalid && rows.length) {
+          } else if (assigned > 0 && !invalid && rows.length) {
             setError('');
             setConfirming(true);
           }
@@ -309,22 +324,25 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
           </fieldset>
           <fieldset className="space-y-3 rounded-xl border bg-card p-4 text-sm">
             <legend className="px-2 font-semibold">Select students</legend>
-            {cohorts.length === 0 && <p role="status" className="text-muted-foreground">No student cohorts are configured. Import the official year, department, and section data before creating tests.</p>}
+            {cohorts.length === 0 && <p role="status" className="text-muted-foreground">Import the student roster with year, branch, and section to assign tests.</p>}
             <div className="grid gap-3 sm:grid-cols-3">
               <label>Academic year<select className={fieldClass} value={year} onChange={event => {
                 setYear(event.target.value); setDepartment(''); setSection(''); setSelected([]);
               }}><option value="">Choose a year</option>{years.map(value => <option key={value}>{value}</option>)}</select></label>
-              <label>Class / department<select className={fieldClass} disabled={!year} value={department} onChange={event => {
+              <label>Branch<select className={fieldClass} disabled={!year} value={department} onChange={event => {
                 setDepartment(event.target.value); setSection('');
-              }}><option value="">Choose a department</option>{departments.map(value => <option key={value}>{value}</option>)}</select></label>
+              }}><option value="">Choose a branch</option>{departments.map(value => <option key={value} value={value}>{branches.get(value) ?? value}</option>)}</select></label>
               <label>Section<select className={fieldClass} disabled={!department} value={section} onChange={event => setSection(event.target.value)}>
-                <option value="">Choose a section</option>{departmentGroups.map(group => <option key={cohortKey(group)}>{group.section}</option>)}</select></label>
+                <option value="">Choose a section</option>{sectionOptions.map(value => <option key={value}>{value}</option>)}</select></label>
             </div>
-            <Button type="button" variant="outline" disabled={!section || selected.some(group => group.department === department && group.section === section)}
-              onClick={() => setSelected(current => [...current, ...departmentGroups.filter(group => group.section === section)])}>Add section</Button>
+            {section && !activeGroup && <p role="status" className="text-muted-foreground">No students are registered in this section.</p>}
+            <Button type="button" variant="outline" disabled={!activeGroup || selected.some(group => cohortKey(group) === cohortKey(activeGroup))}
+              onClick={() => {
+                if (activeGroup) setSelected(current => [...current, activeGroup]);
+              }}>Add section</Button>
             {!!selected.length && <ul className="flex flex-wrap gap-2">
               {selected.map(group => <li key={cohortKey(group)} className="flex items-center gap-2 rounded bg-muted px-2 py-1">
-                <span>{group.department} · {group.section} · {group.student_count} students</span>
+                <span>{branches.get(group.department) ?? group.department} · {group.section} · {group.student_count} students</span>
                 <button type="button" className="rounded px-1 font-semibold text-destructive hover:underline" aria-label={`Remove ${group.department} section ${group.section}`}
                   onClick={() => setSelected(current => current.filter(item => cohortKey(item) !== cohortKey(group)))}>×</button>
               </li>)}

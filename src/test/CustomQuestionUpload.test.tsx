@@ -1,10 +1,47 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CustomQuestionUpload } from '@/components/admin/CustomQuestionUpload';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it('offers the full cohort catalog before students are imported', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/custom-tests/preview')) {
+      return Response.json({ rows: [{
+        row_number: 2,
+        question: 'Which answer is correct?',
+        options: ['One', 'Two', 'Three', 'Four'],
+        correct_option: 'B',
+        errors: [],
+        import_errors: [],
+      }] });
+    }
+    if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CustomQuestionUpload initialTitle="Cohort assessment" onBack={vi.fn()} onCreated={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Excel workbook'), { target: { files: [new File(['synthetic'], 'questions.xlsx')] } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm questions' }));
+
+  const year = await screen.findByLabelText('Academic year');
+  const branch = screen.getByLabelText('Branch');
+  const section = screen.getByLabelText('Section');
+  const optionValues = (field: HTMLElement) => within(field).getAllByRole<HTMLOptionElement>('option').map(option => option.value);
+
+  expect(optionValues(year)).toEqual(['', '1st Year', '2nd Year', '3rd Year', '4th Year']);
+  expect(branch).toBeDisabled();
+  fireEvent.change(year, { target: { value: '4th Year' } });
+  expect(optionValues(branch)).toEqual(['', 'CSE', 'CSM', 'CSD', 'ECE', 'EEE', 'MECH']);
+  expect(section).toBeDisabled();
+  fireEvent.change(branch, { target: { value: 'CSM' } });
+  expect(optionValues(section)).toEqual(['', 'A', 'B', 'C', 'D', 'E']);
+  fireEvent.change(section, { target: { value: 'E' } });
+  expect(screen.getByText('No students are registered in this section.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add section' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Create test' })).toBeDisabled();
 });
 
 it('repairs invalid rows before scheduling the confirmed questions for multiple cohorts', async () => {
@@ -51,10 +88,10 @@ it('repairs invalid rows before scheduling the confirmed questions for multiple 
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
   fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:00' } });
   fireEvent.change(screen.getByLabelText('Academic year'), { target: { value: '3rd Year' } });
-  fireEvent.change(screen.getByLabelText('Class / department'), { target: { value: 'CSE' } });
+  fireEvent.change(screen.getByLabelText('Branch'), { target: { value: 'CSE' } });
   fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'A' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
-  fireEvent.change(screen.getByLabelText('Class / department'), { target: { value: 'ECE' } });
+  fireEvent.change(screen.getByLabelText('Branch'), { target: { value: 'ECE' } });
   fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'B' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
   expect(screen.getByText('5 students selected')).toBeInTheDocument();
