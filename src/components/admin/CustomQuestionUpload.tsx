@@ -86,11 +86,12 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const invalid = rowErrors.filter(issues => issues.length).length;
   const assigned = selected.reduce((count, group) => count + group.student_count, 0);
   const years = [...new Set([...academicYears, ...cohorts.map(cohort => cohort.academic_year)])];
-  const yearGroups = cohorts.filter(cohort => cohort.academic_year === year);
-  const departments = [...new Set([...branches.keys(), ...yearGroups.map(cohort => cohort.department)])];
-  const departmentGroups = yearGroups.filter(cohort => cohort.department === department);
-  const sectionOptions = [...new Set([...sections, ...departmentGroups.map(cohort => cohort.section)])];
-  const activeGroup = departmentGroups.find(group => group.section === section && group.student_count > 0);
+  const departments = [...new Set([...branches.keys(), ...cohorts.map(cohort => cohort.department)])];
+  const sectionOptions = [...new Set([...sections, ...cohorts.map(cohort => cohort.section)])];
+  const activeGroup = cohorts.find(group => group.academic_year === year
+    && group.department === department
+    && group.section === section
+    && group.student_count > 0);
 
   const upload = async (file: File) => {
     setError('');
@@ -302,7 +303,9 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
       {step === 'configure' && (
         <form className="space-y-6" onSubmit={event => {
           event.preventDefault();
-          if (startTime >= endTime) {
+          if (!date || !startTime || !endTime) {
+            setError('Enter the test date, start time, and end time.');
+          } else if (startTime >= endTime) {
             setError('End time must be after start time.');
           } else if (assigned > 0 && !invalid && rows.length) {
             setError('');
@@ -313,9 +316,9 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             <legend className="px-2 font-semibold">Test details and schedule (Asia/Kolkata)</legend>
             <label className="space-y-1 sm:col-span-3">Test name<Input required minLength={2} maxLength={200} value={title} onChange={event => setTitle(event.target.value)} /></label>
             <label className="space-y-1 sm:col-span-3">Test description<textarea className={fieldClass} value={description} maxLength={3000} onChange={event => setDescription(event.target.value)} /></label>
-            <label>Test date<Input required type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
-            <label>Start time<Input required type="time" value={startTime} onChange={event => setStartTime(event.target.value)} /></label>
-            <label>End time<Input required type="time" value={endTime} onChange={event => setEndTime(event.target.value)} /></label>
+            <label>Test date <span className="text-muted-foreground">(required)</span><Input required type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+            <label>Start time <span className="text-muted-foreground">(required)</span><Input required type="time" value={startTime} onChange={event => setStartTime(event.target.value)} /></label>
+            <label>End time <span className="text-muted-foreground">(required)</span><Input required type="time" value={endTime} onChange={event => setEndTime(event.target.value)} /></label>
             <label>Duration (minutes)<Input required type="number" min={1} max={480} value={duration} onChange={event => setDuration(event.target.value)} /></label>
             <label>Marks per question<Input required type="number" min={0.01} max={100} step={0.01} value={marks} onChange={event => setMarks(event.target.value)} /></label>
             <label>Total marks<output className="block px-1 py-2 font-semibold">{(rows.length * (Number(marks) || 0)).toFixed(2)}</output></label>
@@ -327,15 +330,15 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             {cohorts.length === 0 && <p role="status" className="text-muted-foreground">Import the student roster with year, branch, and section to assign tests.</p>}
             <div className="grid gap-3 sm:grid-cols-3">
               <label>Academic year<select className={fieldClass} value={year} onChange={event => {
-                setYear(event.target.value); setDepartment(''); setSection(''); setSelected([]);
+                setYear(event.target.value);
+                setSelected([]);
               }}><option value="">Choose a year</option>{years.map(value => <option key={value}>{value}</option>)}</select></label>
-              <label>Branch<select className={fieldClass} disabled={!year} value={department} onChange={event => {
-                setDepartment(event.target.value); setSection('');
-              }}><option value="">Choose a branch</option>{departments.map(value => <option key={value} value={value}>{branches.get(value) ?? value}</option>)}</select></label>
-              <label>Section<select className={fieldClass} disabled={!department} value={section} onChange={event => setSection(event.target.value)}>
+              <label>Branch<select className={fieldClass} value={department} onChange={event => setDepartment(event.target.value)}>
+                <option value="">Choose a branch</option>{departments.map(value => <option key={value} value={value}>{branches.get(value) ?? value}</option>)}</select></label>
+              <label>Section<select className={fieldClass} value={section} onChange={event => setSection(event.target.value)}>
                 <option value="">Choose a section</option>{sectionOptions.map(value => <option key={value}>{value}</option>)}</select></label>
             </div>
-            {section && !activeGroup && <p role="status" className="text-muted-foreground">No students are registered in this section.</p>}
+            {year && department && section && !activeGroup && <p role="status" className="text-muted-foreground">No students are registered for this year, branch, and section.</p>}
             <Button type="button" variant="outline" disabled={!activeGroup || selected.some(group => cohortKey(group) === cohortKey(activeGroup))}
               onClick={() => {
                 if (activeGroup) setSelected(current => [...current, activeGroup]);

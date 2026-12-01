@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers the full cohort catalog before students are imported', async () => {
+it('lets admins choose section, branch, and year in any order before students are imported', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.includes('/custom-tests/preview')) {
       return Response.json({ rows: [{
@@ -32,14 +32,16 @@ it('offers the full cohort catalog before students are imported', async () => {
   const optionValues = (field: HTMLElement) => within(field).getAllByRole<HTMLOptionElement>('option').map(option => option.value);
 
   expect(optionValues(year)).toEqual(['', '1st Year', '2nd Year', '3rd Year', '4th Year']);
-  expect(branch).toBeDisabled();
-  fireEvent.change(year, { target: { value: '4th Year' } });
+  expect(branch).toBeEnabled();
   expect(optionValues(branch)).toEqual(['', 'CSE', 'CSM', 'CSD', 'ECE', 'EEE', 'MECH']);
-  expect(section).toBeDisabled();
-  fireEvent.change(branch, { target: { value: 'CSM' } });
+  expect(section).toBeEnabled();
   expect(optionValues(section)).toEqual(['', 'A', 'B', 'C', 'D', 'E']);
   fireEvent.change(section, { target: { value: 'E' } });
-  expect(screen.getByText('No students are registered in this section.')).toBeInTheDocument();
+  fireEvent.change(branch, { target: { value: 'CSM' } });
+  fireEvent.change(year, { target: { value: '4th Year' } });
+  expect(branch).toHaveValue('CSM');
+  expect(section).toHaveValue('E');
+  expect(screen.getByText('No students are registered for this year, branch, and section.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Add section' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Create test' })).toBeDisabled();
 });
@@ -84,9 +86,6 @@ it('repairs invalid rows before scheduling the confirmed questions for multiple 
   fireEvent.click(screen.getByRole('button', { name: 'Confirm questions' }));
   await screen.findByText('Select students');
 
-  fireEvent.change(screen.getByLabelText('Test date'), { target: { value: '2030-02-01' } });
-  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
-  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:00' } });
   fireEvent.change(screen.getByLabelText('Academic year'), { target: { value: '3rd Year' } });
   fireEvent.change(screen.getByLabelText('Branch'), { target: { value: 'CSE' } });
   fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'A' } });
@@ -96,13 +95,37 @@ it('repairs invalid rows before scheduling the confirmed questions for multiple 
   fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
   expect(screen.getByText('5 students selected')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Create test' }));
+  const createButton = screen.getByRole('button', { name: 'Create test' });
+  const testDate = screen.getByLabelText('Test date (required)');
+  const startTime = screen.getByLabelText('Start time (required)');
+  const endTime = screen.getByLabelText('End time (required)');
+  const scheduleFields = [[testDate, '2030-02-01'], [startTime, '10:00'], [endTime, '11:00']] as const;
+  for (const [field, value] of scheduleFields) {
+    expect(field).toBeRequired();
+    fireEvent.change(field, { target: { value } });
+  }
+  for (const [field, value] of scheduleFields) {
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(createButton);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value } });
+  }
+  fireEvent.change(endTime, { target: { value: '09:00' } });
+  fireEvent.click(createButton);
+  expect(screen.getByRole('alert')).toHaveTextContent('End time must be after start time.');
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+  fireEvent.change(endTime, { target: { value: '11:00' } });
+  fireEvent.click(createButton);
   expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
   expect(create).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and create' }));
   expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
   expect(create).toHaveBeenCalledWith(expect.objectContaining({
     academic_year: '3rd Year',
+    scheduled_date: '2030-02-01',
+    start_time: '10:00',
+    end_time: '11:00',
     groups: [{ department: 'CSE', section: 'A' }, { department: 'ECE', section: 'B' }],
     questions: [{ row_number: 3, question: 'Which answer is correct?', options: ['One', 'Two', 'Three', 'Four'], correct_option: 'B' }],
   }));
