@@ -271,9 +271,14 @@ def get_dashboard_summary(user_id: str) -> dict:
 
         # Per-topic MCQ accuracy
         cur.execute("""
-            SELECT topic_slug, accuracy_pct, questions_attempted, correct_count, last_attempted
-            FROM v_mcq_topic_accuracy
-            WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
+            SELECT topic_slug,
+                   ROUND(100.0 * COUNT(*) FILTER (WHERE is_correct) / COUNT(*), 1) AS accuracy_pct,
+                   COUNT(*) AS questions_attempted,
+                   COUNT(*) FILTER (WHERE is_correct) AS correct_count,
+                   MAX(ts) AS last_attempted
+            FROM mcq_attempts
+            WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s) AND is_correct IS NOT NULL
+            GROUP BY topic_slug
             ORDER BY last_attempted DESC
             LIMIT 10;
         """, (user_ids_list, roll_num))
@@ -284,6 +289,7 @@ def get_dashboard_summary(user_id: str) -> dict:
             SELECT topic_slug, accuracy_pct
             FROM v_mcq_topic_accuracy
             WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s) AND questions_attempted >= 3
+              AND accuracy_pct < 60
             ORDER BY accuracy_pct ASC
             LIMIT 5;
         """, (user_ids_list, roll_num))
@@ -306,7 +312,8 @@ def get_dashboard_summary(user_id: str) -> dict:
                     SELECT COUNT(DISTINCT problem_id) as solved_count
                     FROM coding_submissions
                     WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s)
-                      AND LOWER(verdict) = 'accepted';
+                      AND LOWER(verdict) = 'accepted'
+                      AND (LOWER(action) = 'submit' OR action IS NULL);
                 """, (user_ids_list, roll_num))
                 cs_row = cur.fetchone()
                 if cs_row and cs_row.get("solved_count") is not None:
@@ -317,8 +324,12 @@ def get_dashboard_summary(user_id: str) -> dict:
         # Recent MCQ attempts (questions and answers)
         try:
             cur.execute("""
-                SELECT topic_slug, question_id, is_correct, selected_answer, correct_answer, question_text, explanation, ts
-                FROM mcq_attempts
+                SELECT topic_slug, question_id, is_correct, ts,
+                       to_jsonb(attempt)->>'selected_answer' AS selected_answer,
+                       to_jsonb(attempt)->>'correct_answer' AS correct_answer,
+                       to_jsonb(attempt)->>'question_text' AS question_text,
+                       to_jsonb(attempt)->>'explanation' AS explanation
+                FROM mcq_attempts AS attempt
                 WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
                 ORDER BY ts DESC
                 LIMIT 10;
@@ -331,11 +342,11 @@ def get_dashboard_summary(user_id: str) -> dict:
         try:
             cur.execute("""
                 SELECT 
-                    COUNT(*) FILTER (WHERE LOWER(status) = 'solved') as solved_total,
-                    COUNT(*) as attempted_total,
-                    COUNT(*) FILTER (WHERE difficulty ILIKE 'Easy' AND LOWER(status) = 'solved') as easy_solved,
-                    COUNT(*) FILTER (WHERE difficulty ILIKE 'Medium' AND LOWER(status) = 'solved') as medium_solved,
-                    COUNT(*) FILTER (WHERE difficulty ILIKE 'Hard' AND LOWER(status) = 'solved') as hard_solved
+                    COUNT(DISTINCT problem_id) FILTER (WHERE LOWER(status) = 'solved') AS solved_total,
+                    COUNT(DISTINCT problem_id) FILTER (WHERE status <> 'not_attempted') AS attempted_total,
+                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Easy' AND LOWER(status) = 'solved') AS easy_solved,
+                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Medium' AND LOWER(status) = 'solved') AS medium_solved,
+                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Hard' AND LOWER(status) = 'solved') AS hard_solved
                 FROM top100_progress
                 WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s;
             """, (user_ids_list, roll_num))
@@ -363,11 +374,13 @@ def get_dashboard_summary(user_id: str) -> dict:
         except Exception:
             result["recent_topics_visited"] = []
 
-        # Streak: days with at least one topic view in last 30 days
+        # Count calendar days with a topic view, including today in IST.
         cur.execute("""
-            SELECT COUNT(DISTINCT started_at::date) AS streak_days
+            SELECT COUNT(DISTINCT (started_at AT TIME ZONE 'Asia/Kolkata')::date) AS streak_days
             FROM topic_views
-            WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s) AND started_at >= NOW() - INTERVAL '30 days';
+            WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s)
+              AND started_at >= (((NOW() AT TIME ZONE 'Asia/Kolkata')::date - 29)::timestamp AT TIME ZONE 'Asia/Kolkata')
+              AND started_at <= NOW();
         """, (user_ids_list, roll_num))
         streak_row = cur.fetchone()
         result["streak_days"] = streak_row["streak_days"] if streak_row else 0

@@ -1,7 +1,20 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import StudentDashboard from '@/pages/StudentDashboard';
+
+function setStudentSession() {
+  localStorage.setItem('learniverse_token', 'test-token');
+  localStorage.setItem('learniverse_student', JSON.stringify({ roll_number: 'SCHED0001', name: 'Test Student' }));
+}
+
+function renderDashboard() {
+  return render(
+    <MemoryRouter initialEntries={['/dashboard']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <StudentDashboard />
+    </MemoryRouter>,
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -9,16 +22,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers distinct destinations for learning, practice, the topic catalog, and CDC Explorer', () => {
-  const { container } = render(
-    <MemoryRouter initialEntries={['/dashboard']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <StudentDashboard />
-    </MemoryRouter>,
-  );
+it('offers distinct destinations for learning, practice, the topic catalog, and CDC Explorer', async () => {
+  setStudentSession();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [], data: { mcq_by_topic: [] } })));
+  const { container } = renderDashboard();
+  await screen.findByText('Start a practice session');
+  expect(screen.getByRole('heading', { name: /CDC Placement Assessment · Not attempted/ })).toBeInTheDocument();
   const sidebar = within(screen.getByRole('navigation'));
 
+  expect(sidebar.getByRole('link', { name: 'My assessments' })).toHaveAttribute('href', '#my-assessments');
   expect(sidebar.getByRole('link', { name: 'Learn' })).toHaveAttribute('href', '#learning-roadmap');
-  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('Tailored Learning Roadmap');
+  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('What to practice next');
   expect(sidebar.getByRole('link', { name: 'Practice' })).toHaveAttribute('href', '/top-100-codes');
   expect(sidebar.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
 
@@ -27,8 +41,8 @@ it('offers distinct destinations for learning, practice, the topic catalog, and 
   expect(explorer).toHaveAttribute('target', '_blank');
 });
 
-it('shows assigned test windows in IST and opens only live tests', async () => {
-  localStorage.setItem('learniverse_student', JSON.stringify({ roll_number: 'SCHED0001', name: 'Test Student' }));
+it('prioritizes open tests, shows IST windows, and filters assessments by status', async () => {
+  setStudentSession();
   const base = { role_name: 'Uploaded MCQ', total_time: 15, total_score: 5, question_count: 2 };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/assessment/published-tests') {
@@ -38,19 +52,94 @@ it('shows assigned test windows in IST and opens only live tests', async () => {
           { ...base, test_id: 'scheduled-future', title: 'Upcoming quiz', starts_at: '2030-02-01T05:00:00Z', ends_at: '2030-02-01T06:00:00Z' },
           { ...base, test_id: 'scheduled-live', title: 'Live quiz', starts_at: '2030-02-01T04:00:00Z', ends_at: '2030-02-01T05:00:00Z' },
           { ...base, test_id: 'scheduled-past', title: 'Completed quiz', starts_at: '2030-02-01T03:00:00Z', ends_at: '2030-02-01T04:00:00Z' },
+          { ...base, test_id: 'scheduled-submitted', title: 'Submitted quiz', starts_at: '2030-02-01T04:00:00Z', ends_at: '2030-02-01T05:00:00Z', submitted: true },
         ],
       });
     }
-    return Response.json({});
+    return Response.json({ data: { mcq_by_topic: [] } });
   }));
-  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><StudentDashboard /></MemoryRouter>);
+  renderDashboard();
+  expect(await screen.findByRole('link', { name: 'Start live test' })).toHaveAttribute('href', '/assessment?trainerTestId=scheduled-live');
   const card = async (name: string) => within((await screen.findByRole('heading', { name })).closest('article')!);
   const upcoming = await card('Upcoming quiz');
-  expect(upcoming.getByRole('button', { name: 'Start test' })).toBeDisabled();
+  expect(upcoming.queryByRole('link', { name: /start test/i })).not.toBeInTheDocument();
   expect(upcoming.getByText(/Starts in/)).toBeInTheDocument();
   expect(upcoming.getByText(/IST/)).toBeInTheDocument();
   const live = await card('Live quiz');
-  expect(live.getByRole('link', { name: 'Start test' })).toHaveAttribute('href', '/assessment?trainerTestId=scheduled-live');
+  expect(live.getByRole('link', { name: 'Start test: Live quiz' })).toHaveAttribute('href', '/assessment?trainerTestId=scheduled-live');
   expect(live.getByText(/Closes in/)).toBeInTheDocument();
-  expect((await card('Completed quiz')).getByRole('button', { name: 'Test closed' })).toBeDisabled();
+  expect((await card('Completed quiz')).getByText('Closed')).toBeInTheDocument();
+  expect((await card('Submitted quiz')).getByText('Submitted')).toBeInTheDocument();
+
+  const assessments = within(screen.getByRole('region', { name: 'My assessments' }));
+  expect(assessments.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
+    .toEqual(['Live quiz', 'Upcoming quiz', 'Submitted quiz', 'Completed quiz']);
+  fireEvent.click(assessments.getByRole('button', { name: 'Upcoming 1' }));
+  expect(assessments.getByRole('button', { name: 'Upcoming 1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(assessments.getAllByRole('heading', { level: 3 })).toEqual([assessments.getByRole('heading', { name: 'Upcoming quiz' })]);
+  fireEvent.click(assessments.getByRole('button', { name: 'Past 2' }));
+  expect(assessments.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['Submitted quiz', 'Completed quiz']);
+  expect(assessments.queryByRole('link', { name: /start test/i })).not.toBeInTheDocument();
+});
+
+it('keeps the assessments section visible and lets students retry or refresh', async () => {
+  setStudentSession();
+  const loadAssessments = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockImplementation(async () => Response.json({ items: [] }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    return url === '/api/assessment/published-tests' ? loadAssessments() : Response.json({ data: { mcq_by_topic: [] } });
+  }));
+  renderDashboard();
+  const assessments = within(screen.getByRole('region', { name: 'My assessments' }));
+  expect(await assessments.findByRole('alert')).toHaveTextContent('Couldn’t load your assessments.');
+  fireEvent.click(assessments.getByRole('button', { name: 'Retry' }));
+  expect(await assessments.findByText(/You have no assessments yet/)).toBeInTheDocument();
+  fireEvent.click(assessments.getByRole('button', { name: 'Refresh' }));
+  expect(await assessments.findByText(/You have no assessments yet/)).toBeInTheDocument();
+  expect(loadAssessments).toHaveBeenCalledTimes(3);
+});
+
+it('guards student data without a session and removes all saved identity on sign out', async () => {
+  localStorage.setItem('learniverse_roll_number', 'SCHED0001');
+  const fetchDashboard = vi.fn(async () => Response.json({ items: [], data: { mcq_by_topic: [] } }));
+  vi.stubGlobal('fetch', fetchDashboard);
+  const view = renderDashboard();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  expect(fetchDashboard).not.toHaveBeenCalled();
+  view.unmount();
+  setStudentSession();
+  localStorage.setItem('learniverse_user', '{"token":"other-token"}');
+  renderDashboard();
+  await screen.findByText('Start a practice session');
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  for (const key of ['learniverse_token', 'learniverse_student', 'learniverse_user', 'learniverse_roll_number']) {
+    expect(localStorage.getItem(key)).toBeNull();
+  }
+});
+
+it('offers to continue the last topic and recommends practice using recorded quiz attempts', async () => {
+  setStudentSession();
+  const data = {
+    mcq_attempts: 4,
+    mcq_topics_attempted: 1,
+    mcq_accuracy_pct: 25,
+    mcq_by_topic: [{ topic_slug: 'linked-lists', questions_attempted: 4, accuracy_pct: 25 }],
+    recent_topics_visited: [{ topic_slug: 'sorting-algorithms', topic_name: 'Sorting Algorithms', duration_seconds: 90 }],
+    recent_mcq_attempts: [{ topic_slug: 'linked-lists', question_id: 'list-01', is_correct: false }],
+    streak_days: 2,
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/assessment/published-tests'
+    ? Response.json({ items: [] })
+    : Response.json({ data })));
+  renderDashboard();
+  expect(await screen.findByRole('link', { name: 'Continue learning' })).toHaveAttribute('href', '/topics/sorting-algorithms');
+  expect(screen.getByRole('link', { name: /Review linked lists/i })).toHaveAttribute('href', '/topics/linked-lists');
+  expect(screen.getByText('4 attempts')).toBeInTheDocument();
+  expect(screen.getByText(/2 active days in the last 30 days/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Quizzes (1)' }));
+  expect(screen.getByText('Question list-01')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Topics (1)' }));
+  expect(screen.getByText(/1m 30s study time/)).toBeInTheDocument();
 });

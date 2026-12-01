@@ -29,7 +29,7 @@ export function assessmentClockOffset(serverTime?: string) {
   return Number.isFinite(parsed) ? parsed - Date.now() : 0;
 }
 
-export function publishedStatus(test: PublishedAssessment, now: number) {
+export function publishedStatus(test: PublishedAssessment, now: number): 'Ready' | 'Upcoming' | 'Live' | 'Completed' {
   if (!test.starts_at || !test.ends_at) return 'Ready';
   if (test.submitted || now >= Date.parse(test.ends_at)) return 'Completed';
   return now < Date.parse(test.starts_at) ? 'Upcoming' : 'Live';

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { HitamLoginModal } from './auth/HitamLoginModal';
+import { clearAuthSession } from '@/utils/apiAuth';
 import { HitamStudentDemographics } from '@/utils/hitamParser';
 
 const Navbar = () => {
@@ -89,15 +90,9 @@ const Navbar = () => {
   }, [location.pathname]);
 
   const handleLogout = () => {
-    localStorage.removeItem('learniverse_token');
-    localStorage.removeItem('learniverse_student');
-    localStorage.removeItem('learniverse_user');
-    localStorage.removeItem('learniverse_roll_number');
-    localStorage.removeItem('learniverse_streak');
-    localStorage.removeItem('learniverse_admin_authed');
+    clearAuthSession();
     setStudent(null);
     setIsAdmin(false);
-    window.dispatchEvent(new Event('learniverse_auth_change'));
     window.location.href = "/";
   };
 

@@ -635,6 +635,48 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         finally:
             self._drop_migration_schema(conn, schema)
 
+    def test_dashboard_migration_aggregates_each_activity_source_once(self):
+        import psycopg2
+        from psycopg2 import sql
+        from migrations.run_migration import apply_migrations
+
+        schema = f"codex_dashboard_{uuid4().hex}"
+        conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+                cur.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+            apply_migrations(conn, "003")
+            with conn, conn.cursor() as cur:
+                cur.execute("INSERT INTO users (id, roll_number) VALUES ('subject', 'DEMO001')")
+                cur.execute("""
+                    INSERT INTO topic_views (user_id, topic_slug, duration_seconds)
+                    VALUES ('subject', 'arrays', 30), ('demo001', 'arrays', 30)
+                """)
+                cur.execute("""
+                    INSERT INTO mcq_attempts (user_id, topic_slug, question_id, is_correct)
+                    VALUES ('subject', 'arrays', 'q1', TRUE), ('DEMO001', 'arrays', 'q2', FALSE)
+                """)
+                cur.execute("""
+                    INSERT INTO coding_submissions (user_id, problem_id, verdict, action)
+                    VALUES ('subject', 'p1', 'accepted', 'run'), ('DEMO001', 'p2', 'accepted', 'submit')
+                """)
+                cur.execute("""
+                    INSERT INTO top100_progress (user_id, problem_id, status)
+                    VALUES ('subject', 'p2', 'solved')
+                """)
+            self.assertEqual(apply_migrations(conn, "009"), ["009_dashboard_analytics_summary.sql"])
+            self.assertEqual(apply_migrations(conn, "009"), [])
+            with conn, conn.cursor() as cur:
+                cur.execute("""
+                    SELECT topics_viewed, total_study_seconds, mcq_topics_attempted, mcq_attempts,
+                           mcq_accuracy_pct, coding_solved, coding_submissions, top100_solved
+                    FROM v_student_dashboard WHERE user_id = 'subject'
+                """)
+                self.assertEqual(cur.fetchone(), (1, 60, 1, 2, 50, 1, 1, 1))
+        finally:
+            self._drop_migration_schema(conn, schema)
+
     def test_assessment_result_matches_student_and_admin_dashboards(self):
         from fastapi.testclient import TestClient
         import psycopg2

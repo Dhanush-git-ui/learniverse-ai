@@ -71,3 +71,13 @@ export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Recor
   const token = getAuthToken();
   return token ? { ...extraHeaders, Authorization: `Bearer ${token}` } : { ...extraHeaders };
 }
+
+export function clearAuthSession() {
+  for (const key of [
+    'learniverse_token', 'learniverse_student', 'learniverse_user', 'learniverse_roll_number',
+    'learniverse_student_name', 'learniverse_streak', 'learniverse_admin_authed',
+  ]) {
+    localStorage.removeItem(key);
+  }
+  window.dispatchEvent(new Event('learniverse_auth_change'));
+}

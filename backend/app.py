@@ -610,7 +610,7 @@ def get_portfolio(roll_number: str, current_user: User = Depends(get_current_use
 
 
 @app.get("/api/student/dashboard/{roll_number}")
-def get_student_dashboard_endpoint(roll_number: str, current_user: User = Depends(get_current_user)):
+def get_student_dashboard_endpoint(roll_number: str, current_user: User = Depends(get_current_user), include_analytics: bool = True):
     """Returns assessment metrics and complete analytics summary for student dashboard."""
     roll = roll_number.strip().upper()
     _assert_student_route_owner(current_user, roll)
@@ -639,6 +639,9 @@ def get_student_dashboard_endpoint(roll_number: str, current_user: User = Depend
             data["submitted_at"] = str(sub.get("submitted_at", ""))
     except Exception as e:
         logger.warning("[STUDENT DASHBOARD ENDPOINT] %s", e)
+
+    if not include_analytics:
+        return data
 
     try:
         from analytics_service import get_dashboard_summary
