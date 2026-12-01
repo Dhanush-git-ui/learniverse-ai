@@ -861,7 +861,8 @@ def readiness():
             cursor = conn.cursor()
             try:
                 cursor.execute("""
-                    SELECT s.deadline_at, s.draft_revision, v.created_at, f.response_payload, m.selected_answer
+                    SELECT s.deadline_at, s.draft_revision, s.proctor_token_hash,
+                           v.created_at, f.response_payload, m.selected_answer
                     FROM test_sessions s CROSS JOIN violations v CROSS JOIN fixly_test_submissions f
                     CROSS JOIN mcq_attempts m
                     LIMIT 0

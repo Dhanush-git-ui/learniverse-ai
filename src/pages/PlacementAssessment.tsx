@@ -10,9 +10,18 @@ import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import AdminAssessmentHub from './AdminAssessmentHub';
 import { TOP_100_QUESTION_COUNT } from '@/data/top100Data';
 import {
+  getProctorToken, hasExtendedDisplay, lockAssessmentTab, readProctorEvents, storeProctorEvents,
+  type ProctorEvent,
+} from '@/utils/assessmentProctoring';
+import {
   assessmentClockOffset, assessmentCountdown, formatAssessmentSchedule, publishedStatus,
   PublishedAssessment, useAssessmentClock,
 } from '@/utils/scheduledAssessment';
+
+const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
+  navigationUI: 'hide',
+  keyboardLock: 'browser',
+};
 
 type CodingSubmissions = Record<string, {
   passed_cases: number;
@@ -37,6 +46,7 @@ interface AssessmentResult {
 interface ActiveAttempt {
   has_active_session: true;
   attempt_id: string;
+  test_id: string;
   deadline_at: string;
   server_time: string;
   questions: Question[];
@@ -81,26 +91,6 @@ interface Question {
   image_url?: string;
   question_type?: string;
 }
-
-// ─── Dual-screen detection helpers ───────────────────────────────────────────
-
-/** Returns true when a secondary/extended display is likely in use.
- *  Heuristic: the physical screen width is substantially wider than the current
- *  window width AND window.screenLeft suggests an off-primary position, OR
- *  screenX is large enough to indicate a secondary monitor.
- */
-const isDualScreen = (): boolean => {
-  try {
-    const screenW = window.screen.width;
-    const innerW  = window.innerWidth;
-    // If the full screen width is more than 1.4× the window width, multi-monitor is likely
-    if (screenW > innerW * 1.4) return true;
-    // If the window is positioned far to the right (secondary monitor to the right)
-    const offsetX = window.screenX ?? (window as any).screenLeft ?? 0;
-    if (Math.abs(offsetX) > 800) return true;
-  } catch (_) { /* ignore */ }
-  return false;
-};
 
 // ─── Chart auto-generation helpers ────────────────────────────────────────────
 
@@ -302,7 +292,18 @@ export default function PlacementAssessment() {
   const [step, setStep] = useState<'landing' | 'instructions' | 'system_check' | 'camera_check' | 'fullscreen_gate' | 'test' | 'score'>('landing');
   const [violations, setViolations] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [proctorMessage, setProctorMessage] = useState('');
+  const [resumingExam, setResumingExam] = useState(false);
+  const pausedRef = useRef(false);
+  const focusInterruptionRef = useRef(false);
+  const cameraInterruptedRef = useRef(false);
+  const displayInterruptedRef = useRef(false);
+  const proctorTokenRef = useRef('');
+  const releaseTabLockRef = useRef<(() => void) | null>(null);
+  const pendingProctorEventsRef = useRef<ProctorEvent[]>([]);
+  const sendingProctorEventsRef = useRef<Promise<boolean> | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [activeTestId, setActiveTestId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -330,11 +331,6 @@ export default function PlacementAssessment() {
   const [submittingCode, setSubmittingCode] = useState<boolean>(false);
   // Per-question coding submission results (passed_cases / total_cases)
   const [codingSubmissions, setCodingSubmissions] = useState<CodingSubmissions>({});
-  const [dualScreenWarning, setDualScreenWarning] = useState<boolean>(false);
-  
-  // Hints state
-  const [hints, setHints] = useState<Record<string, string>>({});
-  const [loadingHint, setLoadingHint] = useState<Record<string, boolean>>({});
   
   // Final Results
   const [resultsData, setResultsData] = useState<any>(null);
@@ -344,7 +340,10 @@ export default function PlacementAssessment() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
+  useEffect(() => () => {
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    releaseTabLockRef.current?.();
+  }, []);
 
   // [FIX] Restore camera stream to newly mounted video element when step transitions
   useEffect(() => {
@@ -1182,18 +1181,19 @@ export default function PlacementAssessment() {
 
   // Candidate Live Heartbeat while writing the test
   useEffect(() => {
-    if (step !== 'test' || !rollNumber) return;
+    if (step !== 'test' || !attemptId || !activeTestId) return;
     const sendHeartbeat = () => {
       fetch('/api/assessment/heartbeat', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          test_id: trainerTestId || candidateLookupResult?.test?.test_id || 'test_techhash_fall_2026',
+          test_id: activeTestId === 'placement_assessment_v1'
+            ? candidateLookupResult?.test?.test_id || 'test_techhash_fall_2026'
+            : activeTestId,
           roll_number: rollNumber,
-          student_name: studentName || 'Candidate',
-          session_id: attemptId || '',
+          session_id: attemptId,
           current_question: currentIdx + 1,
-          violations: violations
+          proctor_token: proctorTokenRef.current,
         })
       }).catch(() => {});
     };
@@ -1201,7 +1201,7 @@ export default function PlacementAssessment() {
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [step, rollNumber, studentName, attemptId, currentIdx, violations, candidateLookupResult, trainerTestId]);
+  }, [step, rollNumber, attemptId, activeTestId, currentIdx, violations, candidateLookupResult]);
 
 
   const validateRollNumber = (input: string): boolean => {
@@ -1243,6 +1243,9 @@ export default function PlacementAssessment() {
     setLoadingQuestions(true);
     setErrorMsg(null);
     try {
+      const key = attemptStorageKey(roll);
+      releaseTabLockRef.current ??= await lockAssessmentTab(key);
+      proctorTokenRef.current = getProctorToken(key);
       if (requestedAttemptRef.current?.roll !== roll || requestedAttemptRef.current?.testId !== trainerTestId) {
         requestedAttemptRef.current = {
           roll,
@@ -1264,6 +1267,7 @@ export default function PlacementAssessment() {
           year: '4th Year',
           trainer_test_id: trainerTestId || undefined,
           browser_info: { user_agent: navigator.userAgent },
+          proctor_token: proctorTokenRef.current,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -1276,12 +1280,17 @@ export default function PlacementAssessment() {
         return;
       }
       applyAttempt(data, true);
+      pausedRef.current = false;
+      focusInterruptionRef.current = false;
+      cameraInterruptedRef.current = false;
+      displayInterruptedRef.current = false;
+      setIsPaused(false);
+      pendingProctorEventsRef.current = readProctorEvents(data.attempt_id);
+      if (pendingProctorEventsRef.current.length) pauseExam('Confirming proctoring events from your previous session.');
       setStep('test');
-      if (isDualScreen()) {
-        setDualScreenWarning(true);
-        void recordViolation('dual_screen', 'Dual-monitor setup detected at fullscreen gate');
-      }
     } catch (error) {
+      releaseTabLockRef.current?.();
+      releaseTabLockRef.current = null;
       const errorName = error instanceof Error || error instanceof DOMException ? error.name : '';
       setErrorMsg(errorName === 'TimeoutError' || errorName === 'AbortError'
         ? 'The service did not confirm the start. Retry to continue the same attempt.'
@@ -1470,6 +1479,7 @@ export default function PlacementAssessment() {
     requestedAttemptRef.current = { roll: snapshot.roll_number, id, testId: trainerTestId };
     writeAttemptStorage(attemptStorageKey(snapshot.roll_number), id);
     setAttemptId(id);
+    setActiveTestId(snapshot.test_id);
     setRollNumber(snapshot.roll_number);
     setQuestions(snapshot.questions);
     setAnswers(draft.answers);
@@ -1497,7 +1507,13 @@ export default function PlacementAssessment() {
     setStep('score');
     setShowFeedbackModal(true);
     setShowSubmitModal(false);
-    if (attemptIdRef.current) writeAttemptStorage(`draft_answers_${attemptIdRef.current}`, null);
+    if (attemptIdRef.current) {
+      writeAttemptStorage(`draft_answers_${attemptIdRef.current}`, null);
+      storeProctorEvents(attemptIdRef.current, []);
+    }
+    pendingProctorEventsRef.current = [];
+    releaseTabLockRef.current?.();
+    releaseTabLockRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -1528,7 +1544,7 @@ export default function PlacementAssessment() {
       method: 'POST',
       headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({ user_id: roll, attempt_id: id }),
+      body: JSON.stringify({ user_id: roll, attempt_id: id, proctor_token: proctorTokenRef.current }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || 'Could not recover the assessment. Try again.');
@@ -1557,7 +1573,9 @@ export default function PlacementAssessment() {
           method: 'POST',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           signal: AbortSignal.timeout(10000),
-          body: JSON.stringify({ ...draft, attempt_id: id, draft_revision: draftRevisionRef.current }),
+          body: JSON.stringify({
+            ...draft, attempt_id: id, draft_revision: draftRevisionRef.current, proctor_token: proctorTokenRef.current,
+          }),
         });
         if (resultReceivedRef.current || attemptIdRef.current !== id) return;
         if (response.status === 409) {
@@ -1583,9 +1601,9 @@ export default function PlacementAssessment() {
     }
   }
 
-  async function submitAssessment() {
+  async function submitAssessment(deadlineReached = timeExpired) {
     const id = attemptIdRef.current;
-    if (!id || isSubmittingRef.current || resultReceivedRef.current) return;
+    if (!id || isSubmittingRef.current || resultReceivedRef.current || (pausedRef.current && !deadlineReached)) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setShowSubmitModal(false);
@@ -1593,8 +1611,10 @@ export default function PlacementAssessment() {
     try {
       const intendedDraft = JSON.stringify(currentDraft());
       await savingDraftRef.current;
+      if (!await flushProctorEvents()) throw new Error('Reconnect to confirm the proctoring log before submitting.');
       if (resultReceivedRef.current) return;
-      if (intendedDraft !== JSON.stringify(currentDraft()) && timeLeft > 0) {
+      if (pausedRef.current && !deadlineReached) return;
+      if (intendedDraft !== JSON.stringify(currentDraft()) && !deadlineReached) {
         throw new Error('Your draft changed while preparing submission. Review your answers and submit again.');
       }
       const { answers: draftAnswers, coding_submissions: draftCoding } = currentDraft();
@@ -1619,6 +1639,7 @@ export default function PlacementAssessment() {
         signal: AbortSignal.timeout(20000),
         body: JSON.stringify({
           attempt_id: id,
+          proctor_token: proctorTokenRef.current,
           draft_revision: draftRevisionRef.current,
           answers: mcqAnswers,
           coding_submissions: coding,
@@ -1659,7 +1680,7 @@ export default function PlacementAssessment() {
       setTimeLeft(remaining);
       if (remaining === 0 && autoSubmitAttemptRef.current !== attemptId) {
         autoSubmitAttemptRef.current = attemptId;
-        if (navigator.onLine) void submitAssessmentRef.current();
+        if (navigator.onLine) void submitAssessmentRef.current(true);
         else setSubmissionError('Time expired offline. The server will finalize the saved draft when you reconnect.');
       }
     };
@@ -1670,13 +1691,23 @@ export default function PlacementAssessment() {
 
   useEffect(() => {
     if (step !== 'test' || !attemptId) return;
-    const sync = () => void saveDraftRef.current(attemptId, rollNumber);
-    const reconnect = () => {
-      void recoverServerAttemptRef.current(attemptId, rollNumber)
-        .then(sync)
-        .catch(() => setDraftMessage('Reconnection could not be confirmed. Your draft will retry.'));
+    const sync = () => {
+      if (!pausedRef.current) void saveDraftRef.current(attemptId, rollNumber);
     };
-    const timer = setInterval(sync, 5000 + Math.floor(Math.random() * 2000));
+    const reconnect = () => {
+      void flushProctorEvents().then(confirmed => {
+        if (confirmed && !resultReceivedRef.current) {
+          void recoverServerAttemptRef.current(attemptId, rollNumber)
+            .then(sync)
+            .catch(() => setDraftMessage('Reconnection could not be confirmed. Your draft will retry.'));
+        }
+      });
+    };
+    const timer = setInterval(() => {
+      if (pendingProctorEventsRef.current.length) void flushProctorEvents();
+      sync();
+    }, 5000 + Math.floor(Math.random() * 2000));
+    if (pendingProctorEventsRef.current.length) void flushProctorEvents();
     window.addEventListener('online', reconnect);
     return () => {
       clearInterval(timer);
@@ -1684,209 +1715,169 @@ export default function PlacementAssessment() {
     };
   }, [step, attemptId, rollNumber]);
 
-  const recordViolation = async (type: string, details: string) => {
+  function pauseExam(message: string) {
+    pausedRef.current = true;
+    setProctorMessage(message);
+    setShowSubmitModal(false);
+    setIsPaused(true);
+  }
+
+  function flushProctorEvents(): Promise<boolean> {
+    if (sendingProctorEventsRef.current) return sendingProctorEventsRef.current;
     const id = attemptIdRef.current;
-    if (!id || isSubmittingRef.current || resultReceivedRef.current) return;
-    try {
-      const response = await fetch('/api/assessment/log-violation', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({ attempt_id: id, violation_type: type, details }),
-      });
-      if (!response.ok) return;
-      const data = await response.json();
-      if (resultReceivedRef.current) return;
-      setViolations(count => Math.max(count, data.violation_count));
-      if (data.result) showAssessmentResult(data.result);
-    } catch (error) {
-      console.error('Failed to log violation', error);
+    if (!id || !pendingProctorEventsRef.current.length || resultReceivedRef.current) return Promise.resolve(true);
+    if (!navigator.onLine) return Promise.resolve(false);
+
+    const request = (async () => {
+      while (pendingProctorEventsRef.current.length && !resultReceivedRef.current) {
+        const event = pendingProctorEventsRef.current[0];
+        const response = await fetch('/api/assessment/log-violation', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          signal: AbortSignal.timeout(10000),
+          keepalive: true,
+          body: JSON.stringify({ ...event, attempt_id: id, proctor_token: proctorTokenRef.current }),
+        });
+        if (!response.ok) return false;
+        const data = await response.json();
+        if (resultReceivedRef.current) return true;
+        if (typeof data.violation_count !== 'number') return false;
+        pendingProctorEventsRef.current.shift();
+        storeProctorEvents(id, pendingProctorEventsRef.current);
+        setViolations(count => Math.max(count, data.violation_count));
+        if (data.result) showAssessmentResult(data.result);
+      }
+      return true;
+    })().catch(() => false).finally(() => {
+      sendingProctorEventsRef.current = null;
+    });
+    sendingProctorEventsRef.current = request;
+    return request;
+  }
+
+  function recordViolation(type: string, details: string) {
+    const id = attemptIdRef.current;
+    if (!id || resultReceivedRef.current) return;
+    pauseExam(details);
+    // The server finalizes at three violations. Keep the queue bounded even offline.
+    if (pendingProctorEventsRef.current.length < 3) {
+      pendingProctorEventsRef.current.push({ event_id: crypto.randomUUID(), violation_type: type, details });
+      storeProctorEvents(id, pendingProctorEventsRef.current);
     }
-  };
+    void flushProctorEvents();
+  }
 
-  // 2. Fullscreen monitor
+  function interruptFocus(type: string, details: string) {
+    if (focusInterruptionRef.current) return;
+    focusInterruptionRef.current = true;
+    recordViolation(type, details);
+  }
+
+  function hasLiveCamera() {
+    return streamRef.current?.getVideoTracks().some(track => track.readyState === 'live' && track.enabled) ?? false;
+  }
+
   useEffect(() => {
     if (step !== 'test') return;
 
-    const onFullscreenChange = () => {
-      if (isSubmittingRef.current) return;
-      if (!document.fullscreenElement) {
-        setIsPaused(true);
-        recordViolation("fullscreen_exit", "User exited fullscreen mode");
-      } else {
-        setIsPaused(false);
+    const checkFocus = () => {
+      if (document.hidden) interruptFocus('tab_switch', 'The assessment tab was hidden.');
+      else if (!document.fullscreenElement) interruptFocus('fullscreen_exit', 'The assessment exited fullscreen.');
+      else if (!document.hasFocus()) onBlur();
+    };
+    const onBlur = () => interruptFocus('window_blur', 'The assessment window lost focus.');
+    const onLeave = () => interruptFocus('page_exit', 'The assessment page was left or reloaded.');
+    const onOffline = () => {
+      if (!resultReceivedRef.current) pauseExam('The connection was lost. Reconnect before continuing.');
+    };
+    const checkDevices = () => {
+      if (resultReceivedRef.current) return;
+      if (!hasLiveCamera() && !cameraInterruptedRef.current) {
+        cameraInterruptedRef.current = true;
+        recordViolation('camera_disconnected', 'The proctoring camera disconnected.');
+      }
+      if (hasExtendedDisplay() && !displayInterruptedRef.current) {
+        displayInterruptedRef.current = true;
+        recordViolation('dual_screen', 'An extended display was detected. Disconnect it before continuing.');
       }
     };
+    checkFocus();
+    checkDevices();
+    if (!navigator.onLine) onOffline();
 
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [step]);
-
-  // 3. Tab switch, window blur & Alt+Tab lockdown
-  useEffect(() => {
-    if (step !== 'test') return;
-
-    // Tab switch (Ctrl+Tab, clicking another tab, browser losing focus to OS)
-    const onVisibilityChange = () => {
-      if (isSubmittingRef.current) return;
-      if (document.hidden) {
-        setIsPaused(true);
-        recordViolation("tab_switch", "User navigated to another browser tab or switched window");
-      }
-    };
-
-    // Window blur fires for Alt+Tab, Win+D, clicking taskbar, clicking outside browser
-    const onBlur = () => {
-      if (isSubmittingRef.current) return;
-      setIsPaused(true);
-      recordViolation("window_blur", "User switched window or alt-tabbed away from exam");
-    };
-
-    // Window focus — resume when they come back (they'll need to re-enter fullscreen)
-    const onFocus = () => {
-      if (isSubmittingRef.current) return;
-      // Do NOT clear isPaused here — they must click "Re-enter Fullscreen"
-      // which calls enterFullScreen() and clears isPaused via the fullscreenchange event
-    };
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("focus", onFocus);
+    document.addEventListener('visibilitychange', checkFocus);
+    document.addEventListener('fullscreenchange', checkFocus);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('pagehide', onLeave);
+    window.addEventListener('popstate', onLeave);
+    window.addEventListener('offline', onOffline);
+    const deviceCheck = setInterval(checkDevices, 1000);
 
     return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("focus", onFocus);
+      document.removeEventListener('visibilitychange', checkFocus);
+      document.removeEventListener('fullscreenchange', checkFocus);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pagehide', onLeave);
+      window.removeEventListener('popstate', onLeave);
+      window.removeEventListener('offline', onOffline);
+      clearInterval(deviceCheck);
     };
   }, [step]);
 
-  // 4. Keyboard lockdown — blocks all cheat shortcuts during exam
+  // Browser and editor shortcuts that reach the assessment page.
   useEffect(() => {
     if (step !== 'test') return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isSubmittingRef.current) return;
-
-      const ctrl  = e.ctrlKey || e.metaKey;
-      const shift = e.shiftKey;
-      const alt   = e.altKey;
-      const key   = e.key.toLowerCase();
-
-      // ── Window / tab switching ───────────────────────────────────────────
-      // Alt+Tab  (Windows/Linux switch window)
-      const isAltTab = alt && key === 'tab';
-      // Alt+F4   (Windows close window)
-      const isAltF4  = alt && key === 'f4';
-      // Ctrl+W   (Close tab)
-      const isCtrlW  = ctrl && key === 'w';
-      // Ctrl+T   (New tab)
-      const isCtrlT  = ctrl && key === 't';
-      // Ctrl+N   (New window)
-      const isCtrlN  = ctrl && key === 'n';
-      // Meta/Win key (opens Start menu / app switcher)
-      const isWinKey = e.key === 'Meta' || e.key === 'OS';
-      // Ctrl+Tab / Ctrl+Shift+Tab (switch browser tabs)
-      const isCtrlTab = ctrl && key === 'tab';
-
-      // ── Copy / Paste / Cut ───────────────────────────────────────────────
-      const isCopy  = ctrl && key === 'c';
-      const isPaste = ctrl && key === 'v';
-      const isCut   = ctrl && key === 'x';
-
-      // ── Screenshot / screen recording ───────────────────────────────────
-      const isPrintScreen    = e.key === 'PrintScreen';
-      const isSnippingTool   = (e.metaKey && shift && key === 's'); // Win+Shift+S
-      const isScreenRecord   = (ctrl && shift && key === '5');       // macOS Cmd+Shift+5
-
-      // ── Developer tools ──────────────────────────────────────────────────
-      const isF12       = e.key === 'F12';
-      const isInspect   = ctrl && shift && key === 'i';
-      const isConsole   = ctrl && shift && key === 'j';
-      const isViewSource = ctrl && key === 'u';
-
-      // ── Other shortcuts that could expose content ────────────────────────
-      const isSave  = ctrl && key === 's';
-      const isPrint = ctrl && key === 'p';
-      const isFind  = ctrl && key === 'f';
-
-      const shouldBlock = (
-        isAltTab || isAltF4 || isCtrlW || isCtrlT || isCtrlN || isWinKey || isCtrlTab ||
-        isCopy || isPaste || isCut ||
-        isPrintScreen || isSnippingTool || isScreenRecord ||
-        isF12 || isInspect || isConsole || isViewSource ||
-        isSave || isPrint || isFind
-      );
-
-      if (shouldBlock) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-
-        // Record violations for the most important actions
-        if (isAltTab || isCtrlTab || isCtrlN || isCtrlT) {
-          setIsPaused(true);
-          recordViolation("tab_switch_attempt", `Blocked window/tab switch: ${e.key}`);
-        } else if (isCopy || isPaste || isCut) {
-          recordViolation("copy_paste_attempt", `Blocked clipboard action: ${e.key}`);
-        } else if (isPrintScreen || isSnippingTool || isScreenRecord) {
-          recordViolation("screenshot_attempt", `Blocked screenshot key: ${e.key}`);
-        } else if (isF12 || isInspect || isConsole || isViewSource) {
-          recordViolation("devtools_attempt", `Blocked devtools key: ${e.key}`);
-        }
-      }
+      const modifier = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const navigation = ((e.altKey || modifier) && ['tab', 'pageup', 'pagedown'].includes(key))
+        || (modifier && /^[1-9wtnrl]$/.test(key))
+        || (e.altKey && ['f4', 'arrowleft', 'arrowright'].includes(key)) || ['f5', 'f11'].includes(key);
+      const clipboard = (modifier && ['c', 'x', 'v'].includes(key))
+        || (key === 'insert' && (e.ctrlKey || e.shiftKey)) || (e.shiftKey && key === 'delete');
+      const screenshot = key === 'printscreen' || (e.metaKey && e.shiftKey && ['s', '3', '4', '5'].includes(key));
+      const devtools = ['f1', 'f12'].includes(key) || (modifier && key === 'u')
+        || (modifier && (e.shiftKey || e.altKey) && ['i', 'j', 'c'].includes(key));
+      const exportAttempt = modifier && ['s', 'p'].includes(key);
+      if (!navigation && !clipboard && !screenshot && !devtools && !exportAttempt) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (navigation) interruptFocus('tab_switch_attempt', 'A browser navigation shortcut was blocked.');
+      else if (screenshot) recordViolation('screenshot_attempt', 'A screen capture shortcut was detected.');
+      else if (devtools) recordViolation('devtools_attempt', 'A developer tools shortcut was blocked.');
+      else if (clipboard) recordViolation('copy_paste_attempt', 'A clipboard action was blocked.');
+      else if (exportAttempt) recordViolation('export_attempt', 'A print or save shortcut was blocked.');
     };
 
-    // Use capture phase (true) so we intercept before any other handler
-    window.addEventListener("keydown", onKeyDown, true);
-
-    // ── Block touchpad / touch gestures (three-finger swipe switches tabs) ──
-    // Prevent horizontal swipe navigation (back/forward/tab-switch gestures)
-    const onWheel = (e: WheelEvent) => {
-      // Block horizontal scroll (swipe left/right) which triggers tab switching
-      // on macOS trackpad and some touchscreens
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 10) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+    const blockClipboard = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.type !== 'dragover') recordViolation('copy_paste_attempt', 'A clipboard or drag-and-drop action was blocked.');
+    };
+    const blockContextMenu = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    const blockPointerNavigation = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      interruptFocus('tab_switch_attempt', 'A browser navigation button was blocked.');
     };
 
-    // Block touch-based swipe gestures (mobile / touchscreen)
-    let touchStartX = 0;
-    let touchStartY = 0;
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      const dx = e.touches[0].clientX - touchStartX;
-      const dy = e.touches[0].clientY - touchStartY;
-      // If horizontal swipe is dominant and > 30px — block it
-      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 30) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
-    // Block pointer-based swipe gestures (stylus / pen / trackpad pointer events)
-    const onPointerDown = (e: PointerEvent) => {
-      // Block right/left pointer buttons (mouse back/forward navigation buttons)
-      if (e.button === 3 || e.button === 4) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
-    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
-    window.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: false, capture: true });
-    window.addEventListener("pointerdown", onPointerDown, { capture: true });
+    const clipboardEvents = ['copy', 'cut', 'paste', 'dragstart', 'dragover', 'drop'];
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('contextmenu', blockContextMenu, true);
+    window.addEventListener('auxclick', blockPointerNavigation, true);
+    clipboardEvents.forEach(type => window.addEventListener(type, blockClipboard, true));
 
     return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("wheel", onWheel, true);
-      window.removeEventListener("touchstart", onTouchStart, true);
-      window.removeEventListener("touchmove", onTouchMove, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('contextmenu', blockContextMenu, true);
+      window.removeEventListener('auxclick', blockPointerNavigation, true);
+      clipboardEvents.forEach(type => window.removeEventListener(type, blockClipboard, true));
     };
   }, [step]);
 
@@ -1896,9 +1887,15 @@ export default function PlacementAssessment() {
 
     let isMounted = true;
     let consecutiveMissingCount = 0;
+    let detecting = false;
 
     const detectWebcamFrame = async () => {
-      if (isSubmittingRef.current) return;
+      if (isSubmittingRef.current || detecting) return;
+      if (pausedRef.current) {
+        consecutiveMissingCount = 0;
+        return;
+      }
+      detecting = true;
       const blazefaceGlobal = (window as any).blazeface;
 
       try {
@@ -1912,6 +1909,7 @@ export default function PlacementAssessment() {
           // Face presence check
           if (activeFaceModel) {
             const predictions = await activeFaceModel.estimateFaces(videoRef.current, false);
+            if (!isMounted || pausedRef.current) return;
             if (predictions.length === 0) {
               consecutiveMissingCount++;
               if (isMounted) setProctorWarning("⚠️ Face not detected. Align yourself in the camera.");
@@ -1927,6 +1925,8 @@ export default function PlacementAssessment() {
         }
       } catch (err) {
         console.error("AI proctoring detector error:", err);
+      } finally {
+        detecting = false;
       }
     };
 
@@ -1938,13 +1938,16 @@ export default function PlacementAssessment() {
   }, [step, model]);
 
   // Enable WebRTC Camera stream
+  const connectCamera = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = stream;
+    if (videoRef.current) videoRef.current.srcObject = stream;
+  };
+
   const startCamera = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
+      await connectCamera();
       setStep('camera_check');
     } catch (e) {
       alert("Camera permissions are required to start this assessment.");
@@ -1952,17 +1955,76 @@ export default function PlacementAssessment() {
   };
 
   const enterFullScreen = async () => {
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      }
-    } catch {
-      setErrorMsg('Fullscreen was blocked. Allow fullscreen and try again.');
+    if (resumingExam || startingRef.current || resultReceivedRef.current) return;
+    if (!navigator.onLine) {
+      setErrorMsg('Reconnect to continue your assessment.');
       return;
     }
+    if (hasExtendedDisplay()) {
+      setErrorMsg('Disconnect the extended display before continuing.');
+      return;
+    }
+    setResumingExam(true);
     setErrorMsg(null);
-    setIsPaused(false);
-    if (step === 'fullscreen_gate') await startAssessmentSession();
+    try {
+      if (!document.fullscreenElement) {
+        if (!document.documentElement.requestFullscreen) {
+          setErrorMsg('Fullscreen is required. Open the assessment in a browser that supports it.');
+          return;
+        }
+        await document.documentElement.requestFullscreen(examFullscreenOptions);
+      }
+      if (step === 'test' && !hasLiveCamera()) {
+        // Camera permission UI can briefly take browser focus while questions are hidden.
+        focusInterruptionRef.current = true;
+        try {
+          await connectCamera();
+        } catch {
+          setErrorMsg('Allow access to your camera and try again.');
+          return;
+        }
+      }
+      if (!hasLiveCamera()) {
+        setErrorMsg('Reconnect your camera before continuing.');
+        return;
+      }
+      if (step === 'fullscreen_gate') {
+        if (document.fullscreenElement && !document.hidden && document.hasFocus()) {
+          await startAssessmentSession();
+        } else {
+          setErrorMsg('Keep the assessment tab focused and allow fullscreen, then try again.');
+        }
+        return;
+      }
+      if (!await flushProctorEvents()) {
+        setErrorMsg('The server could not confirm your proctoring log. Reconnect and try again.');
+        return;
+      }
+      if (resultReceivedRef.current) return;
+      if (attemptIdRef.current) {
+        try {
+          await recoverServerAttempt(attemptIdRef.current, rollNumber);
+        } catch (error) {
+          setErrorMsg(error instanceof Error ? error.message : 'The assessment could not reconnect. Try again.');
+          return;
+        }
+      }
+      if (resultReceivedRef.current) return;
+      if (!document.fullscreenElement || document.hidden || !document.hasFocus() || !navigator.onLine
+        || !hasLiveCamera() || hasExtendedDisplay() || pendingProctorEventsRef.current.length) {
+        setErrorMsg('Keep the assessment tab in focus and check your camera, display, and connection before retrying.');
+        return;
+      }
+      focusInterruptionRef.current = false;
+      cameraInterruptedRef.current = false;
+      displayInterruptedRef.current = false;
+      pausedRef.current = false;
+      setIsPaused(false);
+    } catch {
+      setErrorMsg('Fullscreen was blocked. Allow fullscreen and try again.');
+    } finally {
+      setResumingExam(false);
+    }
   };
 
   // Helper formatting for timer
@@ -2043,28 +2105,6 @@ export default function PlacementAssessment() {
       setCompilationResult({ results: [{ actual: e.message || "Submission failed.", expected: '', input: 'Error', passed: false }] });
     } finally {
       setSubmittingCode(false);
-    }
-  };
-
-  const handleRequestHint = async (questionId: string) => {
-    if (hints[questionId]) return;
-    setLoadingHint(prev => ({ ...prev, [questionId]: true }));
-    try {
-      const response = await fetch('/api/assessment/hint', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ question_id: questionId })
-      });
-      if (!response.ok) {
-        throw new Error("Failed to fetch hint");
-      }
-      const data = await response.json();
-      setHints(prev => ({ ...prev, [questionId]: data.hint }));
-    } catch (err) {
-      console.error("Error loading hint:", err);
-      alert("Failed to load hint. Please try again.");
-    } finally {
-      setLoadingHint(prev => ({ ...prev, [questionId]: false }));
     }
   };
 
@@ -4025,7 +4065,7 @@ export default function PlacementAssessment() {
 
               <div className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl hover:border-blue-300 transition-all shadow-sm">
                 <span className="font-bold text-xs text-blue-600 block">Anti-Cheat Tab Lockdown</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Exiting fullscreen mode or switching browser tabs registers safety violations. Exceeding 3 violations disqualifies you.</p>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Leaving fullscreen or switching browser tabs pauses the assessment. The third violation disqualifies the attempt.</p>
               </div>
 
               <div className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl hover:border-blue-300 transition-all shadow-sm">
@@ -4286,7 +4326,7 @@ export default function PlacementAssessment() {
               </li>
               <li className="flex items-start gap-3.5">
                 <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
-                <span>Changing browser tabs or opening secondary apps records a <strong className="text-slate-900 font-bold">Violation</strong>.</span>
+                <span>Keep this tab open and in focus. Switching tabs, changing apps, or reloading pauses the test and records a violation. The timer keeps running.</span>
               </li>
               <li className="flex items-start gap-3.5">
                 <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
@@ -4294,7 +4334,7 @@ export default function PlacementAssessment() {
               </li>
               <li className="flex items-start gap-3.5">
                 <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
-                <span>Right-click, text selection, copy/paste shortcuts are disabled.</span>
+                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked.</span>
               </li>
             </ul>
           </div>
@@ -4354,12 +4394,12 @@ export default function PlacementAssessment() {
           </div>
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Secure Test Environment</h2>
-            <p className="text-slate-500 text-xs mt-2 leading-relaxed">Clicking the button will lock this assessment into fullscreen and start the timer.</p>
+            <p className="text-slate-500 text-xs mt-2 leading-relaxed">Start the timer in fullscreen. Your attempt is tied to this tab, so keep it open until you submit.</p>
           </div>
           {errorMsg && <p role="alert" className="text-sm text-rose-700">{errorMsg}</p>}
           <Button
             onClick={enterFullScreen}
-            disabled={loadingQuestions}
+            disabled={loadingQuestions || resumingExam}
             className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition-all border border-black shadow-sm active:scale-[0.99]"
           >
             {loadingQuestions ? 'Confirming attempt…' : 'Lock Screen & Start Exam'}
@@ -4378,7 +4418,7 @@ export default function PlacementAssessment() {
 
       {step === 'test' && currentQuestion && (
         <>
-        <div className="w-full h-screen flex flex-col md:flex-row gap-6 p-4 box-border bg-slate-50 text-slate-900 relative">
+        <div className="w-full h-screen flex flex-col md:flex-row gap-6 p-4 box-border bg-slate-50 text-slate-900 relative overscroll-none print:hidden">
           {/* Immediate Submitting Screen */}
           {isSubmitting && (
             <div className="fixed inset-0 bg-white/95 backdrop-blur-2xl flex flex-col items-center justify-center z-50 p-6 text-center space-y-4 animate-fade-in">
@@ -4396,7 +4436,7 @@ export default function PlacementAssessment() {
               <p className="mt-1">{submissionError || 'The server will finalize your last saved draft.'}</p>
               <Button
                 type="button"
-                onClick={submitAssessment}
+                onClick={() => void submitAssessment()}
                 className="mt-3 bg-rose-700 text-white hover:bg-rose-800"
               >
                 Retry submission
@@ -4404,32 +4444,25 @@ export default function PlacementAssessment() {
             </div>
           )}
 
-          {/* Dual-screen warning banner */}
-          {dualScreenWarning && (
-            <div className="fixed top-0 left-0 w-full z-40 bg-amber-500 text-slate-900 text-xs font-bold py-2 text-center flex items-center justify-center gap-2 shadow-md">
-              <AlertTriangle className="w-4 h-4" />
-              Dual-monitor setup detected. Please use a single screen during this assessment. A violation has been recorded.
-              <button onClick={() => setDualScreenWarning(false)} className="ml-3 underline">Dismiss</button>
-            </div>
-          )}
-
           {/* Pause Lockdown screen */}
           {isPaused && !isSubmitting && !timeExpired && (
-            <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-xl flex flex-col items-center justify-center z-50 p-6 text-center">
+            <div role="dialog" aria-modal="true" aria-labelledby="assessment-paused" className="fixed inset-0 bg-slate-900 flex flex-col items-center justify-center z-50 p-6 text-center">
               <div className="w-20 h-20 bg-rose-500/10 border border-rose-500/30 rounded-3xl flex items-center justify-center mb-6 shadow-2xl animate-pulse">
                 <AlertTriangle className="w-10 h-10 text-rose-500" />
               </div>
-              <h2 className="text-2xl font-black text-rose-400 mb-2">LOCKOUT VIOLATION</h2>
+              <h2 id="assessment-paused" className="text-2xl font-black text-rose-400 mb-2">Assessment paused</h2>
               <p className="text-slate-300 text-sm max-w-md text-center mb-6 leading-relaxed">
-                You exited fullscreen mode. An anomaly report has been recorded. Re-enter immediately to avoid test termination.
+                {proctorMessage} The timer is still running.
               </p>
+              <p className="mb-4 text-sm text-slate-300">Violations confirmed by the server {violations} / 3</p>
               {errorMsg && <p role="alert" className="mb-4 text-sm text-rose-300">{errorMsg}</p>}
-              <Button onClick={enterFullScreen} className="bg-black hover:bg-slate-800 text-white font-bold px-8 py-3 rounded-xl border border-black shadow-sm">
-                Re-enter Fullscreen
+              <Button autoFocus disabled={resumingExam} onClick={enterFullScreen} className="bg-black hover:bg-slate-800 text-white font-bold px-8 py-3 rounded-xl border border-black shadow-sm">
+                {resumingExam ? 'Checking assessment…' : 'Resume in fullscreen'}
               </Button>
             </div>
           )}
 
+          <div style={{ display: isPaused || isSubmitting || timeExpired ? 'none' : 'contents' }}>
           {/* Left panel: Question & Editor */}
           <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-3xl p-6 min-h-0 shadow-xl shadow-blue-900/5">
             {/* Dynamic Section Tabs */}
@@ -4527,29 +4560,6 @@ export default function PlacementAssessment() {
                         </div>
                       )}
 
-                      {/* AI Conceptual Hints section */}
-                      <div className="border-t border-slate-200 pt-6 mt-6 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 font-mono">Stuck? Need a Hint?</h4>
-                          {!hints[currentQuestion.id] && (
-                            <Button 
-                              onClick={() => handleRequestHint(currentQuestion.id)}
-                              disabled={loadingHint[currentQuestion.id]}
-                              size="sm"
-                              className="bg-white hover:bg-slate-100 text-blue-600 border border-slate-300 text-xs px-3 py-1 h-7 rounded-lg"
-                            >
-                              {loadingHint[currentQuestion.id] ? "Generating..." : "Reveal Hint"}
-                            </Button>
-                          )}
-                        </div>
-
-                        {hints[currentQuestion.id] && (
-                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-800 leading-relaxed space-y-1.5 animate-fade-in shadow-sm select-text">
-                            <span className="font-bold text-blue-600 block uppercase tracking-widest text-[9px] font-mono">Conceptual Coach Hint:</span>
-                            <p>{hints[currentQuestion.id]}</p>
-                          </div>
-                        )}
-                      </div>
                     </div>
                   </Panel>
 
@@ -4922,10 +4932,11 @@ export default function PlacementAssessment() {
               </Button>
             </div>
           </div>
+          </div>
         </div>
 
         {/* ── Custom Submit Confirmation Modal ───────────────────────────── */}
-        {showSubmitModal && (
+        {showSubmitModal && !isPaused && !timeExpired && (
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
             <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md p-7 space-y-5 animate-fade-in text-slate-800">
               {/* Header */}

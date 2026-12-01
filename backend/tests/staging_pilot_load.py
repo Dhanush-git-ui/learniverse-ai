@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import httpx
 
@@ -72,9 +73,11 @@ async def run_stage(origin: str, users: list[PilotUser], level: int) -> bool:
 
     async with httpx.AsyncClient(base_url=origin, timeout=60.0) as client:
         async def prepare(user: PilotUser):
+            proctor_token = str(uuid4())
             response, elapsed = await request(
                 client, user, "POST", "/api/assessment/start",
-                json={"roll_number": user.roll_number, "browser_info": {"user_agent": "staging-pilot-load"}},
+                json={"roll_number": user.roll_number, "browser_info": {"user_agent": "staging-pilot-load"},
+                      "proctor_token": proctor_token},
             )
             durations["start"].append(elapsed)
             if response.status_code != 200:
@@ -90,7 +93,8 @@ async def run_stage(origin: str, users: list[PilotUser], level: int) -> bool:
             answers = {str(questions[0]["id"]): "A"}
             saved, elapsed = await request(
                 client, user, "POST", "/api/assessment/autosave",
-                json={"attempt_id": attempt_id, "answers": answers, "coding_submissions": {}},
+                json={"attempt_id": attempt_id, "answers": answers, "coding_submissions": {},
+                      "proctor_token": proctor_token},
             )
             durations["autosave"].append(elapsed)
             if saved.status_code != 200 or saved.json().get("status") != "saved":
@@ -99,20 +103,21 @@ async def run_stage(origin: str, users: list[PilotUser], level: int) -> bool:
 
             resumed, elapsed = await request(
                 client, user, "POST", "/api/assessment/resume",
-                json={"attempt_id": attempt_id, "user_id": user.roll_number},
+                json={"attempt_id": attempt_id, "user_id": user.roll_number, "proctor_token": proctor_token},
             )
             durations["resume"].append(elapsed)
             restored = resumed.json().get("saved_answers", {}) if resumed.status_code == 200 else {}
             if resumed.status_code != 200 or restored.get(str(questions[0]["id"])) != "A":
                 fail("resume", str(resumed.status_code) if resumed.status_code != 200 else "draft_mismatch")
                 return None
-            return user, attempt_id, answers
+            return user, attempt_id, answers, proctor_token
 
         prepared = [item for item in await asyncio.gather(*(prepare(user) for user in users[:level])) if item]
 
         async def submit_twice(item):
-            user, attempt_id, answers = item
-            payload = {"attempt_id": attempt_id, "answers": answers, "coding_submissions": {}}
+            user, attempt_id, answers, proctor_token = item
+            payload = {"attempt_id": attempt_id, "answers": answers, "coding_submissions": {},
+                       "proctor_token": proctor_token}
             results = await asyncio.gather(
                 request(client, user, "POST", "/api/assessment/submit", json=payload),
                 request(client, user, "POST", "/api/assessment/submit", json=payload),

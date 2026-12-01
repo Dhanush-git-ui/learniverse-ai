@@ -18,6 +18,7 @@ from placement_assessment_system.scheduled_tests import KOLKATA
 
 BANK = "/api/admin/question-bank/custom-tests"
 ASSESSMENT = "/api/assessment"
+PROCTOR_TOKEN = str(uuid4())
 COHORTS = [
     ("SCHED0001", "3rd Year", "CSE", "A"),
     ("SCHED0002", "3rd Year", "CSE", "B"),
@@ -66,6 +67,7 @@ def as_payload(rows):
 def start(student, test_id, roll="SCHED0001", attempt_id=None):
     return student.post(f"{ASSESSMENT}/start", json={
         "trainer_test_id": test_id, "roll_number": roll, "attempt_id": attempt_id or str(uuid4()),
+        "proctor_token": PROCTOR_TOKEN,
     })
 
 
@@ -157,6 +159,7 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     }
     assert student.post(f"{ASSESSMENT}/heartbeat", json={
         "test_id": test_id, "session_id": attempt_id, "roll_number": "SCHED0001", "current_question": 2,
+        "proctor_token": PROCTOR_TOKEN,
     }).status_code == 200
     monitor_path = f"{ASSESSMENT}/admin/tests/{test_id}/live"
     assert student.get(monitor_path).status_code == 403
@@ -165,6 +168,7 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     assert monitor["in_progress"][0]["current_question"] == 2
     assert student.post(f"{ASSESSMENT}/autosave", json={
         "attempt_id": attempt_id, "draft_revision": 0, "answers": answers,
+        "proctor_token": PROCTOR_TOKEN,
     }).status_code == 200
 
     with sqlite3.connect(path) as db:

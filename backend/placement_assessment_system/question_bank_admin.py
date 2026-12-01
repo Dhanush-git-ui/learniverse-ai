@@ -33,6 +33,7 @@ def ensure_question_bank_schema(db) -> None:
     if _schema_ready:
         return
 
+    _lock_sqlite_writes(db)
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext('learniverse.qb_schema'))")
 
@@ -145,6 +146,7 @@ def ensure_question_bank_schema(db) -> None:
             db.execute("ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS draft_revision INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS idx_test_sessions_scheduled_deadline ON test_sessions (deadline_at, test_id) WHERE status = 'started'")
             db.execute("CREATE TABLE IF NOT EXISTS trainer_test_results (session_id UUID PRIMARY KEY REFERENCES test_sessions(session_id) ON DELETE CASCADE, result_data TEXT NOT NULL)")
+    db.commit()
     _schema_ready = True
 
 

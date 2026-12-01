@@ -1,6 +1,7 @@
 """Verify recovery through the public assessment routes with isolated student data."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import json
 import sqlite3
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ from placement_assessment_system import api
 
 
 ROLL = "RECOVERY001"
+PROCTOR_TOKEN = str(uuid4())
 QUESTION = {
     "id": "recovery-q1",
     "category": "Aptitude",
@@ -29,6 +31,9 @@ CODING_QUESTION = {
     "question_type": "coding",
     "question": "Print a synthetic value.",
     "marks": 2,
+    "hint": "Staff-only hint",
+    "solution": "Staff-only solution",
+    "hidden_tests": ["Staff-only test"],
 }
 
 
@@ -48,7 +53,7 @@ def assessment(tmp_path, monkeypatch):
 
 
 def post(client, route, **payload):
-    return client.post(f"/api/assessment/{route}", json=payload)
+    return client.post(f"/api/assessment/{route}", json={"proctor_token": PROCTOR_TOKEN, **payload})
 
 
 def start(client, attempt_id=None):
@@ -74,6 +79,7 @@ def test_attempt_start_and_draft_recovery_survive_retries(assessment):
     assert attempt_id == second["attempt_id"]
     assert first["questions"] == second["questions"]
     assert "correct_option" not in first["questions"][0]
+    assert {"hint", "solution", "hidden_tests"}.isdisjoint(first["questions"][1])
     assert first["deadline_at"] == second["deadline_at"]
     assert datetime.fromisoformat(first["deadline_at"]) > datetime.fromisoformat(first["server_time"])
     assert start(client, attempt_id)["deadline_at"] == first["deadline_at"]
@@ -120,8 +126,11 @@ def test_attempt_expiry_grades_only_the_last_saved_draft(assessment):
     result = submitted.json()
     assert result["assessment_status"] == "auto_submitted"
     assert result["score"]["total"] == 2
-    assert result["report"][1]["coding_details"]["user_code"] == "console.log(1)"
-    assert result["report"][1]["coding_details"]["language"] == "javascript"
+    assert result["report"] == []
+    with sqlite3.connect(path) as conn:
+        stored = json.loads(conn.execute("SELECT response_payload FROM fixly_test_submissions").fetchone()[0])
+    assert stored["report"][1]["coding_details"]["user_code"] == "console.log(1)"
+    assert stored["report"][1]["coding_details"]["language"] == "javascript"
     restored = post(client, "resume", user_id=ROLL, attempt_id=attempt_id).json()
     assert restored == {"has_active_session": False, "attempt_id": attempt_id, "result": result}
 
@@ -146,6 +155,38 @@ def test_proctoring_groups_focus_events_and_persists_the_final_result(assessment
     assert result["score"]["total"] == 2
     assert violation("copy_attempt")["result"] == result
     assert post(client, "submit", attempt_id=attempt_id).json() == result
+    assert start(client)["result"] == result
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM violations").fetchone() == (3,)
         assert conn.execute("SELECT status, violations_count FROM fixly_test_submissions").fetchall() == [("disqualified", 3)]
+
+
+def test_active_attempt_is_bound_to_one_tab_and_events_can_retry(assessment):
+    client, path = assessment
+    assert post(client, "start", roll_number=ROLL, proctor_token=None).status_code == 422
+    attempt = start(client)
+    attempt_id = attempt["attempt_id"]
+    other_tab = str(uuid4())
+    assert post(client, "start", roll_number=ROLL, proctor_token=other_tab).status_code == 403
+    for route, fields in (
+        ("resume", {"attempt_id": attempt_id, "user_id": ROLL}),
+        ("autosave", {"attempt_id": attempt_id}),
+        ("submit", {"attempt_id": attempt_id}),
+        ("log-violation", {"attempt_id": attempt_id, "violation_type": "tab_switch", "details": "Synthetic"}),
+        ("heartbeat", {"session_id": attempt_id, "roll_number": ROLL, "test_id": attempt["test_id"]}),
+    ):
+        for token in (other_tab, None):
+            assert post(client, route, proctor_token=token, **fields).status_code == 403
+
+    event = {"attempt_id": attempt_id, "violation_type": "tab_switch", "details": "Synthetic",
+             "event_id": str(uuid4())}
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(lambda _: post(client, "log-violation", **event), range(2)))
+    assert all(response.json()["violation_count"] == 1 for response in responses)
+    assert post(client, "log-violation", **{**event, "event_id": str(uuid4())}).json()["violation_count"] == 2
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM violations").fetchone() == (2,)
+    assert post(client, "heartbeat", session_id=attempt_id, roll_number=ROLL,
+                test_id=attempt["test_id"], violations=0).status_code == 200
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT violations_count FROM test_candidate_sessions").fetchone() == (2,)

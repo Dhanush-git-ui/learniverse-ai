@@ -4,6 +4,8 @@ import random
 import re
 import csv
 import io
+from hashlib import sha256
+from hmac import compare_digest
 import uuid
 import sqlite3
 import threading
@@ -557,7 +559,11 @@ def _init_sqlite_db():
         );
     """)
     for table, definitions in (
-        ("test_sessions", {"deadline_at": "TIMESTAMP", "draft_revision": "INTEGER NOT NULL DEFAULT 0"}),
+        ("test_sessions", {
+            "deadline_at": "TIMESTAMP",
+            "draft_revision": "INTEGER NOT NULL DEFAULT 0",
+            "proctor_token_hash": "TEXT",
+        }),
         ("fixly_test_submissions", {"response_payload": "TEXT"}),
     ):
         columns = {row[1] for row in cur.execute(f"PRAGMA table_info({table})")}
@@ -1170,14 +1176,21 @@ def _prepare_candidate_question(q_raw: Dict) -> Dict:
 
 
 def _sanitize_questions_for_candidate(questions: List[Dict]) -> List[Dict]:
-    """Strips correct options, answers, and explanations from questions before delivering payload to frontend."""
+    """Expose only fields used in the assessment runner."""
+    visible_fields = {
+        "id", "category", "topic", "difficulty", "question", "options", "marks",
+        "negative_marks", "tags", "company_tags", "companyTags", "case_image",
+        "diagram_url", "image_url", "question_type",
+    }
     sanitized = []
     for q in questions:
-        q_copy = _make_json_serializable(dict(q))
-        q_copy.pop("correct_option", None)
-        q_copy.pop("answer", None)
-        q_copy.pop("explanation", None)
-        sanitized.append(q_copy)
+        public = {key: value for key, value in q.items() if key in visible_fields}
+        if isinstance(q.get("examples"), list):
+            public["examples"] = [
+                {key: example[key] for key in ("input", "output", "expected", "explanation") if key in example}
+                for example in q["examples"] if isinstance(example, dict)
+            ]
+        sanitized.append(_make_json_serializable(public))
     return sanitized
 
 
@@ -1205,7 +1218,11 @@ def _calculate_suspicion_score(events: List[Dict], violation_count: int) -> floa
 
 
 # Pydantic Schemas
-class StartAttemptRequest(BaseModel):
+class ProctoredAttemptRequest(BaseModel):
+    proctor_token: Optional[uuid.UUID] = None
+
+
+class StartAttemptRequest(ProctoredAttemptRequest):
     attempt_id: Optional[uuid.UUID] = None
     user_id: Optional[str] = Field(None, max_length=100)
     roll_number: Optional[str] = Field(None, max_length=50)
@@ -1215,22 +1232,23 @@ class StartAttemptRequest(BaseModel):
     trainer_test_id: Optional[str] = Field(default=None, max_length=100)
     browser_info: Dict = Field(default_factory=dict)
 
-class ResumeAttemptRequest(BaseModel):
+class ResumeAttemptRequest(ProctoredAttemptRequest):
     attempt_id: Optional[str] = Field(None, max_length=100)
     user_id: str = Field(..., max_length=100)
 
-class LogViolationRequest(BaseModel):
+class LogViolationRequest(ProctoredAttemptRequest):
     attempt_id: str = Field(..., max_length=100)
+    event_id: Optional[uuid.UUID] = None
     violation_type: str = Field(..., max_length=50)
     details: str = Field(..., max_length=1000)
 
-class AutoSaveRequest(BaseModel):
+class AutoSaveRequest(ProctoredAttemptRequest):
     draft_revision: Optional[int] = Field(None, ge=0)
     attempt_id: str = Field(..., max_length=100)
     answers: Dict = Field(default_factory=dict)
     coding_submissions: Dict = Field(default_factory=dict)
 
-class SubmitAttemptRequest(BaseModel):
+class SubmitAttemptRequest(ProctoredAttemptRequest):
     draft_revision: Optional[int] = Field(None, ge=0)
     attempt_id: str = Field(..., max_length=100)
     answers: Dict = Field(default_factory=dict)
@@ -1298,7 +1316,8 @@ def _lock_sqlite_writes(db):
         db.execute("BEGIN IMMEDIATE")
 
 
-def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False, test_id=PLACEMENT_TEST_ID):
+def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False, test_id=PLACEMENT_TEST_ID,
+                             include_disqualified=False):
     lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
     if attempt_id:
         if lock:
@@ -1306,18 +1325,35 @@ def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False
                 attempt_id = str(uuid.UUID(attempt_id))
             except ValueError:
                 return None
-        fields = "session_id, student_roll_number, status, start_time, deadline_at, draft_revision" if draft_only else "*"
+        fields = "session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash" if draft_only else "*"
         db.execute(f"SELECT {fields} FROM test_sessions WHERE session_id = %s" + lock, (attempt_id,))
     else:
+        statuses = ("(status = 'started' OR (status = 'disqualified' AND proctor_token_hash IS NOT NULL))"
+                    if include_disqualified else "status = 'started'")
         db.execute(
-            """
+            f"""
             SELECT * FROM test_sessions
-            WHERE student_roll_number = %s AND test_id = %s AND status = 'started'
+            WHERE student_roll_number = %s AND test_id = %s AND {statuses}
             ORDER BY start_time DESC, session_id DESC LIMIT 1
             """ + lock,
             (roll, test_id),
         )
     return db.fetchone()
+
+
+def _proctor_token_hash(token):
+    return sha256(token.bytes).hexdigest() if token else ""
+
+
+def _check_proctor_token(session, token):
+    expected = session.get("proctor_token_hash")
+    if session["status"] == "started" and expected and not compare_digest(expected, _proctor_token_hash(token)):
+        raise HTTPException(403, "This attempt is locked to the tab where it started. Return to that tab or contact your proctor.")
+
+
+def _candidate_result(session, result):
+    # Protected question pools are reused. Keep per-question grading in the staff records.
+    return {**result, "report": []} if session.get("proctor_token_hash") else result
 
 
 def _saved_result(db, session):
@@ -1331,7 +1367,7 @@ def _saved_result(db, session):
         result = _existing_submission_result(db, str(session["session_id"]))
     if result is None:
         raise HTTPException(status_code=409, detail="This attempt is closed and its result is unavailable. Contact the placement team.")
-    return result
+    return _candidate_result(session, result)
 
 
 def expire_scheduled_attempts(batch_size: int = 20) -> int:
@@ -1366,7 +1402,7 @@ def _draft_submission(session):
     )
 
 
-def _attempt_response(db, session, background_tasks):
+def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind_legacy=False):
     attempt_id = str(session["session_id"])
     if session["status"] in FINAL_ASSESSMENT_STATUSES:
         return {"has_active_session": False, "attempt_id": attempt_id, "result": _saved_result(db, session)}
@@ -1376,14 +1412,20 @@ def _attempt_response(db, session, background_tasks):
     deadline = _attempt_deadline(session)
     if now >= deadline:
         result = _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted")
-        return {"has_active_session": False, "attempt_id": attempt_id, "result": result}
+        return {"has_active_session": False, "attempt_id": attempt_id, "result": _candidate_result(session, result)}
 
+    _check_proctor_token(session, proctor_token)
     questions = _sanitize_questions_for_candidate(session.get("questions") or [])
     if not questions:
         raise HTTPException(status_code=409, detail="No questions were saved with this attempt. Contact the placement team.")
+    if bind_legacy and not session.get("proctor_token_hash"):
+        db.execute("UPDATE test_sessions SET proctor_token_hash = %s WHERE session_id = %s",
+                   (_proctor_token_hash(proctor_token), attempt_id))
+        db.commit()
     return {
         "has_active_session": True,
         "attempt_id": attempt_id,
+        "test_id": session["test_id"],
         "session_id": attempt_id,
         "duration": max(1, int((deadline - now).total_seconds())),
         "deadline_at": deadline.isoformat(),
@@ -1440,6 +1482,8 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
     if not re.fullmatch(r"[A-Z0-9]{8,12}", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
+    if not req.proctor_token:
+        raise HTTPException(422, "Open the assessment in the browser to start a protected attempt.")
     assessment_test_id = (req.trainer_test_id or PLACEMENT_TEST_ID).strip()
     ensure_question_bank_schema(db)
     _lock_sqlite_writes(db)
@@ -1471,7 +1515,7 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
             _assert_session_owner(current_user, session)
             if session["student_roll_number"] != clean_roll or session["test_id"] != assessment_test_id:
                 raise HTTPException(status_code=409, detail="The selected attempt belongs to another assessment.")
-            return _attempt_response(db, session, background_tasks)
+            return _attempt_response(db, session, background_tasks, req.proctor_token, bind_legacy=True)
     if schedule:
         lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
         db.execute("""
@@ -1480,9 +1524,10 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
         """ + lock, (assessment_test_id, clean_roll))
         active_session = db.fetchone()
     else:
-        active_session = _find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id)
+        active_session = _find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id,
+                                                  include_disqualified=True)
     if active_session:
-        return _attempt_response(db, active_session, background_tasks)
+        return _attempt_response(db, active_session, background_tasks, req.proctor_token, bind_legacy=True)
     if trainer_test and trainer_test["status"] not in {"Published", "In Progress"}:
         raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
 
@@ -1546,6 +1591,7 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
         raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
 
     session_id = str(req.attempt_id or uuid.uuid4())
+    token_hash = _proctor_token_hash(req.proctor_token)
     now = datetime.now(timezone.utc)
     deadline = now + timedelta(seconds=assessment_duration)
     if schedule:
@@ -1556,14 +1602,14 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
         """
         INSERT INTO test_sessions (
             session_id, test_id, student_roll_number, student_name, branch, year,
-            status, total_questions, unanswered, browser, questions, start_time, deadline_at
+            status, total_questions, unanswered, browser, questions, start_time, deadline_at, proctor_token_hash
         )
-        VALUES (%s, %s, %s, %s, %s, %s, 'started', %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, 'started', %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (session_id) DO NOTHING;
         """,
         (session_id, assessment_test_id, clean_roll, student_name[:100], branch[:50],
          year[:20], len(questions), len(questions),
-         str(req.browser_info.get("user_agent", "Web Browser"))[:500], questions, now, deadline),
+         str(req.browser_info.get("user_agent", "Web Browser"))[:500], questions, now, deadline, token_hash),
     )
     if db.rowcount != 1:
         raise HTTPException(status_code=409, detail="Could not reserve this attempt. Please retry.")
@@ -1571,7 +1617,8 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
     return _attempt_response(db, {
         "session_id": session_id, "test_id": assessment_test_id, "status": "started", "student_roll_number": clean_roll,
         "student_name": student_name, "branch": branch, "questions": questions, "deadline_at": deadline,
-    }, background_tasks)
+        "proctor_token_hash": token_hash,
+    }, background_tasks, req.proctor_token)
 
 
 @router.post("/resume")
@@ -1583,7 +1630,7 @@ def resume_attempt(req: ResumeAttemptRequest, background_tasks: BackgroundTasks,
     if not session:
         return {"has_active_session": False}
     _assert_session_owner(current_user, session)
-    return _attempt_response(db, session, background_tasks)
+    return _attempt_response(db, session, background_tasks, req.proctor_token)
 
 
 @router.post("/log-violation")
@@ -1593,6 +1640,7 @@ def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, c
     if not session:
         raise HTTPException(status_code=404, detail="Assessment session not found")
     _assert_session_owner(current_user, session)
+    _check_proctor_token(session, req.proctor_token)
     if session["status"] in FINAL_ASSESSMENT_STATUSES:
         result = _saved_result(db, session)
         return {"status": "finalized", "violation_count": result["violation_count"], "result": result}
@@ -1601,15 +1649,18 @@ def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, c
 
     now = datetime.now(timezone.utc)
     if now >= _attempt_deadline(session):
-        result = _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted")
+        result = _candidate_result(session, _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted"))
         return {"status": "finalized", "violation_count": result["violation_count"], "result": result}
 
     attempt_id = str(session["session_id"])
     db.execute("SELECT COUNT(*) AS count FROM violations WHERE attempt_id = %s", (attempt_id,))
     count = db.fetchone()["count"]
     events = session.get("suspicious_events") or []
+    event_id = str(req.event_id) if req.event_id else None
+    if event_id and any(event.get("event_id") == event_id for event in events):
+        return {"status": "logged", "violation_count": count, "disqualified": False}
     focus_events = {"fullscreen_exit", "window_blur", "tab_switch", "tab_switch_attempt"}
-    if events:
+    if not event_id and events:
         previous = events[-1]
         previous_time = _as_utc(previous.get("timestamp"))
         same_interruption = previous.get("type") in focus_events and req.violation_type in focus_events
@@ -1621,7 +1672,10 @@ def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, c
         (attempt_id, req.violation_type, req.details),
     )
     count += 1
-    events.append({"type": req.violation_type, "details": req.details, "timestamp": now.isoformat()})
+    event = {"type": req.violation_type, "details": req.details, "timestamp": now.isoformat()}
+    if event_id:
+        event["event_id"] = event_id
+    events.append(event)
     violation = req.violation_type.lower()
     db.execute(
         """
@@ -1636,7 +1690,7 @@ def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, c
          _calculate_suspicion_score(events, count), events, attempt_id),
     )
     if count >= MAX_ALLOWED_VIOLATIONS:
-        result = _finalize_assessment(db, session, _draft_submission(session), background_tasks, "disqualified")
+        result = _candidate_result(session, _finalize_assessment(db, session, _draft_submission(session), background_tasks, "disqualified"))
         return {"status": "finalized", "violation_count": count, "disqualified": True, "result": result}
     db.commit()
     return {"status": "logged", "violation_count": count, "disqualified": False}
@@ -1649,6 +1703,7 @@ def auto_save(req: AutoSaveRequest, current_user: User = Depends(get_current_use
     if not session:
         raise HTTPException(status_code=404, detail="Assessment session not found")
     _assert_session_owner(current_user, session)
+    _check_proctor_token(session, req.proctor_token)
     if session["status"] != "started":
         raise HTTPException(status_code=409, detail="Assessment session is closed.")
     if datetime.now(timezone.utc) >= _attempt_deadline(session):
@@ -1678,15 +1733,16 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
     if not session:
         raise HTTPException(status_code=404, detail="Assessment session not found")
     _assert_session_owner(current_user, session)
+    _check_proctor_token(session, req.proctor_token)
     if session["status"] in FINAL_ASSESSMENT_STATUSES:
         return _saved_result(db, session)
     if session["status"] != "started":
         raise HTTPException(status_code=409, detail="Assessment session is not active.")
     if datetime.now(timezone.utc) >= _attempt_deadline(session):
-        return _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted")
+        return _candidate_result(session, _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted"))
     if req.draft_revision is not None and req.draft_revision != (session.get("draft_revision") or 0):
         raise HTTPException(status_code=409, detail="A newer draft was saved. Reopen the attempt before submitting again.")
-    return _finalize_assessment(db, session, req, background_tasks, "completed")
+    return _candidate_result(session, _finalize_assessment(db, session, req, background_tasks, "completed"))
 
 
 def _finalize_assessment(db, session, req, background_tasks, final_status):
@@ -2397,22 +2453,6 @@ def export_admin_sessions_csv(_admin=Depends(require_admin), db=Depends(get_db_c
     )
 
 
-class GetHintRequest(BaseModel):
-    question_id: str
-
-@router.post("/hint")
-def get_coding_hint(req: GetHintRequest, db=Depends(get_db_cursor)):
-    db.execute("SELECT question, hint FROM questions WHERE id = %s", (req.question_id,))
-    row = db.fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Question not found")
-        
-    if row.get("hint") and row["hint"].strip():
-        return {"hint": row["hint"].strip()}
-        
-    return {"hint": "Identify the primary data structure or pattern (e.g. Hash Table, Two Pointers, Dynamic Programming)."}
-
-
 # -------------------------------------------------------------
 # Multi-Tenant Startup Admin Panel & Candidate Routing APIs
 # -------------------------------------------------------------
@@ -2476,7 +2516,7 @@ def reset_candidate_attempt(test_id: str, req: ResetCandidateRequest, _admin=Dep
     """Clear the selected active monitoring record after a disconnection."""
     return multi_tenant_service.reset_candidate_session(db, test_id, req.roll_number, req.session_id)
 
-class HeartbeatRequest(BaseModel):
+class HeartbeatRequest(ProctoredAttemptRequest):
     test_id: Optional[str] = "default"
     roll_number: str
     student_name: Optional[str] = "Candidate"
@@ -2490,23 +2530,24 @@ def candidate_heartbeat(req: HeartbeatRequest, current_user: User = Depends(get_
     _assert_candidate_identity(current_user, req.roll_number)
     test_id = req.test_id or "default"
     _lock_sqlite_writes(db)
-    if isinstance(db, PostgresCursorAdapter):
-        key = f"heartbeat:{test_id}:{req.roll_number.strip().upper()}"
-        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (key,))
-    student_name = req.student_name or "Candidate"
     session_id = req.session_id or ""
-    if test_id.startswith("scheduled-"):
-        if not session_id:
-            raise HTTPException(404, "Assessment attempt not found.")
-        session = _find_assessment_session(db, attempt_id=session_id)
-        if not session or session["test_id"] != test_id or session["student_roll_number"] != req.roll_number.strip().upper():
-            raise HTTPException(404, "Assessment attempt not found.")
-        _assert_session_owner(current_user, session)
-        if session["status"] != "started" or datetime.now(timezone.utc) >= _attempt_deadline(session):
-            return {"status": "closed"}
-        student_name = session["student_name"]
+    if not session_id:
+        raise HTTPException(404, "Assessment attempt not found.")
+    session = _find_assessment_session(db, attempt_id=session_id)
+    if not session or session["student_roll_number"] != req.roll_number.strip().upper():
+        raise HTTPException(404, "Assessment attempt not found.")
+    _assert_session_owner(current_user, session)
+    _check_proctor_token(session, req.proctor_token)
+    if session["status"] != "started" or datetime.now(timezone.utc) >= _attempt_deadline(session):
+        return {"status": "closed"}
+    # The default runner also serves older drive rosters whose monitor uses a separate ID.
+    if session["test_id"] != PLACEMENT_TEST_ID:
+        test_id = session["test_id"]
+    elif test_id.startswith("scheduled-"):
+        raise HTTPException(404, "Assessment attempt not found.")
     return multi_tenant_service.heartbeat_candidate_session(
-        db, test_id, req.roll_number, student_name, session_id, req.current_question, req.violations
+        db, test_id, req.roll_number, session["student_name"], session_id, req.current_question,
+        len(session.get("suspicious_events") or []),
     )
 
 class BulkAssignRequest(BaseModel):
