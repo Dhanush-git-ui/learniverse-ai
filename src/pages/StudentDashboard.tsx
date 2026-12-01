@@ -819,7 +819,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               {/* Tab 1: Coding Submissions */}
               {activityTab === "coding" && (
                 <div>
-                  {Boolean(analyticsData?.recent_submissions?.length) ? (
+                  {analyticsData?.recent_submissions?.length ? (
                     <div className="divide-y divide-slate-100">
                       {analyticsData?.recent_submissions?.map((sub, idx) => (
                         <div key={idx} className="py-3 flex items-center justify-between gap-4 first:pt-0 last:pb-0">
@@ -884,7 +884,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               {/* Tab 2: MCQ & Quiz Attempts with Analysis */}
               {activityTab === "mcq" && (
                 <div>
-                  {Boolean(analyticsData?.recent_mcq_attempts?.length) ? (
+                  {analyticsData?.recent_mcq_attempts?.length ? (
                     <div className="space-y-3">
                       {analyticsData?.recent_mcq_attempts?.map((mcq, idx) => {
                         const isExpanded = expandedMcqId === idx;
@@ -977,7 +977,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               {/* Tab 3: Topics Explored */}
               {activityTab === "topics" && (
                 <div>
-                  {Boolean(analyticsData?.recent_topics_visited?.length) ? (
+                  {analyticsData?.recent_topics_visited?.length ? (
                     <div className="divide-y divide-slate-100">
                       {analyticsData?.recent_topics_visited?.map((top, idx) => (
                         <div key={idx} className="py-3 flex items-center justify-between gap-4 first:pt-0 last:pb-0">

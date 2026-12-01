@@ -264,7 +264,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         finally:
             self._release(recovered)
 
-    def _insert_synthetic_assessment(self, session_id=None, roll=None):
+    def _insert_synthetic_assessment(self, session_id=None, roll=None, questions=None):
         import psycopg2
 
         session_id = session_id or str(uuid4())
@@ -290,12 +290,45 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                         (session_id, student_roll_number, student_name, status, questions)
                     VALUES (%s, %s, %s, 'started', %s::jsonb)
                     """,
-                    (session_id, roll, "Synthetic Candidate", json.dumps([question])),
+                    (session_id, roll, "Synthetic Candidate", json.dumps([question] if questions is None else questions)),
                 )
             conn.commit()
         finally:
             conn.close()
         return session_id, roll
+
+    def test_assessment_coding_grade_is_persisted_and_used_in_postgres(self):
+        from fastapi.testclient import TestClient
+        from app import app
+        from auth import create_access_token
+        from placement_assessment_system import api as assessment_api
+
+        question = {
+            "id": "synthetic-coding", "category": "Coding", "question_type": "coding",
+            "question": "Synthetic coding task", "marks": 5,
+            "test_cases": [{"stdin": "sample input", "expected": "42"}],
+        }
+        roll = f"REC{uuid4().hex[:9].upper()}"
+        session, _ = self._insert_synthetic_assessment(roll=roll, questions=[question])
+        client = TestClient(app, headers={"Authorization": f"Bearer {create_access_token(roll)}"})
+        try:
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api.coding_grader, "grade_code", return_value=(1, 1)), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
+                 patch("cdc_integration.dispatch_to_cdc_hitam_sync"):
+                graded = client.post("/api/assessment/grade-code", json={
+                    "attempt_id": session, "question_id": question["id"],
+                    "code": "print(42)", "language": "python",
+                })
+                self.assertEqual(graded.status_code, 200, graded.text)
+                submitted = client.post("/api/assessment/submit", json={"attempt_id": session})
+                self.assertEqual(submitted.status_code, 200, submitted.text)
+                self.assertEqual(submitted.json()["score"]["coding"], 5)
+                self.assertEqual(client.post("/api/assessment/submit", json={"attempt_id": session}).json(),
+                                 submitted.json())
+        finally:
+            self._delete_synthetic_assessment(session)
 
     def _submit_synthetic_assessment(self, session_id, roll):
         from fastapi import BackgroundTasks, HTTPException

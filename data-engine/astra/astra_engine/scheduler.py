@@ -8,11 +8,11 @@ from typing import Any, Callable
 
 import httpx
 
-from client import AstraCommercialClient
-from config import AstraConfig
-from database import StagingDatabase, SyncOverlapError
-from models import CommercialQueryFilters
-from pipelines import run_hiring_sync, run_jobs_sync
+from astra_engine.client import AstraCommercialClient
+from astra_engine.config import AstraConfig
+from astra_engine.database import StagingDatabase, SyncOverlapError
+from astra_engine.models import CommercialQueryFilters
+from astra_engine.pipelines import run_hiring_sync, run_jobs_sync
 
 logger = logging.getLogger("astra.scheduler")
 

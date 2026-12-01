@@ -138,6 +138,21 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(call.kwargs["headers"]["x-rapidapi-host"], "judge0-ce.p.rapidapi.com")
         self.assertNotIn("X-Auth-Token", call.kwargs["headers"])
 
+    @patch.dict(os.environ, {"JUDGE0_URL": "http://localhost:2358", "JUDGE0_API_KEY": "synthetic-token"}, clear=False)
+    @patch("requests.post")
+    def test_assessment_judge_refuses_unfinished_or_internal_results(self, mock_post):
+        mock_post.return_value.status_code = 201
+        for status in ({}, {"id": 1}, {"id": 2}, {"id": 13}):
+            with self.subTest(status=status):
+                mock_post.return_value.json.return_value = {"status": status}
+                self.assertIsNone(execute_code_via_judge0("python", "print(1)", "test", assessment=True))
+        mock_post.return_value.json.return_value = {"status": {"id": 6}}
+        self.assertEqual(execute_code_via_judge0("python", "?", "test", assessment=True)["run"]["status_id"], 6)
+        call = mock_post.call_args
+        self.assertTrue(call.args[0].startswith("http://localhost:2358/"))
+        self.assertFalse(call.kwargs["json"]["enable_network"])
+        self.assertNotIn("expected_output", call.kwargs["json"])
+
     @patch.dict(os.environ, {"API_SECRET_KEY": "runtime-secret"}, clear=False)
     def test_verify_api_key_uses_runtime_env(self):
         """API key validation should read the current environment value."""
@@ -203,6 +218,84 @@ class TestAPI(unittest.TestCase):
         self.assertIn("detail", data)
         self.assertIn("internal server error", data["detail"].lower())
         self.assertNotIn("Database connection failure", data["detail"])
+
+    def test_all_exposed_and_valid_topics_serve_populated_content_and_mcqs(self):
+        """Every exposed and accepted DSA topic must load real lessons and RAG practice MCQs."""
+        import app as app_module
+        from rag.rag_pipeline import get_topic_questions
+
+        topics_res = self.client.get("/api/topics")
+        self.assertEqual(topics_res.status_code, 200)
+        exposed = topics_res.json()["topics"]["DSA"]
+        self.assertNotIn("Red-Black Tree", exposed)
+
+        all_topics = sorted(set(exposed) | set(app_module.VALID_TOPICS))
+        prev_limiter_enabled = app.state.limiter.enabled
+        app.state.limiter.enabled = False
+        try:
+            for topic in all_topics:
+                with self.subTest(topic=topic):
+                    res = self.client.get("/api/topic/all-content", params={"topic": topic})
+                    self.assertEqual(res.status_code, 200)
+                    lesson = res.json()
+                    self.assertNotEqual(
+                        lesson.get("overview", {}).get("what_is_it"),
+                        "Topic data is currently being preloaded.",
+                    )
+                    self.assertTrue(lesson.get("mcqs"))
+                    self.assertTrue(lesson.get("coding_problems"))
+                    self.assertTrue(get_topic_questions(topic))
+        finally:
+            app.state.limiter.enabled = prev_limiter_enabled
+
+    def test_code_run_and_submit_fail_closed_on_empty_or_malformed_harness_output(self):
+        """Legacy harness endpoints must never pass empty lists, partial counts, or non-JSON stdout."""
+        import app as app_module
+
+        sample_cases = [
+            {"input": [1, 2], "expected": [2, 1]},
+            {"input": [3, 4], "expected": [4, 3]},
+        ]
+        bad_outputs = [
+            "",
+            "not json",
+            "[]",
+            '[{"testcase": "Case 1", "passed": true}]',
+            '[{"testcase": "Case 1", "passed": true}, {"testcase": "Tampered", "passed": true}]',
+            '[{"testcase": "Case 1", "passed": "yes"}, {"testcase": "Case 2", "passed": true}]',
+            '[{"testcase": "Input: [1, 2]", "passed": true, "actual": "Error: boom"}, {"testcase": "Case 2", "passed": true}]',
+        ]
+        for bad_stdout in bad_outputs:
+            with self.subTest(bad_stdout=bad_stdout):
+                _, passed_count, total_count, all_passed = app_module._evaluate_harness_results(bad_stdout, sample_cases)
+                self.assertFalse(all_passed)
+                self.assertEqual(passed_count, 0)
+                self.assertEqual(total_count, 2)
+
+        app.dependency_overrides[verify_api_key] = lambda: "test_user"
+        try:
+            with patch("app.get_test_cases_for_problem", return_value=(sample_cases, {}, {})), \
+                 patch("app.execute_code_via_piston", return_value={"run": {"stdout": "[]", "stderr": "", "code": 0}}):
+                run_res = self.client.post(
+                    "/api/code/run",
+                    json={"problemId": "prob_sample", "language": "python", "code": "def solve(x): return x"},
+                )
+                self.assertEqual(run_res.status_code, 200)
+                self.assertEqual(run_res.json()["status"], "failed")
+                self.assertFalse(run_res.json()["passed"])
+
+            with patch("app.get_test_cases_for_problem", return_value=(sample_cases, {}, {})), \
+                 patch("app.execute_code_via_piston", return_value={"run": {"stdout": "invalid-json", "stderr": "", "code": 0}}), \
+                 patch("app.generate_code_review", return_value="ok"):
+                sub_res = self.client.post(
+                    "/api/code/submit",
+                    json={"problemId": "prob_sample", "language": "python", "code": "def solve(x): return x"},
+                )
+                self.assertEqual(sub_res.status_code, 200)
+                self.assertEqual(sub_res.json()["passed_cases"], 0)
+                self.assertEqual(sub_res.json()["total_cases"], 2)
+        finally:
+            app.dependency_overrides.clear()
 
 if __name__ == "__main__":
     unittest.main()

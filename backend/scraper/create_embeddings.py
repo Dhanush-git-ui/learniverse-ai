@@ -1,11 +1,19 @@
 import json
+import sys
 from pathlib import Path
-from sentence_transformers import SentenceTransformer
-
-# Load embedding model
-model = SentenceTransformer("all-mpnet-base-v2")
+import google.generativeai as genai
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+from config import settings
+
+EMBEDDING_MODEL = "models/text-embedding-004"
+if settings.GEMINI_API_KEY:
+    genai.configure(api_key=settings.GEMINI_API_KEY)
+else:
+    raise RuntimeError("GEMINI_API_KEY must be set to build compatible RAG embeddings.")
 
 # Load parsed JSON
 with open(BACKEND_ROOT / "data" / "chunks" / "dsa_chunks.json", "r", encoding="utf-8") as f:
@@ -13,10 +21,14 @@ with open(BACKEND_ROOT / "data" / "chunks" / "dsa_chunks.json", "r", encoding="u
 
 embedded_data = []
 
-# Create embeddings
+# Create embeddings matching runtime rag/retriever.py
 for item in data:
     content = item["content"]
-    embedding = model.encode(content).tolist()
+    embedding = genai.embed_content(
+        model=EMBEDDING_MODEL,
+        content=content,
+        task_type="retrieval_document",
+    )["embedding"]
 
     embedded_item = {
         "title": item["title"],

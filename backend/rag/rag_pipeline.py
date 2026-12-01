@@ -40,19 +40,26 @@ def get_topic_questions(topic_name: str) -> list:
             questions = []
             if os.path.exists(stack_path):
                 with open(stack_path, "r", encoding="utf-8") as f:
-                    questions.extend(json.load(f).get("questions", []))
+                    d = json.load(f)
+                    questions.extend(d.get("questions") or d.get("mcqs") or [])
             if os.path.exists(queue_path):
                 with open(queue_path, "r", encoding="utf-8") as f:
-                    questions.extend(json.load(f).get("questions", []))
+                    d = json.load(f)
+                    questions.extend(d.get("questions") or d.get("mcqs") or [])
             topic_cache.set(cache_key, questions, 3600*24)
             return questions
             
         topic_file_map = {
             "Linked Lists": "linked_lists.json",
             "Sorting Algorithms": "sorting_algorithms.json",
+            "Sorting": "sorting_algorithms.json",
             "Searching Algorithms": "searching_algorithms.json",
+            "Searching": "searching_algorithms.json",
             "Binary Trees": "binary_trees.json",
             "Graph Algorithms": "graph_algorithms.json",
+            "Graph": "graph_algorithms.json",
+            "Arrays": "array.json",
+            "Trees": "tree.json",
         }
         
         file_name = topic_file_map.get(topic_name, f"{topic_name.lower().replace(' ', '_')}.json")
@@ -60,7 +67,7 @@ def get_topic_questions(topic_name: str) -> list:
         if os.path.exists(file_path):
             with open(file_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                q = data.get("questions", [])
+                q = data.get("questions") or data.get("mcqs") or []
                 topic_cache.set(cache_key, q, 3600*24)
                 return q
     except Exception as e:

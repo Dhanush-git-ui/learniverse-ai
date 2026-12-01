@@ -861,7 +861,7 @@ def readiness():
             cursor = conn.cursor()
             try:
                 cursor.execute("""
-                    SELECT s.deadline_at, s.draft_revision, s.proctor_token_hash,
+                    SELECT s.deadline_at, s.draft_revision, s.proctor_token_hash, s.coding_grading,
                            v.created_at, f.response_payload, m.selected_answer
                     FROM test_sessions s CROSS JOIN violations v CROSS JOIN fixly_test_submissions f
                     CROSS JOIN mcq_attempts m
@@ -883,12 +883,12 @@ def get_topics():
     return {
         "categories": ["DSA"],
         "topics": {
-            "DSA": ["Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Red-Black Tree", "Sorting", "Searching", "Graph"]
+            "DSA": ["Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Sorting", "Searching", "Graph"]
         }
     }
 
 VALID_TOPICS = {
-    "Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Red-Black Tree", "Sorting", "Searching", "Graph",
+    "Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Sorting", "Searching", "Graph",
     "Sorting Algorithms", "Searching Algorithms", "Binary Trees", "Graph Algorithms", "Hash Tables", "Stack & Queue", "Linked Lists", "Dynamic Programming", "Greedy Algorithms", "Complexity Analysis"
 }
 
@@ -1081,10 +1081,15 @@ def load_preloaded_topic(topic_name: str) -> dict:
 
     # Map other topic names if they differ from filenames
     topic_file_map = {
+        "Arrays": "array.json",
         "Linked Lists": "linked_lists.json",
+        "Trees": "tree.json",
+        "Sorting": "sorting_algorithms.json",
         "Sorting Algorithms": "sorting_algorithms.json",
+        "Searching": "searching_algorithms.json",
         "Searching Algorithms": "searching_algorithms.json",
         "Binary Trees": "binary_trees.json",
+        "Graph": "graph_algorithms.json",
         "Graph Algorithms": "graph_algorithms.json",
     }
     
@@ -1181,6 +1186,90 @@ def parse_examples_into_test_cases(examples: list) -> list:
             "expected": _parse_example_value(str(example.get("output", "")))
         })
     return test_cases
+
+def _evaluate_harness_results(stdout: str, test_cases: list) -> tuple[list, int, int, bool]:
+    """Validate harness stdout against expected test cases and fail closed on empty/malformed results."""
+    total_cases = len(test_cases)
+    if total_cases == 0:
+        return (
+            [{"testcase": "Output", "expected": "Configured test cases", "actual": "No test cases configured for problem.", "passed": False}],
+            0,
+            0,
+            False,
+        )
+
+    try:
+        parsed = json.loads(stdout)
+    except Exception:
+        return (
+            [{
+                "testcase": "Output",
+                "expected": "JSON-formatted test results",
+                "actual": stdout if stdout else "Executed successfully, but no valid test case markers found.",
+                "passed": False,
+            }],
+            0,
+            total_cases,
+            False,
+        )
+
+    if not isinstance(parsed, list) or len(parsed) != total_cases or not all(isinstance(item, dict) for item in parsed):
+        return (
+            [{
+                "testcase": "Output",
+                "expected": f"{total_cases} JSON-formatted test case result(s)",
+                "actual": stdout if stdout else "Empty or incomplete harness output.",
+                "passed": False,
+            }],
+            0,
+            total_cases,
+            False,
+        )
+
+    for idx, item in enumerate(parsed):
+        passed_flag = item.get("passed")
+        testcase_label = str(item.get("testcase", ""))
+        if not isinstance(passed_flag, bool):
+            return (
+                [{
+                    "testcase": "Output",
+                    "expected": "Boolean pass verdict per test case",
+                    "actual": stdout,
+                    "passed": False,
+                }],
+                0,
+                total_cases,
+                False,
+            )
+        if not (testcase_label == f"Case {idx + 1}" or testcase_label.startswith("Input:")):
+            return (
+                [{
+                    "testcase": "Output",
+                    "expected": f"Valid harness case label for case {idx + 1}",
+                    "actual": stdout,
+                    "passed": False,
+                }],
+                0,
+                total_cases,
+                False,
+            )
+        if passed_flag and str(item.get("actual", "")).startswith("Error:"):
+            return (
+                [{
+                    "testcase": "Output",
+                    "expected": "Consistent test result payload",
+                    "actual": stdout,
+                    "passed": False,
+                }],
+                0,
+                total_cases,
+                False,
+            )
+
+    passed_cases = sum(1 for item in parsed if item.get("passed") is True)
+    all_passed = passed_cases == total_cases
+    return parsed, passed_cases, total_cases, all_passed
+
 
 def build_harness(user_code: str, language: str, test_cases: list) -> str:
     lang = language.lower()
@@ -1699,7 +1788,7 @@ def execute_code_locally(language: str, code: str, stdin: str = "") -> dict:
             }
         }
 
-def execute_code_via_judge0(language: str, code: str, stdin: str = "") -> Optional[dict]:
+def execute_code_via_judge0(language: str, code: str, stdin: str = "", *, assessment: bool = False) -> Optional[dict]:
     import requests
     import base64
     import os
@@ -1725,7 +1814,7 @@ def execute_code_via_judge0(language: str, code: str, stdin: str = "") -> Option
     api_key = judge0_api_key
 
     # In production or cloud deployments (like Render), fallback to verified RapidAPI Judge0
-    if not url or "nginx" in url or "localhost" in url:
+    if not url or (not assessment and ("nginx" in url or "localhost" in url)):
         url = DEFAULT_JUDGE0_URL
     if not api_key:
         logger.error("[JUDGE0] JUDGE0_API_KEY is not configured; refusing unauthenticated execution")
@@ -1741,6 +1830,8 @@ def execute_code_via_judge0(language: str, code: str, stdin: str = "") -> Option
             "language_id": lang_id,
             "stdin": stdin_b64
         }
+        if assessment:
+            payload.update(enable_network=False, cpu_time_limit=3, wall_time_limit=5, max_file_size=128)
 
         is_rapidapi = not url or "rapidapi.com" in url
         if is_rapidapi:
@@ -1754,9 +1845,12 @@ def execute_code_via_judge0(language: str, code: str, stdin: str = "") -> Option
             if api_key:
                 headers["X-Auth-Token"] = api_key
 
-        resp = requests.post(endpoint, json=payload, headers=headers, timeout=25)
+        resp = requests.post(endpoint, json=payload, headers=headers, timeout=10 if assessment else 25)
         if resp.status_code in [200, 201]:
             data = resp.json()
+            status_id = (data.get("status") or {}).get("id", None if assessment else 3)
+            if assessment and status_id not in range(3, 13) and status_id != 14:
+                return None
             stdout = ""
             if data.get("stdout"):
                 stdout = base64.b64decode(data["stdout"].encode("utf-8")).decode("utf-8", errors="replace")
@@ -1767,7 +1861,6 @@ def execute_code_via_judge0(language: str, code: str, stdin: str = "") -> Option
             if data.get("compile_output"):
                 stderr += "\n" + base64.b64decode(data["compile_output"].encode("utf-8")).decode("utf-8", errors="replace")
 
-            status_id = data.get("status", {}).get("id", 3)
             exit_code = 0 if status_id == 3 else 1
 
             if status_id == 5:
@@ -1778,11 +1871,12 @@ def execute_code_via_judge0(language: str, code: str, stdin: str = "") -> Option
                 "run": {
                     "stdout": stdout,
                     "stderr": stderr.strip(),
-                    "code": exit_code
+                    "code": exit_code,
+                    **({"status_id": status_id} if assessment else {}),
                 }
             }
         else:
-            logger.info(f"[JUDGE0] API call returned status {resp.status_code}: {resp.text[:200]}")
+            logger.info("[JUDGE0] API call returned status %s", resp.status_code)
             return None
     except Exception as e:
         logger.error("[JUDGE0] Exception occurred: %s", e)
@@ -2162,20 +2256,12 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
             "results": [{"testcase": "Compilation/Runtime check", "expected": "Clean execution", "actual": error_msg, "passed": False}]
         }
         
-    try:
-        results = json.loads(stdout)
-        all_passed = all(r.get("passed", False) for r in results)
-        return {
-            "status": "success",
-            "passed": all_passed,
-            "results": results
-        }
-    except Exception as e:
-        return {
-            "status": "failed",
-            "passed": False,
-            "results": [{"testcase": "Output", "expected": "JSON-formatted test results", "actual": stdout if stdout else "Executed successfully, but no valid test case markers found.", "passed": False}]
-        }
+    results, _, _, all_passed = _evaluate_harness_results(stdout, test_cases)
+    return {
+        "status": "success" if all_passed else "failed",
+        "passed": all_passed,
+        "results": results,
+    }
 
 @app.post("/api/code/submit", dependencies=[Depends(verify_api_key)])
 @limiter.limit("3/minute")
@@ -2322,13 +2408,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         stderr = str(run_data.get("stderr", "") or "").strip()
         code = run_data.get("code", 0)
         if code == 0 and not stderr:
-            try:
-                results = json.loads(stdout)
-                passed_cases = sum(1 for r in results if r.get("passed", False))
-                total_cases = len(results)
-            except Exception:
-                passed_cases = 1
-                total_cases = 1
+            _, passed_cases, total_cases, _ = _evaluate_harness_results(stdout, test_cases)
                 
     review = await generate_code_review(code_req.problemId, code_req.code, code_req.language, passed_cases, total_cases)
     

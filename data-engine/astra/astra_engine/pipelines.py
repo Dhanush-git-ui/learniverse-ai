@@ -6,14 +6,14 @@ import logging
 import uuid
 from typing import Any
 
-from client import (
+from astra_engine.client import (
     AstraAPIError,
     AstraCommercialClient,
     DatasetName,
     GracefulShutdownRequested,
 )
-from database import StagingDatabase, utc_now_iso
-from models import (
+from astra_engine.database import StagingDatabase, utc_now_iso
+from astra_engine.models import (
     CommercialQueryFilters,
     ComplianceViolationError,
     NormalizedHiringGuide,

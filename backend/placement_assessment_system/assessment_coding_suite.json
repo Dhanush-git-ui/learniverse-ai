@@ -1,0 +1,32 @@
+[
+  {
+    "id": "placement-coding-longest-rise",
+    "category": "Coding",
+    "question_type": "coding",
+    "topic": "Arrays",
+    "difficulty": "Easy",
+    "marks": 10,
+    "question": "### Longest Rise\n\nFind the length of the longest contiguous run in which each value is strictly larger than the previous value. Equal values break a run.\n\n### Input Format\n\nThe first line contains an integer N (1 to 100,000). The second line contains N space-separated integers between -1,000,000,000 and 1,000,000,000.\n\n### Output Format\n\nPrint the length of the longest strictly increasing run.",
+    "examples": [{"input": "6\n3 4 8 1 2 2\n", "output": "3"}]
+  },
+  {
+    "id": "placement-coding-balanced-handoff",
+    "category": "Coding",
+    "question_type": "coding",
+    "topic": "Prefix Sums",
+    "difficulty": "Medium",
+    "marks": 10,
+    "question": "### Balanced Handoff\n\nSplit a list of work estimates into two nonempty contiguous parts. Estimates can be negative when a task frees capacity. Count the cut positions for which both parts have the same sum.\n\n### Input Format\n\nThe first line contains N (2 to 100,000). The second line contains N space-separated integers between -1,000,000,000 and 1,000,000,000.\n\n### Output Format\n\nPrint the number of valid cut positions.",
+    "examples": [{"input": "5\n2 0 0 1 1\n", "output": "3"}]
+  },
+  {
+    "id": "placement-coding-busy-minute",
+    "category": "Coding",
+    "question_type": "coding",
+    "topic": "Intervals",
+    "difficulty": "Medium",
+    "marks": 10,
+    "question": "### Busiest Minute\n\nGiven N jobs with start and end times, find the maximum number of jobs running at once. A job runs at its start time and has finished at its end time.\n\n### Input Format\n\nThe first line contains N (1 to 100,000). Each of the next N lines contains two integers S and E with 0 ≤ S < E ≤ 1,000,000,000. The intervals may be in any order.\n\n### Output Format\n\nPrint the maximum number of concurrent jobs.",
+    "examples": [{"input": "4\n1 5\n3 6\n5 7\n4 8\n", "output": "3"}]
+  }
+]

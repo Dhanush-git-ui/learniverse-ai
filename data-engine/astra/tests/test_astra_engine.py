@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from client import (
+from astra_engine.client import (
     AstraAuthError,
     AstraBadRequestError,
     AstraCommercialClient,
@@ -15,20 +15,20 @@ from client import (
     AstraOutcomeUnconfirmedError,
     AstraServiceUnavailableError,
 )
-from config import AstraConfig, CommercialPricing, ProductionPermissionError
-from cost_estimator import estimate_production_costs
-from database import DEFAULT_PERMISSIONS, StagingDatabase, SyncOverlapError
+from astra_engine.config import AstraConfig, CommercialPricing, ProductionPermissionError
+from astra_engine.cost_estimator import estimate_production_costs
+from astra_engine.database import DEFAULT_PERMISSIONS, StagingDatabase, SyncOverlapError
 import main as cli_main
-from models import (
+from astra_engine.models import (
     CommercialDeliveryRequest,
     CommercialQueryFilters,
     ComplianceViolationError,
     NormalizedOpening,
     assert_no_pii_payload,
 )
-from pipelines import run_discovery, run_hiring_sync, run_jobs_sync, run_study_import
-from scheduler import AstraSyncScheduler
-from synthetic_dev_server import SyntheticAstraTransport
+from astra_engine.pipelines import run_discovery, run_hiring_sync, run_jobs_sync, run_study_import
+from astra_engine.scheduler import AstraSyncScheduler
+from astra_engine.synthetic_dev_server import SyntheticAstraTransport
 
 
 def _make_dev_config(tmp_path: Path, *, key: str = "astra_dev_pytest_001") -> AstraConfig:

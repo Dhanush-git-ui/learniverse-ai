@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
 import sqlite3
+from threading import Event
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -10,7 +11,7 @@ import pytest
 
 from app import app
 from auth import create_access_token
-from placement_assessment_system import api
+from placement_assessment_system import api, coding_grader
 
 
 ROLL = "RECOVERY001"
@@ -45,6 +46,9 @@ def assessment(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "DB_URL", None)
     monkeypatch.setattr(api, "_get_roster", lambda: [])
     monkeypatch.setattr(api, "_get_all_questions_cached", lambda _: [QUESTION, CODING_QUESTION])
+    monkeypatch.setattr(coding_grader, "sample_assessment_coding_questions", lambda: [{**CODING_QUESTION, "test_cases": [
+        {"stdin": "hidden one", "expected": "11"}, {"stdin": "hidden two", "expected": "22"},
+    ], "examples": [{"input": "public sample", "output": "99"}]}])
     monkeypatch.setattr(api, "_save_submission_file_backup", lambda _: None)
     monkeypatch.setattr("cdc_integration.save_to_bulk_test_table", lambda *args, **kwargs: True)
     monkeypatch.setattr("cdc_integration.dispatch_to_cdc_hitam_sync", lambda _: None)
@@ -80,6 +84,7 @@ def test_attempt_start_and_draft_recovery_survive_retries(assessment):
     assert first["questions"] == second["questions"]
     assert "correct_option" not in first["questions"][0]
     assert {"hint", "solution", "hidden_tests"}.isdisjoint(first["questions"][1])
+    assert "test_cases" not in first["questions"][1]
     assert first["deadline_at"] == second["deadline_at"]
     assert datetime.fromisoformat(first["deadline_at"]) > datetime.fromisoformat(first["server_time"])
     assert start(client, attempt_id)["deadline_at"] == first["deadline_at"]
@@ -190,3 +195,108 @@ def test_active_attempt_is_bound_to_one_tab_and_events_can_retry(assessment):
                 test_id=attempt["test_id"], violations=0).status_code == 200
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT violations_count FROM test_candidate_sessions").fetchone() == (2,)
+
+
+def test_coding_uses_frozen_hidden_cases_and_the_latest_graded_source(assessment, monkeypatch):
+    client, path = assessment
+    received = []
+
+    def run(_code, _language, stdin):
+        received.append(stdin)
+        return {"status_id": 3, "code": 0, "stdout": "99" if stdin == "public sample" else "11"}
+
+    monkeypatch.setattr(coding_grader, "run_case", run)
+    attempt = start(client)
+    args = {"attempt_id": attempt["attempt_id"], "question_id": CODING_QUESTION["id"],
+            "code": "print(11)", "language": "python"}
+    assert post(client, "grade-code", **args, proctor_token=str(uuid4())).status_code == 403
+    samples = post(client, "run-code", **args)
+    assert samples.json() == {"results": [{"input": "public sample", "expected": "99", "actual": "99", "passed": True}]}
+    assert received == ["public sample"]
+    assert post(client, "grade-code", **args).json() == {"status": "graded"}
+    assert post(client, "grade-code", **args).json() == {"status": "graded"}
+    assert received == ["public sample", "hidden one", "hidden two"]
+    snapshot = post(client, "resume", attempt_id=args["attempt_id"], user_id=ROLL).json()
+    assert snapshot["graded_coding"] == {args["question_id"]: {"code": "print(11)", "language": "python"}}
+
+    def offline(*_):
+        raise coding_grader.GraderUnavailable
+
+    monkeypatch.setattr(coding_grader, "run_case", offline)
+    assert post(client, "grade-code", **{**args, "code": "print(22)"}).status_code == 503
+    submitted = post(client, "submit", attempt_id=args["attempt_id"], coding_submissions={
+        args["question_id"]: {"code": "print(22)", "language": "python", "passed_cases": 99, "total_cases": 99},
+    })
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["score"]["coding"] == 1
+    assert submitted.json()["report"] == []
+    with sqlite3.connect(path) as conn:
+        result = json.loads(conn.execute("SELECT response_payload FROM fixly_test_submissions").fetchone()[0])
+    coding = result["report"][1]["coding_details"]
+    assert (coding["user_code"], coding["unsubmitted_draft"]) == ("print(11)", "print(22)")
+    assert (coding["passed_cases"], coding["total_cases"]) == (1, 2)
+
+
+def test_grade_requested_before_deadline_survives_expiry(assessment, monkeypatch):
+    client, path = assessment
+    attempt_id = start(client)["attempt_id"]
+    started = Event()
+    continue_grading = Event()
+
+    def grade(*_):
+        started.set()
+        assert continue_grading.wait(10)
+        return 2, 2
+
+    monkeypatch.setattr(coding_grader, "grade_code", grade)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(post, client, "grade-code", attempt_id=attempt_id,
+                                 question_id=CODING_QUESTION["id"], code="print(11)", language="python")
+        try:
+            assert started.wait(10)
+            with sqlite3.connect(path) as conn:
+                conn.execute("UPDATE test_sessions SET deadline_at = ? WHERE session_id = ?",
+                             ("2000-01-01T00:00:00+00:00", attempt_id))
+            assert post(client, "submit", attempt_id=attempt_id).status_code == 409
+        finally:
+            continue_grading.set()
+        assert future.result(timeout=10).status_code == 200
+    result = post(client, "submit", attempt_id=attempt_id).json()
+    assert result["assessment_status"] == "auto_submitted"
+    assert result["score"]["coding"] == 2
+
+
+def test_sampled_coding_cases_match_independent_reference():
+    from itertools import groupby
+    from unittest.mock import patch
+
+    catalog = coding_grader.assessment_coding_questions()
+    with patch.object(coding_grader, "assessment_coding_questions", return_value=catalog[:2]):
+        first = coding_grader.sample_assessment_coding_questions()
+        second = coding_grader.sample_assessment_coding_questions()
+    with patch.object(coding_grader, "assessment_coding_questions", return_value=catalog[1:]):
+        third = coding_grader.sample_assessment_coding_questions()
+    assert {q["id"]: q["test_cases"] for q in first} != {q["id"]: q["test_cases"] for q in second}
+
+    for question in first + third:
+        for case in question["test_cases"] + [
+            {"stdin": example["input"], "expected": example["output"]} for example in question["examples"]
+        ]:
+            count, *data = map(int, case["stdin"].split())
+            if question["topic"] == "Arrays":
+                assert len(data) == count
+                cuts = [0, *(i for i in range(1, count) if data[i] <= data[i - 1]), count]
+                expected = max(end - start for start, end in zip(cuts, cuts[1:]))
+            elif question["topic"] == "Prefix Sums":
+                assert len(data) == count
+                expected = sum(sum(data[:cut]) == sum(data[cut:]) for cut in range(1, count))
+            else:
+                jobs = list(zip(data[::2], data[1::2]))
+                assert len(jobs) == count
+                assert all(0 <= start < end <= 1_000_000_000 for start, end in jobs)
+                events = sorted([(start, 1) for start, _ in jobs] + [(end, -1) for _, end in jobs])
+                active = expected = 0
+                for _, changes in groupby(events, key=lambda event: event[0]):
+                    active += sum(delta for _, delta in changes)
+                    expected = max(expected, active)
+            assert case["expected"] == str(expected)

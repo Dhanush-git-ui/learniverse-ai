@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from config import CommercialPricing
-from database import StagingDatabase
+from astra_engine.config import CommercialPricing
+from astra_engine.database import StagingDatabase
 
 # Verified Phase 1 consumer website sidebar counts (NOT guaranteed 1:1 Commercial API counts)
 PHASE1_CONSUMER_PROXIES = {

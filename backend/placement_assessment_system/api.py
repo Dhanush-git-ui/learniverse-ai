@@ -10,13 +10,15 @@ import uuid
 import sqlite3
 import threading
 import time as _time
+from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, Response, BackgroundTasks, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Literal, Optional, Any
 from config import settings
+from placement_assessment_system import coding_grader
 from decimal import Decimal
 from difflib import SequenceMatcher
 
@@ -61,11 +63,13 @@ def _make_json_serializable(obj):
     return obj
 
 
-def _score_coding_submission(submission: dict):
-    """Return no authoritative score until coding results are produced by a server grader."""
-    code = submission.get("code", "") if isinstance(submission, dict) else ""
+def _score_coding_submission(submission, grade=None, marks=0):
+    code = grade["code"] if grade else submission.get("code", "")
     attempted = bool(isinstance(code, str) and code.strip())
-    return attempted, 0, 0, False, 0.0
+    passed = grade["passed_cases"] if grade else 0
+    total = grade["total_cases"] if grade else 0
+    awarded = round(float(marks) * passed / total, 2) if total else 0.0
+    return attempted, passed, total, total > 0 and passed == total, awarded
 
 
 def _score_scenario_submission(answer: Any, question: dict):
@@ -563,6 +567,7 @@ def _init_sqlite_db():
             "deadline_at": "TIMESTAMP",
             "draft_revision": "INTEGER NOT NULL DEFAULT 0",
             "proctor_token_hash": "TEXT",
+            "coding_grading": "TEXT NOT NULL DEFAULT '{}'",
         }),
         ("fixly_test_submissions", {"response_payload": "TEXT"}),
     ):
@@ -1185,6 +1190,8 @@ def _sanitize_questions_for_candidate(questions: List[Dict]) -> List[Dict]:
     sanitized = []
     for q in questions:
         public = {key: value for key, value in q.items() if key in visible_fields}
+        if public.get("category") == "Coding" or public.get("question_type") == "coding":
+            public["server_graded"] = bool(coding_grader.coding_cases(q))
         if isinstance(q.get("examples"), list):
             public["examples"] = [
                 {key: example[key] for key in ("input", "output", "expected", "explanation") if key in example}
@@ -1253,6 +1260,12 @@ class SubmitAttemptRequest(ProctoredAttemptRequest):
     attempt_id: str = Field(..., max_length=100)
     answers: Dict = Field(default_factory=dict)
     coding_submissions: Dict = Field(default_factory=dict)
+
+class GradeCodeRequest(ProctoredAttemptRequest):
+    attempt_id: str = Field(..., max_length=100)
+    question_id: str = Field(..., max_length=100)
+    code: str = Field(..., min_length=1, max_length=coding_grader.MAX_CODE_LENGTH)
+    language: Literal["python", "javascript", "cpp", "java"]
 
 class CandidateFeedbackRequest(BaseModel):
     attempt_id: Optional[str] = Field(None, max_length=100)
@@ -1372,7 +1385,6 @@ def _saved_result(db, session):
 
 def expire_scheduled_attempts(batch_size: int = 20) -> int:
     """Finalize saved drafts even when the candidate's browser is offline."""
-    from contextlib import contextmanager
     from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
 
     count = 0
@@ -1400,6 +1412,19 @@ def _draft_submission(session):
         answers=session.get("answers") or {},
         coding_submissions=session.get("coding_submissions") or {},
     )
+
+def _active_coding_grade(grading):
+    pending = grading.get("pending")
+    if pending and _as_utc(pending["expires_at"]) > datetime.now(timezone.utc):
+        return pending
+    return None
+
+
+def _candidate_coding_receipts(grading):
+    return {
+        question_id: {"code": grade["code"], "language": grade["language"]}
+        for question_id, grade in grading.get("grades", {}).items()
+    }
 
 
 def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind_legacy=False):
@@ -1437,6 +1462,7 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
         "role": "Campus Placement Assessment",
         "saved_answers": session.get("answers") or {},
         "saved_coding_submissions": session.get("coding_submissions") or {},
+        "graded_coding": _candidate_coding_receipts(session.get("coding_grading") or {}),
         "draft_revision": session.get("draft_revision") or 0,
         "violation_count": len(session.get("suspicious_events") or []),
     }
@@ -1584,8 +1610,9 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
             for category in ("Aptitude", "Verbal", "Computer_Fundamentals")
             for question in _sample_questions_by_difficulty(pool, category, 20)
         ]
-        coding_questions = [question for question in pool if question.get("category") == "Coding"]
-        questions.extend(random.sample(coding_questions, min(len(coding_questions), 2)))
+        if not questions:
+            raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
+        questions.extend(coding_grader.sample_assessment_coding_questions())
         assessment_duration = settings.ASSESSMENT_MAX_DURATION_SECONDS
     if not questions:
         raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
@@ -1726,6 +1753,109 @@ def auto_save(req: AutoSaveRequest, current_user: User = Depends(get_current_use
     return {"status": "saved", "draft_revision": revision + 1}
 
 
+def _coding_question(db, req, current_user):
+    if not req.code.strip():
+        raise HTTPException(422, "Enter code before submitting.")
+    session = _find_assessment_session(db, attempt_id=req.attempt_id)
+    if not session:
+        raise HTTPException(404, "Assessment session not found.")
+    _assert_session_owner(current_user, session)
+    _check_proctor_token(session, req.proctor_token)
+    if session["status"] != "started" or datetime.now(timezone.utc) >= _attempt_deadline(session):
+        raise HTTPException(409, "The assessment is closed to new code submissions.")
+    question = next((question for question in session.get("questions") or []
+                     if str(question.get("id")) == req.question_id and question.get("category") == "Coding"), None)
+    if question is None:
+        raise HTTPException(404, "Coding question not found in this assessment.")
+    return session, question
+
+
+@router.post("/run-code")
+def run_assessment_samples(req: GradeCodeRequest, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        _, question = _coding_question(db, req, current_user)
+        examples = question.get("examples") or []
+    if not coding_grader.coding_cases(question):
+        raise HTTPException(422, "Sample execution is unavailable for this coding question.")
+    if not coding_grader.grading_slots.acquire(blocking=False):
+        raise HTTPException(429, "The code runner is busy. Retry shortly.")
+    try:
+        results = []
+        for example in examples:
+            run = coding_grader.run_case(req.code, req.language, example["input"])
+            output = run["stdout"] if run["code"] == 0 else run["stderr"]
+            results.append({
+                "input": example["input"],
+                "expected": example["output"],
+                "actual": output,
+                "passed": run["code"] == 0 and coding_grader.compare_output(example["output"], output),
+            })
+        return {"results": results}
+    except coding_grader.GraderUnavailable:
+        raise HTTPException(503, "The code runner is temporarily unavailable.") from None
+    finally:
+        coding_grader.grading_slots.release()
+
+
+@router.post("/grade-code")
+def grade_assessment_code(req: GradeCodeRequest, current_user: User = Depends(get_current_user)):
+    attempt_id = req.attempt_id
+    receipt = {"code": req.code, "language": req.language}
+    with contextmanager(get_db_cursor)() as db:
+        _lock_sqlite_writes(db)
+        session, question = _coding_question(db, req, current_user)
+        cases = coding_grader.coding_cases(question)
+        if not cases:
+            raise HTTPException(422, "This coding question is reviewed by the placement team.")
+        grading = session.get("coding_grading") or {}
+        if _active_coding_grade(grading):
+            raise HTTPException(409, "A code submission is already being graded. Wait and retry.")
+        previous = grading.get("grades", {}).get(req.question_id, {})
+        if all(previous.get(key) == value for key, value in receipt.items()):
+            return {"status": "graded"}
+        if previous.get("submissions", 0) >= coding_grader.MAX_SUBMISSIONS_PER_QUESTION:
+            raise HTTPException(429, "The coding submission limit for this question has been reached.")
+        if not coding_grader.grading_slots.acquire(blocking=False):
+            raise HTTPException(429, "The code grader is busy. Retry shortly.")
+
+        request_id = str(uuid.uuid4())
+        grading["pending"] = {
+            "request_id": request_id,
+            "question_id": req.question_id,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(seconds=coding_grader.GRADING_LEASE_SECONDS)).isoformat(),
+        }
+        try:
+            db.execute("UPDATE test_sessions SET coding_grading = %s WHERE session_id = %s", (grading, attempt_id))
+            db.commit()
+        except BaseException:
+            coding_grader.grading_slots.release()
+            raise
+
+    try:
+        passed, total = coding_grader.grade_code(req.code, req.language, cases)
+        grade = {**receipt, "passed_cases": passed, "total_cases": total, "submissions": previous.get("submissions", 0) + 1}
+    except coding_grader.GraderUnavailable:
+        grade = None
+    finally:
+        coding_grader.grading_slots.release()
+
+    with contextmanager(get_db_cursor)() as db:
+        _lock_sqlite_writes(db)
+        session = _find_assessment_session(db, attempt_id=attempt_id)
+        grading = (session or {}).get("coding_grading") or {}
+        pending = grading.get("pending", {})
+        if not session or session["status"] != "started" or pending.get("request_id") != request_id:
+            raise HTTPException(409, "The code submission is no longer active.")
+        del grading["pending"]
+        if grade is not None:
+            grading.setdefault("grades", {})[req.question_id] = grade
+        db.execute("UPDATE test_sessions SET coding_grading = %s WHERE session_id = %s", (grading, attempt_id))
+        db.commit()
+    if grade is None:
+        raise HTTPException(503, "The code grader is temporarily unavailable. Your previous graded version is still saved.")
+    return {"status": "graded"}
+
+
 @router.post("/submit")
 def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
     _lock_sqlite_writes(db)
@@ -1746,6 +1876,9 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
 
 
 def _finalize_assessment(db, session, req, background_tasks, final_status):
+    grading = session.get("coding_grading") or {}
+    if final_status != "disqualified" and _active_coding_grade(grading):
+        raise HTTPException(409, "Code grading is still in progress. Please wait before submitting.")
     db.execute(
         "UPDATE test_sessions SET status = 'submitting' WHERE session_id = %s AND status = 'started'",
         (str(session["session_id"]),),
@@ -1760,6 +1893,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
 
     detailed_report = []
     response_rows = []
+    coding_grades = grading.get("grades", {})
 
     for q_id, q_meta in report_questions.items():
         sec = q_meta.get("category", "Aptitude")
@@ -1782,11 +1916,13 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             sub_coding = sub_coding if isinstance(sub_coding, dict) else {}
             if isinstance(user_ans, str) and q_id in req.answers:
                 sub_coding = {**sub_coding, "code": user_ans}
-            user_code = sub_coding.get("code") or ""
-            # Browser-provided test counts/verdicts are not trustworthy. Until a
-            # server-side grader is integrated, code is retained for review but
-            # cannot influence the authoritative score.
-            is_attempted, passed, total, is_correct, marks_awarded = _score_coding_submission(sub_coding)
+            draft_code = sub_coding.get("code")
+            draft_code = draft_code if isinstance(draft_code, str) else ""
+            grade = coding_grades.get(q_id)
+            user_code = grade["code"] if grade else draft_code
+            is_attempted, passed, total, is_correct, marks_awarded = _score_coding_submission(
+                sub_coding, grade, q_meta.get("marks", 1),
+            )
             
             try:
                 sols = json.loads(q_meta["answer"]) if isinstance(q_meta.get("answer"), str) else (q_meta.get("answer") or {})
@@ -1816,7 +1952,9 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
 
             coding_meta = {
                 "user_code": user_code,
-                "language": sub_coding.get("language"),
+                "language": grade["language"] if grade else sub_coding.get("language"),
+                "grading_status": "graded" if grade else "unsubmitted" if coding_grader.coding_cases(q_meta) else "manual_review",
+                **({"unsubmitted_draft": draft_code} if grade and draft_code != user_code and draft_code.strip() else {}),
                 "optimal_code": sols.get("optimal_code", ""),
                 "brute_code": sols.get("brute_code", ""),
                 "time_complexity": sols.get("time_complexity", "O(N)"),
@@ -2103,6 +2241,19 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
         # submission record atomically before writing backups or dispatching CDC.
         db.commit()
         background_tasks.add_task(_save_submission_file_backup, sub_record)
+        if coding_grades and final_status != "disqualified":
+            from analytics_service import log_coding_submission
+
+            for question_id, grade in coding_grades.items():
+                question = report_questions[question_id]
+                passed, total = grade["passed_cases"], grade["total_cases"]
+                title = (question.get("question") or question_id).partition("\n")[0].removeprefix("### ")
+                background_tasks.add_task(
+                    log_coding_submission, session["student_roll_number"], question_id,
+                    title[:300], "placement-assessment",
+                    grade["language"], grade["code"], "submit",
+                    "accepted" if passed == total else "wrong answer", passed, total,
+                )
         try:
             from cdc_integration import save_to_bulk_test_table
             background_tasks.add_task(save_to_bulk_test_table, sub_record)

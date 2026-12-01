@@ -10,18 +10,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from client import AstraCommercialClient
-from config import AstraConfig, ProductionPermissionError
-from cost_estimator import estimate_production_costs
-from database import StagingDatabase
-from models import CommercialQueryFilters
-from pipelines import (
+from astra_engine.client import AstraCommercialClient
+from astra_engine.config import AstraConfig, ProductionPermissionError
+from astra_engine.cost_estimator import estimate_production_costs
+from astra_engine.database import StagingDatabase
+from astra_engine.models import CommercialQueryFilters
+from astra_engine.pipelines import (
     run_discovery,
     run_hiring_sync,
     run_jobs_sync,
     run_study_import,
 )
-from scheduler import AstraSyncScheduler
+from astra_engine.scheduler import AstraSyncScheduler
 
 
 def _configure_logging(verbose: bool = False) -> None:

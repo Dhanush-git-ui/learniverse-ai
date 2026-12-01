@@ -24,12 +24,10 @@ const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
 };
 
 type CodingSubmissions = Record<string, {
-  passed_cases: number;
-  total_cases: number;
-  runtime?: string;
   code?: string;
   language?: string;
 }>;
+type GradedCoding = Record<string, { code: string; language: string }>;
 
 interface AssessmentDraft {
   answers: Record<string, string>;
@@ -55,6 +53,7 @@ interface ActiveAttempt {
   role: string;
   saved_answers: AssessmentDraft['answers'];
   saved_coding_submissions: CodingSubmissions;
+  graded_coding?: GradedCoding;
   draft_revision: number;
   violation_count: number;
 }
@@ -90,6 +89,7 @@ interface Question {
   diagram_url?: string;
   image_url?: string;
   question_type?: string;
+  server_graded?: boolean;
 }
 
 // ─── Chart auto-generation helpers ────────────────────────────────────────────
@@ -254,6 +254,9 @@ const getParamsFromExample = (inputStr: string): string[] => {
 
 // Helper to generate default templates
 const getDefaultCodeTemplate = (q: Question, lang: string): string => {
+  if (q.server_graded) {
+    return `${lang === 'python' ? '#' : '//'} Read from standard input and print your answer.\n`;
+  }
   const params = getParamsFromExample(q.examples?.[0]?.input || '');
   const paramStr = params.join(', ');
   const title = q.topic || 'Solution';
@@ -329,8 +332,8 @@ export default function PlacementAssessment() {
   const [compilationResult, setCompilationResult] = useState<any>(null);
   const [runningCode, setRunningCode] = useState<boolean>(false);
   const [submittingCode, setSubmittingCode] = useState<boolean>(false);
-  // Per-question coding submission results (passed_cases / total_cases)
   const [codingSubmissions, setCodingSubmissions] = useState<CodingSubmissions>({});
+  const [gradedCoding, setGradedCoding] = useState<GradedCoding>({});
   
   // Final Results
   const [resultsData, setResultsData] = useState<any>(null);
@@ -411,6 +414,12 @@ export default function PlacementAssessment() {
   const activeCat = availableCategories.includes(activeSection as any) ? activeSection : (availableCategories[0] || 'DevOps');
   const activeQs = questions.filter(q => q.category === activeCat);
   const currentQuestion = activeQs[currentIdx] || activeQs[0] || questions[0];
+  const codingReceipt = currentQuestion ? gradedCoding[currentQuestion.id] : undefined;
+  const hasGradedCoding = questions.some(question => question.server_graded);
+  const answeredCount = questions.filter(question => question.server_graded
+    ? Boolean(gradedCoding[question.id])
+    : Boolean(answers[question.id]?.trim())
+  ).length;
   const aptitudeQs = questions.filter(q => q.category === 'Aptitude');
   const verbalQs = questions.filter(q => q.category === 'Verbal');
   const compQs = questions.filter(q => q.category === 'Computer_Fundamentals');
@@ -780,7 +789,7 @@ export default function PlacementAssessment() {
   };
 
   // Live Monitor State
-  const [activeMonitorTestId, setActiveMonitorTestId] = useState<string>(monitorLinkId || 'test_techhash_fall_2026');
+  const [activeMonitorTestId, setActiveMonitorTestId] = useState<string>(monitorLinkId || '');
   const [monitorResponse, setLiveMonitorData] = useState<any>(null);
   const [unavailableMonitor, setUnavailableMonitor] = useState<string | null>(null);
   const liveMonitorUnavailable = unavailableMonitor === activeMonitorTestId;
@@ -861,6 +870,14 @@ export default function PlacementAssessment() {
       if (res.ok) {
         const data = await res.json();
         setCatalogData(data);
+        const firstAvailableDriveId =
+          data?.ongoing_tests?.[0]?.id ||
+          data?.upcoming_tests?.[0]?.id ||
+          data?.past_tests?.[0]?.id ||
+          '';
+        if (firstAvailableDriveId) {
+          setActiveMonitorTestId(current => current || firstAvailableDriveId);
+        }
         setDbConnected(true);
         setLastSyncTime(new Date().toLocaleTimeString());
       } else {
@@ -1154,7 +1171,7 @@ export default function PlacementAssessment() {
         setIsWsConnected(false);
         fallbackPoll = setInterval(() => fetchLiveMonitor(activeMonitorTestId, true), 3000);
       }
-    } else {
+    } else if (activeMonitorTestId) {
       fetchLiveMonitor(activeMonitorTestId, true);
     }
 
@@ -1371,7 +1388,14 @@ export default function PlacementAssessment() {
 
   // Sync editor template on question or language change
   useEffect(() => {
-    if (step === 'test' && currentQuestion && currentQuestion.category === 'Coding') {
+    if (step === 'test' && currentQuestion?.category === 'Coding') {
+      setSelectedLang(codingRef.current[currentQuestion.id]?.language || 'python');
+      setCompilationResult(null);
+    }
+  }, [currentQuestion?.id, step]);
+
+  useEffect(() => {
+    if (step === 'test' && currentQuestion?.category === 'Coding' && !currentQuestion.server_graded) {
       const currentCode = answers[currentQuestion.id] || '';
       // Check if currentCode is empty or matches a default template for any language
       const isDefault = !currentCode.trim() || 
@@ -1484,6 +1508,7 @@ export default function PlacementAssessment() {
     setQuestions(snapshot.questions);
     setAnswers(draft.answers);
     setCodingSubmissions(draft.coding_submissions);
+    setGradedCoding(snapshot.graded_coding || {});
     const savedLanguage = Object.values(draft.coding_submissions).find(item => item.language)?.language;
     if (savedLanguage) setSelectedLang(savedLanguage);
     setAssignedRole(snapshot.role);
@@ -1551,6 +1576,7 @@ export default function PlacementAssessment() {
     if (data.result) {
       showAssessmentResult(data.result);
     } else if (data.has_active_session) {
+      setGradedCoding(data.graded_coding || {});
       if (data.draft_revision > draftRevisionRef.current) {
         applyAttempt(data, false);
         setDraftMessage('A newer server draft was restored. Review your answers before continuing.');
@@ -1603,7 +1629,8 @@ export default function PlacementAssessment() {
 
   async function submitAssessment(deadlineReached = timeExpired) {
     const id = attemptIdRef.current;
-    if (!id || isSubmittingRef.current || resultReceivedRef.current || (pausedRef.current && !deadlineReached)) return;
+    if (!id || isSubmittingRef.current || resultReceivedRef.current
+      || (!deadlineReached && (pausedRef.current || submittingCode))) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setShowSubmitModal(false);
@@ -1625,8 +1652,6 @@ export default function PlacementAssessment() {
           const previous = coding[question.id];
           coding[question.id] = {
             ...previous,
-            passed_cases: previous?.passed_cases ?? 0,
-            total_cases: previous?.total_cases ?? 0,
             code: draftAnswers[question.id] ?? previous?.code ?? '',
             language: previous?.language || languageRef.current,
           };
@@ -2035,13 +2060,34 @@ export default function PlacementAssessment() {
     return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Coding execution
+  async function requestAssessmentCode(route: 'run-code' | 'grade-code', questionId: string, code: string, language: string) {
+    const response = await fetch(`/api/assessment/${route}`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      signal: AbortSignal.timeout(route === 'grade-code' ? 85000 : 20000),
+      body: JSON.stringify({
+        attempt_id: attemptIdRef.current,
+        question_id: questionId,
+        code,
+        language,
+        proctor_token: proctorTokenRef.current,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The code request could not be completed.');
+    return data;
+  }
+
   const handleRunCode = async () => {
     if (!currentQuestion) return;
     setRunningCode(true);
     setCompilationResult(null);
     try {
       const userCode = answers[currentQuestion.id] || '';
+      if (currentQuestion.server_graded) {
+        setCompilationResult(await requestAssessmentCode('run-code', currentQuestion.id, userCode, selectedLang));
+        return;
+      }
       // Retrieve correct examples from question, fallback to mock list
       const rawExamples = (currentQuestion as any).examples || [
         { input: "nums = [2,7,11,15], expected: '[0,1]'" }
@@ -2060,51 +2106,29 @@ export default function PlacementAssessment() {
     }
   };
 
-  // Submit individual coding question
   const handleSubmitCode = async () => {
-    if (!currentQuestion) return;
+    if (!currentQuestion?.server_graded || submittingCode || pausedRef.current || isSubmittingRef.current) return;
+    const { id: questionId } = currentQuestion;
+    const source = { code: answers[questionId] || '', language: selectedLang };
+    if (!source.code.trim() || source.code.trim() === getDefaultCodeTemplate(currentQuestion, selectedLang).trim()) {
+      setCompilationResult({ raw_output: 'Write your solution before submitting code.' });
+      return;
+    }
     setSubmittingCode(true);
     setCompilationResult(null);
     try {
-      const userCode = answers[currentQuestion.id] || '';
-      const rawExamples = (currentQuestion as any).examples || [];
-      const examples = rawExamples.map((ex: any) => ({
-        input: ex.input || "",
-        output: ex.expected || ex.output || ""
-      }));
-      const result = await runAndEvaluate(userCode, selectedLang, examples);
-      setCompilationResult(result);
-      // Record per-question submission for scoring
-      const passed = result.passed_cases ?? (result.results?.filter((r: any) => r.passed).length ?? 0);
-      const total  = result.total_cases  ?? (result.results?.length ?? 1);
-      setCodingSubmissions(prev => ({
-        ...prev,
-        [currentQuestion.id]: { passed_cases: passed, total_cases: total, runtime: result.runtime, code: userCode, language: selectedLang }
-      }));
-
-      // Immediately log compiler submission to analytics so it reflects on the Student Dashboard
-      const allPassed = passed >= total && total > 0;
-      fetch('/api/analytics/code-submit', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          problem_id: currentQuestion.id,
-          problem_title: (currentQuestion as any).question?.slice(0, 100) || 'Assessment Coding Challenge',
-          topic_slug: 'placement-assessment',
-          language: selectedLang,
-          code: userCode,
-          action: 'submit',
-          verdict: allPassed ? 'Accepted' : 'Wrong Answer',
-          passed: passed,
-          total: total,
-          runtime_ms: parseInt(result.runtime) || 100,
-          memory_kb: 0
-        })
-      }).catch(() => {});
-    } catch (e: any) {
-      setCompilationResult({ results: [{ actual: e.message || "Submission failed.", expected: '', input: 'Error', passed: false }] });
+      const result = await requestAssessmentCode('grade-code', questionId, source.code, source.language);
+      if (result.status !== 'graded') throw new Error('The server did not confirm the code submission.');
+      if (resultReceivedRef.current) return;
+      setGradedCoding(previous => ({ ...previous, [questionId]: source }));
+      setCompilationResult({ raw_output: 'Graded submission saved. This version counts toward your score.' });
+    } catch (error) {
+      setCompilationResult({ raw_output: error instanceof Error ? error.message : 'Code grading could not be confirmed.' });
     } finally {
       setSubmittingCode(false);
+      if (deadlineMs !== null && performance.now() >= deadlineMs && !resultReceivedRef.current) {
+        void submitAssessmentRef.current(true);
+      }
     }
   };
 
@@ -2696,7 +2720,9 @@ export default function PlacementAssessment() {
                           }}
                           className="bg-white border border-slate-300 text-xs font-bold px-3 py-2 rounded-xl text-slate-900 outline-none cursor-pointer shadow-xs"
                         >
-                          <option value="test_techhash_fall_2026">TechHash Internship Screening Drive 2026</option>
+                          {!activeMonitorTestId && (
+                            <option value="">No assessment drives available</option>
+                          )}
                           {activeMonitorTestId.startsWith('scheduled-') && (
                             <option value={activeMonitorTestId}>{liveMonitorData?.test?.test_name || 'Uploaded assessment'}</option>
                           )}
@@ -2751,12 +2777,17 @@ export default function PlacementAssessment() {
                       </div>
                     </div>
 
+                    {!activeMonitorTestId && (
+                      <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                        No assessment drive selected. Create or select a drive from Catalog to monitor candidates.
+                      </p>
+                    )}
                     {liveMonitorUnavailable && (
                       <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                         Assessment drive not found. Select a different drive.
                       </p>
                     )}
-                    <div hidden={liveMonitorUnavailable} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                    <div hidden={liveMonitorUnavailable || !activeMonitorTestId} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                       <div className="p-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between text-xs font-bold">
                         <span className="text-slate-700">Enrolled Candidates ({liveMonitorData?.metrics?.total_registered || 0})</span>
                         <div className="flex items-center gap-3">
@@ -4543,11 +4574,11 @@ export default function PlacementAssessment() {
                               <div className="space-y-1.5 pl-2 border-l border-slate-200">
                                 <p>
                                   <strong className="text-slate-600">Input:</strong>{' '}
-                                  <span className="text-slate-800">{ex.input}</span>
+                                  <span className="text-slate-800 whitespace-pre-wrap">{ex.input}</span>
                                 </p>
                                 <p>
                                   <strong className="text-slate-600">Output:</strong>{' '}
-                                  <span className="text-emerald-600 font-bold">{ex.expected || ex.output}</span>
+                                  <span className="text-emerald-600 font-bold whitespace-pre-wrap">{ex.expected ?? ex.output}</span>
                                 </p>
                                 {ex.explanation && (
                                   <p className="text-slate-500 leading-relaxed mt-1">
@@ -4574,23 +4605,31 @@ export default function PlacementAssessment() {
                           <div className="flex justify-between items-center px-4 py-2 bg-slate-800 border-b border-slate-700 flex-none">
                             <select
                               value={selectedLang}
-                              onChange={(e) => setSelectedLang(e.target.value)}
+                              onChange={(e) => {
+                                const language = e.target.value;
+                                setSelectedLang(language);
+                                setCodingSubmissions(prev => ({
+                                  ...prev, [currentQuestion.id]: { ...prev[currentQuestion.id], language },
+                                }));
+                              }}
                               className="border border-slate-700 bg-slate-900 text-slate-200 rounded-lg px-2.5 py-1 text-xs outline-none cursor-pointer"
                             >
                               <option value="python">Python 3</option>
                               <option value="javascript">JavaScript</option>
                               <option value="cpp">C++ (GCC)</option>
-                              <option value="java">Java 17</option>
+                              <option value="java">Java</option>
                             </select>
                             <div className="flex items-center gap-2">
                               <Button onClick={handleRunCode} disabled={runningCode || submittingCode} size="sm" className="bg-slate-700 hover:bg-slate-600 text-white text-xs py-1 h-8 rounded-lg transition-all active:scale-[0.98] flex items-center gap-1">
                                 <Play className="w-3 h-3" />
-                                {runningCode ? 'Running...' : 'Run Code'}
+                                {runningCode ? 'Running...' : 'Run Sample'}
                               </Button>
-                              <Button onClick={handleSubmitCode} disabled={runningCode || submittingCode} size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-1 h-8 rounded-lg transition-all active:scale-[0.98] flex items-center gap-1">
-                                <Upload className="w-3 h-3" />
-                                {submittingCode ? 'Submitting...' : 'Submit Code'}
-                              </Button>
+                              {currentQuestion.server_graded && (
+                                <Button onClick={handleSubmitCode} disabled={runningCode || submittingCode} size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-1 h-8 rounded-lg transition-all active:scale-[0.98] flex items-center gap-1">
+                                  <Upload className="w-3 h-3" />
+                                  {submittingCode ? 'Grading…' : 'Submit Code'}
+                                </Button>
+                              )}
                             </div>
                           </div>
                           <div className="flex-1 min-h-0">
@@ -4598,13 +4637,13 @@ export default function PlacementAssessment() {
                               height="100%"
                               language={selectedLang === 'cpp' ? 'cpp' : selectedLang === 'java' ? 'java' : selectedLang === 'python' ? 'python' : 'javascript'}
                               theme="vs-dark"
-                              value={answers[currentQuestion.id] || ''}
+                              value={answers[currentQuestion.id] ?? getDefaultCodeTemplate(currentQuestion, selectedLang)}
                               onChange={(val) => {
                                 const code = val || '';
                                 setAnswers(prev => ({ ...prev, [currentQuestion.id]: code }));
                                 setCodingSubmissions(prev => ({
                                   ...prev,
-                                  [currentQuestion.id]: { code, language: selectedLang, passed_cases: 0, total_cases: 0 },
+                                  [currentQuestion.id]: { code, language: selectedLang },
                                 }));
                               }}
                               options={{
@@ -4627,12 +4666,16 @@ export default function PlacementAssessment() {
                         <div className="h-full bg-slate-900 border border-slate-700 p-4 rounded-2xl overflow-y-auto font-mono text-xs flex flex-col text-slate-200">
                           <div className="flex items-center justify-between mb-2 flex-none">
                             <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Execution Output</span>
-                            {compilationResult && currentQuestion && codingSubmissions[currentQuestion.id] && (
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${codingSubmissions[currentQuestion.id].passed_cases === codingSubmissions[currentQuestion.id].total_cases ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : 'text-rose-400 bg-rose-500/10 border-rose-500/20'}`}>
-                                {codingSubmissions[currentQuestion.id].passed_cases}/{codingSubmissions[currentQuestion.id].total_cases} Passed
-                              </span>
-                            )}
                           </div>
+                          <p role="status" className="mb-2 text-slate-300">
+                            {currentQuestion.server_graded
+                              ? codingReceipt
+                                ? codingReceipt.code === answers[currentQuestion.id] && codingReceipt.language === selectedLang
+                                  ? 'This version is graded.'
+                                  : 'The last graded version counts. Submit again to grade your edits.'
+                                : 'Submit Code to earn marks. You can submit up to five versions.'
+                              : 'Your saved code goes to the placement team for review.'}
+                          </p>
                           <div className="flex-1 overflow-y-auto min-h-0 space-y-2 text-[11px] leading-relaxed">
                             {compilationResult ? (
                               compilationResult.results && compilationResult.results.length > 0 ? (
@@ -4643,7 +4686,7 @@ export default function PlacementAssessment() {
                                         {r.passed ? '✓ Passed' : '✗ Failed'} — Case {idx + 1}
                                       </span>
                                     </div>
-                                    {r.input && <p className="text-slate-400"><span className="text-slate-500">Input:</span> {r.input}</p>}
+                                    {r.input && <p className="text-slate-400 whitespace-pre-wrap"><span className="text-slate-500">Input:</span> {r.input}</p>}
                                     <p className="text-slate-300"><span className="text-slate-500">Expected:</span> <span className="text-emerald-400">{r.expected}</span></p>
                                     <p className="text-slate-300"><span className="text-slate-500">Actual:</span> <span className={r.passed ? 'text-emerald-400' : 'text-rose-400'}>{r.actual}</span></p>
                                   </div>
@@ -4652,7 +4695,7 @@ export default function PlacementAssessment() {
                                 <pre className="text-slate-300 whitespace-pre-wrap font-mono">{compilationResult.raw_output || 'Completed successfully.'}</pre>
                               )
                             ) : (
-                              <span className="text-slate-500">Console empty. Click "Run Code" to test or "Submit Code" to evaluate.</span>
+                              <span className="text-slate-500">Run Sample to check your output against the public example.</span>
                             )}
                           </div>
                         </div>
@@ -4924,7 +4967,7 @@ export default function PlacementAssessment() {
 
               <Button
                 onClick={() => setShowSubmitModal(true)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || submittingCode}
                 className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl mt-4 border border-black shadow-sm transition-all"
               >
                 <Send className="w-4 h-4 mr-2" />
@@ -4953,7 +4996,7 @@ export default function PlacementAssessment() {
               {/* Stats summary */}
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm">
                 {(() => {
-                  const attempted = Object.values(answers).filter(val => val.trim() !== '').length;
+                  const attempted = answeredCount;
                   const total = questions.length;
                   const unattempted = total - attempted;
                   return (
@@ -4980,10 +5023,12 @@ export default function PlacementAssessment() {
               </div>
 
               {/* Warning if unattempted */}
-              {Object.values(answers).filter(val => val.trim() !== '').length < questions.length && (
+              {(hasGradedCoding || answeredCount < questions.length) && (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>You have unattempted questions. Once submitted, you cannot go back to answer them.</span>
+                  <span>{hasGradedCoding
+                    ? 'Your most recent graded version of each coding answer counts. Use Submit Code to grade any remaining edits.'
+                    : 'You have unattempted questions. Once submitted, you cannot go back to answer them.'}</span>
                 </div>
               )}
 
@@ -5003,7 +5048,7 @@ export default function PlacementAssessment() {
                     setShowSubmitModal(false);
                     submitAssessment();
                   }}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || submittingCode}
                   className="flex-1 bg-black hover:bg-slate-800 disabled:opacity-50 text-white font-bold py-3 rounded-xl text-sm transition-all active:scale-[0.98] border border-black shadow-sm"
                 >
                   {isSubmitting ? 'Submitting...' : 'Yes, Submit Final'}
