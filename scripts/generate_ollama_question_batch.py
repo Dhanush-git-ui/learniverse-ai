@@ -5,8 +5,10 @@ import argparse
 import hashlib
 import json
 import re
+from collections import deque
 from pathlib import Path
-from typing import Annotated, Literal
+from random import Random
+from typing import Annotated, Literal, TypeVar
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -39,6 +41,18 @@ class GeneratedMCQ(BaseModel):
         return self
 
 
+class GeneratedTrace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    structure: Literal["stack", "queue"]
+    operations: list[Annotated[str, StringConstraints(pattern=r"^(add:-?[0-9]{1,3}|remove|peek)$")]] = Field(
+        min_length=6, max_length=10,
+    )
+
+
+ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
+
+
 def normalize_option(text: str) -> str:
     return " ".join(text.casefold().split())
 
@@ -57,8 +71,8 @@ def known_prompts(additional: list[Path]) -> set[str]:
     }
 
 
-def ask_ollama(args: argparse.Namespace, recent: list[dict]) -> GeneratedMCQ:
-    schema = GeneratedMCQ.model_json_schema()
+def ask_ollama(args: argparse.Namespace, recent: list[dict], response_model: type[ResponseModel], instructions: str) -> ResponseModel:
+    schema = response_model.model_json_schema()
     task = {
         "category": args.category, "topic": args.topic, "role": args.role,
         "difficulty": args.difficulty, "recent_questions_to_avoid": [question["prompt"][:250] for question in recent[-4:]],
@@ -67,15 +81,7 @@ def ask_ollama(args: argparse.Namespace, recent: list[dict]) -> GeneratedMCQ:
         "model": args.model, "stream": False, "think": False, "format": schema,
         "options": {"temperature": 0.45, "num_ctx": 4096, "num_predict": 1200},
         "messages": [
-            {"role": "system", "content": (
-                "Write one original campus-placement multiple choice question for Learniverse. "
-                "Use a self-contained scenario and test reasoning. Avoid cloning familiar interview prompts, "
-                "claiming a company asked this question, or repeating a recent question. Supply exactly four "
-                "distinct plausible options with one unambiguous answer. Derive the answer before choosing "
-                "its letter. Explain the correct result and the misconception behind each distractor. "
-                "The four option explanations must align with options A, B, C, and D in that order. "
-                "State assumptions explicitly and produce only the requested JSON object."
-            )},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": json.dumps({"task": task, "schema": schema}, ensure_ascii=False)},
         ],
     }
@@ -85,7 +91,59 @@ def ask_ollama(args: argparse.Namespace, recent: list[dict]) -> GeneratedMCQ:
         result = json.load(response)
     if result.get("done_reason") == "length":
         raise ValueError("Ollama truncated the response.")
-    return GeneratedMCQ.model_validate_json(result["message"]["content"])
+    return response_model.model_validate_json(result["message"]["content"])
+
+
+def mcq_from_trace(trace: GeneratedTrace) -> GeneratedMCQ:
+    if trace.operations[-1] not in {"remove", "peek"}:
+        raise ValueError("A trace must finish with a removal or peek.")
+    inserted = [int(operation[4:]) for operation in trace.operations if operation.startswith("add:")]
+    if len(set(inserted)) < 4 or len(inserted) != len(set(inserted)) or "remove" not in trace.operations[:-1]:
+        raise ValueError("Use at least four distinct values and an earlier removal.")
+
+    def simulate(structure: str) -> tuple[int, list[int], list[int]]:
+        items: deque[int] = deque()
+        removed = []
+        for operation in trace.operations[:-1]:
+            if operation.startswith("add:"):
+                items.append(int(operation[4:]))
+            elif not items:
+                raise ValueError("A trace must never access an empty structure.")
+            elif operation == "remove":
+                removed.append(items.pop() if structure == "stack" else items.popleft())
+        if not items:
+            raise ValueError("The final operation must have a value.")
+        return items[-1 if structure == "stack" else 0], list(items), removed
+
+    stack = trace.structure == "stack"
+    correct, remaining, removed = simulate(trace.structure)
+    other_end, _, _ = simulate("queue" if stack else "stack")
+    ordering = "last-in, first-out" if stack else "first-in, first-out"
+    operation_names = {"add": "push" if stack else "enqueue", "remove": "pop" if stack else "dequeue", "peek": "peek"}
+    calls = []
+    for operation in trace.operations:
+        name, _, value = operation.partition(":")
+        calls.append(f"{operation_names[name]}({value})")
+    final = calls[-1]
+    explanation = (
+        f"Immediately before {final}, the values from the {'bottom to the top' if stack else 'front to the back'} "
+        f"are {remaining}. A {trace.structure} is {ordering}, so {final} returns {correct}."
+    )
+    reasons = {correct: explanation}
+    other_ordering = "first-in, first-out" if stack else "last-in, first-out"
+    reasons.setdefault(other_end, f"This is the result when every operation follows {other_ordering} instead of {ordering}.")
+    for value in remaining:
+        reasons.setdefault(value, "This value remains in the structure, but it is not at the end used by the final operation.")
+    for value in removed:
+        reasons.setdefault(value, f"{value} was removed earlier, so it is unavailable when the final operation runs.")
+    # Give distinct alternatives distinct feedback even when they reflect the same kind of mistake.
+    choices = list(reasons)[:4]
+    Random("|".join([trace.structure, *trace.operations])).shuffle(choices)
+    return GeneratedMCQ(
+        prompt=f"Start with an empty {trace.structure}. Run these operations in order: {', '.join(calls)}. What value does the final {final} return?",
+        options=[str(value) for value in choices], correctAnswer=OPTIONS[choices.index(correct)],
+        explanation=explanation, optionExplanations=[f"For {value}: {reasons[value]}" for value in choices],
+    )
 
 
 def bank_record(item: GeneratedMCQ, args: argparse.Namespace) -> dict:
@@ -97,9 +155,11 @@ def bank_record(item: GeneratedMCQ, args: argparse.Namespace) -> dict:
         "questionType": "MCQ", "category": args.category, "topic": args.topic, "subTopic": args.topic,
         "role": args.role, "difficulty": args.difficulty, "tags": ["ollama", args.topic.casefold()],
         "provenance": "AI-Generated Practice Question", "source": f"Local Ollama model {args.model}",
-        "verificationStatus": "Response schema, distinct options, and answer-key alignment checked.",
+        "verificationStatus": "Answer and alternatives computed from the operation sequence."
+        if args.verified_traces else "Response schema, distinct options, and answer-key alignment checked.",
         "reviewStatus": "Pending Review", "structuralStatus": "Structurally Validated",
-        "answerStatus": "Unverified", "sourceStatus": "No External Source", "expertReviewStatus": "Pending",
+        "answerStatus": "Deterministically Verified" if args.verified_traces else "Unverified",
+        "sourceStatus": "No External Source", "expertReviewStatus": "Pending",
     }
 
 
@@ -111,6 +171,7 @@ def main() -> None:
     parser.add_argument("--role", default="Software Engineer")
     parser.add_argument("--difficulty", choices=["Easy", "Medium", "Hard"], default="Medium")
     parser.add_argument("--count", type=int, default=5)
+    parser.add_argument("--verified-traces", action="store_true", help="Use Qwen to propose stack/queue traces and Python to compute their answers")
     parser.add_argument("--against", type=Path, action="append", default=[], help="Additional question bundles to check for duplicates")
     parser.add_argument("--output", type=Path, required=True, help="New JSON file to write")
     args = parser.parse_args()
@@ -120,6 +181,8 @@ def main() -> None:
         parser.error("Choose 1–50 questions, a topic of 1–100 characters, and a role of 1–160 characters.")
     if args.output.exists():
         parser.error("The output file already exists. Choose a new filename.")
+    if args.verified_traces and args.category != "Data Structures and Algorithms":
+        parser.error("--verified-traces uses the Data Structures and Algorithms category.")
 
     seen = known_prompts(args.against)
     questions = []
@@ -127,7 +190,27 @@ def main() -> None:
     while len(questions) < args.count and attempts < args.count * 3:
         attempts += 1
         try:
-            item = ask_ollama(args, questions)
+            if args.verified_traces:
+                structure = "queue" if len(questions) % 2 else "stack"
+                trace = ask_ollama(args, questions, GeneratedTrace, (
+                    f"Propose one original operation sequence for a {structure}. Set the structure field to {structure}. "
+                    "Use 6 to 10 operations named "
+                    "add:13 (with a different small integer for each add), remove, or peek. Use at least "
+                    "four adds with distinct values, and at least one remove before the final operation. "
+                    "The last operation must be remove or peek. Never remove or peek from empty. "
+                    "Avoid repeating numbers or sequences from recent questions. Return only the JSON object."
+                ))
+                if trace.structure != structure:
+                    raise ValueError("The question did not cover its assigned data structure.")
+                item = mcq_from_trace(trace)
+            else:
+                item = ask_ollama(args, questions, GeneratedMCQ, (
+                    "Write one original, self-contained campus-placement MCQ that tests reasoning. "
+                    "Use exactly four distinct, plausible options with one unambiguous answer. "
+                    "Derive the answer first, then choose its letter. Supply a concise rationale and four "
+                    "different explanations aligned to options A, B, C, D. State assumptions explicitly "
+                    "and return only the JSON object. Do not claim the question came from any company."
+                ))
         except HTTPError as error:
             parser.exit(1, f"Ollama rejected the request (HTTP {error.code}). Check that {args.model} is installed.\n")
         except (URLError, TimeoutError):

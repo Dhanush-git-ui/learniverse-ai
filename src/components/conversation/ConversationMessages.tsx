@@ -2,6 +2,7 @@
 import { useRef, useEffect } from 'react';
 import TeacherMessage from '../TeacherMessage';
 import PeerMessage from '../PeerMessage';
+import type { TutorMode } from './ConversationHeader';
 
 interface Source {
   book: string;
@@ -11,15 +12,15 @@ interface Source {
   content_type?: string;
 }
 
-interface Message {
+export interface ConversationMessage {
   id: string;
-  type: 'teacher' | 'peer' | 'user';
+  type: TutorMode | 'user';
   content: string;
   sources?: Source[];
 }
 
 interface ConversationMessagesProps {
-  messages: Message[];
+  messages: ConversationMessage[];
   isLoading: boolean;
 }
 
@@ -42,11 +43,13 @@ const ConversationMessages = ({ messages, isLoading }: ConversationMessagesProps
   return (
     <div 
       ref={containerRef}
-      className="overflow-y-auto p-3 space-y-3 bg-white dark:bg-gray-800"
+      role="log" aria-label="Tutor conversation" aria-busy={isLoading}
+      className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-white p-3 dark:bg-gray-800"
     >
       {messages.map((message) => (
-        message.type === 'teacher' ? (
-          <TeacherMessage key={message.id} content={message.content} sources={message.sources} />
+        message.type === 'teacher' || message.type === 'socratic' ? (
+          <TeacherMessage key={message.id} label={message.type === 'socratic' ? 'Socratic tutor' : 'Teacher'}
+            content={message.content} />
         ) : message.type === 'peer' ? (
           <PeerMessage key={message.id} content={message.content} />
         ) : (

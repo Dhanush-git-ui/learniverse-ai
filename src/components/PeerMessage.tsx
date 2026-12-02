@@ -13,7 +13,7 @@ const PeerMessage = ({ content, className = '' }: PeerMessageProps) => {
         <HelpCircle className="h-4 w-4 text-sky-600" />
       </div>
       <div className="flex flex-col">
-        <div className="text-xs font-semibold text-sky-600 mb-1">Code Buddy</div>
+        <div className="text-xs font-semibold text-sky-600 mb-1">Peer tutor</div>
         <div className="py-2 px-3 text-sm bg-sky-50/80 border border-sky-100 rounded-r-2xl rounded-bl-2xl text-slate-800 shadow-sm">
           {renderMarkdown(content)}
         </div>

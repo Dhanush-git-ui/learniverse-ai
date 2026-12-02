@@ -72,9 +72,6 @@ const TopicLesson = ({ slug }: { slug: string }) => {
   const [loadingContent, setLoadingContent] = useState(true);
   const [contentLoadError, setContentLoadError] = useState(false);
 
-  // Chat mode — persists per tab switch
-  const [chatMode, setChatMode] = useState<'socratic' | 'teacher' | 'peer'>('socratic');
-
   // Analytics: track time on topic
   const topicStartTime = useState<number>(() => Date.now())[0];
 
@@ -702,45 +699,17 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               )}
 
               {/* Tab 2: 3-Mode AI Chat */}
-              {activeTab === 'socratic' && (
-                <div className="w-full border rounded-xl overflow-hidden shadow-sm bg-white dark:bg-slate-900">
-                  {/* Mode switcher */}
-                  <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-2">Chat Mode:</span>
-                    {(['socratic', 'teacher', 'peer'] as const).map((m) => {
-                      const labels: Record<string, string> = { socratic: '🧠 Socratic', teacher: '📖 Teacher', peer: '👥 Peer' };
-                      const colors: Record<string, string> = {
-                        socratic: chatMode === 'socratic' ? 'bg-violet-600 text-white border-violet-600' : 'border-slate-300 text-slate-600 hover:bg-violet-50',
-                        teacher:  chatMode === 'teacher'  ? 'bg-blue-600 text-white border-blue-600'   : 'border-slate-300 text-slate-600 hover:bg-blue-50',
-                        peer:     chatMode === 'peer'     ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 text-slate-600 hover:bg-emerald-50',
-                      };
-                      return (
-                        <button
-                          key={m}
-                          onClick={() => setChatMode(m)}
-                          className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-all ${colors[m]}`}
-                        >
-                          {labels[m]}
-                        </button>
-                      );
-                    })}
-                    <span className="ml-auto text-xs text-slate-400 hidden sm:block">
-                      {chatMode === 'socratic' && 'Guides you to discover the answer'}
-                      {chatMode === 'teacher'  && 'Direct, structured textbook-style'}
-                      {chatMode === 'peer'     && 'Friendly analogies & examples'}
-                    </span>
-                  </div>
-                  <ConversationBox
-                    key={`${topic.id || topic.title}-${chatMode}`}
-                    sessionTitle={`${topic.title} — ${chatMode.charAt(0).toUpperCase() + chatMode.slice(1)} Mode`}
-                    topic={topic}
-                    chatMode={chatMode}
-                    onMessageSent={(role, content) =>
-                      logAnalytics('/api/analytics/chat-message', { topic_slug: slug || '', mode: chatMode, role, content })
-                    }
-                  />
-                </div>
-              )}
+              <div hidden={activeTab !== 'socratic'} className="w-full overflow-hidden rounded-xl border bg-white shadow-sm dark:bg-slate-900">
+                <ConversationBox
+                  key={topic.id || topic.title}
+                  sessionTitle={`${topic.title} tutor`}
+                  topic={topic}
+                  chatMode="socratic"
+                  onMessageSent={(role, content, mode) =>
+                    logAnalytics('/api/analytics/chat-message', { topic_slug: slug || '', mode, role, content })
+                  }
+                />
+              </div>
 
               {/* Tab 3: MCQ Challenge */}
               {activeTab === 'mcq' && (

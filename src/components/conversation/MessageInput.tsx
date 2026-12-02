@@ -5,22 +5,25 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
 interface MessageInputProps {
-  onSendMessage: (message: string) => void;
+  onSendMessage: (message: string) => Promise<boolean>;
+  modeLabel: string;
   isLoading: boolean;
   hasMessages: boolean;
 }
 
-const MessageInput = ({ onSendMessage, isLoading, hasMessages }: MessageInputProps) => {
+const MessageInput = ({ onSendMessage, modeLabel, isLoading, hasMessages }: MessageInputProps) => {
   const [inputValue, setInputValue] = useState('');
 
-  const handleSendMessage = () => {
-    if (inputValue.trim() === '') return;
-    onSendMessage(inputValue.trim());
-    setInputValue('');
+  const handleSendMessage = async () => {
+    const message = inputValue.trim();
+    if (isLoading || !message) return;
+    if (await onSendMessage(message)) {
+      setInputValue(current => current.trim() === message ? '' : current);
+    }
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSendMessage();
     }
@@ -33,8 +36,9 @@ const MessageInput = ({ onSendMessage, isLoading, hasMessages }: MessageInputPro
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleInputKeyDown}
-          placeholder="Ask Socratic Chat about this topic..."
-          aria-label="Ask Socratic Chat"
+          maxLength={2000}
+          placeholder="Ask about this topic or share what you tried"
+          aria-label={`Ask ${modeLabel} tutor`}
           className="min-h-[44px] max-h-28 resize-none rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:focus:border-blue-400 dark:focus:ring-blue-400"
         />
         <Button

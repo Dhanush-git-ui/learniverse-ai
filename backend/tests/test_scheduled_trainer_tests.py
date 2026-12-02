@@ -1,5 +1,6 @@
 """Exercise workbook publication and the existing runner with isolated data."""
 from concurrent.futures import ThreadPoolExecutor
+import csv
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import json
@@ -217,6 +218,19 @@ def test_duration_caps_deadline_when_scheduled_window_is_longer(clients):
 
 def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, monkeypatch):
     admin, student, path = clients
+    from rag import rag_pipeline, retriever
+
+    async def tutor_reply(*, mode, **_):
+        assert mode == "socratic"
+        return "What value would you track after each step?"
+
+    monkeypatch.setattr(retriever, "retrieve_context", lambda *args: [])
+    monkeypatch.setattr(rag_pipeline, "generate_tutor_answer", tutor_reply)
+    practice = student.post("/api/chat", json={"message": "I tried tracing the array by hand.", "topic": "Arrays", "mode": "socratic"})
+    assert practice.status_code == 200, practice.text
+    assert practice.json()["mode"] == "socratic" and practice.json()["answer"].endswith("?")
+    assert practice.json()["peer_answer"] == ""
+
     bank = "/api/admin/question-bank"
     draft_id = str(uuid4())
     with api.contextmanager(api.get_db_cursor)() as cursor:
@@ -293,13 +307,23 @@ def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, 
         **identity, "question_id": code["id"], "language": "python", "code": "print(int(input()) + 1)",
     })
     assert grade.status_code == 200, grade.text
-    submit = student.post(f"{ASSESSMENT}/submit", json={
-        **identity, "answers": {mcq["id"]: "AB"[mcq["options"].index("42")]},
-    })
+    candidate_answers = {mcq["id"]: "AB"[mcq["options"].index("42")]}
+    assert student.post(f"{ASSESSMENT}/autosave", json={
+        **identity, "draft_revision": 0, "answers": candidate_answers,
+    }).status_code == 200
+    resumed = client("SCHED0001").post(f"{ASSESSMENT}/resume", json={**identity, "user_id": "SCHED0001"})
+    assert resumed.status_code == 200 and resumed.json()["saved_answers"] == candidate_answers
+    submission = {**identity, "answers": candidate_answers}
+    submit = student.post(f"{ASSESSMENT}/submit", json=submission)
     assert submit.status_code == 200, submit.text
     assert submit.json()["score"]["total"] == 7.5
     assert submit.json()["report"] == []
-    assert admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()["metrics"]["completed"] == 1
+    assert student.post(f"{ASSESSMENT}/submit", json=submission).json() == submit.json()
+    monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
+    assert monitor["metrics"]["completed"] == 1 and monitor["completed"][0]["total_marks"] == 7.5
+    export = admin.get(f"{ASSESSMENT}/admin/export")
+    assert export.status_code == 200
+    assert [(row["Roll Number"], float(row["Total Marks"])) for row in csv.DictReader(export.text.splitlines())] == [("SCHED0001", 7.5)]
 
 
 def test_scheduled_endpoints_initialize_missing_schema(clients, monkeypatch):

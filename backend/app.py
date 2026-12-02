@@ -6,7 +6,7 @@ import requests
 import re
 import ast
 from datetime import datetime, timezone
-from typing import Optional, Dict, List, Any
+from typing import Optional, Dict, List, Any, Literal
 
 # Ensure backend directory is in sys.path
 backend_dir = os.path.dirname(os.path.abspath(__file__))
@@ -424,14 +424,14 @@ async def websocket_test_monitor(websocket: WebSocket, test_id: str):
             pass
 
 class ChatMessage(BaseModel):
-    role: str
-    content: str
+    role: str = Field(max_length=20)
+    content: str = Field(max_length=8000)
 
 class ChatRequest(BaseModel):  
     message: str = Field(..., max_length=2000)
-    topic: str = "General"
-    category: str = "DSA"
-    mode: str = Field("teacher", max_length=20)   # socratic | teacher | peer
+    topic: str = Field("General", max_length=160)
+    category: str = Field("DSA", max_length=100)
+    mode: Literal["socratic", "teacher", "peer"] = "teacher"
     history: List[ChatMessage] = Field(default_factory=list)
 
 class SourceInfo(BaseModel):
@@ -442,6 +442,8 @@ class SourceInfo(BaseModel):
     content_type: str = "general"
 
 class ChatResponse(BaseModel):
+    answer: str
+    mode: Literal["socratic", "teacher", "peer"]
     teacher_answer: str
     peer_answer: str
     sources: List[SourceInfo]
@@ -454,23 +456,26 @@ class EvaluationRequest(BaseModel):
 @app.post("/api/chat", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
 @limiter.limit("30/minute")
 async def chat(request: Request, chat_req: ChatRequest):
-    try:
-        # Lazy import the RAG orchestrator to avoid heavy startup memory usage
-        from rag.rag_pipeline import run_rag_pipeline
+    # Lazy imports keep the tutor provider off the application's startup path.
+    from rag.rag_pipeline import TutorUnavailable, run_rag_pipeline
 
+    try:
         # Hand the payload over to our operational RAG orchestrator
         response_bundle = await run_rag_pipeline(
             query=chat_req.message,
             topic=chat_req.topic,
             category=chat_req.category,
-            history=chat_req.history,
+            history=chat_req.history[-12:],
             mode=chat_req.mode,
         )
         
-        # Ensure all required keys exist and return ChatResponse compatible format
+        teacher_answer = str(response_bundle.get("teacher_answer", ""))
+        peer_answer = str(response_bundle.get("peer_answer", ""))
         return ChatResponse(
-            teacher_answer=str(response_bundle.get("teacher_answer", "")),
-            peer_answer=str(response_bundle.get("peer_answer", "")),
+            answer=str(response_bundle.get("answer", peer_answer if chat_req.mode == "peer" else teacher_answer)),
+            mode=chat_req.mode,
+            teacher_answer=teacher_answer,
+            peer_answer=peer_answer,
             sources=[
                 SourceInfo(
                     book=src.get("book", "Unknown"),
@@ -483,8 +488,10 @@ async def chat(request: Request, chat_req: ChatRequest):
             ]
         )
         
-    except Exception as e:
-        print(f"Error handling chat endpoint request execution: {str(e)}")
+    except TutorUnavailable as e:
+        raise HTTPException(status_code=503, detail="The tutor is temporarily unavailable. Please try again.") from e
+    except Exception:
+        logger.exception("Unexpected tutor endpoint error")
         # Shield internal traceback from being exposed
         raise HTTPException(
             status_code=500,
