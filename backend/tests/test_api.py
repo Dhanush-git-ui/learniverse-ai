@@ -57,6 +57,22 @@ class TestAPI(unittest.TestCase):
                     self.assertEqual(response.status_code, 200)
                     self.assertEqual(response.json().get("status"), "healthy")
 
+    def test_health_degrades_cleanly_without_seeded_chroma_index(self):
+        """Health probe should report not_configured quickly without failing when chroma.sqlite3 is absent."""
+        import tempfile
+        from pathlib import Path
+        import rag.retriever as retriever
+
+        with tempfile.TemporaryDirectory() as tmp_dir, \
+             patch.object(retriever, "_chroma_client", None), \
+             patch.object(retriever, "_dsa_collection", None), \
+             patch.object(retriever, "RAG_DIR", Path(tmp_dir) / "rag"):
+            response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["checks"]["api"], "ok")
+        self.assertEqual(body["checks"]["chromadb"], "not_configured")
+
     def test_get_topics(self):
         """Test the topics list retrieval endpoint."""
         response = self.client.get("/api/topics")

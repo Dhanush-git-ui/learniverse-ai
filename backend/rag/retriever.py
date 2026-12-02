@@ -1,7 +1,4 @@
-import os
-import chromadb
 from pathlib import Path
-import google.generativeai as genai
 
 # Important: This assumes config is imported/available, but retriever might be 
 # imported from inside app.py which already set up path, or from terminal directly.
@@ -13,14 +10,10 @@ if str(backend_dir) not in sys.path:
 
 from config import settings
 
-gemini_key = settings.GEMINI_API_KEY
-if gemini_key:
-    genai.configure(api_key=gemini_key)
-
 # Connect to ChromaDB
 RAG_DIR = Path(__file__).resolve().parent
 
-# [FIX H-6] Lazy load ChromaDB connection
+# [FIX H-6] Lazy load ChromaDB connection and heavy SDKs on demand
 _chroma_client = None
 _dsa_collection = None
 
@@ -28,12 +21,28 @@ def get_chroma_collection():
     # ponytail: ceiling=local Chroma SQLite vector DB scan, upgrade=Qdrant / Pinecone distributed cluster
     global _chroma_client, _dsa_collection
     if _chroma_client is None:
-        _chroma_client = chromadb.PersistentClient(path=str(RAG_DIR.parent / "chroma_db"))
+        chroma_path = RAG_DIR.parent / "chroma_db"
+        sqlite_path = chroma_path / "chroma.sqlite3"
+        if not sqlite_path.is_file():
+            raise FileNotFoundError(f"ChromaDB collection index not found at {chroma_path}")
+        import sqlite3
+        con = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
+        try:
+            has_collection = con.execute(
+                "SELECT 1 FROM collections WHERE name = 'dsa_books' LIMIT 1"
+            ).fetchone()
+        finally:
+            con.close()
+        if not has_collection:
+            raise LookupError("ChromaDB collection 'dsa_books' has not been indexed yet")
+        import chromadb
+        _chroma_client = chromadb.PersistentClient(path=str(chroma_path))
         _dsa_collection = _chroma_client.get_collection(name="dsa_books")
     return _chroma_client, _dsa_collection
 
 def get_gemini_embedding(text: str):
     """Fetches embedding via Google Gemini API without using local PyTorch RAM."""
+    import google.generativeai as genai
     current_key = settings.GEMINI_API_KEY
     if current_key:
         genai.configure(api_key=current_key)
