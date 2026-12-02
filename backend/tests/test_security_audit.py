@@ -281,6 +281,35 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             self.assertTrue(is_admin_email("ADMIN@example.org"))
             self.assertFalse(is_admin_email("attacker+admin@example.org"))
 
+    def test_google_only_admin_can_sign_in_with_verified_google_identity(self):
+        email = "careers@hitam.org"
+        claims = {"email": email.upper(), "email_verified": True, "sub": "google-careers-admin"}
+        with patch.dict(os.environ, {"ADMIN_EMAILS": "", "ADMIN_GOOGLE_ONLY_EMAILS": email}), \
+             patch("auth_api.verify_google_id_token", return_value=claims), \
+             patch("analytics_service.upsert_user"):
+            response = self.client.post("/api/auth/google-hitam-login", json={"token": "test-credential"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user"]["email"], email)
+        self.assertEqual(response.json()["user"]["role"], "admin")
+        self.assertTrue(response.json()["student"]["is_admin"])
+
+    def test_google_only_admin_cannot_use_either_password_endpoint(self):
+        email = "careers@hitam.org"
+        with patch.dict(os.environ, {
+            "ADMIN_EMAILS": email,
+            "ADMIN_USERNAMES": email,
+            "ADMIN_GOOGLE_ONLY_EMAILS": email,
+        }), patch("auth_api.verify_admin_password", return_value=True) as verify_password:
+            for endpoint, field in (("admin-login", "username"), ("hitam-login", "identifier")):
+                with self.subTest(endpoint=endpoint):
+                    response = self.client.post(
+                        f"/api/auth/{endpoint}",
+                        json={field: email.upper(), "password": "synthetic-admin-password"},
+                    )
+                    self.assertEqual(response.status_code, 401)
+            verify_password.assert_not_called()
+
     def test_student_jwt_cannot_access_admin_export(self):
         token = create_access_token(user_id="STUDENT_1", email="student@example.org", role="student")
         response = self.client.get(

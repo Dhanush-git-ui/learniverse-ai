@@ -34,14 +34,40 @@ const PFX_E = '__CODE_E__';   // expected output from example
 function parseInputPairs(inputStr: string): { name: string; value: string }[] {
   if (!inputStr?.trim()) return [];
   const result: { name: string; value: string }[] = [];
-  const regex = /(\w+)\s*=/g;
-  const matches = [...inputStr.matchAll(regex)];
+  const matches: { name: string; index: number; end: number }[] = [];
+  let inQuote: string | null = null;
+  let bracketDepth = 0;
+
+  for (let i = 0; i < inputStr.length; i++) {
+    const ch = inputStr[i];
+    if (inQuote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === inQuote) {
+        inQuote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch;
+    } else if (ch === '[' || ch === '{' || ch === '(') {
+      bracketDepth++;
+    } else if (ch === ']' || ch === '}' || ch === ')') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+    } else if (bracketDepth === 0) {
+      const slice = inputStr.slice(i);
+      const m = slice.match(/^(\w+)\s*=/);
+      if (m && (i === 0 || /[\s,]/.test(inputStr[i - 1]))) {
+        matches.push({ name: m[1], index: i, end: i + m[0].length });
+        i += m[0].length - 1;
+      }
+    }
+  }
+
   for (let i = 0; i < matches.length; i++) {
-    const name = matches[i][1];
-    const valueStart = matches[i].index! + matches[i][0].length;
-    const valueEnd   = i + 1 < matches.length ? matches[i + 1].index! : inputStr.length;
-    const value = inputStr.slice(valueStart, valueEnd).trim().replace(/,\s*$/, '').trim();
-    result.push({ name, value });
+    const valueEnd = i + 1 < matches.length ? matches[i + 1].index : inputStr.length;
+    const value = inputStr.slice(matches[i].end, valueEnd).trim().replace(/,\s*$/, '').trim();
+    result.push({ name: matches[i].name, value });
   }
   return result;
 }
@@ -899,6 +925,21 @@ function parseHarnessOutput(
     if (cur.passed !== false || cur.actual !== '' || cur.expected !== '') {
       results.push(cur);
     }
+  }
+  if (results.length > 0 && results.length < examples.length) {
+    const seen = new Set(results.map((r) => r.idx));
+    for (let idx = 0; idx < examples.length; idx++) {
+      if (!seen.has(idx)) {
+        results.push({
+          idx,
+          input: examples[idx]?.input ?? '',
+          passed: false,
+          actual: 'No harness output captured for test case',
+          expected: cleanExpectedOutput(examples[idx]?.output ?? ''),
+        });
+      }
+    }
+    results.sort((a, b) => a.idx - b.idx);
   }
   return results;
 }

@@ -148,18 +148,47 @@ class TestRegressionPhase1(unittest.TestCase):
             mock_post.assert_not_called()
 
     def test_pg_pool_exhaustion_bounded_retry(self):
-        """_get_live_conn retries boundedly on PoolError before returning 503."""
-        from placement_assessment_system.api import _get_live_conn
+        """A busy pool retries until the configured acquisition deadline."""
+        from placement_assessment_system.api import _get_live_conn, settings
         from psycopg2.pool import PoolError
 
         pool = MagicMock()
         pool.getconn.side_effect = PoolError("pool exhausted")
-        with patch("placement_assessment_system.api._time.sleep") as mock_sleep:
+        with patch.object(settings, "DB_POOL_ACQUIRE_TIMEOUT", 0.1), \
+             patch("placement_assessment_system.api._time.monotonic", side_effect=[0, 0, 0.05, 0.1]), \
+             patch("placement_assessment_system.api._time.sleep") as mock_sleep:
             with self.assertRaises(HTTPException) as raised:
                 _get_live_conn(pool, max_retries=3)
             self.assertEqual(raised.exception.status_code, 503)
+            self.assertEqual(raised.exception.headers, {"Retry-After": "1"})
             self.assertEqual(pool.getconn.call_count, 3)
             self.assertEqual(mock_sleep.call_count, 2)
+
+    def test_pg_pool_waits_for_a_connection_after_three_busy_polls(self):
+        from placement_assessment_system import api
+        from psycopg2.pool import PoolError
+
+        pool = MagicMock()
+        conn = MagicMock(closed=0)
+        pool.getconn.side_effect = [PoolError("pool exhausted")] * 3 + [conn]
+        with patch.object(api.settings, "DB_POOL_ACQUIRE_TIMEOUT", 1), \
+             patch.object(api._time, "monotonic", side_effect=[0, 0, 0.05, 0.1]), \
+             patch.object(api._time, "sleep"):
+            self.assertIs(api._get_live_conn(pool), conn)
+
+    def test_pg_expected_conflict_returns_healthy_connection(self):
+        from contextlib import contextmanager
+        from placement_assessment_system import api
+
+        pool = MagicMock()
+        conn = MagicMock(closed=0)
+        with patch.object(api, "_get_pool", return_value=pool), \
+             patch.object(api, "_get_live_conn", return_value=conn), \
+             self.assertRaises(HTTPException):
+            with contextmanager(api.get_db_cursor)():
+                raise HTTPException(409, "A newer draft was saved")
+        conn.rollback.assert_called_once()
+        pool.putconn.assert_called_once_with(conn, close=False)
 
 
 if __name__ == "__main__":

@@ -1,373 +1,178 @@
-import React, { useState } from 'react';
-import { 
-  Archive,
-  Search,
-  Plus, 
-  RotateCw, 
-  ChevronDown, 
-  MoreVertical, 
-  Edit3, 
-  Copy, 
-  Trash2,
-  Check,
-  ExternalLink,
-  Layers
-} from 'lucide-react';
-import { AdminAssessment } from '../../types/adminAssessment';
+import { useEffect, useState } from 'react';
+import { Archive, Copy, ExternalLink, MoreVertical, Plus, RotateCw, Search, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import type { AdminAssessment } from '../../types/adminAssessment';
 import { trainerTestLink } from '../../utils/trainerTestLink';
 
-const assessmentTabs = [
-  { id: 'active', label: 'Active', statuses: ['Published', 'In Progress', 'Upcoming', 'Live'] },
-  { id: 'drafts', label: 'Drafts', statuses: ['Draft'] },
-  { id: 'completed', label: 'Completed', statuses: ['Completed'] },
-  { id: 'archived', label: 'Archived', statuses: ['Archived'] },
+const tabs = [
+  { label: 'Active', statuses: ['Published', 'In Progress', 'Live'] },
+  { label: 'Scheduled', statuses: ['Upcoming'] },
+  { label: 'Drafts', statuses: ['Draft'] },
+  { label: 'Completed', statuses: ['Completed'] },
+  { label: 'Archived', statuses: ['Archived'] },
 ] as const;
 
-function assessmentStatus(assessment: AdminAssessment) {
-  if (!assessment.scheduledStartsAt || !assessment.scheduledEndsAt || assessment.status === 'Archived') {
-    return assessment.status;
-  }
-  const now = Date.now();
+function assessmentStatus(assessment: AdminAssessment, now: number) {
+  if (!assessment.scheduledStartsAt || !assessment.scheduledEndsAt || assessment.status === 'Archived') return assessment.status;
   if (now >= Date.parse(assessment.scheduledEndsAt)) return 'Completed';
   return now < Date.parse(assessment.scheduledStartsAt) ? 'Upcoming' : 'Live';
 }
 
-interface MyAssessmentsDashboardProps {
-  userName?: string;
+interface Props {
   assessments: AdminAssessment[];
+  loading?: boolean;
   onCreateClick: () => void;
   onEditAssessment: (assessment: AdminAssessment) => void;
-  onDeleteAssessment: (id: string) => void;
-  onArchiveAssessment: (id: string) => void;
-  onRefresh?: () => void;
+  onDeleteAssessment: (id: string) => void | Promise<void>;
+  onArchiveAssessment: (id: string) => void | Promise<void>;
+  onRefresh?: () => void | Promise<void>;
 }
 
-export const MyAssessmentsDashboard: React.FC<MyAssessmentsDashboardProps> = ({
-  userName = 'Admin',
-  assessments,
-  onCreateClick,
-  onEditAssessment,
-  onDeleteAssessment,
-  onArchiveAssessment,
-  onRefresh,
-}) => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<(typeof assessmentTabs)[number]>(assessmentTabs[0]);
-  const [filterAuthor, setFilterAuthor] = useState('Created by me');
-  const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, onEditAssessment, onDeleteAssessment, onArchiveAssessment, onRefresh }: Props) {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<(typeof tabs)[number]['label']>('Active');
+  const [now, setNow] = useState(Date.now);
+  const [feedback, setFeedback] = useState('');
+  const [requesting, setRequesting] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
 
-  // Filter assessments based on search and tab
-  const filteredAssessments = assessments.filter((asmt) => {
-    const matchesSearch = asmt.title.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    // Author filter
-    if (filterAuthor === 'Created by me' && asmt.createdBy && asmt.createdBy !== userName) {
-      if (asmt.createdBy !== 'Learniverse Admin') return false;
+  const hasSchedule = assessments.some(test => test.scheduledStartsAt && test.scheduledEndsAt);
+  useEffect(() => {
+    if (!hasSchedule) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(interval);
+  }, [hasSchedule]);
+
+  const tests = assessments.map(test => ({ test, status: assessmentStatus(test, now) }));
+  const visible = tests.filter(({ test, status }) => tabs.find(tab => tab.label === selected)?.statuses.some(value => value === status)
+    && `${test.title} ${test.roleName ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+
+  const copyStudentLink = async (test: AdminAssessment) => {
+    try {
+      await navigator.clipboard.writeText(new URL(trainerTestLink(test.id), window.location.origin).href);
+      setFeedback('Student link copied.');
+    } catch {
+      setFeedback('Could not copy the link. Open the student link and copy it from the address bar.');
     }
-
-    return matchesSearch && activeTab.statuses.some(status => status === assessmentStatus(asmt));
-  });
-
-  const handleCopyLink = (asmt: AdminAssessment) => {
-    const url = new URL(trainerTestLink(asmt.id), window.location.origin).href;
-    navigator.clipboard.writeText(url);
-    setCopiedId(asmt.id);
-    setTimeout(() => setCopiedId(null), 2000);
-    setOpenMenuId(null);
   };
 
-  const handleTriggerRefresh = () => {
-    setIsRefreshing(true);
-    onRefresh?.();
-    setTimeout(() => setIsRefreshing(false), 500);
+  const mutate = async (id: string, action: (id: string) => void | Promise<void>) => {
+    if (requesting) return;
+    setRequesting(id);
+    try {
+      await action(id);
+    } finally {
+      setRequesting('');
+    }
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-6 py-8">
-      {/* Page Header matching Screenshot 1 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+    <section className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            My Assessments
-          </h1>
-          <p className="text-sm text-slate-500 mt-1 font-medium">
-            Hey {userName}, Welcome Back!
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">My Assessments</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Build tests, schedule cohorts, and review outcomes.</p>
         </div>
-
-        {/* Right Action: Search Box & Blue Create Button */}
-        <div className="flex items-center gap-3">
-          <div className="relative w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search for assessments"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-2xs"
-            />
+        <Button className="gap-2" onClick={onCreateClick}><Plus className="h-4 w-4" /> Create Assessment</Button>
+      </header>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1" aria-label="Assessment status">
+          {tabs.map(tab => {
+            const count = tests.filter(row => tab.statuses.some(value => value === row.status)).length;
+            return <Button key={tab.label} variant={selected === tab.label ? 'secondary' : 'ghost'} size="sm"
+              aria-pressed={selected === tab.label} onClick={() => { setNow(Date.now()); setSelected(tab.label); }}>
+              {tab.label} ({count})
+            </Button>;
+          })}
+        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+            <Input aria-label="Search assessments" placeholder="Search assessments" className="pl-9 sm:w-56"
+              value={search} onChange={event => setSearch(event.target.value)} />
           </div>
-
-          <button
-            onClick={onCreateClick}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-lg shadow-sm hover:shadow transition-all cursor-pointer select-none"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Create Assessment</span>
-          </button>
+          {onRefresh && <Button variant="outline" size="icon" aria-label="Refresh assessments" disabled={loading}
+            onClick={() => { setNow(Date.now()); void onRefresh(); }}><RotateCw className="h-4 w-4" /></Button>}
         </div>
       </div>
-
-      {/* Tabs and Filters Row matching Screenshot 1 */}
-      <div className="flex items-center justify-between border-b border-slate-200/90 mb-6 pb-0.5">
-        {/* Status Tabs with counts */}
-        <div className="flex items-center gap-8 text-sm font-semibold">
-          {assessmentTabs.map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab)}
-              className={`pb-3.5 transition-colors relative cursor-pointer ${
-                activeTab === tab
-                  ? 'text-blue-600 after:content-[""] after:absolute after:bottom-[-2px] after:left-0 after:right-0 after:h-[2.5px] after:bg-blue-600 font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label} ({assessments.filter(assessment => tab.statuses.some(status => status === assessmentStatus(assessment))).length})
-            </button>
-          ))}
-        </div>
-
-        {/* Refresh & Filter Controls matching Screenshot 1 */}
-        <div className="flex items-center gap-5 text-sm mb-2">
-          <button 
-            onClick={handleTriggerRefresh}
-            className="flex items-center gap-1.5 text-blue-600 hover:text-blue-700 font-medium py-1 px-2 rounded-md hover:bg-blue-50 transition-colors cursor-pointer"
-          >
-            <RotateCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-
-          <div className="relative">
-            <div 
-              onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-              className="flex items-center gap-1 text-slate-700 font-medium cursor-pointer py-1 px-2 rounded-md hover:bg-slate-100 transition-colors select-none"
-            >
-              <span>{filterAuthor}</span>
-              <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${isFilterDropdownOpen ? 'rotate-180' : ''}`} />
-            </div>
-
-            {isFilterDropdownOpen && (
-              <div
-                className="absolute right-0 top-8 w-44 bg-white border border-slate-200 rounded-lg shadow-2xs py-1 z-30 text-xs font-medium text-slate-700 animate-in fade-in zoom-in-95 duration-100"
-                onMouseLeave={() => setIsFilterDropdownOpen(false)}
-              >
-                {['Created by me', 'Created by others', 'All Assessments'].map((opt) => (
-                  <div
-                    key={opt}
-                    onClick={() => {
-                      setFilterAuthor(opt);
-                      setIsFilterDropdownOpen(false);
-                    }}
-                    className={`px-3 py-2 hover:bg-blue-50 cursor-pointer flex items-center justify-between ${filterAuthor === opt ? 'text-blue-600 font-semibold bg-blue-50/50' : ''}`}
-                  >
-                    <span>{opt}</span>
-                    {filterAuthor === opt && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Assessment Table matching Screenshot 1 */}
-      <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-2xs">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold">
-              <th className="py-3 px-4 w-14 text-center">S.No</th>
-              <th className="py-3 px-6">Assessment</th>
-              <th className="py-3 px-4">Published On</th>
-              <th className="py-3 px-4">Start Time</th>
-              <th className="py-3 px-4">End Time</th>
-              <th className="py-3 px-4 text-center">Total Score</th>
-              <th className="py-3 px-4 text-center">Status</th>
-              <th className="py-3 px-4 text-center w-16">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm text-slate-800">
-            {filteredAssessments.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="py-16 text-center">
-                  <div className="max-w-md mx-auto flex flex-col items-center justify-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shadow-2xs">
-                      <Layers className="w-6 h-6" />
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="text-base font-bold text-slate-800">
-                        No {activeTab.label.toLowerCase()} assessments found
-                      </h3>
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        {activeTab.id === 'active'
-                          ? 'You currently have 0 active assessments running. Click below to create and launch a new test for your students.'
-                          : activeTab.id === 'drafts'
-                          ? 'You have 0 saved drafts. Create an assessment and save it as a draft anytime.'
-                          : 'Assessments will appear here when they reach this status.'}
-                      </p>
-                    </div>
-                    <button
-                      onClick={onCreateClick}
-                      className="mt-2 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Create New Assessment</span>
-                    </button>
+      {feedback && <p role="status" className="text-sm text-muted-foreground">{feedback}</p>}
+      {loading && <p role="status" className="text-sm text-muted-foreground">Loading assessments…</p>}
+      <div className="overflow-x-auto rounded-lg border bg-card">
+        <table className="w-full min-w-[760px] text-left text-sm">
+          <thead className="border-b bg-muted/60 text-xs text-muted-foreground"><tr>
+            <th scope="col" className="px-4 py-3 font-medium">Assessment</th>
+            <th scope="col" className="px-4 py-3 font-medium">Status</th>
+            <th scope="col" className="px-4 py-3 font-medium">Exam window</th>
+            <th scope="col" className="px-4 py-3 font-medium">Assigned</th>
+            <th scope="col" className="px-4 py-3 text-right font-medium">Actions</th>
+          </tr></thead>
+          <tbody className="divide-y">
+            {!visible.length && !loading && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
+              {search.trim() ? 'No assessments match your search.' : `No ${selected.toLowerCase()} assessments.`}
+            </td></tr>}
+            {visible.map(({ test, status }) => {
+              const scheduled = test.scheduled || test.scheduledUpload || test.id.startsWith('scheduled-');
+              const monitor = `/assessment?admin=true&monitorTestId=${encodeURIComponent(test.id)}`;
+              const canEdit = status === 'Draft' || (!scheduled && status !== 'Archived' && status !== 'Completed');
+              return <tr key={test.id}>
+                <td className="px-4 py-3">
+                  <p className="font-medium">{test.title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{test.sections?.length || 0} sections · {test.totalTime} min · {test.totalScore} marks</p>
+                </td>
+                <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${status === 'Live' ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>{status}</span></td>
+                <td className="px-4 py-3 text-xs">
+                  {test.scheduledStartsAt ? <><div>{test.startTime}</div><div className="mt-0.5 text-muted-foreground">{test.endTime}</div></> : '—'}
+                </td>
+                <td className="px-4 py-3 tabular-nums">{test.assignedCount ?? '—'}</td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-end gap-1">
+                    {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>{status === 'Draft' ? 'Continue editing' : 'Edit'}</Button>}
+                    {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" aria-label={`Actions for ${test.title}`} disabled={requesting === test.id}>
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {status !== 'Draft' && <>
+                          <DropdownMenuItem asChild><a href={trainerTestLink(test.id)} target="_blank" rel="noreferrer">
+                            <ExternalLink className="mr-2 h-4 w-4" />{scheduled ? 'Open student link' : 'Preview as Candidate'}
+                          </a></DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => void copyStudentLink(test)}><Copy className="mr-2 h-4 w-4" />Copy student link</DropdownMenuItem>
+                        </>}
+                        {status !== 'Archived' && status !== 'Live' && <DropdownMenuItem onSelect={() => void mutate(test.id,onArchiveAssessment)}>
+                          <Archive className="mr-2 h-4 w-4" />Archive Assessment
+                        </DropdownMenuItem>}
+                        {status === 'Draft' && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteTarget(test)}>
+                          <Trash2 className="mr-2 h-4 w-4" />Delete draft
+                        </DropdownMenuItem>}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </td>
-              </tr>
-            ) : (
-              filteredAssessments.map((asmt, index) => (
-                <tr 
-                  key={asmt.id}
-                  className="hover:bg-slate-50/60 transition-colors group"
-                >
-                  {/* S.No */}
-                  <td className="py-4 px-4 text-center font-medium text-slate-500">
-                    {index + 1}
-                  </td>
-
-                  {/* Assessment Name */}
-                  <td className="py-4 px-6">
-                    <div 
-                      onClick={asmt.scheduledUpload ? undefined : () => onEditAssessment(asmt)}
-                      className={`font-semibold text-slate-800 ${asmt.scheduledUpload ? '' : 'hover:text-blue-600 cursor-pointer transition-colors'}`}
-                    >
-                      {asmt.title}
-                    </div>
-                    {asmt.sections && asmt.sections.length > 0 && (
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        {asmt.sections.length} Sections • {asmt.totalTime || 60} mins
-                      </div>
-                    )}
-                  </td>
-
-                  {/* Published On */}
-                  <td className="py-4 px-4 text-slate-600 text-xs whitespace-nowrap">
-                    {asmt.publishedOn}
-                  </td>
-
-                  {/* Start Time */}
-                  <td className="py-4 px-4 text-slate-600 text-xs whitespace-nowrap">
-                    {asmt.startTime}
-                  </td>
-
-                  {/* End Time */}
-                  <td className="py-4 px-4 text-slate-600 text-xs whitespace-nowrap">
-                    {asmt.endTime}
-                  </td>
-
-                  {/* Total Score */}
-                  <td className="py-4 px-4 text-center font-semibold text-slate-700">
-                    {asmt.totalScore}
-                  </td>
-
-                  {/* Status Badge matching Screenshot 1 */}
-                  <td className="py-4 px-4 text-center">
-                    <span className="inline-flex items-center px-3.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200/60">
-                      {assessmentStatus(asmt)}
-                    </span>
-                  </td>
-
-                  {/* Actions Kebab Menu matching Screenshot 1 */}
-                  <td className="py-4 px-4 text-center relative">
-                    <button
-                      onClick={() => setOpenMenuId(openMenuId === asmt.id ? null : asmt.id)}
-                      aria-label={`Actions for ${asmt.title}`}
-                      aria-expanded={openMenuId === asmt.id}
-                      className="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      <MoreVertical className="w-4 h-4" />
-                    </button>
-
-                    {/* Dropdown Menu */}
-                    {openMenuId === asmt.id && (
-                      <div
-                        className="absolute right-6 top-10 w-48 bg-white border border-slate-200 rounded-lg shadow-2xs py-1.5 z-30 text-left text-xs font-medium text-slate-700 animate-in fade-in zoom-in-95 duration-100"
-                        onMouseLeave={() => setOpenMenuId(null)}
-                      >
-                        {asmt.scheduledUpload ? (
-                          <a href={`/assessment?admin=true&monitorTestId=${encodeURIComponent(asmt.id)}`} target="_blank" rel="noopener noreferrer"
-                            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-slate-700 hover:bg-slate-50">
-                            <ExternalLink className="h-3.5 w-3.5" /> Monitor assessment
-                          </a>
-                        ) : (
-                        <button
-                          onClick={() => {
-                            onEditAssessment(asmt);
-                            setOpenMenuId(null);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-blue-600" />
-                          <span>Configure Assessment</span>
-                        </button>
-                        )}
-
-                        <button
-                          onClick={() => handleCopyLink(asmt)}
-                          className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                        >
-                          <Copy className="w-3.5 h-3.5 text-slate-500" />
-                          <span>{copiedId === asmt.id ? 'Copied Link!' : 'Copy Candidate Link'}</span>
-                        </button>
-
-                        <a
-                          href={trainerTestLink(asmt.id)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 text-slate-700"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Preview as Candidate</span>
-                        </a>
-
-                        <div className="border-t border-slate-100 my-1" />
-
-                        {asmt.status !== 'Archived' && (
-                          <button
-                            onClick={() => {
-                              onArchiveAssessment(asmt.id);
-                              setOpenMenuId(null);
-                            }}
-                            className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                          >
-                            <Archive className="w-3.5 h-3.5" />
-                            <span>Archive Assessment</span>
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => {
-                            onDeleteAssessment(asmt.id);
-                            setOpenMenuId(null);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-red-50 text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete Assessment</span>
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
+              </tr>;
+            })}
           </tbody>
         </table>
       </div>
-    </div>
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Delete this draft?</AlertDialogTitle>
+            <AlertDialogDescription>{deleteTarget?.title} will be removed from your assessments.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (deleteTarget) void mutate(deleteTarget.id,onDeleteAssessment); }}>Delete draft</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
   );
-};
+}

@@ -1,5 +1,6 @@
 """Run frozen assessment test cases in the remote judge and compare output on the server."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 from functools import lru_cache
 from itertools import accumulate, pairwise
@@ -11,6 +12,7 @@ from threading import BoundedSemaphore
 MAX_CASES = 6
 MAX_CODE_LENGTH = 20_000
 GRADING_LEASE_SECONDS = 90
+GRADING_SLOT_WAIT_SECONDS = 3
 MAX_SUBMISSIONS_PER_QUESTION = 5
 grading_slots = BoundedSemaphore(8)
 
@@ -121,11 +123,25 @@ def compare_output(expected, actual):
 
 
 def grade_code(code, language, cases):
-    passed = 0
-    for case in cases:
+    if not cases:
+        return 0, 0
+    first_run = run_case(code, language, cases[0]["stdin"])
+    if first_run["status_id"] == 6:
+        return 0, len(cases)
+    passed = 1 if (first_run["code"] == 0 and compare_output(cases[0]["expected"], first_run["stdout"])) else 0
+    if len(cases) == 1:
+        return passed, 1
+
+    def _grade_single(case):
         run = run_case(code, language, case["stdin"])
-        if run["status_id"] == 6:
+        return run["status_id"], (run["code"] == 0 and compare_output(case["expected"], run["stdout"]))
+
+    with ThreadPoolExecutor(max_workers=min(4, len(cases) - 1)) as pool:
+        outcomes = list(pool.map(_grade_single, cases[1:]))
+
+    for status_id, ok in outcomes:
+        if status_id == 6:
             return 0, len(cases)
-        if run["code"] == 0 and compare_output(case["expected"], run["stdout"]):
+        if ok:
             passed += 1
     return passed, len(cases)

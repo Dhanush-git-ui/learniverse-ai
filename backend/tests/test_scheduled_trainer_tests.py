@@ -215,6 +215,79 @@ def test_duration_caps_deadline_when_scheduled_window_is_longer(clients):
     assert timedelta(minutes=14) < deadline - datetime.fromisoformat(attempt["server_time"]) <= timedelta(minutes=15)
 
 
+def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, monkeypatch):
+    admin, student, path = clients
+    bank = "/api/admin/question-bank"
+    draft_id = str(uuid4())
+    with api.contextmanager(api.get_db_cursor)() as cursor:
+        question_bank_admin.ensure_question_bank_schema(cursor)
+        for qid, kind, prompt, options, correct, cases, status in (
+            ("approved-mcq", "mcq", "Which value follows 41?", ["40", "42"], "B", [], "Approved"),
+            ("approved-code", "coding", "Print the successor of the input.", [], "", [{"input": "41\n", "expected_output": "42\n"}], "Approved"),
+            ("pending-mcq", "mcq", "Pending fixture", ["1", "2"], "B", [], "Pending Review"),
+        ):
+            cursor.execute("""INSERT INTO questions
+                (id, category, question_type, topic, difficulty, question, options, correct_option, test_cases, review_status)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (qid, "Aptitude", kind, "Synthetic", "Easy", prompt, json.dumps(options), correct, json.dumps(cases), status))
+    sections = [
+        {"id": str(uuid4()), "name": "Reasoning", "type": "MCQ", "timeLimit": 10,
+         "marksPerQuestion": 2.5, "selectedQuestionIds": ["approved-mcq"]},
+        {"id": str(uuid4()), "name": "Programming", "type": "Coding", "timeLimit": 15,
+         "marksPerQuestion": 5, "selectedQuestionIds": ["approved-code"]},
+    ]
+    draft = {"id": draft_id, "title": "Mixed placement test", "status": "Draft", "sections": sections}
+    assert admin.put(f"{bank}/tests/{draft_id}", json=draft).status_code == 200
+    assert admin.get(f"{bank}/tests").json()["items"][0]["sections"] == sections
+    sample = admin.get(f"{bank}/questions", params={"sample": "true", "topic": "Synthetic", "status": "all", "question_type": "mcq"})
+    assert sample.status_code == 200, sample.text
+    assert [question["id"] for question in sample.json()["items"]] == ["approved-mcq"]
+    excluded = admin.get(f"{bank}/questions", params={"sample": "true", "topic": "Synthetic", "question_type": "mcq", "exclude_ids": "approved-mcq"})
+    assert excluded.json()["items"] == []
+
+    schedule = as_payload([])
+    schedule["groups"] = [{"department": "CSE", "section": "A"}]
+    publish_url = f"{bank}/tests/{draft_id}/publish"
+    assert student.post(publish_url, json=schedule).status_code == 403
+    assert client("other-admin", "admin").post(publish_url, json=schedule).status_code == 404
+    assert admin.post(publish_url, json={**schedule, "end_time": "10:05"}).status_code == 422
+    created = admin.post(publish_url, json=schedule)
+    assert created.status_code == 201, created.text
+    receipt = created.json()
+    assert receipt["assigned_count"] == 1 and receipt["question_count"] == 2
+    assert admin.post(publish_url, json=schedule).json() == receipt
+    test_id = receipt["id"]
+    assert published(client("SCHED0002")) == []
+    assert published(student)[0]["total_score"] == 7.5
+    assert admin.put(f"{bank}/tests/{draft_id}", json=draft).status_code == 409
+
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
+                   ((now - timedelta(minutes=1)).isoformat(), (now + timedelta(hours=1)).isoformat(), test_id))
+        db.execute("UPDATE questions SET question='Edited after publication' WHERE id='approved-mcq'")
+    attempt_response = start(student, test_id)
+    assert attempt_response.status_code == 200, attempt_response.text
+    attempt = attempt_response.json()
+    mcq, code = attempt["questions"]
+    assert mcq["question"] == "Which value follows 41?"
+    assert (mcq["section_name"], code["section_name"]) == ("Reasoning", "Programming")
+    assert code["server_graded"] and "test_cases" not in code and "correct_option" not in mcq
+    monkeypatch.setattr(api.coding_grader, "grade_code", lambda *args: (1, 1))
+    identity = {"attempt_id": attempt["attempt_id"], "proctor_token": PROCTOR_TOKEN}
+    grade = student.post(f"{ASSESSMENT}/grade-code", json={
+        **identity, "question_id": code["id"], "language": "python", "code": "print(int(input()) + 1)",
+    })
+    assert grade.status_code == 200, grade.text
+    submit = student.post(f"{ASSESSMENT}/submit", json={
+        **identity, "answers": {mcq["id"]: "AB"[mcq["options"].index("42")]},
+    })
+    assert submit.status_code == 200, submit.text
+    assert submit.json()["score"]["total"] == 7.5
+    assert submit.json()["report"] == []
+    assert admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()["metrics"]["completed"] == 1
+
+
 def test_scheduled_endpoints_initialize_missing_schema(clients, monkeypatch):
     admin, student, path = clients
     with sqlite3.connect(path) as db:

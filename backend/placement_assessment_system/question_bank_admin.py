@@ -7,16 +7,17 @@ import re
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional
+from decimal import Decimal, InvalidOperation
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from auth import User, require_admin
 from placement_assessment_system.api import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
-from placement_assessment_system.assessment_workbooks import MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from placement_assessment_system import scheduled_tests
+from placement_assessment_system.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
+from placement_assessment_system import coding_grader, scheduled_tests
 
 
 router = APIRouter(
@@ -57,6 +58,7 @@ def ensure_question_bank_schema(db) -> None:
         "source_status": "VARCHAR(40) NOT NULL DEFAULT 'Unverified'",
         "expert_review_status": "VARCHAR(40) NOT NULL DEFAULT 'Pending'",
         "verification_evidence": "TEXT",
+        "author_id": "TEXT",
     }
     if isinstance(db, SQLiteCursorAdapter):
         db.execute("PRAGMA table_info(questions)")
@@ -92,6 +94,7 @@ def ensure_question_bank_schema(db) -> None:
         "CREATE TABLE IF NOT EXISTS trainer_test_assignments (test_id TEXT NOT NULL REFERENCES trainer_test_schedules(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, academic_year TEXT NOT NULL, department TEXT NOT NULL, section TEXT NOT NULL, PRIMARY KEY (test_id, roll_number))",
         "CREATE INDEX IF NOT EXISTS idx_trainer_assignments_roll ON trainer_test_assignments (roll_number, test_id)",
         "CREATE INDEX IF NOT EXISTS idx_questions_review_category_topic ON questions(review_status, category, topic)",
+        "CREATE INDEX IF NOT EXISTS idx_questions_author_review ON questions(author_id, review_status)",
         "CREATE INDEX IF NOT EXISTS idx_questions_type_difficulty ON questions(question_type, difficulty)",
         "CREATE INDEX IF NOT EXISTS idx_question_company_roles_filter ON question_company_roles(company_slug, role_slug, question_id)",
         "CREATE INDEX IF NOT EXISTS idx_question_role_links_filter ON question_role_links(role_slug, question_id)",
@@ -167,7 +170,7 @@ def _slug(text: str) -> str:
 
 class QuestionReviewRequest(BaseModel):
     status: str
-    note: str = Field(min_length=12, max_length=2000)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=12, max_length=2000)]
     structural_status: Optional[str] = None
     answer_status: Optional[str] = None
     source_status: Optional[str] = None
@@ -295,18 +298,34 @@ def list_questions(
     status: str = Query(default="Approved", max_length=32),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    sample: bool = False,
+    exclude_ids: Annotated[list[str] | None, Query(max_length=MAX_QUESTIONS)] = None,
+    mine: bool = False,
+    user: User = Depends(require_admin),
     db=Depends(get_db_cursor),
 ):
     ensure_question_bank_schema(db)
     where: List[str] = []
     params: List[Any] = []
-    if status != "all":
+    if mine:
+        where.append("q.author_id = %s")
+        params.append(user.id)
+    if sample or status != "all":
         where.append("q.review_status = %s")
-        params.append(status)
-    for col, val in (("q.category", category), ("q.topic", topic), ("q.difficulty", difficulty), ("q.question_type", question_type)):
+        params.append("Approved" if sample else status)
+    if sample and exclude_ids:
+        marks = ",".join(["%s"] * len(exclude_ids))
+        where.append(f"q.id NOT IN ({marks})")
+        params.extend(exclude_ids)
+    for col, val in (("q.category", category), ("q.topic", topic), ("q.difficulty", difficulty)):
         if val:
             where.append(f"{col} = %s")
             params.append(val)
+    if question_type.casefold() == "mcq":
+        where.append("LOWER(q.question_type) IN ('mcq', 'multiple_choice', 'multiple-choice')")
+    elif question_type:
+        where.append("LOWER(q.question_type) = %s")
+        params.append(question_type.casefold())
     if search.strip():
         where.append("(q.question ILIKE %s OR q.topic ILIKE %s OR q.category ILIKE %s OR CAST(q.tags AS TEXT) ILIKE %s)")
         needle = f"%{search.strip()}%"
@@ -326,10 +345,11 @@ def list_questions(
 
     db.execute(f"SELECT COUNT(*) AS total FROM questions q{predicate}", tuple(params))
     total = int((db.fetchone() or {}).get("total", 0))
-    offset = (page - 1) * page_size
+    offset = 0 if sample else (page - 1) * page_size
+    order = "RANDOM()" if sample else "q.category, q.topic, q.id"
     db.execute(
         "SELECT q.id, q.category, q.question_type, q.topic, q.subtopic, q.difficulty, q.question, q.options, q.correct_option, q.answer, q.explanation, q.option_explanations, q.tags, q.examples, q.source, q.provenance, q.verification_status, q.review_status, q.structural_status, q.answer_status, q.source_status, q.expert_review_status, q.verification_evidence, q.input_format, q.output_format, q.constraints_text, q.sample_explanation, q.test_cases, q.reference_solution, q.time_complexity, q.space_complexity, q.supported_languages "
-        f"FROM questions q{predicate} ORDER BY q.category, q.topic, q.id LIMIT %s OFFSET %s",
+        f"FROM questions q{predicate} ORDER BY {order} LIMIT %s OFFSET %s",
         tuple(params + [page_size, offset]),
     )
     rows = db.fetchall()
@@ -443,14 +463,14 @@ def create_question(payload: CreateQuestionRequest, user: User = Depends(require
         INSERT INTO questions (
             id, category, question_type, topic, subtopic, difficulty, question,
             options, correct_option, answer, explanation, marks, negative_marks,
-            review_status, tags
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending Review', %s)
+            review_status, tags, author_id
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending Review', %s, %s)
         """,
         (
             qid, payload.category or "General", "mcq", payload.topic, payload.subtopic or "General",
             payload.difficulty, payload.question, json.dumps(payload.options), payload.correct_option,
             answer, payload.explanation or "", 1, 0,
-            json.dumps(payload.tags or [payload.topic.lower()])
+            json.dumps(payload.tags or [payload.topic.lower()]), user.id
         )
     )
     return {"id": qid, "status": "Pending Review", "question": payload.question}
@@ -489,16 +509,27 @@ def get_collection(collection_id: str, user: User = Depends(require_admin), db=D
 @router.get("/tests")
 def list_trainer_tests(user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
-    db.execute("SELECT test_id AS id, title, role_name AS roleName, status, total_time AS totalTime, total_score AS totalScore, test_data, created_at, updated_at FROM trainer_tests WHERE owner_id=%s ORDER BY updated_at DESC", (user.id,))
+    db.execute("""
+        SELECT test_id AS id, title, role_name AS "roleName", status, total_time AS "totalTime",
+               total_score AS "totalScore", test_data, created_at, updated_at
+        FROM trainer_tests WHERE owner_id=%s ORDER BY updated_at DESC, test_id
+    """, (user.id,))
     tests = db.fetchall()
+    sections: dict[str, list[dict]] = {}
+    if tests:
+        db.execute("""
+            SELECT s.test_id, s.section_data FROM trainer_test_sections s
+            JOIN trainer_tests t ON t.test_id=s.test_id
+            WHERE t.owner_id=%s ORDER BY s.test_id, s.position
+        """, (user.id,))
+        for row in db.fetchall():
+            sections.setdefault(row["test_id"], []).append(_decode_json(row["section_data"], {}))
     for test in tests:
         metadata = _decode_json(test.pop("test_data", None), {})
         for key, value in metadata.items():
             if key not in test:
                 test[key] = value
-        db.execute("SELECT section_data FROM trainer_test_sections WHERE test_id=%s ORDER BY position", (test["id"],))
-        section_rows = [_decode_json(row["section_data"], {}) for row in db.fetchall()]
-        test["sections"] = section_rows or test.get("sections", [])
+        test["sections"] = sections.get(test["id"], test.get("sections", []))
     return {"items": tests}
 
 
@@ -513,14 +544,20 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
         raise HTTPException(status_code=422, detail="Unsupported test status")
     all_ids = [str(qid) for section in payload.sections for qid in (section.get("selectedQuestionIds") or [])]
     _assert_approved_questions(db, all_ids)
-    db.execute("SELECT owner_id FROM trainer_tests WHERE test_id=%s", (test_id,))
+    _lock_sqlite_writes(db)
+    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    db.execute("SELECT owner_id, status FROM trainer_tests WHERE test_id=%s" + lock, (test_id,))
     existing = db.fetchone()
     if existing and existing["owner_id"] != user.id:
         raise HTTPException(status_code=404, detail="Test not found")
+    if existing and existing.get("status") == "Archived":
+        raise HTTPException(status_code=409, detail="Archived assessments cannot be edited.")
     db.execute(
-        "INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(test_id) DO UPDATE SET title=excluded.title, role_name=excluded.role_name, status=excluded.status, total_time=excluded.total_time, total_score=excluded.total_score, test_data=excluded.test_data, updated_at=CURRENT_TIMESTAMP",
+        "INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(test_id) DO UPDATE SET title=excluded.title, role_name=excluded.role_name, status=excluded.status, total_time=excluded.total_time, total_score=excluded.total_score, test_data=excluded.test_data, updated_at=CURRENT_TIMESTAMP WHERE trainer_tests.owner_id=excluded.owner_id AND trainer_tests.status<>'Archived'",
         (test_id, user.id, payload.title.strip(), payload.roleName.strip(), payload.status, payload.totalTime, payload.totalScore, json.dumps(payload.model_dump() if hasattr(payload, "model_dump") else payload.dict(), ensure_ascii=False)),
     )
+    if db.rowcount == 0:
+        raise HTTPException(409, "This assessment changed. Refresh before saving again.")
     db.execute("DELETE FROM trainer_test_sections WHERE test_id=%s", (test_id,))
     for section_position, section in enumerate(payload.sections):
         section_id = str(section.get("id") or uuid.uuid4())
@@ -536,6 +573,105 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
                 (test_id, section_id, str(question_id), question_position, 1),
             )
     return {"id": test_id, "title": payload.title.strip(), "status": payload.status, "question_count": len(all_ids)}
+
+
+def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
+    kind = str(row.get("question_type") or "").casefold()
+    snapshot = {
+        "id": str(row["id"]), "section_id": section["id"], "section_name": section["name"],
+        "topic": row.get("topic") or "General", "difficulty": row.get("difficulty") or "Medium",
+        "question": str(row.get("question") or "").strip(), "marks": float(marks),
+    }
+    if not snapshot["question"]:
+        raise HTTPException(422, f"Question {row['id']} has no prompt.")
+    if section["type"] == "Coding" and kind == "coding":
+        source_cases = _decode_json(row.get("test_cases"), [])
+        if isinstance(source_cases, list) and all(isinstance(case, dict) for case in source_cases):
+            snapshot["test_cases"] = [
+                {"stdin": case.get("stdin", case.get("input")),
+                 "expected": case.get("expected", case.get("expected_output", case.get("output")))}
+                for case in source_cases
+            ]
+        if not coding_grader.coding_cases(snapshot):
+            raise HTTPException(422, f"Coding question {row['id']} needs verified server-grading tests.")
+        examples = _decode_json(row.get("examples"), [])
+        return {**snapshot, "category": "Coding", "question_type": "coding", "options": [],
+                "examples": examples if isinstance(examples, list) else [], "answer": row.get("answer")}
+    if section["type"] != "MCQ" or kind not in {"mcq", "multiple_choice", "multiple-choice"}:
+        raise HTTPException(422, f"Question {row['id']} does not match its section type.")
+    options = _decode_json(row.get("options"), [])
+    correct = str(row.get("correct_option") or "").strip().upper()
+    if (not isinstance(options, list) or not 2 <= len(options) <= len(LETTERS)
+            or any(not isinstance(option, str) or not option.strip() for option in options)
+            or correct not in list(LETTERS[:len(options)])):
+        raise HTTPException(422, f"Question {row['id']} needs valid answer options and a verified answer key.")
+    category = str(row.get("category") or "").casefold()
+    grouping = ("Verbal" if "verbal" in category else "Computer_Fundamentals"
+                if any(word in category for word in ("computer", "technical", "fundamental", "core cs")) else "Aptitude")
+    return {**snapshot, "category": grouping, "question_type": "mcq", "options": options,
+            "correct_option": correct, "explanation": row.get("explanation") or ""}
+
+
+@router.post("/tests/{draft_id}/publish", status_code=201)
+def publish_trainer_draft(draft_id: str, payload: scheduled_tests.DraftScheduleInput,
+                          user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    db.execute("SELECT test_id, title, role_name, status FROM trainer_tests WHERE test_id=%s AND owner_id=%s" + lock,
+               (draft_id, user.id))
+    draft = db.fetchone()
+    if not draft:
+        raise HTTPException(404, "Assessment draft not found.")
+    test_id = f"scheduled-{uuid.uuid5(uuid.NAMESPACE_URL, f'learniverse:trainer-draft:{draft_id}')}"
+    if saved := scheduled_tests.scheduled_receipt(db, test_id, user.id):
+        return saved
+    if draft["status"] != "Draft":
+        raise HTTPException(409, "Open a draft to schedule or assign it.")
+
+    db.execute("SELECT section_data FROM trainer_test_sections WHERE test_id=%s ORDER BY position", (draft_id,))
+    sections = [_decode_json(row["section_data"], {}) for row in db.fetchall()]
+    if not sections or any(
+        not isinstance(section, dict) or section.get("type") not in {"MCQ", "Coding"}
+        or not isinstance(section.get("selectedQuestionIds"), list) or not section["selectedQuestionIds"]
+        for section in sections
+    ):
+        raise HTTPException(422, "Add approved questions to every MCQ or Coding section before publishing.")
+    ids = [str(question_id) for section in sections for question_id in section["selectedQuestionIds"]]
+    if len(ids) > MAX_QUESTIONS:
+        raise HTTPException(422, f"An assessment can contain at most {MAX_QUESTIONS} questions.")
+    _assert_approved_questions(db, ids)
+    marks = ",".join(["%s"] * len(ids))
+    # Recheck review status on the same rows used to build the snapshot.
+    db.execute(f"""SELECT id, category, question_type, topic, difficulty, question, options, correct_option,
+                           examples, test_cases, answer, explanation
+                    FROM questions WHERE id IN ({marks}) AND review_status='Approved'""", tuple(ids))
+    questions_by_id = {row["id"]: row for row in db.fetchall()}
+    if len(questions_by_id) != len(ids):
+        raise HTTPException(409, "Question approval changed. Refresh the draft before publishing.")
+
+    snapshots = []
+    compiled_sections = []
+    for position, section in enumerate(sections, start=1):
+        name = str(section.get("name") or "").strip()
+        duration = section.get("timeLimit")
+        try:
+            points = Decimal(str(section.get("marksPerQuestion", 1)))
+        except InvalidOperation:
+            points = Decimal(0)
+        if (not name or len(name) > 160 or type(duration) is not int or not 1 <= duration <= 480):
+            raise HTTPException(422, "Give each section a name and a duration from 1 to 480 minutes.")
+        if not points.is_finite() or not 0 < points <= 100 or points != points.quantize(Decimal("0.01")):
+            raise HTTPException(422, "Marks per question must be between 0.01 and 100, using at most two decimal places.")
+        compiled = {**section, "id": f"{test_id}-s{position}", "name": name,
+                    "questionsCount": len(section["selectedQuestionIds"]),
+                    "score": float(len(section["selectedQuestionIds"]) * points)}
+        compiled_sections.append(compiled)
+        snapshots.extend(_question_snapshot(questions_by_id[str(qid)], compiled, points)
+                         for qid in section["selectedQuestionIds"])
+    return scheduled_tests.publish_bank_draft(
+        db, user.id, test_id, draft, payload, compiled_sections, snapshots, datetime.now(timezone.utc),
+    )
 
 
 @router.delete("/tests/{test_id}")

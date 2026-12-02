@@ -57,6 +57,26 @@ class PoolAndCacheUnitTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 503)
         pool.closeall.assert_not_called()
 
+    def test_completed_attempt_lookup_skips_lock_and_active_lookup_keeps_lock(self):
+        from placement_assessment_system import api
+
+        attempt_id = str(uuid4())
+        cursor = MagicMock()
+        db = api.PostgresCursorAdapter(cursor, MagicMock())
+        completed = {"session_id": attempt_id, "status": "completed"}
+        cursor.fetchone.return_value = completed
+
+        self.assertEqual(api._find_assessment_session(db, attempt_id=attempt_id, prefer_saved_result=True), completed)
+        cursor.execute.assert_called_once()
+        self.assertNotIn("FOR UPDATE", cursor.execute.call_args.args[0])
+
+        cursor.execute.reset_mock()
+        active = {"session_id": attempt_id, "status": "started"}
+        cursor.fetchone.side_effect = [None, active]
+        self.assertEqual(api._find_assessment_session(db, attempt_id=attempt_id, prefer_saved_result=True), active)
+        self.assertEqual(cursor.execute.call_count, 2)
+        self.assertIn("FOR UPDATE", cursor.execute.call_args.args[0])
+
     def test_memory_cache_expires_and_bounds_entry_count(self):
         from utils.cache_manager import MemoryCache
 
@@ -171,6 +191,20 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         from db_pool import release_connection
 
         release_connection(conn, discard=discard)
+
+    def test_pool_reuses_connections_opened_above_its_initial_warm_count(self):
+        import db_pool
+
+        db_pool.close_pool()
+        try:
+            with patch.object(db_pool, "DB_POOL_MIN_CONNS", 1), patch.object(db_pool, "DB_POOL_MAX_CONNS", 2):
+                opened = [self._new_connection(), self._new_connection()]
+                for conn in opened:
+                    self._release(conn)
+                reused = [self._new_connection(), self._new_connection()]
+                self.assertCountEqual([id(conn) for conn in opened], [id(conn) for conn in reused])
+        finally:
+            db_pool.close_pool()
 
     def test_commit_rollback_and_duplicate_constraint(self):
         conn = self._new_connection()

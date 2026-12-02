@@ -87,6 +87,8 @@ class TestAdminQuestionBank(unittest.TestCase):
         self.assertIn({"value": "Python"}, facets["topics"])
 
     def test_approval_audit_and_test_requires_approved_questions(self):
+        with self.assertRaises(ValidationError):
+            QuestionReviewRequest(status="Rejected", note=" " * 20)
         pending_test = TrainerTestRequest(id="test-1", title="Test", roleName="Software Engineer", status="Draft", sections=[{"id": "s1", "type": "MCQ", "selectedQuestionIds": ["pending-1"]}])
         with self.assertRaises(HTTPException) as denied:
             save_trainer_test("test-1", pending_test, User(id="admin-1", role="admin"), self.db)

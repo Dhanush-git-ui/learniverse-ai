@@ -1,3 +1,4 @@
+import asyncio
 import os
 import json
 import random
@@ -15,6 +16,7 @@ from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, Response, BackgroundTasks, Query
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from typing import Dict, List, Literal, Optional, Any
 from config import settings
@@ -385,27 +387,32 @@ def _get_pool():
 def _get_live_conn(pool, max_retries: int = 3):
     from psycopg2.pool import PoolError
 
-    acquire_timeout = getattr(settings, "DB_POOL_ACQUIRE_TIMEOUT", 2.0)
-    retry_delay = min(0.1, acquire_timeout / max(max_retries, 1))
+    deadline = _time.monotonic() + settings.DB_POOL_ACQUIRE_TIMEOUT
+    attempts = 0
 
-    for attempt in range(max_retries):
+    while attempts < max_retries:
         try:
             conn = pool.getconn()
-        except PoolError:
-            # Pool exhaustion is load, not evidence that every pooled connection is broken.
-            # Bounded retry: if workers are releasing connections concurrently, brief wait may succeed.
-            if attempt + 1 < max_retries:
-                _time.sleep(retry_delay)
-                continue
-            raise HTTPException(status_code=503, detail="Database is temporarily at capacity")
+        except PoolError as exc:
+            remaining = deadline - _time.monotonic()
+            if remaining <= 0:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Database is temporarily at capacity",
+                    headers={"Retry-After": "1"},
+                ) from exc
+            _time.sleep(min(0.05, remaining))
+            continue
         except Exception as exc:
-            if attempt + 1 == max_retries:
+            attempts += 1
+            if attempts >= max_retries:
                 raise HTTPException(status_code=503, detail="Assessment database is unavailable") from exc
             continue
 
         if _ping_conn(conn):
             return conn
 
+        attempts += 1
         try:
             pool.putconn(conn, close=True)
         except Exception:
@@ -809,12 +816,11 @@ def get_db_cursor():
             if conn.closed == 0:
                 conn.commit()
         except BaseException:
-            is_broken = True
             if conn.closed == 0:
                 try:
                     conn.rollback()
                 except Exception:
-                    pass
+                    is_broken = True
             raise
         finally:
             try:
@@ -1185,7 +1191,7 @@ def _sanitize_questions_for_candidate(questions: List[Dict]) -> List[Dict]:
     visible_fields = {
         "id", "category", "topic", "difficulty", "question", "options", "marks",
         "negative_marks", "tags", "company_tags", "companyTags", "case_image",
-        "diagram_url", "image_url", "question_type",
+        "diagram_url", "image_url", "question_type", "section_name",
     }
     sanitized = []
     for q in questions:
@@ -1330,14 +1336,25 @@ def _lock_sqlite_writes(db):
 
 
 def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False, test_id=PLACEMENT_TEST_ID,
-                             include_disqualified=False):
+                             include_disqualified=False, prefer_saved_result=False):
     lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    if attempt_id and lock:
+        try:
+            attempt_id = str(uuid.UUID(attempt_id))
+        except ValueError:
+            return None
+    if prefer_saved_result:
+        if attempt_id and isinstance(db, (PostgresCursorAdapter, SQLiteCursorAdapter)):
+            placeholders = ", ".join(["%s"] * len(FINAL_ASSESSMENT_STATUSES))
+            db.execute(
+                "SELECT session_id, student_roll_number, status, test_id, proctor_token_hash "
+                f"FROM test_sessions WHERE session_id = %s AND status IN ({placeholders})",
+                (attempt_id, *FINAL_ASSESSMENT_STATUSES),
+            )
+            if session := db.fetchone():
+                return session
+        _lock_sqlite_writes(db)
     if attempt_id:
-        if lock:
-            try:
-                attempt_id = str(uuid.UUID(attempt_id))
-            except ValueError:
-                return None
         fields = "session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash" if draft_only else "*"
         db.execute(f"SELECT {fields} FROM test_sessions WHERE session_id = %s" + lock, (attempt_id,))
     else:
@@ -1500,7 +1517,12 @@ def list_published_trainer_tests(current_user: User = Depends(get_current_user),
 
 
 @router.post("/start")
-def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return _start_attempt(req, background_tasks, current_user, db)
+
+
+def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User, db):
     from placement_assessment_system import scheduled_tests
     from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
 
@@ -1649,15 +1671,15 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
 
 
 @router.post("/resume")
-def resume_attempt(req: ResumeAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def resume_attempt(req: ResumeAttemptRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user)):
     _assert_candidate_identity(current_user, req.user_id)
-    _lock_sqlite_writes(db)
     clean_roll = req.user_id.strip().upper()
-    session = _find_assessment_session(db, attempt_id=req.attempt_id, roll=clean_roll)
-    if not session:
-        return {"has_active_session": False}
-    _assert_session_owner(current_user, session)
-    return _attempt_response(db, session, background_tasks, req.proctor_token)
+    with contextmanager(get_db_cursor)() as db:
+        session = _find_assessment_session(db, attempt_id=req.attempt_id, roll=clean_roll, prefer_saved_result=True)
+        if not session:
+            return {"has_active_session": False}
+        _assert_session_owner(current_user, session)
+        return _attempt_response(db, session, background_tasks, req.proctor_token)
 
 
 @router.post("/log-violation")
@@ -1723,8 +1745,13 @@ def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, c
     return {"status": "logged", "violation_count": count, "disqualified": False}
 
 
-@router.post("/autosave")
-def auto_save(req: AutoSaveRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+@router.post("/autosave", name="auto_save")
+def autosave_assessment(req: AutoSaveRequest, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return auto_save(req, current_user, db)
+
+
+def auto_save(req: AutoSaveRequest, current_user: User, db):
     _lock_sqlite_writes(db)
     session = _find_assessment_session(db, attempt_id=req.attempt_id, draft_only=True)
     if not session:
@@ -1798,7 +1825,26 @@ def run_assessment_samples(req: GradeCodeRequest, current_user: User = Depends(g
 
 
 @router.post("/grade-code")
-def grade_assessment_code(req: GradeCodeRequest, current_user: User = Depends(get_current_user)):
+async def grade_assessment_code(req: GradeCodeRequest, current_user: User = Depends(get_current_user)):
+    # Wait briefly without occupying a worker thread or checking out a database
+    # connection. A slot covers recording the verdict as well.
+    deadline = _time.monotonic() + coding_grader.GRADING_SLOT_WAIT_SECONDS
+    while not coding_grader.grading_slots.acquire(blocking=False):
+        remaining = deadline - _time.monotonic()
+        if remaining <= 0:
+            raise HTTPException(
+                status_code=429,
+                detail="The code grader is busy. Retry shortly.",
+                headers={"Retry-After": "1"},
+            )
+        await asyncio.sleep(min(0.05, remaining))
+    try:
+        return await run_in_threadpool(_grade_assessment_code, req, current_user)
+    finally:
+        coding_grader.grading_slots.release()
+
+
+def _grade_assessment_code(req: GradeCodeRequest, current_user: User):
     attempt_id = req.attempt_id
     receipt = {"code": req.code, "language": req.language}
     with contextmanager(get_db_cursor)() as db:
@@ -1815,29 +1861,20 @@ def grade_assessment_code(req: GradeCodeRequest, current_user: User = Depends(ge
             return {"status": "graded"}
         if previous.get("submissions", 0) >= coding_grader.MAX_SUBMISSIONS_PER_QUESTION:
             raise HTTPException(429, "The coding submission limit for this question has been reached.")
-        if not coding_grader.grading_slots.acquire(blocking=False):
-            raise HTTPException(429, "The code grader is busy. Retry shortly.")
-
         request_id = str(uuid.uuid4())
         grading["pending"] = {
             "request_id": request_id,
             "question_id": req.question_id,
             "expires_at": (datetime.now(timezone.utc) + timedelta(seconds=coding_grader.GRADING_LEASE_SECONDS)).isoformat(),
         }
-        try:
-            db.execute("UPDATE test_sessions SET coding_grading = %s WHERE session_id = %s", (grading, attempt_id))
-            db.commit()
-        except BaseException:
-            coding_grader.grading_slots.release()
-            raise
+        db.execute("UPDATE test_sessions SET coding_grading = %s WHERE session_id = %s", (grading, attempt_id))
+        db.commit()
 
     try:
         passed, total = coding_grader.grade_code(req.code, req.language, cases)
         grade = {**receipt, "passed_cases": passed, "total_cases": total, "submissions": previous.get("submissions", 0) + 1}
     except coding_grader.GraderUnavailable:
         grade = None
-    finally:
-        coding_grader.grading_slots.release()
 
     with contextmanager(get_db_cursor)() as db:
         _lock_sqlite_writes(db)
@@ -1856,10 +1893,16 @@ def grade_assessment_code(req: GradeCodeRequest, current_user: User = Depends(ge
     return {"status": "graded"}
 
 
-@router.post("/submit")
-def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
-    _lock_sqlite_writes(db)
-    session = _find_assessment_session(db, attempt_id=req.attempt_id)
+@router.post("/submit", name="submit_test")
+def submit_assessment(req: SubmitTestRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user)):
+    # Acquire and use the cursor in the same worker, then release it before any
+    # post-submit tasks run. Those tasks may need their own connection.
+    with contextmanager(get_db_cursor)() as db:
+        return submit_test(req, background_tasks, current_user, db)
+
+
+def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, current_user: User, db):
+    session = _find_assessment_session(db, attempt_id=req.attempt_id, prefer_saved_result=True)
     if not session:
         raise HTTPException(status_code=404, detail="Assessment session not found")
     _assert_session_owner(current_user, session)

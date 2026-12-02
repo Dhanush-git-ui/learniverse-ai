@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
-  X, 
+  X,
   ChevronDown, 
   HelpCircle, 
   Plus, 
@@ -11,29 +11,33 @@ import {
   Sparkles,
   Shuffle
 } from 'lucide-react';
-import { INITIAL_MY_QUESTIONS } from '../../data/mockAdminData';
-import { QuestionItem } from '../../types/adminAssessment';
-import { getAdminQuestionPage, getQuestionBankFacets, QuestionBankFacets, reviewQuestion, saveQuestionCollection } from '../../services/adminQuestionBankService';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { QuestionReviewDialog } from './QuestionReviewDialog';
+import { QuestionItem, SectionType } from '../../types/adminAssessment';
+import { getAdminQuestionPage, getQuestionBankFacets, QuestionBankFacets, saveQuestionCollection } from '../../services/adminQuestionBankService';
 
 interface QuestionPickerModalProps {
   isOpen: boolean;
   onClose: () => void;
   sectionTitle?: string;
-  onAddQuestion: (question: any) => void;
+  sectionType: SectionType;
+  onAddQuestion: (question: QuestionItem) => void;
+  onAddQuestions: (questions: QuestionItem[]) => void;
+  unavailableQuestionIds: string[];
   selectedQuestionIds: string[];
-  myQuestions?: QuestionItem[];
 }
 
 export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
   isOpen,
   onClose,
   sectionTitle = 'Section',
+  sectionType,
   onAddQuestion,
+  onAddQuestions,
+  unavailableQuestionIds,
   selectedQuestionIds = [],
-  myQuestions = INITIAL_MY_QUESTIONS,
 }) => {
   const [questionLibrary, setQuestionLibrary] = useState<'Learniverse Question Bank' | 'My Questions'>('Learniverse Question Bank');
-  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
 
   const [category, setCategory] = useState<string>('');
   const [selectedTopic, setSelectedTopic] = useState<string>('');
@@ -41,7 +45,7 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
   const [difficulty, setDifficulty] = useState<string>('');
   const [isDifficultyOpen, setIsDifficultyOpen] = useState(false);
   const [tags, setTags] = useState<string>('');
-  const [questionType, setQuestionType] = useState('');
+  const questionType = sectionType === 'Coding' ? 'coding' : 'mcq';
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
   const [includePendingReview, setIncludePendingReview] = useState(false);
@@ -50,10 +54,12 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
   const [facets, setFacets] = useState<QuestionBankFacets>({ categories: [], topics: [], question_types: [], companies: [], roles: [] });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<QuestionItem | null>(null);
+  const [reviewVersion, setReviewVersion] = useState(0);
   const [collectionMessage, setCollectionMessage] = useState('');
   const [pickRandomly, setPickRandomly] = useState(false);
   const [randomCount, setRandomCount] = useState(5);
+  const [randomBusy, setRandomBusy] = useState(false);
 
   const [expandedQuestionId, setExpandedQuestionId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -61,7 +67,7 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
   const TOPIC_LIST = useMemo(() => facets.topics.map(item => item.value), [facets.topics]);
 
   useEffect(() => {
-    if (!isOpen || questionLibrary !== 'Learniverse Question Bank') return;
+    if (!isOpen) return;
     let cancelled = false;
     setLoading(true);
     setLoadError('');
@@ -73,6 +79,7 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
       questionType,
       company,
       role,
+      mine: questionLibrary === 'My Questions',
       status: includePendingReview ? 'Pending Review' : 'Approved',
       page: currentPage,
       pageSize: 20,
@@ -86,7 +93,7 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [isOpen, questionLibrary, tags, category, selectedTopic, difficulty, questionType, company, role, includePendingReview, currentPage]);
+  }, [isOpen, questionLibrary, tags, category, selectedTopic, difficulty, questionType, company, role, includePendingReview, currentPage, reviewVersion]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,60 +106,36 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
     setCurrentPage(1);
   }, [questionLibrary, tags, category, selectedTopic, difficulty, questionType, company, role, includePendingReview]);
 
-  // My Questions remain browser-local; the shared Learniverse bank is paged from the backend.
-  const filteredQuestions = useMemo<QuestionItem[]>(() => {
-    if (questionLibrary === 'Learniverse Question Bank') return bankQuestions;
-    return myQuestions.filter((q) => {
-      if (selectedTopic && !q.topic.toLowerCase().includes(selectedTopic.toLowerCase())) {
-        return false;
-      }
-      if (difficulty && q.difficulty.toLowerCase() !== difficulty.toLowerCase()) {
-        return false;
-      }
-      if (tags && !`${q.tags} ${q.prompt} ${q.topic} ${q.subTopic}`.toLowerCase().includes(tags.toLowerCase())) {
-        return false;
-      }
-      return true;
-    });
-  }, [questionLibrary, bankQuestions, myQuestions, selectedTopic, difficulty, tags]);
-
   if (!isOpen) return null;
 
   // Handle Pick Randomly
-  const handleApplyRandomPick = () => {
-    const unselected = filteredQuestions.filter(q => (q.library !== 'Learniverse Question Bank' || q.reviewStatus === 'Approved') && !selectedQuestionIds.includes(q.id));
-    const shuffled = [...unselected].sort(() => 0.5 - Math.random());
-    const toPick = shuffled.slice(0, randomCount);
-    toPick.forEach(q => onAddQuestion(q));
+  const handleApplyRandomPick = async () => {
+    setRandomBusy(true);
+    setLoadError('');
+    setCollectionMessage('');
+    try {
+      const { items } = await getAdminQuestionPage({
+        search: tags, category, topic: selectedTopic, difficulty, questionType, company, role,
+        status: 'Approved', pageSize: randomCount, sample: true, mine: questionLibrary === 'My Questions',
+        excludeIds: [...new Set([...selectedQuestionIds, ...unavailableQuestionIds])],
+      });
+      onAddQuestions(items);
+      setCollectionMessage(items.length
+        ? `Added ${items.length} matching approved questions.`
+        : 'There are no additional approved questions matching these filters.');
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not sample approved questions.');
+    } finally {
+      setRandomBusy(false);
+    }
   };
 
-  const pageSize = questionLibrary === 'Learniverse Question Bank' ? 20 : 5;
-  const totalDisplayCount = questionLibrary === 'Learniverse Question Bank' ? bankTotal : filteredQuestions.length;
+  const pageSize = 20;
+  const totalDisplayCount = bankTotal;
   const totalPages = Math.max(1, Math.ceil(totalDisplayCount / pageSize));
   const firstVisiblePage = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
   const pageNumbers = Array.from({ length: Math.min(5, totalPages) }, (_, index) => firstVisiblePage + index);
-  const paginatedQuestions = questionLibrary === 'Learniverse Question Bank' ? filteredQuestions : filteredQuestions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-  const handleReview = async (question: QuestionItem, status: 'Approved' | 'Rejected') => {
-    const note = window.prompt(status === 'Approved' ? 'Record what you verified before approval:' : 'Why are you rejecting this question:');
-    if (!note?.trim()) return;
-    const evidence = status === 'Approved'
-      ? window.prompt('Record the independent answer check or reliable source used (at least 20 characters):')
-      : undefined;
-    if (status === 'Approved' && (!evidence || evidence.trim().length < 20)) return;
-    setReviewBusyId(question.id);
-    try {
-      await reviewQuestion(question.id, status, note.trim(), evidence?.trim());
-      setCollectionMessage(`Question ${status.toLowerCase()}.`);
-      setBankQuestions(current => current.filter(item => item.id !== question.id));
-      setBankTotal(current => Math.max(0, current - 1));
-      setCollectionMessage(`Question ${status.toLowerCase()}.`);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not save the review.');
-    } finally {
-      setReviewBusyId(null);
-    }
-  };
+  const paginatedQuestions = bankQuestions;
 
   const handleSaveCollection = async () => {
     const name = window.prompt('Name this approved question collection:');
@@ -166,77 +149,30 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        className="bg-white w-full max-w-5xl rounded-2xl shadow-2xs border border-slate-200 overflow-hidden relative flex flex-col max-h-[90vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Top Header matching Screenshot 7 & 8 */}
-        <div className="px-8 py-5 border-b border-slate-200/80 flex items-center justify-between bg-white">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              Add Questions
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Select the question tags combination to pick questions into this section
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5 stroke-[2.5]" />
-          </button>
-        </div>
+    <>
+    <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="flex max-h-[90vh] w-[calc(100%_-_2rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
+        <header className="border-b px-6 py-4 pr-12">
+          <DialogTitle>Add questions</DialogTitle>
+          <DialogDescription className="mt-1">Filter the bank and choose questions for {sectionTitle}.</DialogDescription>
+        </header>
 
         {/* Modal Body: Left Filter Controls & Right Question Cards */}
-        <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12">
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-12 md:overflow-hidden">
           {/* Left Column: Filters (4 cols) matching Screenshot 7, 8, 9 */}
           <div className="md:col-span-4 p-6 border-r border-slate-200/80 overflow-y-auto space-y-4 bg-slate-50/50 text-xs">
-            {/* 1. Question Library Dropdown (Screenshot 8) */}
-            <div className="relative">
-              <label className="block text-slate-700 font-semibold mb-1.5">
-                Question Library
-              </label>
-              <div 
-                onClick={() => {
-                  setIsLibraryOpen(!isLibraryOpen);
-                  setIsTopicOpen(false);
-                  setIsDifficultyOpen(false);
-                }}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:border-blue-500 transition-colors text-slate-800 font-medium shadow-2xs"
-              >
-                <span>{questionLibrary}</span>
-                <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${isLibraryOpen ? 'rotate-180' : ''}`} />
-              </div>
+            <label className="block font-semibold text-slate-700">Question library
+              <select value={questionLibrary} onChange={event => {
+                setQuestionLibrary(event.target.value as typeof questionLibrary);
+                setCurrentPage(1);
+                setBankQuestions([]);
+              }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
+                <option>Learniverse Question Bank</option>
+                <option>My Questions</option>
+              </select>
+            </label>
 
-              {isLibraryOpen && (
-                <div className="absolute top-[68px] left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-2xs py-1 z-30 animate-in fade-in zoom-in-95 duration-100">
-                  <div 
-                    onClick={() => { 
-                      setQuestionLibrary('Learniverse Question Bank'); 
-                      setIsLibraryOpen(false);
-                      setCurrentPage(1);
-                    }}
-                    className={`px-3.5 py-2 hover:bg-blue-50 cursor-pointer font-medium ${questionLibrary === 'Learniverse Question Bank' ? 'text-blue-600 bg-blue-50/50' : 'text-slate-800'}`}
-                  >
-                    Learniverse Question Bank
-                  </div>
-                  <div 
-                    onClick={() => { 
-                      setQuestionLibrary('My Questions'); 
-                      setIsLibraryOpen(false); 
-                      setCurrentPage(1);
-                    }}
-                    className={`px-3.5 py-2 hover:bg-blue-50 cursor-pointer font-medium ${questionLibrary === 'My Questions' ? 'text-blue-600 bg-blue-50/50' : 'text-slate-800'}`}
-                  >
-                    My Questions
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {questionLibrary === 'Learniverse Question Bank' && (
+            {(
               <>
                 <label className="block text-slate-700 font-semibold">Category
                   <select value={category} onChange={e => setCategory(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
@@ -244,12 +180,7 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
                     {facets.categories.map(item => <option key={item.value} value={item.value}>{item.value}</option>)}
                   </select>
                 </label>
-                <label className="block text-slate-700 font-semibold">Question type
-                  <select value={questionType} onChange={e => setQuestionType(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
-                    <option value="">All types</option>
-                    {facets.question_types.map(item => <option key={item.value} value={item.value}>{item.value}</option>)}
-                  </select>
-                </label>
+                <p className="text-xs text-slate-600">Questions for the {sectionType} section</p>
                 <label className="block text-slate-700 font-semibold">Company
                   <select value={company} onChange={e => setCompany(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
                     <option value="">All companies</option>
@@ -273,7 +204,6 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
               <div 
                 onClick={() => {
                   setIsTopicOpen(!isTopicOpen);
-                  setIsLibraryOpen(false);
                   setIsDifficultyOpen(false);
                 }}
                 className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:border-blue-500 transition-colors text-slate-800 shadow-2xs"
@@ -324,7 +254,6 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
               <div 
                 onClick={() => {
                   setIsDifficultyOpen(!isDifficultyOpen);
-                  setIsLibraryOpen(false);
                   setIsTopicOpen(false);
                 }}
                 className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:border-blue-500 transition-colors text-slate-800 shadow-2xs"
@@ -414,6 +343,9 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
                 </div>
                 <button
                   type="button"
+                  role="switch"
+                  aria-label="Pick questions randomly"
+                  aria-checked={pickRandomly}
                   onClick={() => setPickRandomly(!pickRandomly)}
                   className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 cursor-pointer ${
                     pickRandomly ? 'bg-blue-600 justify-end' : 'bg-slate-300 justify-start'
@@ -439,8 +371,9 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
                     </select>
                   </div>
                   <button
-                    onClick={handleApplyRandomPick}
-                    className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-semibold transition-colors"
+                    onClick={() => void handleApplyRandomPick()}
+                    disabled={randomBusy}
+                    className="flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                   >
                     <Shuffle className="w-3 h-3" />
                     <span>Auto Pick</span>
@@ -500,8 +433,8 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
                             )}
                           </div>
                           <button
-                            onClick={() => onAddQuestion(q.library === 'Learniverse Question Bank' ? { ...q, reviewStatus: 'Approved' } : q)}
-                            disabled={!isApproved}
+                            onClick={() => onAddQuestion(q)}
+                            disabled={!isApproved || q.library !== 'Learniverse Question Bank' || unavailableQuestionIds.includes(q.id)}
                             title={!isApproved ? 'Approve this question before adding it to a test.' : undefined}
                             className={`shrink-0 px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${!isApproved ? 'cursor-not-allowed bg-slate-100 text-slate-400 border border-slate-200' : 'cursor-pointer ' + (
                               isSelected
@@ -578,11 +511,8 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
                             {q.verificationEvidence && <div className="text-slate-500">Evidence: {q.verificationEvidence}</div>}
                             {q.library === 'Learniverse Question Bank' && !isApproved && (
                               <div className="flex gap-2">
-                                <button type="button" disabled={reviewBusyId === q.id} onClick={() => void handleReview(q, 'Approved')} className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
-                                  {reviewBusyId === q.id ? 'Saving…' : 'Approve after review'}
-                                </button>
-                                <button type="button" disabled={reviewBusyId === q.id} onClick={() => void handleReview(q, 'Rejected')} className="rounded-lg border border-red-200 bg-white px-3 py-2 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
-                                  Reject
+                                <button type="button" onClick={() => setReviewing(q)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50">
+                                  Review question
                                 </button>
                               </div>
                             )}
@@ -622,7 +552,7 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
             {/* Pagination Controls matching Screenshot 7 & 8 */}
             <div className="px-6 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 bg-slate-50/50">
               <span>
-                {filteredQuestions.length === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {(currentPage - 1) * pageSize + paginatedQuestions.length} of {totalDisplayCount}
+                {paginatedQuestions.length === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {(currentPage - 1) * pageSize + paginatedQuestions.length} of {totalDisplayCount}
               </span>
               <div className="flex items-center gap-1">
                 <button
@@ -678,7 +608,14 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
             Done
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
+    {reviewing && <QuestionReviewDialog question={reviewing} onClose={() => setReviewing(null)} onReviewed={decision => {
+      setReviewing(null);
+      setCollectionMessage(`Question ${decision.toLowerCase()}.`);
+      setCurrentPage(1);
+      setReviewVersion(value => value + 1);
+    }} />}
+    </>
   );
 };

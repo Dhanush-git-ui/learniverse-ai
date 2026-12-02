@@ -24,6 +24,7 @@ export interface AssessmentSection {
   timeLimit: number; // in minutes
   questionsCount: number;
   score: number;
+  marksPerQuestion?: number;
   questionBreakdown: QuestionBreakdownItem[];
   selectedQuestionIds?: string[];
 }
@@ -41,6 +42,9 @@ export interface AdminAssessment {
   sections: AssessmentSection[];
   createdBy?: string;
   scheduledUpload?: boolean;
+  scheduled?: boolean;
+  assignedCount?: number;
+  sourceDraftId?: string;
   scheduledStartsAt?: string;
   scheduledEndsAt?: string;
 }

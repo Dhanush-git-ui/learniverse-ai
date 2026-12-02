@@ -1277,8 +1277,13 @@ def build_harness(user_code: str, language: str, test_cases: list) -> str:
     
     if lang in ["python", "py"]:
         return f"""
+import io
 import json
 import sys
+
+_orig_stdout = sys.stdout
+_captured_stdout = io.StringIO()
+sys.stdout = _captured_stdout
 
 # USER CODE
 {user_code}
@@ -1313,9 +1318,9 @@ for tc in test_cases:
         try:
             sig = inspect.signature(_target_fn)
             has_args = len(sig.parameters) > 0
-        except:
+        except Exception:
             has_args = True
-            
+
         if not has_args:
             actual = _target_fn()
         elif isinstance(args, dict):
@@ -1324,7 +1329,7 @@ for tc in test_cases:
             actual = _target_fn(args)
         else:
             actual = _target_fn(args)
-            
+
         passed = (actual == expected)
         results.append({{
             "testcase": f"Input: {{args}}",
@@ -1339,10 +1344,16 @@ for tc in test_cases:
             "actual": f"Error: {{str(e)}}",
             "passed": False
         }})
+sys.stdout = _orig_stdout
 print(json.dumps(results))
 """
     elif lang in ["javascript", "js"]:
         return f"""
+const _origConsoleLog = console.log;
+const _userLogs = [];
+console.log = (..._args) => _userLogs.push(_args.map(String).join(' '));
+let results = [];
+try {{
 // USER CODE
 {user_code}
 
@@ -1358,9 +1369,23 @@ if (!targetFn) {{
     targetFn = () => {{ throw new Error("Entry point 'solve' function or 'class Solution' not found."); }};
 }}
 
+const isDeepEqual = (a, b) => {{
+    if (Object.is(a, b)) return true;
+    if (typeof a !== typeof b || a === null || b === null) return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) {{
+        return a.length === b.length && a.every((v, idx) => isDeepEqual(v, b[idx]));
+    }}
+    if (typeof a === 'object') {{
+        const keysA = Object.keys(a);
+        const keysB = Object.keys(b);
+        return keysA.length === keysB.length && keysA.every((k) => Object.prototype.hasOwnProperty.call(b, k) && isDeepEqual(a[k], b[k]));
+    }}
+    return false;
+}};
+
 // DRIVER
 const testCases = {test_cases_json};
-const results = [];
 for (let i = 0; i < testCases.length; i++) {{
     const tc = testCases[i];
     const args = tc.input;
@@ -1377,8 +1402,7 @@ for (let i = 0; i < testCases.length; i++) {{
         }} else {{
             actual = targetFn(args);
         }}
-        
-        const isDeepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
         const passed = isDeepEqual(actual, expected);
         results.push({{
             testcase: "Input: " + JSON.stringify(args),
@@ -1394,6 +1418,9 @@ for (let i = 0; i < testCases.length; i++) {{
             passed: false
         }});
     }}
+}}
+}} finally {{
+    console.log = _origConsoleLog;
 }}
 console.log(JSON.stringify(results));
 """

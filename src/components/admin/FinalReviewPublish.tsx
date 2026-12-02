@@ -1,299 +1,200 @@
-import React, { useState } from 'react';
-import { 
-  ArrowLeft, 
-  CheckCircle2, 
-  Copy, 
-  Check, 
-  Calendar, 
-  Clock, 
-  ShieldCheck, 
-  Users, 
-  Send, 
-  Layers, 
-  Award,
-  Sparkles
-} from 'lucide-react';
-import { AssessmentSection, AdminAssessment } from '../../types/adminAssessment';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardList } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  listScheduledTestCohorts, publishTrainerDraft, saveTrainerTest,
+  type CreatedScheduledTest, type DraftSchedule, type StudentCohort,
+} from '../../services/adminQuestionBankService';
+import type { AdminAssessment, AssessmentSection } from '../../types/adminAssessment';
+import { trainerTestLink } from '../../utils/trainerTestLink';
 
 interface FinalReviewPublishProps {
+  draftId: string;
   roleTitle: string;
   sections: AssessmentSection[];
   onBackToSections: () => void;
-  onPublishComplete: (assessment: AdminAssessment) => Promise<boolean>;
   onSaveDraft: (assessment: AdminAssessment) => Promise<boolean>;
+  onReturnToAssessments: () => void;
 }
 
-export const FinalReviewPublish: React.FC<FinalReviewPublishProps> = ({
-  roleTitle,
-  sections,
-  onBackToSections,
-  onPublishComplete,
-  onSaveDraft,
-}) => {
-  const [currentStep, setCurrentStep] = useState<'review' | 'publish'>('review');
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [studentEmails, setStudentEmails] = useState('');
-  const [enableProctoring, setEnableProctoring] = useState(true);
-  const [fullScreenLock, setFullScreenLock] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
+const fieldStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 
-  const totalSections = sections.length;
-  const totalTime = sections.reduce((sum, s) => sum + s.timeLimit, 0);
-  const totalScore = sections.reduce((sum, s) => sum + s.score, 0);
-  const totalQuestions = sections.reduce((sum, s) => sum + s.questionsCount, 0);
+export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSections, onSaveDraft, onReturnToAssessments }: FinalReviewPublishProps) {
+  const [step, setStep] = useState<'review' | 'schedule'>('review');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [cohorts, setCohorts] = useState<StudentCohort[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [cohortError, setCohortError] = useState('');
+  const [loadVersion, setLoadVersion] = useState(0);
+  const [year, setYear] = useState('');
+  const [groups, setGroups] = useState<StudentCohort[]>([]);
+  const [date, setDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [description, setDescription] = useState('');
+  const [shuffleQuestions, setShuffleQuestions] = useState(false);
+  const [shuffleOptions, setShuffleOptions] = useState(false);
+  const [receipt, setReceipt] = useState<CreatedScheduledTest | null>(null);
+  const requestInFlight = useRef(false);
+  const savedDraft = useRef(false);
 
-  const [assessmentId] = useState(() => `drive-${Date.now().toString(36)}`);
-  const shareableUrl = `${window.location.origin}/assessment?drive=${assessmentId}`;
+  useEffect(() => {
+    if (step !== 'schedule') return;
+    let cancelled = false;
+    setLoading(true);
+    setCohortError('');
+    listScheduledTestCohorts().then(({ groups }) => {
+      if (!cancelled) setCohorts(groups);
+    }).catch((cause: unknown) => {
+      if (!cancelled) setCohortError(cause instanceof Error ? cause.message : 'Could not load cohorts.');
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [step, loadVersion]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(shareableUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+  const sectionsForDraft = sections.map(section => {
+    const questionsCount = section.selectedQuestionIds?.length ?? 0;
+    return { ...section, questionsCount, score: Math.round(questionsCount * (section.marksPerQuestion ?? 1) * 100) / 100 };
+  });
+  const count = sectionsForDraft.reduce((sum, section) => sum + section.questionsCount, 0);
+  const duration = sectionsForDraft.reduce((sum, section) => sum + section.timeLimit, 0);
+  const marks = Math.round(sectionsForDraft.reduce((sum, section) => sum + section.score, 0) * 100) / 100;
+  const validTitle = roleTitle.trim().length >= 2;
+  const canSchedule = validTitle && sectionsForDraft.length > 0 && duration >= 1 && duration <= 480
+    && sectionsForDraft.every(section => section.questionsCount > 0 && ['MCQ', 'Coding'].includes(section.type));
+  const assigned = groups.reduce((sum, group) => sum + group.student_count, 0);
+  const assessment: AdminAssessment = {
+    id: draftId, title: roleTitle.trim(), publishedOn: '', startTime: '', endTime: '',
+    totalTime: duration, totalScore: marks, status: 'Draft', sections: sectionsForDraft,
   };
 
-  const buildAssessment = (status: AdminAssessment['status']): AdminAssessment => ({
-      id: assessmentId,
-      title: roleTitle,
-      publishedOn: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }) + ', 03:00 PM',
-      startTime: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }) + ', 04:00 PM',
-      endTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }) + ', 11:50 PM',
-      totalScore,
-      totalTime,
-      status,
-      sections,
-      createdBy: 'Learniverse Admin'
-    });
-
-  const saveAssessment = async (status: AdminAssessment['status']) => {
-    setSaving(true);
-    setSaveError('');
+  const submit = async (publish: boolean) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    setBusy(true);
+    setError('');
     try {
-      const saved = status === 'Draft'
-        ? await onSaveDraft(buildAssessment(status))
-        : await onPublishComplete(buildAssessment(status));
-      if (!saved) setSaveError(`Could not save the ${status.toLowerCase()} assessment. Please try again.`);
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Could not save this assessment.');
+      if (!publish) {
+        if (!await onSaveDraft(assessment)) setError('Could not save the draft. Try again.');
+        return;
+      }
+      if (!savedDraft.current) {
+        await saveTrainerTest(assessment);
+        savedDraft.current = true;
+      }
+      const schedule: DraftSchedule = {
+        description, academic_year: year, scheduled_date: date, start_time: startTime, end_time: endTime,
+        shuffle_questions: shuffleQuestions, shuffle_options: shuffleOptions,
+        groups: groups.map(({ department, section }) => ({ department, section })),
+      };
+      setReceipt(await publishTrainerDraft(draftId, schedule));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save this assessment.');
     } finally {
-      setSaving(false);
+      requestInFlight.current = false;
+      setBusy(false);
     }
   };
 
+  if (receipt) {
+    return (
+      <section className="mx-auto max-w-3xl space-y-5 p-6">
+        <div className="rounded-xl border bg-card p-7">
+          <CheckCircle2 className="mb-4 h-7 w-7 text-emerald-600" />
+          <h1 className="text-2xl font-semibold">Assessment scheduled</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {receipt.title} has {receipt.question_count} questions and {receipt.assigned_count} assigned students.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button asChild><a href={`/assessment?admin=true&monitorTestId=${encodeURIComponent(receipt.id)}`}>Open monitor</a></Button>
+            <Button variant="outline" asChild><a href={trainerTestLink(receipt.id)} target="_blank" rel="noreferrer">Open student link</a></Button>
+            <Button variant="ghost" onClick={onReturnToAssessments}>Back to assessments</Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <div className="w-full max-w-5xl mx-auto px-6 py-6 pb-24">
-      {/* Top Header */}
-      <div className="flex items-center justify-between pb-6 border-b border-slate-200">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBackToSections}
-            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {roleTitle}
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {currentStep === 'review' ? 'Step 2 of 3: Final Assessment Review' : 'Step 3 of 3: Publish & Invite Candidates'}
-            </p>
+    <section className="mx-auto max-w-4xl space-y-6 p-6">
+      <header>
+        <Button variant="ghost" className="-ml-3 gap-2" disabled={busy} onClick={() => step === 'review' ? onBackToSections() : setStep('review')}>
+          <ArrowLeft className="h-4 w-4" />{step === 'review' ? 'Back to sections' : 'Back to review'}
+        </Button>
+        <h1 className="mt-2 text-2xl font-semibold">{step === 'review' ? 'Review assessment' : 'Schedule and assign'}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{roleTitle} · {count} questions · {duration} minutes · {marks} marks</p>
+      </header>
+      {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      {step === 'review' ? (
+        <div className="space-y-4">
+          <div className="divide-y rounded-lg border bg-card px-5">
+            {sectionsForDraft.map(section => (
+              <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" key={section.id}>
+                <span className="font-medium">{section.name} <span className="text-muted-foreground">· {section.type}</span></span>
+                <span>{section.questionsCount} questions · {section.timeLimit} min · {section.score} marks</span>
+              </div>
+            ))}
+            {!sectionsForDraft.length && <p className="py-4 text-sm text-muted-foreground">Add a section to begin.</p>}
           </div>
-        </div>
-
-        {/* Aggregate Stats */}
-        <div className="flex items-center gap-6 text-xs text-slate-600">
-          <div>Sections: <strong className="font-bold text-slate-900">{totalSections}</strong></div>
-          <div>Time: <strong className="font-bold text-slate-900">{totalTime} mins</strong></div>
-          <div>Total Score: <strong className="font-bold text-slate-900">{totalScore}</strong></div>
-        </div>
-      </div>
-
-      {currentStep === 'review' ? (
-        /* STEP 2: REVIEW */
-        <div className="mt-8 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-            <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-blue-600" />
-              <span>Assessment Breakdown Summary</span>
-            </h2>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-slate-50 rounded-xl mb-6 text-center">
-              <div>
-                <div className="text-xs text-slate-500">Modules</div>
-                <div className="text-xl font-bold text-slate-800">{totalSections} Sections</div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-500">Total Questions</div>
-                <div className="text-xl font-bold text-slate-800">{totalQuestions} Questions</div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-500">Allocated Duration</div>
-                <div className="text-xl font-bold text-slate-800">{totalTime} Mins</div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-500">Maximum Marks</div>
-                <div className="text-xl font-bold text-slate-800">{totalScore} Points</div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Section Overview
-              </div>
-              {sections.map((sec, i) => (
-                <div 
-                  key={sec.id}
-                  className="flex items-center justify-between p-3.5 bg-white border border-slate-200/80 rounded-lg text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center text-[10px]">
-                      {i + 1}
-                    </span>
-                    <span className="font-semibold text-slate-900 text-sm">{sec.name}</span>
-                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-600 font-bold uppercase text-[10px]">
-                      {sec.type}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-6 text-slate-600">
-                    <span>{sec.questionsCount} Questions</span>
-                    <span>{sec.timeLimit} Mins</span>
-                    <span className="font-bold text-slate-800">{sec.score} Pts</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div className="flex items-start gap-2 rounded-lg bg-muted/60 p-4 text-sm">
+            <ClipboardList className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>Students get one assessment timer for the combined duration. Fullscreen and proctoring are required.</p>
           </div>
-
-          {/* Navigation */}
-          {saveError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{saveError}</div>}
-          <div className="flex items-center justify-between pt-4">
-            <button
-              onClick={onBackToSections}
-              className="px-5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
-            >
-              &larr; Back to Section Details
-            </button>
-
-            <div className="flex items-center gap-3">
-            <button type="button" disabled={saving} onClick={() => void saveAssessment('Draft')} className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save Draft'}
-            </button>
-            <button
-              onClick={() => setCurrentStep('publish')}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg shadow-sm transition-all flex items-center gap-2"
-            >
-              <span>Continue to Publish & Invite</span>
-              <span>&rarr;</span>
-            </button>
-            </div>
+          {!canSchedule && <p className="text-sm text-muted-foreground">To schedule, provide a title and add approved questions to each section. The assessment can run for up to 480 minutes.</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={busy || !validTitle} onClick={() => void submit(false)}>Save as draft</Button>
+            <Button disabled={busy || !canSchedule} onClick={() => { setError(''); setStep('schedule'); }}>Choose schedule and cohorts</Button>
           </div>
         </div>
       ) : (
-        /* STEP 3: PUBLISH & INVITE */
-        <div className="mt-8 space-y-6">
-          {/* Shareable Link Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-            <h2 className="text-base font-bold text-slate-900 mb-2">
-              Candidate Test Link
-            </h2>
-            <p className="text-xs text-slate-500 mb-4">
-              Share this secure link with candidates or college placement cells to enter the test.
-            </p>
-
-            <div className="flex items-center gap-3">
-              <input
-                type="text"
-                readOnly
-                value={shareableUrl}
-                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 text-xs text-slate-800 font-mono"
-              />
-              <button
-                onClick={handleCopy}
-                className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-black text-white text-xs font-semibold rounded-lg transition-colors shrink-0"
-              >
-                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Proctoring & Security Settings */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-4">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Proctoring & Anti-Cheat Rules</span>
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <label className="flex items-start gap-3 p-3.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={fullScreenLock}
-                  onChange={(e) => setFullScreenLock(e.target.checked)}
-                  className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                />
-                <div>
-                  <div className="font-semibold text-slate-800">Full-Screen Mode Enforcement</div>
-                  <div className="text-slate-500 mt-0.5">Auto-submits after 3 tab switches or exiting full-screen.</div>
-                </div>
+        <form className="space-y-5" onSubmit={event => { event.preventDefault(); void submit(true); }}>
+          <fieldset disabled={busy} className="grid gap-4 rounded-lg border p-5 sm:grid-cols-3">
+            <legend className="flex items-center gap-2 px-2 text-sm font-medium"><CalendarDays className="h-4 w-4" />Exam window in Asia/Kolkata</legend>
+            <label className="space-y-1 text-sm">Exam date<Input required type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+            <label className="space-y-1 text-sm">Opens at<Input required type="time" value={startTime} onChange={event => setStartTime(event.target.value)} /></label>
+            <label className="space-y-1 text-sm">Closes at<Input required type="time" value={endTime} onChange={event => setEndTime(event.target.value)} /></label>
+            <label className="space-y-1 text-sm sm:col-span-3">Student instructions <span className="text-muted-foreground">(optional)</span>
+              <Textarea maxLength={3000} value={description} onChange={event => setDescription(event.target.value)} />
+            </label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shuffleQuestions} onChange={event => setShuffleQuestions(event.target.checked)} />Shuffle within sections</label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={shuffleOptions} onChange={event => setShuffleOptions(event.target.checked)} />Shuffle MCQ options</label>
+          </fieldset>
+          <fieldset disabled={busy || loading} className="space-y-3 rounded-lg border p-5">
+            <legend className="px-2 text-sm font-medium">Assign students</legend>
+            {loading && <p role="status" className="text-sm text-muted-foreground">Loading cohorts…</p>}
+            {cohortError && <div className="flex items-center gap-3 text-sm"><p role="alert">{cohortError}</p><Button variant="outline" type="button" onClick={() => setLoadVersion(value => value + 1)}>Retry</Button></div>}
+            {!loading && !cohortError && cohorts.length === 0 && <p className="text-sm text-muted-foreground">Import your student roster to make cohorts available.</p>}
+            {cohorts.length > 0 && <>
+              <label className="block max-w-sm space-y-1 text-sm">Academic year
+                <select required value={year} onChange={event => { setYear(event.target.value); setGroups([]); }} className={fieldStyle}>
+                  <option value="">Choose year</option>
+                  {[...new Set(cohorts.map(group => group.academic_year))].map(value => <option key={value}>{value}</option>)}
+                </select>
               </label>
-
-              <label className="flex items-start gap-3 p-3.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={enableProctoring}
-                  onChange={(e) => setEnableProctoring(e.target.checked)}
-                  className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                />
-                <div>
-                  <div className="font-semibold text-slate-800">Webcam Random Snapshots</div>
-                  <div className="text-slate-500 mt-0.5">Captures periodic photos every 30 seconds for audit log.</div>
-                </div>
-              </label>
-            </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {cohorts.filter(group => group.academic_year === year).map(group => (
+                  <label key={JSON.stringify([group.department, group.section])} className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                    <input type="checkbox" checked={groups.includes(group)} onChange={event => (
+                      setGroups(current => event.target.checked ? [...current, group] : current.filter(item => item !== group))
+                    )} />
+                    {group.department} · {group.section} <span className="ml-auto text-muted-foreground">{group.student_count} students</span>
+                  </label>
+                ))}
+              </div>
+            </>}
+            <p className="text-sm font-medium">{assigned} students selected</p>
+          </fieldset>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={busy || !!cohortError || !canSchedule || !groups.length || groups.length > 60 || !date || !startTime || endTime <= startTime}>
+              {busy ? 'Publishing…' : 'Publish and assign'}
+            </Button>
           </div>
-
-          {/* Candidate Email List */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs">
-            <h2 className="text-base font-bold text-slate-900 mb-1 flex items-center gap-2">
-              <Users className="w-4 h-4 text-blue-600" />
-              <span>Candidate Roster (Optional)</span>
-            </h2>
-            <p className="text-xs text-slate-500 mb-3">
-              Enter candidate emails or roll numbers separated by commas or newlines to restrict access.
-            </p>
-            <textarea
-              rows={3}
-              value={studentEmails}
-              onChange={(e) => setStudentEmails(e.target.value)}
-              placeholder="e.g. 21BCE1001@college.edu, candidate2@gmail.com..."
-              className="w-full bg-slate-50/50 border border-slate-300 rounded-lg p-3 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-            />
-          </div>
-
-          {/* Publish Actions */}
-          {saveError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{saveError}</div>}
-          <div className="flex items-center justify-between pt-4">
-            <button
-              onClick={() => setCurrentStep('review')}
-              className="px-5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
-            >
-              &larr; Back to Review
-            </button>
-
-            <button
-              disabled={saving}
-              onClick={() => void saveAssessment('In Progress')}
-              className="flex items-center gap-2 px-8 py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-md hover:shadow-lg transition-all disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-              <span>{saving ? 'Saving…' : 'Publish & Launch Assessment'}</span>
-            </button>
-          </div>
-        </div>
+        </form>
       )}
-    </div>
+    </section>
   );
-};
+}

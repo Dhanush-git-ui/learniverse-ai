@@ -73,6 +73,33 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(body["checks"]["api"], "ok")
         self.assertEqual(body["checks"]["chromadb"], "not_configured")
 
+    def test_coding_grader_parallel_cases_and_compile_short_circuit(self):
+        from placement_assessment_system import coding_grader
+
+        cases = [{"stdin": str(i), "expected": str(i * 2)} for i in range(1, 6)]
+        calls = []
+
+        def fake_run(_code, _lang, stdin):
+            calls.append(stdin)
+            val = int(stdin)
+            return {"status_id": 3, "code": 0, "stdout": str(val * 2 if val != 3 else 999)}
+
+        with patch.object(coding_grader, "run_case", side_effect=fake_run):
+            passed, total = coding_grader.grade_code("code", "python", cases)
+        self.assertEqual((passed, total), (4, 5))
+        self.assertEqual(sorted(calls), ["1", "2", "3", "4", "5"])
+
+        compile_calls = []
+
+        def compile_error(_code, _lang, stdin):
+            compile_calls.append(stdin)
+            return {"status_id": 6, "code": 1, "stdout": ""}
+
+        with patch.object(coding_grader, "run_case", side_effect=compile_error):
+            passed, total = coding_grader.grade_code("broken", "cpp", cases)
+        self.assertEqual((passed, total), (0, 5))
+        self.assertEqual(compile_calls, ["1"])
+
     def test_get_topics(self):
         """Test the topics list retrieval endpoint."""
         response = self.client.get("/api/topics")

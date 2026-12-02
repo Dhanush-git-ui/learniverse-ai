@@ -10,7 +10,8 @@ Copy `backend/.env.example` for local development. Production values belong in R
 | `DB_POOL_MIN_CONNS`, `DB_POOL_MAX_CONNS` | Optional | One shared pool per backend worker; defaults are min 1 / max 10, capped at min 5 / max 20. Budget max × workers × instances against provider limits. |
 | `GOOGLE_CLIENT_ID` | Yes for Google sign-in | OAuth client ID accepted by backend token verification. |
 | `VITE_GOOGLE_CLIENT_ID` | Yes for Google sign-in UI | Public Google Identity Services client ID; it is not a secret and must match backend configuration. |
-| `ADMIN_EMAILS` | Yes for Google admins | Comma-separated exact admin identities. |
+| `ADMIN_EMAILS` | Optional for admins with Google and password access | Comma-separated exact email addresses. Password sign-in also requires a configured password hash. |
+| `ADMIN_GOOGLE_ONLY_EMAILS` | Optional for Google-only admins | Comma-separated exact email addresses authorized as administrators after Google verification. Entries are excluded from password sign-in even if listed in another admin setting. |
 | `ADMIN_USERNAMES`, `ADMIN_PASSWORD_HASH` | Optional for password admins | Explicit username allowlist and bcrypt hash(es), comma-separated. No default admin account exists. |
 | `STUDENT_ROSTER_PATH` | Yes for student access | Path to the privately provisioned roster JSON file. Keep it out of Git and frontend assets; missing/unreadable roster intentionally rejects student login. |
 | `GEMINI_API_KEY` | Yes for RAG retrieval | Google Gemini embedding API credential. |

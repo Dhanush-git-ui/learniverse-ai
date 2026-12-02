@@ -19,9 +19,11 @@ import {
   ArrowDown
 } from 'lucide-react';
 import { AssessmentSection } from '../../types/adminAssessment';
+import { Input } from '@/components/ui/input';
 
 interface SectionStepperWizardProps {
   roleTitle: string;
+  onTitleChange: (value: string) => void;
   sections: AssessmentSection[];
   onBack: () => void;
   onUpdateSections: (sections: AssessmentSection[]) => void;
@@ -32,6 +34,7 @@ interface SectionStepperWizardProps {
 
 export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
   roleTitle = 'Full Stack Developer',
+  onTitleChange,
   sections,
   onBack,
   onUpdateSections,
@@ -56,8 +59,12 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
   const handleDuplicateSection = (sec: AssessmentSection) => {
     const dup: AssessmentSection = {
       ...sec,
-      id: `sec-${Date.now()}`,
+      id: crypto.randomUUID(),
       name: `${sec.name} (Copy)`,
+      selectedQuestionIds: [],
+      questionBreakdown: [],
+      questionsCount: 0,
+      score: 0,
     };
     onUpdateSections([...sections, dup]);
     setActiveMenuSectionId(null);
@@ -84,9 +91,10 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {roleTitle}
-          </h1>
+          <label className="w-full min-w-64 space-y-1 text-sm font-medium">
+            Assessment name
+            <Input placeholder="For example, DSA placement screening" value={roleTitle} maxLength={200} onChange={event => onTitleChange(event.target.value)} />
+          </label>
         </div>
 
         {/* Aggregate Stats Badges matching Screenshot 4 */}
@@ -131,7 +139,7 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
           {/* Step 3: Publish & Invite */}
           <div className="flex items-center gap-2 px-4 py-1.5 rounded-full border border-slate-200 text-slate-400 text-xs font-semibold">
             <UserPlus className="w-3.5 h-3.5" />
-            <span>3. Publish & Invite</span>
+            <span>3. Schedule and assign</span>
           </div>
         </div>
       </div>
@@ -145,7 +153,7 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
               Select & Create Sections
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Click any section to customize question pools and durations, or drag to reorder.
+              Open a section to set its duration, marks, and questions. Use the arrows to change the order.
             </p>
           </div>
 
@@ -297,7 +305,7 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
             onClick={onBack}
             className="px-5 py-2 border border-slate-300 hover:bg-white text-slate-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
           >
-            &larr; Back to Role Selection
+            &larr; Back to assessments
           </button>
 
           <button

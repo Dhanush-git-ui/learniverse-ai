@@ -74,6 +74,7 @@ function writeAttemptStorage(key: string, value: string | null) {
 interface Question {
   id: string;
   category: string;
+  section_name?: string;
   topic: string;
   difficulty: string;
   question: string;
@@ -647,7 +648,7 @@ export default function PlacementAssessment() {
   const [mainTab, setMainTab] = useState<'student' | 'admin'>(
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('admin') === 'true' ? 'admin' : 'student'
   );
-  const [adminPasscode, setAdminPasscode] = useState<string>('');
+  const [showAdminLogin, setShowAdminLogin] = useState(false);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
     try {
       const token = getAuthToken();
@@ -658,39 +659,6 @@ export default function PlacementAssessment() {
       return false;
     }
   });
-  const [adminAuthError, setAdminAuthError] = useState<string>('');
-  const [isAdminSubmitting, setIsAdminSubmitting] = useState<boolean>(false);
-
-  const handleAdminUnlock = async () => {
-    const trimmed = adminPasscode.trim();
-    if (!trimmed) {
-      setAdminAuthError('Please enter the administrator passcode.');
-      return;
-    }
-    setAdminAuthError('');
-    setIsAdminSubmitting(true);
-    try {
-      const res = await fetch('/api/auth/admin-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'admin@2026', password: trimmed })
-      });
-      const data = await res.json();
-      if (res.ok && data.token) {
-        localStorage.setItem('learniverse_token', data.token);
-        if (data.student) localStorage.setItem('learniverse_student', JSON.stringify(data.student));
-        if (data.user) localStorage.setItem('learniverse_user', JSON.stringify(data.user));
-        setIsAdminAuthenticated(true);
-        setAdminPasscode('');
-      } else {
-        setAdminAuthError(data.detail || 'Invalid administrator passcode.');
-      }
-    } catch {
-      setAdminAuthError('Authentication failed. Check backend connection.');
-    } finally {
-      setIsAdminSubmitting(false);
-    }
-  };
 
   const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
   const [catalogCategory, setCatalogCategory] = useState<'ongoing' | 'upcoming' | 'past'>('ongoing');
@@ -1658,28 +1626,58 @@ export default function PlacementAssessment() {
           delete mcqAnswers[question.id];
         }
       }
-      const response = await fetch('/api/assessment/submit', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        signal: AbortSignal.timeout(20000),
-        body: JSON.stringify({
-          attempt_id: id,
-          proctor_token: proctorTokenRef.current,
-          draft_revision: draftRevisionRef.current,
-          answers: mcqAnswers,
-          coding_submissions: coding,
-        }),
+      const revision = draftRevisionRef.current;
+      const proctorToken = proctorTokenRef.current;
+      const submission = JSON.stringify({
+        attempt_id: id,
+        proctor_token: proctorToken,
+        draft_revision: revision,
+        answers: mcqAnswers,
+        coding_submissions: coding,
       });
-      const data = await response.json().catch(() => ({}));
-      if (response.status === 409) {
-        await recoverServerAttempt(id, rollNumber);
-        if (!resultReceivedRef.current) throw new Error(data.detail || 'Review the recovered draft and retry submission.');
-        return;
+      const retryDelays = [350, 750, 1500];
+      for (let attempt = 0; ; attempt++) {
+        if (resultReceivedRef.current || attemptIdRef.current !== id || proctorTokenRef.current !== proctorToken) return;
+        if (attempt > 0) {
+          if (pausedRef.current && !deadlineReached) return;
+          if (revision !== draftRevisionRef.current || (!deadlineReached && intendedDraft !== JSON.stringify(currentDraft()))) {
+            throw new Error('Your draft changed. Review your answers before submitting again.');
+          }
+          if (pendingProctorEventsRef.current.length && !await flushProctorEvents()) {
+            throw new Error('Reconnect to confirm the proctoring log before submitting.');
+          }
+        }
+        const response = await fetch('/api/assessment/submit', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          signal: AbortSignal.timeout(20000),
+          body: submission,
+        }).catch(() => undefined);
+        const data = await response?.json().catch(() => ({})) ?? {};
+        if (attemptIdRef.current !== id || resultReceivedRef.current) return;
+        if (response?.ok && data.status === 'success') {
+          showAssessmentResult(data);
+          return;
+        }
+        if (response?.status === 409) {
+          await recoverServerAttempt(id, rollNumber);
+          if (!resultReceivedRef.current) throw new Error(data.detail || 'Review the recovered draft and retry submission.');
+          return;
+        }
+        // A timeout, a dropped response, or a gateway failure can occur after commit.
+        const outcomeUnknown = !response || response.ok || [502, 504].includes(response.status);
+        if (outcomeUnknown) {
+          await recoverServerAttempt(id, rollNumber).catch(() => undefined);
+          if (resultReceivedRef.current) return;
+        }
+        const retryable = outcomeUnknown || response?.status === 429 || response?.status === 503;
+        if (!retryable || attempt >= retryDelays.length || !navigator.onLine) {
+          throw new Error(data.detail || 'Submission could not be confirmed. Your draft is still available. Please retry.');
+        }
+        const retryAfterMs = Number(response?.headers.get('Retry-After')) * 1000;
+        const delay = Math.max(retryDelays[attempt], Math.min(retryAfterMs || 0, 3000));
+        await new Promise(resolve => setTimeout(resolve, delay + Math.random() * 150));
       }
-      if (!response.ok || data.status !== 'success') {
-        throw new Error(data.detail || 'Submission could not be confirmed. Please retry.');
-      }
-      showAssessmentResult(data);
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : 'Submission could not be confirmed. Please retry.');
       setShowSubmitModal(false);
@@ -2364,37 +2362,15 @@ export default function PlacementAssessment() {
               </div>
               <div>
                 <h2 className="text-2xl font-black text-slate-900 tracking-tight">Startup Admin Console</h2>
-                <p className="text-xs text-slate-500 mt-2 leading-relaxed">Enter your administrator passcode to unlock multi-tenant drive management and real-time candidate monitoring.</p>
+                <p className="text-xs text-slate-500 mt-2 leading-relaxed">Use your authorized HITAM Google account to manage assessments and monitor candidates.</p>
               </div>
 
-              <div className="space-y-3.5">
-                <input
-                  type="password"
-                  value={adminPasscode}
-                  disabled={isAdminSubmitting}
-                  onChange={(e) => {
-                    setAdminPasscode(e.target.value);
-                    setAdminAuthError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handleAdminUnlock();
-                    }
-                  }}
-                  placeholder="Enter Administrator Passcode"
-                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm px-4 py-3 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono text-center shadow-xs disabled:opacity-50 transition-all"
-                />
-                {adminAuthError && (
-                  <p className="text-xs font-semibold text-rose-500 animate-shake">{adminAuthError}</p>
-                )}
-                <button
-                  disabled={isAdminSubmitting}
-                  onClick={handleAdminUnlock}
-                  className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs py-3.5 rounded-xl transition-all shadow-sm hover:shadow disabled:opacity-50 cursor-pointer"
-                >
-                  {isAdminSubmitting ? 'Authenticating...' : 'Unlock Startup Console →'}
-                </button>
-              </div>
+              <Button type="button" className="w-full" onClick={() => setShowAdminLogin(true)}>
+                Sign in with Google
+              </Button>
+              {showAdminLogin && (
+                <HitamLoginModal isOpen onClose={() => setShowAdminLogin(false)} adminOnly />
+              )}
             </div>
           ) : (
             <div className="max-w-7xl w-full mx-auto space-y-6 animate-fade-in">
@@ -4524,7 +4500,7 @@ export default function PlacementAssessment() {
             <div className="flex justify-between items-center pb-4 border-b border-slate-200 mb-4 flex-wrap gap-2">
               <div className="flex items-center space-x-3 flex-wrap gap-y-2">
                 <span className="bg-white text-blue-700 border border-slate-200 px-3 py-1 rounded-full text-xs font-semibold shadow-2xs">
-                  {currentQuestion.category} ➜ {currentQuestion.topic}
+                  {currentQuestion.section_name || currentQuestion.category} ➜ {currentQuestion.topic}
                 </span>
 
                 {/* Company Badges */}

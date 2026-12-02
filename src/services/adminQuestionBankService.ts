@@ -51,19 +51,22 @@ export type StudentCohort = {
   student_count: number;
 };
 
-export type ScheduledTestDraft = {
-  request_id: string;
-  title: string;
+export type DraftSchedule = {
   description: string;
   academic_year: string;
   scheduled_date: string;
   start_time: string;
   end_time: string;
-  duration_minutes: number;
-  marks_per_question: string;
   shuffle_questions: boolean;
   shuffle_options: boolean;
   groups: Pick<StudentCohort, 'department' | 'section'>[];
+};
+
+export type ScheduledTestDraft = DraftSchedule & {
+  request_id: string;
+  title: string;
+  duration_minutes: number;
+  marks_per_question: string;
   questions: WorkbookQuestion[];
 };
 
@@ -112,6 +115,9 @@ export interface QuestionBankFilters {
   status?: string;
   page?: number;
   pageSize?: number;
+  sample?: boolean;
+  excludeIds?: string[];
+  mine?: boolean;
 }
 
 export interface QuestionBankPage {
@@ -143,10 +149,13 @@ export async function getAdminQuestionPage(filters: QuestionBankFilters): Promis
     status: filters.status,
     page: filters.page,
     page_size: filters.pageSize,
+    sample: filters.sample ? 'true' : undefined,
+    mine: filters.mine ? 'true' : undefined,
   };
   Object.entries(values).forEach(([key, value]) => {
     if (value !== undefined && value !== '') params.set(key, String(value));
   });
+  filters.excludeIds?.forEach(id => params.append('exclude_ids', id));
   const result = await request<Omit<QuestionBankPage, 'items'> & { items: Array<Record<string, unknown>> }>(`/questions?${params.toString()}`);
   return {
     ...result,
@@ -193,6 +202,8 @@ export const getQuestionBankFacets = () => request<QuestionBankFacets>('/facets'
 export const createQuestion = (question: {
   question: string;
   topic: string;
+  subtopic?: string;
+  tags?: string[];
   difficulty: QuestionItem['difficulty'];
   options: string[];
   correct_option: string;
@@ -216,6 +227,12 @@ export const saveTrainerTest = (assessment: AdminAssessment) =>
   request<{ id: string; question_count: number }>(`/tests/${encodeURIComponent(assessment.id)}`, {
     method: 'PUT',
     body: JSON.stringify(assessment),
+  });
+
+export const publishTrainerDraft = (draftId: string, schedule: DraftSchedule) =>
+  request<CreatedScheduledTest>(`/tests/${encodeURIComponent(draftId)}/publish`, {
+    method: 'POST',
+    body: JSON.stringify(schedule),
   });
 
 export const deleteTrainerTest = (testId: string) =>

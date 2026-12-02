@@ -31,6 +31,10 @@ def get_pool(dsn: Optional[str]) -> Optional[ThreadedConnectionPool]:
             maxconn=DB_POOL_MAX_CONNS,
             dsn=dsn,
         )
+        # psycopg2 uses minconn for both initial opens and how many idle
+        # connections it retains. Keep connections opened under load reusable
+        # without pre-opening the full pool or increasing its maximum.
+        _pool.minconn = _pool.maxconn
         _pool_dsn = dsn
         return _pool
 

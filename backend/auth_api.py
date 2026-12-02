@@ -35,8 +35,9 @@ def _configured_admins(env_name: str) -> set[str]:
     }
 
 def get_valid_admin_usernames() -> set[str]:
-    """Return only explicitly provisioned administrator identifiers."""
-    return _configured_admins("ADMIN_EMAILS") | _configured_admins("ADMIN_USERNAMES")
+    """Return administrator identifiers that can use password sign-in."""
+    configured = _configured_admins("ADMIN_EMAILS") | _configured_admins("ADMIN_USERNAMES")
+    return configured - _configured_admins("ADMIN_GOOGLE_ONLY_EMAILS")
 
 
 BRANCH_MAP: Dict[str, str] = {
@@ -135,7 +136,7 @@ def verify_google_id_token(token_str: str) -> Dict[str, Any]:
 
 def is_admin_email(email: str) -> bool:
     e = (email or "").strip().lower()
-    return bool(e) and e in _configured_admins("ADMIN_EMAILS")
+    return e in (_configured_admins("ADMIN_EMAILS") | _configured_admins("ADMIN_GOOGLE_ONLY_EMAILS"))
 
 
 class GoogleLoginRequest(BaseModel):
@@ -235,7 +236,7 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
         raise HTTPException(status_code=401, detail="Google account email is not verified.")
     name = idinfo.get("name") or idinfo.get("given_name") or email.split("@")[0]
 
-    # Admins come strictly from ADMIN_EMAILS. Students must either match the
+    # Admins must be on a configured Google allowlist. Students must either match the
     # provisioned roster or hold a verified @hitam.org Google account.
     is_admin = is_admin_email(email)
     role = "admin" if is_admin else "student"

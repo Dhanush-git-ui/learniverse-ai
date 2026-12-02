@@ -28,6 +28,7 @@ interface HitamLoginModalProps {
   onLoginSuccess?: (studentData: HitamStudentDemographics) => void;
   initialTab?: "google" | "manual" | "admin";
   studentRedirectTo?: string;
+  adminOnly?: boolean;
 }
 
 declare global {
@@ -41,6 +42,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
   onClose, 
   onLoginSuccess,
   studentRedirectTo = "/dashboard",
+  adminOnly = false,
 }) => {
   const navigate = useNavigate();
   const [inputVal, setInputVal] = useState("");
@@ -123,10 +125,10 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       }, 200);
       return () => clearInterval(interval);
     }
-  }, [isOpen, activeTab]);
+  }, [isOpen, activeTab, adminOnly]);
 
   // Process Google OAuth Response
-  const handleGoogleCallback = async (response: any) => {
+  const handleGoogleCallback = async (response: { credential?: string }) => {
     try {
       setIsLoading(true);
       setErrorMsg("");
@@ -134,16 +136,11 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       const idToken = response.credential;
       if (!idToken) throw new Error("No credential received from Google.");
 
-      // Parse payload to get email
-      const payloadBase64 = idToken.split(".")[1];
-      const payload = JSON.parse(atob(payloadBase64));
-      const email = (payload.email || "").toLowerCase().trim();
-
-      // The backend verifies the Google token and checks the provisioned roster.
+      // The backend verifies the Google token and determines the account's role.
       const res = await fetch("/api/auth/google-hitam-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: idToken, email: email }),
+        body: JSON.stringify({ token: idToken }),
       });
 
       if (!res.ok) {
@@ -152,6 +149,9 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       }
 
       const data = await res.json();
+      if (adminOnly && (data.user?.role !== "admin" || !data.token)) {
+        throw new Error("Use a Google account authorized for the admin console.");
+      }
       saveSessionAndClose(data);
     } catch (err: any) {
       setErrorMsg(err.message || "Google authentication failed.");
@@ -292,7 +292,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
             <GraduationCap className="w-6 h-6" />
           </div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-            HITAM Portal Login
+            {adminOnly ? "HITAM Admin Sign-In" : "HITAM Portal Login"}
           </h2>
           <p className="text-slate-500 text-xs font-medium">
             Personal learning hub & placement assessment dashboard
@@ -302,11 +302,15 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
         {/* Restriction Banner */}
         <div className="flex items-center gap-2.5 text-left text-xs p-3 rounded-2xl border text-blue-900 bg-blue-50/70 border-blue-100 font-medium">
           <ShieldAlert className="w-4 h-4 flex-shrink-0 text-blue-600" />
-          <span>Restricted to registered <strong>@hitam.org</strong> accounts or authorized credentials.</span>
+          <span>
+            {adminOnly
+              ? "Sign in with a HITAM Google account authorized for the admin console."
+              : <>Restricted to registered <strong>@hitam.org</strong> accounts or authorized credentials.</>}
+          </span>
         </div>
 
         {/* Auth Mode Toggle */}
-        <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200/60 text-xs font-semibold">
+        {!adminOnly && <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200/60 text-xs font-semibold">
           <button
             type="button"
             onClick={() => { setActiveTab("google"); setErrorMsg(""); }}
@@ -329,11 +333,11 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
           >
             Roll Number Fallback
           </button>
-        </div>
+        </div>}
 
         {/* Error Alert */}
         {errorMsg && (
-          <div className="flex items-center gap-2 text-left text-xs text-rose-700 bg-rose-50 border border-rose-200 p-3 rounded-xl animate-fade-in font-medium">
+          <div role="alert" className="flex items-center gap-2 text-left text-xs text-rose-700 bg-rose-50 border border-rose-200 p-3 rounded-xl animate-fade-in font-medium">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
             <span>{errorMsg}</span>
           </div>
@@ -346,20 +350,23 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
             <div className="flex flex-col items-center justify-center min-h-[50px] w-full">
               {!GOOGLE_CLIENT_ID ? (
                 <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-center w-full font-medium">
-                  Google Sign-In is unavailable (client ID not configured). Please sign in using your credentials below or the Roll Number tab.
+                  {adminOnly
+                    ? "Google Sign-In is unavailable because the client ID is missing."
+                    : "Google Sign-In is unavailable because the client ID is missing. Use your credentials below or the Roll Number tab."}
                 </div>
-              ) : isLoading && !credUsername ? (
+              ) : (
+                <div ref={googleBtnRef} className={isLoading && !credUsername ? "hidden" : "w-full flex justify-center py-0.5"} />
+              )}
+              {GOOGLE_CLIENT_ID && isLoading && !credUsername && (
                 <div className="text-xs font-semibold text-slate-600 animate-pulse flex items-center gap-2 py-3">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-ping" />
                   Verifying Google account...
                 </div>
-              ) : (
-                <div ref={googleBtnRef} className="w-full flex justify-center py-0.5" />
               )}
             </div>
 
             {/* Divider */}
-            <div className="relative my-2 w-full">
+            {!adminOnly && <div className="relative my-2 w-full">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-slate-200" />
               </div>
@@ -368,10 +375,10 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                   Or sign in with username & password
                 </span>
               </div>
-            </div>
+            </div>}
 
             {/* Username & Password Form */}
-            <form onSubmit={handleCredentialLogin} className="space-y-3.5 text-left">
+            {!adminOnly && <form onSubmit={handleCredentialLogin} className="space-y-3.5 text-left">
               <div>
                 <label className="text-xs font-bold text-slate-700 mb-1.5 block">
                   Username / Email
@@ -379,7 +386,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                 <div className="relative">
                   <Input
                     type="text"
-                    placeholder="e.g. admin@2026 or college email"
+                    placeholder="Enter your username or college email"
                     value={credUsername}
                     onChange={(e) => {
                       setCredUsername(e.target.value);
@@ -438,7 +445,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                   </>
                 )}
               </Button>
-            </form>
+            </form>}
           </div>
         )}
 

@@ -1,6 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import PlacementAssessment from '@/pages/PlacementAssessment';
+
+vi.hoisted(() => vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'synthetic-google-client-id'));
+afterAll(() => vi.unstubAllEnvs());
 
 vi.mock('@/utils/apiAuth', () => ({
   getAuthToken: () => 'synthetic-token',
@@ -74,6 +78,28 @@ function activeAttempt(id: string, roll: string) {
     violation_count: 0,
   };
 }
+
+it('offers Google sign-in for the admin console and does not save a student session', async () => {
+  window.history.replaceState(null, '', '/assessment?admin=true');
+  const initializeGoogle = vi.fn();
+  vi.stubGlobal('google', { accounts: { id: { initialize: initializeGoogle, renderButton: vi.fn() } } });
+  const fetchAuth = vi.fn(async () => Response.json({ token: 'student-token', user: { role: 'student' } }));
+  vi.stubGlobal('fetch', fetchAuth);
+
+  render(<MemoryRouter><PlacementAssessment /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+  expect(screen.getByRole('heading', { name: 'HITAM Admin Sign-In' })).toBeInTheDocument();
+  expect(screen.queryByText('Roll Number Fallback')).not.toBeInTheDocument();
+  expect(screen.queryByPlaceholderText('Enter password')).not.toBeInTheDocument();
+
+  const [{ callback }] = initializeGoogle.mock.calls[0];
+  await act(async () => callback({ credential: 'test-google-credential' }));
+  expect(fetchAuth).toHaveBeenCalledWith('/api/auth/google-hitam-login', expect.objectContaining({
+    body: JSON.stringify({ token: 'test-google-credential' }),
+  }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Use a Google account authorized for the admin console.');
+  expect(localStorage.getItem('learniverse_token')).toBeNull();
+});
 
 it('shows an analytics error and allows retrying the cohort request', async () => {
   window.history.replaceState(null, '', '/assessment?admin=true');
@@ -196,4 +222,35 @@ it('blocks the start when the same assessment is already open in another tab', a
   fireEvent.click(await openFullscreenGate('RECOVERY003'));
   expect(await screen.findByText(/already open in another tab/i)).toBeVisible();
   expect(fetchMock.mock.calls.some(([url]) => url === '/api/assessment/start')).toBe(false);
+});
+
+it('retries an overloaded submission and recovers the saved result after a lost response', async () => {
+  const roll = 'RECOVERY004';
+  allowProctoredBrowser();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  const submittedBodies: string[] = [];
+  const recover = vi.fn(() => Response.json({
+    result: { status: 'success', assessment_status: 'disqualified', score: {}, report: [], violation_count: 3 },
+  }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const body = String(options?.body);
+    if (url === '/api/assessment/start') return Response.json(activeAttempt(JSON.parse(body).attempt_id, roll));
+    if (url === '/api/assessment/resume') return recover();
+    if (url === '/api/assessment/submit') {
+      submittedBodies.push(body);
+      if (submittedBodies.length === 1) return Response.json({ detail: 'Database is temporarily at capacity' }, { status: 503 });
+      throw new DOMException('Connection lost', 'TimeoutError');
+    }
+    return Response.json({});
+  }));
+
+  fireEvent.click(await openFullscreenGate(roll));
+  await screen.findByText('Synthetic assessment question');
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Assessment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, Submit Final' }));
+
+  expect(await screen.findByText('Assessment Disqualified')).toBeVisible();
+  expect(submittedBodies).toHaveLength(2);
+  expect(submittedBodies[1]).toBe(submittedBodies[0]);
+  expect(recover).toHaveBeenCalledTimes(1);
 });

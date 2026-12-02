@@ -12,22 +12,21 @@ import {
   Layers
 } from 'lucide-react';
 import { QuestionItem } from '../../types/adminAssessment';
-import { getAdminQuestionPage, getQuestionBankFacets, QuestionBankFacets } from '../../services/adminQuestionBankService';
+import { QuestionReviewDialog } from './QuestionReviewDialog';
+import { createQuestion, getAdminQuestionPage, getQuestionBankFacets, QuestionBankFacets } from '../../services/adminQuestionBankService';
 
 interface MyQuestionsManagerProps {
   questions: QuestionItem[];
-  onAddQuestion: (q: QuestionItem) => void;
   onDeleteQuestion: (id: string) => void;
   onUpdateQuestion: (q: QuestionItem) => void;
 }
 
 export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
   questions,
-  onAddQuestion,
   onDeleteQuestion,
   onUpdateQuestion,
 }) => {
-  const [activeLibrary, setActiveLibrary] = useState<'shared' | 'custom'>('shared');
+  const [activeLibrary, setActiveLibrary] = useState<'shared' | 'custom' | 'local'>('shared');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('');
@@ -41,6 +40,11 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
   const [bankLoading, setBankLoading] = useState(false);
   const [bankError, setBankError] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [reload, setReload] = useState(0);
+  const [reviewing, setReviewing] = useState<QuestionItem | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,7 +58,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
   }, []);
 
   useEffect(() => {
-    if (activeLibrary !== 'shared') return;
+    if (activeLibrary === 'local') return;
     let cancelled = false;
     setBankLoading(true);
     setBankError('');
@@ -64,6 +68,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
       topic: selectedTopic,
       difficulty: selectedDifficulty,
       status: bankReviewStatus,
+      mine: activeLibrary === 'custom',
       page: bankPage,
       pageSize: 20,
     }).then((result) => {
@@ -77,7 +82,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
       if (!cancelled) setBankLoading(false);
     });
     return () => { cancelled = true; };
-  }, [activeLibrary, searchQuery, selectedCategory, selectedTopic, selectedDifficulty, bankReviewStatus, bankPage]);
+  }, [activeLibrary, searchQuery, selectedCategory, selectedTopic, selectedDifficulty, bankReviewStatus, bankPage, reload]);
 
   useEffect(() => {
     setBankPage(1);
@@ -104,63 +109,76 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
     return matchesSearch && matchesTopic && matchesDiff;
   });
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prompt.trim() || !optA.trim() || !optB.trim()) return;
-
-    const newQ: QuestionItem = {
-      id: `my-q-${Date.now()}`,
-      prompt: prompt.trim(),
-      topic,
-      subTopic: subTopic.trim() || 'General',
-      difficulty,
-      tags: tags.trim() || '-',
-      options: [optA.trim(), optB.trim(), optC.trim() || 'None of the above', optD.trim() || 'All of the above'],
-      correctAnswer,
-      explanation: explanation.trim() || 'Correct answer verified.',
-      library: 'My Questions',
-      createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    };
-
-    onAddQuestion(newQ);
-    setIsCreateModalOpen(false);
-    // Reset form
-    setPrompt('');
-    setSubTopic('');
-    setOptA('');
-    setOptB('');
-    setOptC('');
-    setOptD('');
-    setExplanation('');
+  const handleCreateSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (creating) return;
+    const rawOptions = [optA, optB, optC, optD].map(option => option.trim());
+    const correctIndex = 'ABCD'.indexOf(correctAnswer);
+    if (!prompt.trim() || rawOptions.filter(Boolean).length < 2 || !rawOptions[correctIndex]) {
+      setFormError('Provide at least two choices and select a correct answer.');
+      return;
+    }
+    setCreating(true);
+    setFormError('');
+    try {
+      await createQuestion({
+        question: prompt.trim(), topic, subtopic: subTopic.trim(), difficulty,
+        tags: tags.split(',').map(tag => tag.trim()).filter(Boolean),
+        options: rawOptions.filter(Boolean), correct_option: 'ABCD'[rawOptions.slice(0, correctIndex).filter(Boolean).length],
+        explanation: explanation.trim(),
+      });
+      setActiveLibrary('custom');
+      setBankReviewStatus('all');
+      setSearchQuery('');
+      setSelectedTopic('');
+      setSelectedCategory('');
+      setSelectedDifficulty('');
+      setBankPage(1);
+      setReload(value => value + 1);
+      setNotice('Question saved for review. Approve it before using it in an assessment.');
+      setIsCreateModalOpen(false);
+      setPrompt('');
+      setSubTopic('');
+      setOptA('');
+      setOptB('');
+      setOptC('');
+      setOptD('');
+      setExplanation('');
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not save the question.');
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
     <div className="w-full max-w-7xl mx-auto px-6 py-8">
-      {/* Header */}
+      {notice && <p role="status" className="mb-4 text-sm text-emerald-700">{notice}</p>}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {activeLibrary === 'shared' ? 'Learniverse Question Bank' : 'My Question Bank'}
+            {activeLibrary === 'shared' ? 'Learniverse Question Bank' : activeLibrary === 'custom' ? 'My Questions' : 'Browser drafts'}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             {activeLibrary === 'shared'
               ? 'Browse the shared, database-backed questions. Review status is shown for each question.'
-              : 'Author and manage your custom assessment questions. These questions appear under "My Questions" library.'}
+              : activeLibrary === 'custom' ? 'Questions you authored and their review status.' : 'Older drafts saved on this device.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-sm">
             <button type="button" onClick={() => setActiveLibrary('shared')} className={`rounded-md px-3 py-2 font-semibold ${activeLibrary === 'shared' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-              Shared Bank{bankTotal ? ` (${bankTotal.toLocaleString()})` : ''}
+              Shared Bank{activeLibrary === 'shared' && bankTotal ? ` (${bankTotal.toLocaleString()})` : ''}
             </button>
             <button type="button" onClick={() => setActiveLibrary('custom')} className={`rounded-md px-3 py-2 font-semibold ${activeLibrary === 'custom' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-              My Questions ({questions.length})
+              My Questions{activeLibrary === 'custom' && bankTotal ? ` (${bankTotal.toLocaleString()})` : ''}
             </button>
+            {questions.length > 0 && <button type="button" onClick={() => setActiveLibrary('local')} className="rounded-md px-3 py-2 font-semibold text-slate-600">Browser drafts</button>}
           </div>
-          {activeLibrary === 'custom' && (
+          {activeLibrary !== 'local' && (
             <button
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={() => { setFormError(''); setIsCreateModalOpen(true); }}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-lg shadow-sm hover:shadow transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -184,7 +202,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto text-xs">
-          {activeLibrary === 'shared' && (
+          {activeLibrary !== 'local' && (
             <select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-700">
               <option value="">All Categories</option>
               {bankFacets.categories.map((item) => <option key={item.value} value={item.value}>{item.value}</option>)}
@@ -192,7 +210,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
           )}
           <select value={selectedTopic} onChange={(e) => setSelectedTopic(e.target.value)} className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-700">
             <option value="">All Topics</option>
-            {(activeLibrary === 'shared' ? bankFacets.topics.map((item) => item.value) : Array.from(new Set(questions.map((q) => q.topic)))).map((item) => <option key={item} value={item}>{item}</option>)}
+            {(activeLibrary !== 'local' ? bankFacets.topics.map((item) => item.value) : Array.from(new Set(questions.map((q) => q.topic)))).map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
 
           <select
@@ -205,7 +223,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
             <option value="Medium">Medium</option>
             <option value="Hard">Hard</option>
           </select>
-          {activeLibrary === 'shared' && (
+          {activeLibrary !== 'local' && (
             <select value={bankReviewStatus} onChange={(e) => setBankReviewStatus(e.target.value)} className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-700" aria-label="Review status">
               <option value="all">All Review Statuses</option>
               <option value="Pending Review">Pending Review</option>
@@ -217,7 +235,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
       </div>
 
       {/* Questions List */}
-      {activeLibrary === 'shared' ? (
+      {activeLibrary !== 'local' ? (
         <div className="space-y-4">
           {bankError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">Question bank could not be loaded: {bankError}</div>}
           {bankLoading ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading shared questions…</div> : bankQuestions.length === 0 ? (
@@ -240,7 +258,12 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
                     {q.questionType && <span className="text-slate-500">{q.questionType}</span>}
                   </div>
                   <p className="text-sm font-semibold leading-relaxed text-slate-900">{q.prompt}</p>
-                  <button type="button" onClick={() => setExpandedId(isExpanded ? null : q.id)} className="mt-2.5 text-xs font-semibold text-blue-600 hover:text-blue-700">{isExpanded ? 'Hide details' : 'View options and details'}</button>
+                  <div className="mt-2.5 flex flex-wrap gap-4">
+                    <button type="button" aria-expanded={isExpanded} onClick={() => setExpandedId(isExpanded ? null : q.id)} className="text-xs font-semibold text-blue-600 hover:text-blue-700">{isExpanded ? 'Hide details' : 'View options and details'}</button>
+                    {q.reviewStatus === 'Pending Review' && (
+                      <button type="button" onClick={() => setReviewing(q)} className="text-xs font-semibold text-blue-600 hover:text-blue-700">Review question</button>
+                    )}
+                  </div>
                   {isExpanded && <div className="mt-4 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
                     {q.options?.length ? <ol className="space-y-1.5 text-slate-700">{q.options.map((option, index) => <li key={`${q.id}-option-${index}`} className={q.correctAnswer === String.fromCharCode(65 + index) ? 'font-semibold text-emerald-700' : ''}>{String.fromCharCode(65 + index)}. {option}{q.optionExplanations?.[index] ? <span className="block pl-4 font-normal text-slate-500">{q.optionExplanations[index]}</span> : null}</li>)}</ol> : <div className="space-y-1 text-slate-700"><p><strong>Input:</strong> {q.inputFormat || 'See problem statement'}</p><p><strong>Output:</strong> {q.outputFormat || 'See problem statement'}</p><p><strong>Constraints:</strong> {q.constraints || 'See problem statement'}</p></div>}
                     {q.explanation && <p className="rounded border border-slate-200 bg-white p-2 text-slate-600"><strong>Explanation:</strong> {q.explanation}</p>}
@@ -350,14 +373,15 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
                 Author Custom Question
               </h2>
               <button
-                onClick={() => setIsCreateModalOpen(false)}
+                disabled={creating} onClick={() => setIsCreateModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 p-1.5 rounded-full hover:bg-slate-100"
               >
                 <X className="w-5 h-5 stroke-[2.5]" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit} className="p-8 overflow-y-auto space-y-4 flex-1 text-xs">
+            <form onSubmit={event => void handleCreateSubmit(event)} className="p-8 overflow-y-auto space-y-4 flex-1 text-xs">
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1.5">Question Prompt *</label>
                 <textarea
@@ -505,13 +529,13 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
               <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
+                  disabled={creating} onClick={() => setIsCreateModalOpen(false)}
                   className="px-5 py-2 border border-slate-300 rounded-lg text-slate-700 font-semibold"
                 >
                   Cancel
                 </button>
                 <button
-                  type="submit"
+                  type="submit" disabled={creating}
                   className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm"
                 >
                   Save Question
@@ -521,6 +545,12 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
           </div>
         </div>
       )}
+      {reviewing && <QuestionReviewDialog question={reviewing} onClose={() => setReviewing(null)} onReviewed={decision => {
+        setReviewing(null);
+        setNotice(`Question ${decision.toLowerCase()}.`);
+        setBankPage(1);
+        setReload(value => value + 1);
+      }} />}
     </div>
   );
 };

@@ -58,5 +58,23 @@ class TestHarnessClassSolution(unittest.TestCase):
         self.assertFalse(results[0]["passed"])
         self.assertIn("Entry point 'solve' function or 'class Solution' not found", results[0]["actual"])
 
+    def test_python_debug_prints_do_not_corrupt_harness_json(self):
+        code = "print('top level debug')\ndef solve(nums):\n    print('inside solve debug')\n    return sorted(nums)"
+        test_cases = [{"input": [3, 1, 2], "expected": [1, 2, 3]}]
+        harness = build_harness(code, "python", test_cases)
+
+        import io
+        from contextlib import redirect_stdout
+
+        f = io.StringIO()
+        with redirect_stdout(f):
+            exec(harness, {})
+
+        output = f.getvalue().strip()
+        results = json.loads(output)
+        self.assertEqual(len(results), 1)
+        self.assertTrue(results[0]["passed"])
+        self.assertEqual(results[0]["actual"], "Output: [1, 2, 3]")
+
 if __name__ == "__main__":
     unittest.main()

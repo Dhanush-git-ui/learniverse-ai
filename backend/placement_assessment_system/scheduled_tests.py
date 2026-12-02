@@ -23,19 +23,22 @@ class AudienceGroup(BaseModel):
     section: str = Field(min_length=1, max_length=40)
 
 
-class ScheduledTestInput(BaseModel):
-    request_id: uuid.UUID
-    title: str = Field(min_length=2, max_length=200)
+class DraftScheduleInput(BaseModel):
     description: str = Field(default="", max_length=3000)
     academic_year: str = Field(min_length=1, max_length=40)
     groups: list[AudienceGroup] = Field(min_length=1, max_length=60)
     scheduled_date: date
     start_time: time
     end_time: time
-    duration_minutes: int = Field(ge=1, le=480)
-    marks_per_question: Decimal = Field(gt=0, le=100, decimal_places=2)
     shuffle_questions: bool = False
     shuffle_options: bool = False
+
+
+class ScheduledTestInput(DraftScheduleInput):
+    request_id: uuid.UUID
+    title: str = Field(min_length=2, max_length=200)
+    duration_minutes: int = Field(ge=1, le=480)
+    marks_per_question: Decimal = Field(gt=0, le=100, decimal_places=2)
     questions: list[WorkbookQuestion] = Field(min_length=1, max_length=MAX_QUESTIONS)
 
 
@@ -73,6 +76,93 @@ def _audience_members(db, academic_year: str, groups: list[AudienceGroup]) -> li
     return members
 
 
+def scheduled_receipt(db, test_id: str, admin_id: str) -> dict | None:
+    db.execute("""
+        SELECT t.title, t.owner_id, s.question_count,
+               (SELECT COUNT(*) FROM trainer_test_assignments a WHERE a.test_id=t.test_id) AS assigned_count
+        FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id WHERE t.test_id=%s
+    """, (test_id,))
+    saved = db.fetchone()
+    if not saved:
+        return None
+    if saved["owner_id"] != admin_id:
+        raise HTTPException(409, "This request ID is already in use.")
+    return {"id": test_id, "title": saved["title"], "question_count": saved["question_count"],
+            "assigned_count": saved["assigned_count"]}
+
+
+def _schedule_window(payload: DraftScheduleInput, now: datetime, duration_minutes: int, *, fit_duration: bool = False):
+    if payload.start_time.tzinfo or payload.end_time.tzinfo:
+        raise HTTPException(422, "Enter local start and end times in Asia/Kolkata.")
+    start = datetime.combine(payload.scheduled_date, payload.start_time, KOLKATA).astimezone(timezone.utc)
+    end = datetime.combine(payload.scheduled_date, payload.end_time, KOLKATA).astimezone(timezone.utc)
+    if end <= start or end <= now:
+        raise HTTPException(422, "End time must be after start time and in the future.")
+    if fit_duration and (end - max(start, now)).total_seconds() < duration_minutes * 60:
+        raise HTTPException(422, "Allow at least the full assessment duration in the remaining window.")
+    return start, end
+
+
+def _save_schedule(db, test_id: str, payload: DraftScheduleInput, start, end, questions: list[dict], members: list[dict]):
+    db.execute("""
+        INSERT INTO trainer_test_schedules
+            (test_id, starts_at, ends_at, description, shuffle_questions, shuffle_options, question_count, questions)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (test_id, start, end, payload.description.strip(), int(payload.shuffle_questions),
+          int(payload.shuffle_options), len(questions), json.dumps(questions, ensure_ascii=False)))
+    for offset in range(0, len(members), 150):
+        batch = members[offset:offset + 150]
+        placeholders = ",".join(["(%s,%s,%s,%s,%s)"] * len(batch))
+        params = tuple(
+            value for row in batch
+            for value in (test_id, row["roll_number"], row["academic_year"], row["department"], row["section"])
+        )
+        db.execute(
+            "INSERT INTO trainer_test_assignments (test_id, roll_number, academic_year, department, section) VALUES " + placeholders,
+            params,
+        )
+
+
+def _schedule_metadata(start: datetime, end: datetime, now: datetime) -> dict:
+    return {
+        "scheduledStartsAt": start.isoformat(),
+        "scheduledEndsAt": end.isoformat(),
+        "startTime": start.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+        "endTime": end.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+        "publishedOn": now.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+    }
+
+
+def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: DraftScheduleInput,
+                       sections: list[dict], questions: list[dict], now: datetime) -> dict:
+    duration = sum(section["timeLimit"] for section in sections)
+    if not 1 <= duration <= 480:
+        raise HTTPException(422, "The combined section duration must be between 1 and 480 minutes.")
+    start, end = _schedule_window(payload, now, duration, fit_duration=True)
+    members = _audience_members(db, payload.academic_year, payload.groups)
+    metadata = {
+        **_schedule_metadata(start, end, now),
+        "scheduled": True,
+        "sourceDraftId": draft["test_id"],
+        "assignedCount": len(members),
+    }
+    db.execute("""
+        INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)
+        VALUES (%s,%s,%s,%s,'Published',%s,%s,%s)
+    """, (test_id, admin_id, draft["title"], draft["role_name"], duration,
+          round(sum(q["marks"] for q in questions), 2), json.dumps(metadata)))
+    for position, section in enumerate(sections):
+        db.execute("""
+            INSERT INTO trainer_test_sections
+                (section_id, test_id, name, section_type, time_limit, questions_count, score, position, section_data)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (section["id"], test_id, section["name"], section["type"], section["timeLimit"],
+              section["questionsCount"], section["score"], position, json.dumps(section, ensure_ascii=False)))
+    _save_schedule(db, test_id, payload, start, end, questions, members)
+    db.execute("UPDATE trainer_tests SET status='Archived', updated_at=CURRENT_TIMESTAMP WHERE test_id=%s", (draft["test_id"],))
+    return {"id": test_id, "title": draft["title"], "question_count": len(questions), "assigned_count": len(members)}
+
+
 def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime) -> dict:
     errors = [
         {"row_number": row.row_number, "errors": issues}
@@ -84,35 +174,18 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         raise HTTPException(422, "Question row numbers must be distinct.")
     if len(payload.title.strip()) < 2:
         raise HTTPException(422, "Enter a test name.")
-    if payload.start_time.tzinfo or payload.end_time.tzinfo:
-        raise HTTPException(422, "Enter local start and end times in Asia/Kolkata.")
-    start = datetime.combine(payload.scheduled_date, payload.start_time, KOLKATA).astimezone(timezone.utc)
-    end = datetime.combine(payload.scheduled_date, payload.end_time, KOLKATA).astimezone(timezone.utc)
     test_id = f"scheduled-{payload.request_id}"
-    db.execute("""
-        SELECT t.title, t.owner_id, s.question_count,
-               (SELECT COUNT(*) FROM trainer_test_assignments a WHERE a.test_id=t.test_id) AS assigned_count
-        FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id WHERE t.test_id=%s
-    """, (test_id,))
-    saved = db.fetchone()
+    saved = scheduled_receipt(db, test_id, admin_id)
     if saved:
-        if saved["owner_id"] != admin_id:
-            raise HTTPException(409, "This request ID is already in use.")
-        return {"id": test_id, "title": saved["title"], "question_count": saved["question_count"],
-                "assigned_count": saved["assigned_count"]}
-    if end <= start or end <= now:
-        raise HTTPException(422, "End time must be after start time and in the future.")
+        return saved
+    start, end = _schedule_window(payload, now, payload.duration_minutes)
     members = _audience_members(db, payload.academic_year, payload.groups)
     count = len(payload.questions)
     total_marks = payload.marks_per_question * count
-    start_ist, end_ist = start.astimezone(KOLKATA), end.astimezone(KOLKATA)
     metadata = {
+        **_schedule_metadata(start, end, now),
         "scheduledUpload": True,
-        "scheduledStartsAt": start.isoformat(),
-        "scheduledEndsAt": end.isoformat(),
-        "startTime": start_ist.strftime("%d %b %Y, %I:%M %p IST"),
-        "endTime": end_ist.strftime("%d %b %Y, %I:%M %p IST"),
-        "publishedOn": now.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+        "assignedCount": len(members),
     }
     db.execute("""
         INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)
@@ -136,12 +209,6 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         }
         for index, row in enumerate(payload.questions, start=1)
     ]
-    db.execute("""
-        INSERT INTO trainer_test_schedules
-            (test_id, starts_at, ends_at, description, shuffle_questions, shuffle_options, question_count, questions)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (test_id, start, end, payload.description.strip(), int(payload.shuffle_questions),
-          int(payload.shuffle_options), count, json.dumps(questions, ensure_ascii=False)))
     section_id = f"{test_id}-mcq"
     section_data = {"id": section_id, "name": "Uploaded questions", "type": "MCQ", "questionsCount": count,
                     "timeLimit": payload.duration_minutes, "score": float(total_marks), "questionBreakdown": []}
@@ -150,17 +217,7 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
                                            score, position, section_data)
         VALUES (%s,%s,'Uploaded questions','MCQ',%s,%s,%s,0,%s)
     """, (section_id, test_id, payload.duration_minutes, count, total_marks, json.dumps(section_data)))
-    for offset in range(0, len(members), 150):
-        batch = members[offset:offset + 150]
-        placeholders = ",".join(["(%s,%s,%s,%s,%s)"] * len(batch))
-        params = tuple(
-            value for row in batch
-            for value in (test_id, row["roll_number"], row["academic_year"], row["department"], row["section"])
-        )
-        db.execute(
-            "INSERT INTO trainer_test_assignments (test_id, roll_number, academic_year, department, section) VALUES " + placeholders,
-            params,
-        )
+    _save_schedule(db, test_id, payload, start, end, questions, members)
     return {"id": test_id, "title": payload.title.strip(), "question_count": count, "assigned_count": len(members)}
 
 
@@ -190,10 +247,17 @@ def candidate_questions(schedule: dict) -> list[dict]:
     saved = schedule["questions"]
     questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
     if schedule["shuffle_questions"]:
-        random.shuffle(questions)
+        sections = {}
+        for question in questions:
+            sections.setdefault(question.get("section_id"), []).append(question)
+        for section in sections.values():
+            random.shuffle(section)
+        questions = [question for section in sections.values() for question in section]
     if schedule["shuffle_options"]:
         for question in questions:
-            order = list(range(4))
+            if question["question_type"] != "mcq":
+                continue
+            order = list(range(len(question["options"])))
             random.shuffle(order)
             correct_index = LETTERS.index(question["correct_option"])
             question["options"] = [question["options"][index] for index in order]

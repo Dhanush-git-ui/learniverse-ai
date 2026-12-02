@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { 
   HelpCircle, 
   ChevronDown, 
-  Infinity as InfinityIcon, 
   Lightbulb,
   ExternalLink, 
   LogOut, 
@@ -83,12 +82,6 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
 
         {/* Right: Credits, Help & Profile */}
         <div className="flex items-center gap-4">
-          {/* Unlimited Credits pill badge */}
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-blue-100 bg-blue-50/50 text-xs font-semibold text-slate-700 shadow-2xs">
-            <InfinityIcon className="w-4 h-4 text-blue-600 stroke-[2.5]" />
-            <span>Unlimited <span className="font-normal text-slate-500">credits</span></span>
-          </div>
-
           {/* Help icon */}
           <button 
             onClick={() => setIsHelpModalOpen(true)}
@@ -168,7 +161,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
                 onClick={() => setIsHelpModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
               >
-                ✕
+                âœ•
               </button>
             </div>
             <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
@@ -176,7 +169,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
                 <strong>Role-Based Assessments:</strong> Select from 12+ pre-configured technology roles with curated sections and question banks.
               </p>
               <p>
-                <strong>AI-Powered Drafts:</strong> Paste any job description to automatically extract requirements, calculate time limits, and create relevant assessment sections.
+                <strong>Job description templates.</strong> Match the role to a starting template and choose approved questions.
               </p>
               <p>
                 <strong>Section Details:</strong> Drill into any section to adjust topic pools, difficulties, question counts, or add proprietary questions from "My Questions".
