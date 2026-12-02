@@ -33,7 +33,7 @@ from placement_assessment_system.api import (
     lookup_student,
     submit_test,
 )
-from cdc_integration import _fetch_submission_from_sources, save_to_bulk_test_table
+from cdc_integration import _fetch_submission_from_sources, dispatch_to_cdc_hitam_sync, save_to_bulk_test_table, trigger_manual_cdc_sync
 from placement_assessment_system import api as assessment_api
 from placement_assessment_system import multi_tenant_service
 
@@ -622,6 +622,16 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "PostgreSQL database is unavailable"):
                 ensure_schema()
         initialize_sqlite.assert_not_called()
+
+    def test_staging_cannot_dispatch_results_to_the_default_cdc_webhook(self):
+        with patch("cdc_integration.settings.CDC_SYNC_ENABLED", False), \
+             patch("cdc_integration.settings.IS_DEV", False), \
+             patch("requests.post") as outbound:
+            dispatch_to_cdc_hitam_sync({"roll_number": "SYNTHETIC001"})
+            with self.assertRaises(HTTPException) as disabled:
+                trigger_manual_cdc_sync("SYNTHETIC001", MagicMock())
+            self.assertEqual(disabled.exception.status_code, 503)
+            outbound.assert_not_called()
 
     def test_cdc_production_read_and_write_do_not_fall_back_to_sqlite(self):
         with patch("cdc_integration.settings.IS_DEV", False), \

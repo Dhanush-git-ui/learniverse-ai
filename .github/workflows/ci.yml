@@ -155,6 +155,8 @@ jobs:
         run: npm run type-check
       - name: Frontend Unit Tests
         run: npm test -- --reporter=dot
+      - name: Verify Vercel environment routing
+        run: node --test scripts/test-vercel-routing.mjs
       - name: Production Build
         run: npm run build
       - name: Check production assets for protected assessment fingerprints

@@ -23,6 +23,8 @@ Copy `backend/.env.example` for local development. Production values belong in R
 | `CODE_EXECUTION_SEMAPHORE_LIMIT` | Optional | Per-process execution concurrency cap. |
 | `FRONTEND_URL` | Yes | Production frontend origin for CORS. |
 | `REDIS_URL` | If required by chosen deployment | Redis service URL; usage/availability needs runtime validation. |
+| `CDC_SYNC_ENABLED` | Optional, defaults to `true` | Set to `false` on staging to disable automatic and manual CDC webhook delivery. |
 | `CDC_HITAM_URL`, `CDC_TRACKS_BACKEND_URL`, `CDC_HITAM_WEBHOOK_URL`, `CDC_API_SECRET_KEY` | If integration enabled | CDC service endpoints and webhook credential. |
+| `LEARNIVERSE_STAGING_API_URL` | For Vercel Preview API access | HTTPS origin of the isolated staging backend. Set it on Vercel's Preview environment or the staging custom environment. |
 
 The bundled template contains names and safe placeholders only. Verify the effective names against the selected service’s settings before deployment.

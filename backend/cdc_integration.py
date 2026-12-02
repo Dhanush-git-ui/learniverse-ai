@@ -690,6 +690,9 @@ def dispatch_to_cdc_hitam_sync(sub_record: dict):
     to CDC HITAM webhook or tracks backend.
     Called via FastAPI BackgroundTasks to never block or delay candidate submission response.
     """
+    if not settings.CDC_SYNC_ENABLED:
+        return
+
     # Guard: skip external HTTP calls when running locally without an explicit
     # CDC webhook URL.  This prevents spurious outbound requests during unit
     # tests, local development, and CI runs.
@@ -755,6 +758,9 @@ def dispatch_to_cdc_hitam_sync(sub_record: dict):
 @cdc_router.post("/sync/{roll_number}")
 def trigger_manual_cdc_sync(roll_number: str, background_tasks: BackgroundTasks):
     """Admin endpoint to manually trigger a sync for a student's marks to CDC HITAM."""
+    if not settings.CDC_SYNC_ENABLED:
+        raise HTTPException(status_code=503, detail="CDC sync is disabled for this environment.")
+
     clean_roll = roll_number.strip().upper()
     sub = _fetch_submission_from_sources(clean_roll)
     if not sub:

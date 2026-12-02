@@ -51,6 +51,7 @@ class Settings:
         self.ASSESSMENT_GRACE_PERIOD_SECONDS = int(os.environ.get("ASSESSMENT_GRACE_PERIOD_SECONDS", "300"))
 
         # CDC HITAM Integration Settings
+        self.CDC_SYNC_ENABLED = os.environ.get("CDC_SYNC_ENABLED", "true").strip().lower() == "true"
         self.CDC_HITAM_URL = os.environ.get("CDC_HITAM_URL", "https://cdc-hitam.onrender.com").strip()
         self.CDC_TRACKS_BACKEND_URL = os.environ.get("CDC_TRACKS_BACKEND_URL", "https://cdc-tracks-backend.onrender.com").strip()
         self.CDC_HITAM_WEBHOOK_URL = os.environ.get("CDC_HITAM_WEBHOOK_URL", "").strip()
