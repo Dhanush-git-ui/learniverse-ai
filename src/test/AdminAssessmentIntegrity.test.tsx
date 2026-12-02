@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import TestCreator from '@/components/admin/TestCreator';
 import { MyAssessmentsDashboard } from '@/components/admin/MyAssessmentsDashboard';
@@ -107,6 +107,11 @@ it('saves, reopens, and schedules a mixed assessment from the admin dashboard', 
       { academic_year: 'Year 3', department: 'CSE', section: 'A', student_count: 25 },
       { academic_year: 'Year 3', department: 'ECE', section: 'B', student_count: 18 },
     ] });
+    if (url.endsWith('/candidate-preview')) return Response.json({ questions: [
+      { id: 'sample-first', section_name: 'Multiple choice', question: 'First candidate prompt', marks: 1, options: ['Option A', 'Option B'] },
+      { id: 'sample-second', section_name: 'Multiple choice', question: 'Second candidate prompt', marks: 1, options: ['Option C', 'Option D'] },
+      { id: 'bank-coding', section_name: 'Coding', question: 'Candidate coding prompt', marks: 5, options: [] },
+    ] });
     if (options?.method === 'PUT' && url.includes('/tests/')) {
       saved = JSON.parse(String(options.body));
       return Response.json({ id: saved?.id });
@@ -152,6 +157,18 @@ it('saves, reopens, and schedules a mixed assessment from the admin dashboard', 
   fireEvent.change(screen.getByLabelText('Exam date'), { target: { value: '2030-08-01' } });
   fireEvent.change(screen.getByLabelText('Opens at'), { target: { value: '09:00' } });
   fireEvent.change(screen.getByLabelText('Closes at'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText(/Student instructions/), { target: { value: 'Read each question before answering.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview as candidate' }));
+  const candidatePreview = await screen.findByRole('dialog', { name: 'Candidate preview' });
+  expect(await screen.findByText('First candidate prompt')).toBeInTheDocument();
+  expect(within(candidatePreview).getByText('Read each question before answering.')).toBeInTheDocument();
+  expect(screen.getByText('Option A')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
+  expect(screen.getByText('Second candidate prompt')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
+  expect(screen.getByText('Candidate coding prompt')).toBeInTheDocument();
+  expect(schedule).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Publish and assign' }));
   await screen.findByText('Cohort coding test has 3 questions and 25 assigned students.');
   expect(saved?.sections).toEqual([
@@ -160,6 +177,35 @@ it('saves, reopens, and schedules a mixed assessment from the admin dashboard', 
   ]);
   expect(schedule).toHaveBeenCalledWith(expect.objectContaining({ groups: [{ department: 'CSE', section: 'A' }] }));
   expect(screen.getByRole('link', { name: 'Open monitor' })).toHaveAttribute('href', '/assessment?admin=true&monitorTestId=scheduled-synthetic');
+});
+
+it('saves an incomplete assessment from the builder and protects later unsaved edits', async () => {
+  let draft: AdminAssessment | undefined;
+  const confirmLeave = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (options?.method === 'PUT') {
+      draft = JSON.parse(String(options.body));
+      return Response.json({ id: draft?.id });
+    }
+    if (url.endsWith('/tests')) return Response.json({ items: [] });
+    throw new Error(`Unexpected request to ${url}`);
+  }));
+  render(<AdminAssessmentHub hideNavbar />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Create Assessment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Blank assessment' }));
+  const title = screen.getByLabelText('Assessment name');
+  fireEvent.change(title, { target: { value: 'Incomplete test' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+  expect(await screen.findByText('Draft saved')).toBeInTheDocument();
+  expect(draft).toEqual(expect.objectContaining({ title: 'Incomplete test', status: 'Draft', sections: [] }));
+  fireEvent.change(title, { target: { value: 'Unsaved test title' } });
+  fireEvent.click(screen.getByRole('button', { name: /Back to assessments/ }));
+  expect(confirmLeave).toHaveBeenCalledTimes(1);
+  expect(title).toHaveValue('Unsaved test title');
+  confirmLeave.mockReturnValue(true);
+  fireEvent.click(screen.getByRole('button', { name: /Back to assessments/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Drafts (1)' }));
+  expect(screen.getByText('Incomplete test')).toBeInTheDocument();
 });
 
 it.each(['Approved', 'Rejected'] as const)('records a %s question review from the admin bank', async (decision) => {

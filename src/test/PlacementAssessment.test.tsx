@@ -6,7 +6,8 @@ import PlacementAssessment from '@/pages/PlacementAssessment';
 vi.hoisted(() => vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'synthetic-google-client-id'));
 afterAll(() => vi.unstubAllEnvs());
 
-vi.mock('@/utils/apiAuth', () => ({
+vi.mock('@/utils/apiAuth', async importOriginal => ({
+  ...await importOriginal<typeof import('@/utils/apiAuth')>(),
   getAuthToken: () => 'synthetic-token',
   getAuthHeaders: (headers: Record<string, string>) => ({
     ...headers,
@@ -119,6 +120,84 @@ it('shows an analytics error and allows retrying the cohort request', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('No students match your query')).toBeInTheDocument();
   expect(loadStudents).toHaveBeenCalledTimes(2);
+});
+
+it('requires a new sign-in after the admin locks the console and reloads', async () => {
+  window.history.replaceState(null, '', '/assessment?admin=true');
+  localStorage.setItem('learniverse_token', 'synthetic-admin-token');
+  localStorage.setItem('learniverse_student', JSON.stringify({ role: 'admin', token: 'synthetic-admin-token' }));
+  localStorage.setItem('learniverse_user', JSON.stringify({ role: 'admin', token: 'synthetic-admin-token' }));
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [] })));
+  const page = render(<PlacementAssessment />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
+  expect(localStorage.getItem('learniverse_token')).toBeNull();
+  expect(localStorage.getItem('learniverse_student')).toBeNull();
+  expect(localStorage.getItem('learniverse_user')).toBeNull();
+
+  page.unmount();
+  render(<PlacementAssessment />);
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
+});
+
+it('keeps the last successful sync time when the catalog fails and clears stale status on recovery', async () => {
+  window.history.replaceState(null, '', '/assessment?admin=true');
+  localStorage.setItem('learniverse_student', JSON.stringify({ role: 'admin' }));
+  let settleInitial: (response: Response) => void = () => {};
+  const loadCatalog = vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { settleInitial = resolve; }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({}));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+    url === '/api/assessment/catalog' ? loadCatalog() : Response.json({ items: [] })
+  )));
+  render(<PlacementAssessment />);
+  expect(screen.getByText(/Drive catalog · Connecting/)).toBeInTheDocument();
+  expect(screen.queryByText(/Last synced/)).not.toBeInTheDocument();
+  await act(async () => settleInitial(Response.json({})));
+  await screen.findByText(/Drive catalog · Polling/);
+  const stamp = screen.getByText(/Last synced/).querySelector('time')?.dateTime;
+  expect(stamp).toBeTruthy();
+
+  const refreshCatalog = screen.getByRole('button', { name: /↻ Refresh/ });
+  fireEvent.click(refreshCatalog);
+  await screen.findByText(/Drive catalog · Stale/);
+  expect(screen.getByText(/Last synced/).querySelector('time')?.dateTime).toBe(stamp);
+  fireEvent.click(refreshCatalog);
+  await screen.findByText(/Drive catalog · Polling/);
+});
+
+it('marks the monitor live only after a matching snapshot and falls back after disconnecting', async () => {
+  const testId = 'scheduled-synthetic';
+  window.history.replaceState(null, '', `/assessment?admin=true&monitorTestId=${testId}`);
+  localStorage.setItem('learniverse_student', JSON.stringify({ role: 'admin' }));
+  let receive = (_id: string) => {};
+  let disconnect = () => {};
+  class MockWebSocket {
+    onmessage: ((event: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+
+    constructor() {
+      receive = id => this.onmessage?.({ data: JSON.stringify({ status: 'success', test: { id } }) });
+      disconnect = () => this.onclose?.();
+    }
+
+    close() {}
+  }
+  vi.stubGlobal('WebSocket', MockWebSocket);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [] })));
+  render(<PlacementAssessment />);
+
+  await screen.findByText(/Live monitor · Polling/);
+  act(() => receive('different-test'));
+  expect(screen.getByText(/Live monitor · Polling/)).toBeInTheDocument();
+  act(() => receive(testId));
+  expect(screen.getByText(/Live monitor · Live/)).toBeInTheDocument();
+  act(disconnect);
+  expect(screen.getByText(/Live monitor · Stale/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /↻ Refresh/ }));
+  await screen.findByText(/Live monitor · Polling/);
 });
 
 it('starts only from the fullscreen gate and reuses the attempt after a lost response', async () => {

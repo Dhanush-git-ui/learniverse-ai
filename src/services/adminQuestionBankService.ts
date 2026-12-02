@@ -229,6 +229,21 @@ export const saveTrainerTest = (assessment: AdminAssessment) =>
     body: JSON.stringify(assessment),
   });
 
+export interface CandidatePreviewQuestion {
+  id: string;
+  section_name: string;
+  question: string;
+  question_type: string;
+  marks: number;
+  options: string[];
+  examples?: Array<{ input?: unknown; output?: unknown; expected?: unknown }>;
+}
+
+export const previewTrainerTest = (assessment: AdminAssessment, signal: AbortSignal) =>
+  request<{ questions: CandidatePreviewQuestion[] }>('/tests/candidate-preview', {
+    method: 'POST', body: JSON.stringify(assessment), signal,
+  });
+
 export const publishTrainerDraft = (draftId: string, schedule: DraftSchedule) =>
   request<CreatedScheduledTest>(`/tests/${encodeURIComponent(draftId)}/publish`, {
     method: 'POST',

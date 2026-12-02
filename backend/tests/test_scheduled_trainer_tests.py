@@ -237,6 +237,20 @@ def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, 
          "marksPerQuestion": 5, "selectedQuestionIds": ["approved-code"]},
     ]
     draft = {"id": draft_id, "title": "Mixed placement test", "status": "Draft", "sections": sections}
+    preview_url = f"{bank}/tests/candidate-preview"
+    assert student.post(preview_url, json=draft).status_code == 403
+    preview = admin.post(preview_url, json=draft)
+    assert preview.status_code == 200, preview.text
+    preview_mcq, preview_code = preview.json()["questions"]
+    assert (preview_mcq["id"], preview_code["id"]) == ("approved-mcq", "approved-code")
+    assert preview_mcq["options"] == ["40", "42"] and preview_mcq["marks"] == 2.5
+    assert preview_code["marks"] == 5 and preview_code["server_graded"]
+    for question in preview.json()["questions"]:
+        assert {"test_cases", "correct_option", "answer", "reference_solution"}.isdisjoint(question)
+    assert admin.get(f"{bank}/tests").json()["items"] == []
+    invalid = {**draft, "sections": [{**sections[0], "selectedQuestionIds": ["pending-mcq"]}]}
+    assert admin.post(preview_url, json=invalid).status_code == 400
+
     assert admin.put(f"{bank}/tests/{draft_id}", json=draft).status_code == 200
     assert admin.get(f"{bank}/tests").json()["items"][0]["sections"] == sections
     sample = admin.get(f"{bank}/questions", params={"sample": "true", "topic": "Synthetic", "status": "all", "question_type": "mcq"})

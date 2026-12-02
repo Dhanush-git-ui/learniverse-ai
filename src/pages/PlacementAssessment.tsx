@@ -1,4 +1,5 @@
-import { getAuthHeaders, getAuthToken } from '@/utils/apiAuth';
+import { clearAuthSession, getAuthHeaders, getAuthToken } from '@/utils/apiAuth';
+import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, Sparkles, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,19 @@ import {
   assessmentClockOffset, assessmentCountdown, formatAssessmentSchedule, publishedStatus,
   PublishedAssessment, useAssessmentClock,
 } from '@/utils/scheduledAssessment';
+
+type AdminSync = { status: 'Connecting' | 'Live' | 'Polling' | 'Stale'; updatedAt?: number };
+const initialAdminSync: AdminSync = { status: 'Connecting' };
+
+function hasAdminSession() {
+  try {
+    if (!getAuthToken()) return false;
+    const user = JSON.parse(localStorage.getItem('learniverse_student') || localStorage.getItem('learniverse_user') || '{}');
+    return user.is_admin === true || user.role === 'admin';
+  } catch {
+    return false;
+  }
+}
 
 const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
   navigationUI: 'hide',
@@ -649,24 +663,37 @@ export default function PlacementAssessment() {
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('admin') === 'true' ? 'admin' : 'student'
   );
   const [showAdminLogin, setShowAdminLogin] = useState(false);
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    try {
-      const token = getAuthToken();
-      if (!token) return false;
-      const u = JSON.parse(localStorage.getItem('learniverse_student') || localStorage.getItem('learniverse_user') || '{}');
-      return (u.is_admin === true || u.role === 'admin');
-    } catch {
-      return false;
-    }
-  });
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(hasAdminSession);
+  const [hasUnsavedAdminDraft, setHasUnsavedAdminDraft] = useState(false);
+  useEffect(() => {
+    const syncSession = () => setIsAdminAuthenticated(hasAdminSession());
+    window.addEventListener('storage', syncSession);
+    window.addEventListener('learniverse_auth_change', syncSession);
+    return () => {
+      window.removeEventListener('storage', syncSession);
+      window.removeEventListener('learniverse_auth_change', syncSession);
+    };
+  }, []);
+
+  const canLeaveAdminDraft = () => !hasUnsavedAdminDraft || confirmDiscardAssessmentDraft();
+  const endAdminSession = (leaveConsole: boolean) => {
+    if (!canLeaveAdminDraft()) return;
+    clearAuthSession();
+    setIsAdminAuthenticated(false);
+    if (leaveConsole) window.location.assign('/');
+  };
 
   const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
+  const switchAdminTab = (next: typeof catalogSubTab) => {
+    if (next === catalogSubTab || !canLeaveAdminDraft()) return false;
+    setCatalogSubTab(next);
+    return true;
+  };
   const [catalogCategory, setCatalogCategory] = useState<'ongoing' | 'upcoming' | 'past'>('ongoing');
   const [catalogData, setCatalogData] = useState<any>(null);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
 
   // Real-Time WebSocket and Bulk Assign State
-  const [isWsConnected, setIsWsConnected] = useState<boolean>(false);
   const [showBulkAssignModal, setShowBulkAssignModal] = useState<boolean>(false);
   const [bulkAssignInput, setBulkAssignInput] = useState<string>('');
   const [bulkAssignLoading, setBulkAssignLoading] = useState<boolean>(false);
@@ -824,12 +851,17 @@ export default function PlacementAssessment() {
     };
   }, []);
 
-  // Constant Database Connection Status
-  const [dbConnected, setDbConnected] = useState<boolean>(true);
-  const [lastSyncTime, setLastSyncTime] = useState<string>(() => new Date().toLocaleTimeString());
+  const [catalogSync, setCatalogSync] = useState<AdminSync>(initialAdminSync);
+  const [monitorSync, setMonitorSync] = useState<AdminSync>(initialAdminSync);
+  const latestCatalogRequest = useRef(0);
+  const liveFeedTest = useRef<string | null>(null);
+  const latestMonitorRequest = useRef(0);
+  const viewingMonitor = catalogSubTab === 'live_monitor' && Boolean(activeMonitorTestId);
+  const sync = viewingMonitor ? monitorSync : catalogSync;
 
   // Fetch Startup Catalog (with silent option for background polling)
   const fetchCatalog = async (silent = false) => {
+    const request = ++latestCatalogRequest.current;
     if (!silent) setCatalogLoading(true);
     try {
       const res = await fetch('/api/assessment/catalog', {
@@ -837,6 +869,7 @@ export default function PlacementAssessment() {
       });
       if (res.ok) {
         const data = await res.json();
+        if (request !== latestCatalogRequest.current) return;
         setCatalogData(data);
         const firstAvailableDriveId =
           data?.ongoing_tests?.[0]?.id ||
@@ -846,23 +879,23 @@ export default function PlacementAssessment() {
         if (firstAvailableDriveId) {
           setActiveMonitorTestId(current => current || firstAvailableDriveId);
         }
-        setDbConnected(true);
-        setLastSyncTime(new Date().toLocaleTimeString());
-      } else {
-        setDbConnected(false);
+        setCatalogSync({ status: 'Polling', updatedAt: Date.now() });
+      } else if (request === latestCatalogRequest.current) {
+        setCatalogSync(previous => ({ ...previous, status: 'Stale' }));
       }
     } catch (e) {
       console.error("Failed to fetch assessment catalog:", e);
-      setDbConnected(false);
+      if (request === latestCatalogRequest.current) setCatalogSync(previous => ({ ...previous, status: 'Stale' }));
     } finally {
-      if (!silent) setCatalogLoading(false);
+      if (request === latestCatalogRequest.current) setCatalogLoading(false);
     }
   };
 
-  // Fetch Live Monitor Data (with silent option for constant DB connection)
+  // Fetch a live-monitor snapshot for initial load, manual refresh or polling.
   const fetchLiveMonitor = async (testIdToFetch?: string, silent = false) => {
     const tId = testIdToFetch || activeMonitorTestId;
     if (!tId) return;
+    const request = ++latestMonitorRequest.current;
     if (!silent) setLiveMonitorLoading(true);
     try {
       const res = await fetch(`/api/assessment/admin/tests/${encodeURIComponent(tId)}/live`, {
@@ -870,19 +903,22 @@ export default function PlacementAssessment() {
       });
       if (res.ok) {
         const data = await res.json();
+        if (request !== latestMonitorRequest.current || liveFeedTest.current === tId) return;
         setLiveMonitorData(data);
         setUnavailableMonitor(current => current === tId ? null : current);
-        setDbConnected(true);
-        setLastSyncTime(new Date().toLocaleTimeString());
+        setMonitorSync({ status: 'Polling', updatedAt: Date.now() });
       } else {
+        if (request !== latestMonitorRequest.current || liveFeedTest.current === tId) return;
         if (res.status === 404) setUnavailableMonitor(tId);
-        setDbConnected(false);
+        setMonitorSync(previous => ({ ...previous, status: 'Stale' }));
       }
     } catch (e) {
       console.error("Failed to fetch live monitor:", e);
-      setDbConnected(false);
+      if (request === latestMonitorRequest.current && liveFeedTest.current !== tId) {
+        setMonitorSync(previous => ({ ...previous, status: 'Stale' }));
+      }
     } finally {
-      if (!silent) setLiveMonitorLoading(false);
+      if (request === latestMonitorRequest.current) setLiveMonitorLoading(false);
     }
   };
 
@@ -1083,72 +1119,83 @@ export default function PlacementAssessment() {
     }
   };
 
-  // REAL-TIME WEBSOCKET COMMAND CENTER MONITOR (with automatic fallback to HTTP polling)
+  // The catalog refreshes independently of the selected monitor.
   useEffect(() => {
     if (mainTab !== 'admin' || !isAdminAuthenticated) return;
-
-    // Immediate initial catalog sync
+    setCatalogSync(initialAdminSync);
     fetchCatalog(false);
+    const timer = setInterval(() => fetchCatalog(true), 15000);
+    return () => {
+      latestCatalogRequest.current += 1;
+      clearInterval(timer);
+    };
+  }, [mainTab, isAdminAuthenticated]);
 
+  useEffect(() => {
+    if (mainTab !== 'admin' || !isAdminAuthenticated || catalogSubTab !== 'live_monitor' || !activeMonitorTestId) return;
+    const testId = activeMonitorTestId;
+    setMonitorSync(initialAdminSync);
+    setLiveMonitorData(null);
+    void fetchLiveMonitor(testId);
     let ws: WebSocket | null = null;
-    let fallbackPoll: any = null;
-
-    if (catalogSubTab === 'live_monitor' && activeMonitorTestId) {
+    let fallbackPoll: ReturnType<typeof setInterval> | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    let polling = false;
+    const poll = async () => {
+      if (polling) return;
+      polling = true;
       try {
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const host = window.location.port === '8080' ? `${window.location.hostname}:8000` : window.location.host;
-        const token = getAuthToken();
-        if (!token) throw new Error('Administrator authentication is required for live monitoring.');
-        const wsUrl = `${protocol}//${host}/ws/test-monitor/${encodeURIComponent(activeMonitorTestId)}`;
-        
-        ws = new WebSocket(wsUrl, ['learniverse.admin', `bearer.${token}`]);
-
-        ws.onopen = () => {
-          setIsWsConnected(true);
-          setDbConnected(true);
-        };
-
-        ws.onmessage = (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            if (data?.test?.id === activeMonitorTestId && data.status === 'success') {
-              setLiveMonitorData(data);
-              setUnavailableMonitor(current => current === activeMonitorTestId ? null : current);
-              setDbConnected(true);
-              setLastSyncTime(new Date().toLocaleTimeString());
-            }
-          } catch (e) {
-            console.warn("WebSocket parse error:", e);
-          }
-        };
-
-        ws.onerror = () => {
-          setIsWsConnected(false);
-          if (!fallbackPoll) {
-            fallbackPoll = setInterval(() => fetchLiveMonitor(activeMonitorTestId, true), 3000);
-          }
-        };
-
-        ws.onclose = () => {
-          setIsWsConnected(false);
-          if (!fallbackPoll) {
-            fallbackPoll = setInterval(() => fetchLiveMonitor(activeMonitorTestId, true), 3000);
-          }
-        };
-      } catch (err) {
-        setIsWsConnected(false);
-        fallbackPoll = setInterval(() => fetchLiveMonitor(activeMonitorTestId, true), 3000);
+        await fetchLiveMonitor(testId, true);
+      } finally {
+        polling = false;
       }
-    } else if (activeMonitorTestId) {
-      fetchLiveMonitor(activeMonitorTestId, true);
+    };
+    const startPolling = () => {
+      if (fallbackPoll) return;
+      clearTimeout(watchdog);
+      liveFeedTest.current = null;
+      setMonitorSync(previous => previous.status === 'Live' ? { ...previous, status: 'Stale' } : previous);
+      fallbackPoll = setInterval(poll, 3000);
+    };
+    const expectNextSnapshot = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(startPolling, 15000);
+    };
+
+    try {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const host = window.location.port === '8080' ? `${window.location.hostname}:8000` : window.location.host;
+      const token = getAuthToken();
+      if (!token) throw new Error('Administrator authentication is required for live monitoring.');
+      ws = new WebSocket(`${protocol}//${host}/ws/test-monitor/${encodeURIComponent(testId)}`, ['learniverse.admin', `bearer.${token}`]);
+      expectNextSnapshot();
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data?.test?.id === testId && data.status === 'success') {
+            clearInterval(fallbackPoll);
+            fallbackPoll = undefined;
+            liveFeedTest.current = testId;
+            setLiveMonitorData(data);
+            setUnavailableMonitor(current => current === testId ? null : current);
+            setMonitorSync({ status: 'Live', updatedAt: Date.now() });
+            expectNextSnapshot();
+          }
+        } catch (error) {
+          console.warn('WebSocket parse error:', error);
+        }
+      };
+      ws.onerror = startPolling;
+      ws.onclose = startPolling;
+    } catch {
+      startPolling();
     }
 
-    // Periodic catalog sync (low frequency: 15s)
-    const catInterval = setInterval(() => {
-      fetchCatalog(true);
-    }, 15000);
-
     return () => {
+      latestMonitorRequest.current += 1;
+      liveFeedTest.current = null;
+      clearTimeout(watchdog);
+      clearInterval(fallbackPoll);
       if (ws) {
         ws.onmessage = null;
         ws.onclose = null;
@@ -1159,8 +1206,6 @@ export default function PlacementAssessment() {
           // The socket may already be closed during component teardown.
         }
       }
-      if (fallbackPoll) clearInterval(fallbackPoll);
-      clearInterval(catInterval);
     };
   }, [mainTab, isAdminAuthenticated, catalogSubTab, activeMonitorTestId]);
 
@@ -2391,19 +2436,17 @@ export default function PlacementAssessment() {
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
-                      <span className="flex items-center gap-1.5 text-slate-600 font-medium">
-                        <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                        </span>
-                        Live Database Connected • 3s Sync
+                      <span role="status" className="flex items-center gap-1.5 font-medium text-slate-700">
+                        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sync.status === 'Stale' ? 'bg-amber-500' : sync.status === 'Connecting' ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                        {viewingMonitor ? 'Live monitor' : 'Drive catalog'} · {sync.status}
                       </span>
-                      <span className="text-slate-300">•</span>
-                      <span>Last synced: <strong className="text-slate-700 font-medium">{lastSyncTime}</strong></span>
+                      {sync.updatedAt !== undefined && (
+                        <span>Last synced <time dateTime={new Date(sync.updatedAt).toISOString()}>{new Date(sync.updatedAt).toLocaleTimeString()}</time></span>
+                      )}
                       <button
                         onClick={() => {
                           fetchCatalog(false);
-                          fetchLiveMonitor(activeMonitorTestId, false);
+                          if (viewingMonitor) fetchLiveMonitor(activeMonitorTestId, false);
                         }}
                         className="hover:text-blue-600 font-semibold transition-colors flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer"
                         title="Refresh real-time data"
@@ -2428,11 +2471,12 @@ export default function PlacementAssessment() {
                     <Download className="w-3.5 h-3.5" />
                     <span>{catalogSubTab === 'students' ? 'Export Students CSV' : 'Export CSV'}</span>
                   </button>
+                  <a href="/" className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                    Back to Learniverse
+                  </a>
                   <button
-                    onClick={() => {
-                      setIsAdminAuthenticated(false);
-                      localStorage.removeItem('learniverse_admin_authed');
-                    }}
+                    type="button"
+                    onClick={() => endAdminSession(false)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-semibold text-slate-700 transition-all shadow-2xs cursor-pointer"
                     title="Lock console"
                   >
@@ -2441,15 +2485,11 @@ export default function PlacementAssessment() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      localStorage.removeItem('learniverse_admin_authed');
-                      setIsAdminAuthenticated(false);
-                      window.location.href = "/";
-                    }}
+                    onClick={() => endAdminSession(true)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Exit Console</span>
+                    <span>Sign out</span>
                   </button>
                 </div>
               </div>
@@ -2492,7 +2532,7 @@ export default function PlacementAssessment() {
               {/* Segmented Navigation Tab Bar */}
               <div className="bg-white border border-slate-200/90 p-2 rounded-2xl shadow-xs flex items-center gap-1.5 overflow-x-auto">
                 <button
-                  onClick={() => setCatalogSubTab('topin_suite')}
+                  onClick={() => switchAdminTab('topin_suite')}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'topin_suite' || catalogSubTab === 'builder'
                       ? 'bg-blue-600 text-white shadow-xs'
@@ -2503,7 +2543,7 @@ export default function PlacementAssessment() {
                   <span>Assessment Hub</span>
                 </button>
                 <button
-                  onClick={() => setCatalogSubTab('catalog')}
+                  onClick={() => switchAdminTab('catalog')}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'catalog'
                       ? 'bg-blue-600 text-white shadow-xs'
@@ -2514,10 +2554,7 @@ export default function PlacementAssessment() {
                   <span>Drive Catalog</span>
                 </button>
                 <button
-                  onClick={() => {
-                    setCatalogSubTab('live_monitor');
-                    fetchLiveMonitor();
-                  }}
+                  onClick={() => switchAdminTab('live_monitor')}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'live_monitor'
                       ? 'bg-blue-600 text-white shadow-xs'
@@ -2526,12 +2563,11 @@ export default function PlacementAssessment() {
                 >
                   <Radio className="w-4 h-4" />
                   <span>Live Command Center</span>
-                  <span className={`w-2 h-2 rounded-full ${isWsConnected ? 'bg-emerald-400' : 'bg-blue-400 animate-ping'}`} />
+                  {viewingMonitor && monitorSync.status === 'Live' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-400" />}
                 </button>
                 <button
                   onClick={() => {
-                    setCatalogSubTab('students');
-                    fetchStudents();
+                    if (switchAdminTab('students')) fetchStudents();
                   }}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'students'
@@ -2544,8 +2580,7 @@ export default function PlacementAssessment() {
                 </button>
                 <button
                   onClick={() => {
-                    setCatalogSubTab('leaderboard');
-                    if (studentsList.length === 0) fetchStudents();
+                    if (switchAdminTab('leaderboard') && studentsList.length === 0) fetchStudents();
                   }}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'leaderboard'
@@ -2661,7 +2696,6 @@ export default function PlacementAssessment() {
                                 onClick={() => {
                                   setActiveMonitorTestId(t.id);
                                   setCatalogSubTab('live_monitor');
-                                  fetchLiveMonitor(t.id);
                                 }}
                                 className="flex-1 bg-black hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 border border-black"
                               >
@@ -2692,7 +2726,6 @@ export default function PlacementAssessment() {
                           value={activeMonitorTestId}
                           onChange={(e) => {
                             setActiveMonitorTestId(e.target.value);
-                            fetchLiveMonitor(e.target.value);
                           }}
                           className="bg-white border border-slate-300 text-xs font-bold px-3 py-2 rounded-xl text-slate-900 outline-none cursor-pointer shadow-xs"
                         >
@@ -2859,7 +2892,7 @@ export default function PlacementAssessment() {
                 {/* SubTab 3: Topin Modern Assessment Hub & Builder */}
                 {(catalogSubTab === 'topin_suite' || catalogSubTab === 'builder') && (
                   <div className="animate-fade-in">
-                    <AdminAssessmentHub hideNavbar={true} />
+                    <AdminAssessmentHub hideNavbar onDraftDirtyChange={setHasUnsavedAdminDraft} />
                   </div>
                 )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardList } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,8 @@ import {
 } from '../../services/adminQuestionBankService';
 import type { AdminAssessment, AssessmentSection } from '../../types/adminAssessment';
 import { trainerTestLink } from '../../utils/trainerTestLink';
+import { buildAssessmentDraft } from '../../utils/adminAssessment';
+import { AssessmentCandidatePreview } from './AssessmentCandidatePreview';
 
 interface FinalReviewPublishProps {
   draftId: string;
@@ -16,12 +18,13 @@ interface FinalReviewPublishProps {
   sections: AssessmentSection[];
   onBackToSections: () => void;
   onSaveDraft: (assessment: AdminAssessment) => Promise<boolean>;
+  onDraftStored: () => void;
   onReturnToAssessments: () => void;
 }
 
 const fieldStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 
-export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSections, onSaveDraft, onReturnToAssessments }: FinalReviewPublishProps) {
+export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSections, onSaveDraft, onDraftStored, onReturnToAssessments }: FinalReviewPublishProps) {
   const [step, setStep] = useState<'review' | 'schedule'>('review');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +41,7 @@ export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSecti
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
   const [shuffleOptions, setShuffleOptions] = useState(false);
   const [receipt, setReceipt] = useState<CreatedScheduledTest | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const requestInFlight = useRef(false);
   const savedDraft = useRef(false);
 
@@ -56,21 +60,13 @@ export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSecti
     return () => { cancelled = true; };
   }, [step, loadVersion]);
 
-  const sectionsForDraft = sections.map(section => {
-    const questionsCount = section.selectedQuestionIds?.length ?? 0;
-    return { ...section, questionsCount, score: Math.round(questionsCount * (section.marksPerQuestion ?? 1) * 100) / 100 };
-  });
+  const assessment = useMemo(() => buildAssessmentDraft(draftId, roleTitle, sections), [draftId, roleTitle, sections]);
+  const { sections: sectionsForDraft, totalTime: duration, totalScore: marks } = assessment;
   const count = sectionsForDraft.reduce((sum, section) => sum + section.questionsCount, 0);
-  const duration = sectionsForDraft.reduce((sum, section) => sum + section.timeLimit, 0);
-  const marks = Math.round(sectionsForDraft.reduce((sum, section) => sum + section.score, 0) * 100) / 100;
   const validTitle = roleTitle.trim().length >= 2;
   const canSchedule = validTitle && sectionsForDraft.length > 0 && duration >= 1 && duration <= 480
     && sectionsForDraft.every(section => section.questionsCount > 0 && ['MCQ', 'Coding'].includes(section.type));
   const assigned = groups.reduce((sum, group) => sum + group.student_count, 0);
-  const assessment: AdminAssessment = {
-    id: draftId, title: roleTitle.trim(), publishedOn: '', startTime: '', endTime: '',
-    totalTime: duration, totalScore: marks, status: 'Draft', sections: sectionsForDraft,
-  };
 
   const submit = async (publish: boolean) => {
     if (requestInFlight.current) return;
@@ -85,6 +81,7 @@ export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSecti
       if (!savedDraft.current) {
         await saveTrainerTest(assessment);
         savedDraft.current = true;
+        onDraftStored();
       }
       const schedule: DraftSchedule = {
         description, academic_year: year, scheduled_date: date, start_time: startTime, end_time: endTime,
@@ -147,6 +144,7 @@ export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSecti
           {!canSchedule && <p className="text-sm text-muted-foreground">To schedule, provide a title and add approved questions to each section. The assessment can run for up to 480 minutes.</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" disabled={busy || !validTitle} onClick={() => void submit(false)}>Save as draft</Button>
+            <Button variant="outline" disabled={busy || !canSchedule} onClick={() => setPreviewOpen(true)}>Preview as candidate</Button>
             <Button disabled={busy || !canSchedule} onClick={() => { setError(''); setStep('schedule'); }}>Choose schedule and cohorts</Button>
           </div>
         </div>
@@ -188,13 +186,16 @@ export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSecti
             </>}
             <p className="text-sm font-medium">{assigned} students selected</p>
           </fieldset>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={busy || !canSchedule} onClick={() => setPreviewOpen(true)}>Preview as candidate</Button>
             <Button type="submit" disabled={busy || !!cohortError || !canSchedule || !groups.length || groups.length > 60 || !date || !startTime || endTime <= startTime}>
               {busy ? 'Publishing…' : 'Publish and assign'}
             </Button>
           </div>
         </form>
       )}
+      {previewOpen && <AssessmentCandidatePreview assessment={assessment} instructions={description}
+        shuffled={shuffleQuestions || shuffleOptions} onClose={() => setPreviewOpen(false)} />}
     </section>
   );
 }

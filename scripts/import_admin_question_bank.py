@@ -155,12 +155,19 @@ def import_bundle(db, bundle: dict, source_batches: list[dict] | None = None) ->
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--local-sqlite", action="store_true", help="use the existing local SQLite database")
+    parser.add_argument("--local-sqlite-path", type=Path, help="Use an alternate, initialized SQLite database with --local-sqlite")
+    parser.add_argument("--only-bundle", action="store_true", help="Import only --bundle and skip the built-in supplemental bundles")
     parser.add_argument("--bundle", type=Path, default=BUNDLE)
     parser.add_argument("--coding-bundle", type=Path, default=CODING_BUNDLE)
     parser.add_argument("--supplemental-bundle", type=Path, default=SUPPLEMENTAL_BUNDLE)
     parser.add_argument("--company-bundle", type=Path, default=COMPANY_BUNDLE)
     parser.add_argument("--generated-bundle", type=Path, default=GENERATED_BUNDLE)
     args = parser.parse_args()
+    if args.local_sqlite_path is not None and not args.local_sqlite:
+        parser.error("--local-sqlite-path requires --local-sqlite")
+    sqlite_path = args.local_sqlite_path or LOCAL_DB
+    if args.local_sqlite_path is not None and not sqlite_path.is_file():
+        parser.error("--local-sqlite-path must point to an initialized SQLite database")
     bundle = json.loads(args.bundle.read_text(encoding="utf-8"))
     base_metadata = bundle.get("metadata") or {}
     source_batches = [{
@@ -171,7 +178,10 @@ def main() -> None:
         "review_status": str(base_metadata.get("review_status") or "Pending Review"),
     }]
     base_ids = {str(q["id"]) for q in bundle["questions"]}
-    for additional_path in (args.coding_bundle, args.supplemental_bundle, args.company_bundle, args.generated_bundle):
+    supplemental_paths = () if args.only_bundle else (
+        args.coding_bundle, args.supplemental_bundle, args.company_bundle, args.generated_bundle,
+    )
+    for additional_path in supplemental_paths:
         if additional_path.exists():
             additional = json.loads(additional_path.read_text(encoding="utf-8"))
             collision_ids = [q["id"] for q in additional["questions"] if str(q["id"]) in base_ids]
@@ -191,7 +201,7 @@ def main() -> None:
 
     if args.local_sqlite:
         from placement_assessment_system.api import SQLiteCursorAdapter
-        connection = sqlite3.connect(LOCAL_DB)
+        connection = sqlite3.connect(sqlite_path)
         try:
             connection.row_factory = sqlite3.Row
             db = SQLiteCursorAdapter(connection)

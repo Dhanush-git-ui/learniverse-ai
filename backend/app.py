@@ -1815,98 +1815,244 @@ def execute_code_locally(language: str, code: str, stdin: str = "") -> dict:
             }
         }
 
-def execute_code_via_judge0(language: str, code: str, stdin: str = "", *, assessment: bool = False) -> Optional[dict]:
-    import requests
-    import base64
-    import os
+JUDGE0_LANGUAGE_IDS = {
+    "cpp": 54,
+    "c++": 54,
+    "java": 62,
+    "python": 71,
+    "py": 71,
+    "javascript": 63,
+    "js": 63,
+}
 
+_JUDGE0_BATCH_UNSUPPORTED_HOSTS: set[str] = set()
+
+
+def classify_judge0_status(status_id: Optional[int], exit_code: int = 0, stderr: str = "") -> str:
+    """Map Judge0 status IDs and runtime signals into canonical verdict labels."""
+    if status_id == 3 and exit_code == 0:
+        return "Accepted"
+    if status_id == 4:
+        return "Wrong Answer"
+    if status_id == 5:
+        return "Time Limit Exceeded"
+    if status_id == 6:
+        return "Compilation Error"
+    if status_id in (7, 8, 9, 10, 11, 12):
+        lower_err = stderr.lower()
+        if exit_code == 137 or "memoryerror" in lower_err or "bad_alloc" in lower_err or "outofmemory" in lower_err:
+            return "Memory Limit Exceeded"
+        return "Runtime Error"
+    if status_id == 13:
+        return "Internal Error"
+    if status_id == 14:
+        return "Exec Format Error"
+    return "Accepted" if exit_code == 0 else "Runtime Error"
+
+
+def _resolve_judge0_target(*, assessment: bool = False) -> Optional[tuple[str, dict[str, str]]]:
     from config import settings
-    lang = language.lower()
+
     judge0_url = os.environ.get("JUDGE0_URL", "").strip() or getattr(settings, "JUDGE0_URL", "")
     judge0_api_key = os.environ.get("JUDGE0_API_KEY", "").strip() or getattr(settings, "JUDGE0_API_KEY", "")
-    lang_map = {
-        "cpp": 54,
-        "c++": 54,
-        "java": 62,
-        "python": 71,
-        "py": 71,
-        "javascript": 63,
-        "js": 63
-    }
-    lang_id = lang_map.get(lang, 71)
-
-    DEFAULT_JUDGE0_URL = "https://judge0-ce.p.rapidapi.com"
-
+    default_url = "https://judge0-ce.p.rapidapi.com"
     url = judge0_url
-    api_key = judge0_api_key
-
-    # In production or cloud deployments (like Render), fallback to verified RapidAPI Judge0
     if not url or (not assessment and ("nginx" in url or "localhost" in url)):
-        url = DEFAULT_JUDGE0_URL
-    if not api_key:
+        url = default_url
+    if not judge0_api_key:
         logger.error("[JUDGE0] JUDGE0_API_KEY is not configured; refusing unauthenticated execution")
         return None
 
-    try:
-        code_b64 = base64.b64encode(code.encode("utf-8")).decode("utf-8")
-        stdin_b64 = base64.b64encode(stdin.encode("utf-8")).decode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    is_rapidapi = not url or "rapidapi.com" in url
+    base_url = url.rstrip("/") if url else default_url
+    if is_rapidapi:
+        headers["x-rapidapi-key"] = judge0_api_key
+        headers["x-rapidapi-host"] = "judge0-ce.p.rapidapi.com"
+    else:
+        headers["X-Auth-Token"] = judge0_api_key
+    return base_url, headers
 
-        headers = {"Content-Type": "application/json"}
+
+def _parse_judge0_result(data: dict, *, assessment: bool = False) -> Optional[dict]:
+    import base64
+
+    status_id = (data.get("status") or {}).get("id", None if assessment else 3)
+    if assessment and status_id not in range(3, 13) and status_id != 14:
+        return None
+
+    stdout = ""
+    if data.get("stdout"):
+        stdout = base64.b64decode(data["stdout"].encode("utf-8")).decode("utf-8", errors="replace")
+
+    stderr = ""
+    if data.get("stderr"):
+        stderr = base64.b64decode(data["stderr"].encode("utf-8")).decode("utf-8", errors="replace")
+    if data.get("compile_output"):
+        stderr += "\n" + base64.b64decode(data["compile_output"].encode("utf-8")).decode("utf-8", errors="replace")
+
+    exit_code = 0 if status_id == 3 else 1
+    if status_id == 5:
+        stderr = "Time Limit Exceeded (Timeout > 5s)"
+        exit_code = 124
+
+    time_ms = None
+    if data.get("time") is not None:
+        try:
+            time_ms = round(float(data["time"]) * 1000, 1)
+        except (TypeError, ValueError):
+            time_ms = None
+
+    memory_kb = None
+    if data.get("memory") is not None:
+        try:
+            memory_kb = int(data["memory"])
+        except (TypeError, ValueError):
+            memory_kb = None
+
+    verdict = classify_judge0_status(status_id, exit_code, stderr)
+    run_payload = {
+        "stdout": stdout,
+        "stderr": stderr.strip(),
+        "code": exit_code,
+        "verdict": verdict,
+    }
+    if time_ms is not None:
+        run_payload["time_ms"] = time_ms
+    if memory_kb is not None:
+        run_payload["memory_kb"] = memory_kb
+    if assessment:
+        run_payload["status_id"] = status_id
+    return {"run": run_payload}
+
+
+def execute_code_via_judge0(language: str, code: str, stdin: str = "", *, assessment: bool = False) -> Optional[dict]:
+    import base64
+    import requests
+
+    target = _resolve_judge0_target(assessment=assessment)
+    if target is None:
+        return None
+    base_url, headers = target
+    lang_id = JUDGE0_LANGUAGE_IDS.get(language.lower(), 71)
+
+    try:
         payload = {
-            "source_code": code_b64,
+            "source_code": base64.b64encode(code.encode("utf-8")).decode("utf-8"),
             "language_id": lang_id,
-            "stdin": stdin_b64
+            "stdin": base64.b64encode(stdin.encode("utf-8")).decode("utf-8"),
         }
         if assessment:
             payload.update(enable_network=False, cpu_time_limit=3, wall_time_limit=5, max_file_size=128)
 
-        is_rapidapi = not url or "rapidapi.com" in url
-        if is_rapidapi:
-            base_url = url.rstrip('/') if url else "https://judge0-ce.p.rapidapi.com"
-            endpoint = f"{base_url}/submissions?base64_encoded=true&wait=true"
-            if api_key:
-                headers["x-rapidapi-key"] = api_key
-            headers["x-rapidapi-host"] = "judge0-ce.p.rapidapi.com"
-        else:
-            endpoint = f"{url.rstrip('/')}/submissions?base64_encoded=true&wait=true"
-            if api_key:
-                headers["X-Auth-Token"] = api_key
-
-        resp = requests.post(endpoint, json=payload, headers=headers, timeout=10 if assessment else 25)
+        endpoint = f"{base_url}/submissions?base64_encoded=true&wait=true"
+        for attempt in range(2):
+            resp = requests.post(endpoint, json=payload, headers=headers, timeout=10 if assessment else 25)
+            if resp.status_code == 429 and attempt == 0:
+                import time
+                time.sleep(0.8)
+                continue
+            break
         if resp.status_code in [200, 201]:
-            data = resp.json()
-            status_id = (data.get("status") or {}).get("id", None if assessment else 3)
-            if assessment and status_id not in range(3, 13) and status_id != 14:
-                return None
-            stdout = ""
-            if data.get("stdout"):
-                stdout = base64.b64decode(data["stdout"].encode("utf-8")).decode("utf-8", errors="replace")
-
-            stderr = ""
-            if data.get("stderr"):
-                stderr = base64.b64decode(data["stderr"].encode("utf-8")).decode("utf-8", errors="replace")
-            if data.get("compile_output"):
-                stderr += "\n" + base64.b64decode(data["compile_output"].encode("utf-8")).decode("utf-8", errors="replace")
-
-            exit_code = 0 if status_id == 3 else 1
-
-            if status_id == 5:
-                stderr = "Time Limit Exceeded (Timeout > 5s)"
-                exit_code = 124
-
-            return {
-                "run": {
-                    "stdout": stdout,
-                    "stderr": stderr.strip(),
-                    "code": exit_code,
-                    **({"status_id": status_id} if assessment else {}),
-                }
-            }
-        else:
-            logger.info("[JUDGE0] API call returned status %s", resp.status_code)
-            return None
+            return _parse_judge0_result(resp.json(), assessment=assessment)
+        logger.info("[JUDGE0] API call returned status %s", resp.status_code)
+        return None
     except Exception as e:
         logger.error("[JUDGE0] Exception occurred: %s", e)
+        return None
+
+
+def execute_code_batch_via_judge0(
+    language: str,
+    code: str,
+    stdins: list[str],
+    *,
+    assessment: bool = False,
+    poll_timeout_s: float = 12.0,
+) -> Optional[list[dict]]:
+    """Submit multiple stdin test cases in a single Judge0 /submissions/batch round-trip."""
+    import base64
+    import time
+    import requests
+
+    if not stdins:
+        return []
+    target = _resolve_judge0_target(assessment=assessment)
+    if target is None:
+        return None
+    base_url, headers = target
+    if base_url in _JUDGE0_BATCH_UNSUPPORTED_HOSTS:
+        return None
+    lang_id = JUDGE0_LANGUAGE_IDS.get(language.lower(), 71)
+    code_b64 = base64.b64encode(code.encode("utf-8")).decode("utf-8")
+
+    results: list[dict] = []
+    chunk_size = 20
+    try:
+        for offset in range(0, len(stdins), chunk_size):
+            batch_stdins = stdins[offset : offset + chunk_size]
+            submissions = []
+            for item_stdin in batch_stdins:
+                entry = {
+                    "source_code": code_b64,
+                    "language_id": lang_id,
+                    "stdin": base64.b64encode(item_stdin.encode("utf-8")).decode("utf-8"),
+                }
+                if assessment:
+                    entry.update(enable_network=False, cpu_time_limit=3, wall_time_limit=5, max_file_size=128)
+                submissions.append(entry)
+
+            create_resp = requests.post(
+                f"{base_url}/submissions/batch?base64_encoded=true",
+                json={"submissions": submissions},
+                headers=headers,
+                timeout=10 if assessment else 20,
+            )
+            if create_resp.status_code not in (200, 201):
+                if create_resp.status_code in (400, 403, 404, 405):
+                    _JUDGE0_BATCH_UNSUPPORTED_HOSTS.add(base_url)
+                logger.info("[JUDGE0] Batch submit returned status %s", create_resp.status_code)
+                return None
+
+            created = create_resp.json()
+            if not isinstance(created, list) or len(created) != len(batch_stdins):
+                return None
+            tokens = [str(item.get("token") or "") for item in created]
+            if any(not tok for tok in tokens):
+                return None
+
+            deadline = time.monotonic() + poll_timeout_s
+            interval = 0.25
+            final_items = None
+            while time.monotonic() < deadline:
+                poll_resp = requests.get(
+                    f"{base_url}/submissions/batch?tokens={','.join(tokens)}&base64_encoded=true&fields=stdout,stderr,compile_output,status,time,memory",
+                    headers=headers,
+                    timeout=10,
+                )
+                if poll_resp.status_code != 200:
+                    return None
+                poll_payload = poll_resp.json()
+                raw_items = poll_payload.get("submissions") if isinstance(poll_payload, dict) else poll_payload
+                if not isinstance(raw_items, list) or len(raw_items) != len(tokens):
+                    return None
+                if all(((item.get("status") or {}).get("id") not in (1, 2)) for item in raw_items):
+                    final_items = raw_items
+                    break
+                time.sleep(interval)
+                interval = min(0.75, interval + 0.1)
+
+            if final_items is None:
+                return None
+
+            for raw_item in final_items:
+                parsed = _parse_judge0_result(raw_item, assessment=assessment)
+                if parsed is None:
+                    return None
+                results.append(parsed)
+        return results
+    except Exception as e:
+        logger.error("[JUDGE0] Batch execution exception occurred: %s", e)
         return None
 
 def execute_code_via_piston_api(language: str, code: str, stdin: str = "") -> Optional[dict]:
@@ -2125,6 +2271,34 @@ def format_io_input(raw_input) -> str:
         return " ".join(str(v) for v in raw_input)
     return str(raw_input)
 
+def _execute_io_cases(language: str, code: str, test_cases: list) -> list[Optional[dict]]:
+    """Run multiple stdin test cases concurrently with first-case compile short-circuit."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    if not test_cases:
+        return []
+    stdins = [format_stdin_adapter(tc) for tc in test_cases]
+    first_res = execute_code_via_piston(language, code, stdins[0])
+    if len(stdins) == 1:
+        return [first_res]
+
+    first_run = (first_res or {}).get("run", {}) if isinstance(first_res, dict) else {}
+    if first_res is None or first_run.get("verdict") == "Compilation Error":
+        return [first_res] * len(stdins)
+
+    with ThreadPoolExecutor(max_workers=min(4, len(stdins) - 1)) as pool:
+        rest = list(pool.map(lambda s: execute_code_via_piston(language, code, s), stdins[1:]))
+    return [first_res, *rest]
+
+
+def _format_memory_usage(max_memory_kb: Optional[int]) -> str:
+    if max_memory_kb is None:
+        return "N/A"
+    if max_memory_kb >= 1024:
+        return f"{max_memory_kb / 1024:.1f} MB"
+    return f"{max_memory_kb} KB"
+
+
 @app.post("/api/code/run", dependencies=[Depends(verify_api_key)])
 @limiter.limit("6/minute")
 async def run_user_code(request: Request, code_req: CodeRunRequest):
@@ -2198,21 +2372,21 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         results = []
         passed_cases = 0
         total_cases = len(test_cases)
-        
+
         sem = get_code_execution_semaphore()
         acquired = False
         try:
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
             acquired = True
-            for idx, tc in enumerate(test_cases):
+            execution_results = await run_in_threadpool(_execute_io_cases, code_req.language, code_req.code, test_cases)
+            for idx, (tc, execution_result) in enumerate(zip(test_cases, execution_results)):
                 stdin_data = format_stdin_adapter(tc)
                 out_type = tc.get("outputType") or tc.get("output_type") or "auto"
-                execution_result = await run_in_threadpool(execute_code_via_piston, code_req.language, code_req.code, stdin_data)
                 run_data = execution_result.get("run", {}) if isinstance(execution_result, dict) else {}
                 stdout = str(run_data.get("stdout", "") or "").strip()
                 stderr = str(run_data.get("stderr", "") or "").strip()
                 code = run_data.get("code", 0) if execution_result else 1
-                
+
                 if code != 0 or stderr:
                     error_msg = stderr if stderr else f"Execution failed with exit code {code}"
                     results.append({
@@ -2222,7 +2396,7 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
                         "expected": str(tc.get("expected", "")),
                         "actual": None,
                         "error": error_msg,
-                        "passed": False
+                        "passed": False,
                     })
                 else:
                     passed = type_aware_compare(tc["expected"], stdout, out_type)
@@ -2235,19 +2409,19 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
                         "expected": str(tc.get("expected", "")),
                         "actual": stdout,
                         "error": None,
-                        "passed": passed
+                        "passed": passed,
                     })
         except asyncio.TimeoutError:
             raise HTTPException(status_code=429, detail="Code execution queue is full. Please retry in 30 seconds.")
         finally:
             if acquired:
                 sem.release()
-            
+
         all_passed = (passed_cases == total_cases and total_cases > 0)
         return {
             "status": "success" if all_passed else "failed",
             "passed": all_passed,
-            "results": results
+            "results": results,
         }
         
     # For standard function-style topic questions, use the legacy wrapper harness
@@ -2370,44 +2544,56 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
     is_io_mode = code_req.problemId.startswith("code_") or detect_io_mode(code_req.code, code_req.language)
     if is_io_mode:
         start_time = time.perf_counter()
+        max_time_ms = None
+        max_memory_kb = None
+        failure_verdict = None
         sem = get_code_execution_semaphore()
         try:
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
         except asyncio.TimeoutError:
             raise HTTPException(status_code=429, detail="Too many concurrent submissions. Please retry in 30 seconds.")
         try:
-            for idx, tc in enumerate(test_cases):
-                stdin_data = format_stdin_adapter(tc)
+            execution_results = await run_in_threadpool(_execute_io_cases, code_req.language, code_req.code, test_cases)
+            for tc, execution_result in zip(test_cases, execution_results):
                 out_type = tc.get("outputType") or tc.get("output_type") or "auto"
-                execution_result = await run_in_threadpool(execute_code_via_piston, code_req.language, code_req.code, stdin_data)
                 run_data = execution_result.get("run", {}) if isinstance(execution_result, dict) else {}
                 stdout = str(run_data.get("stdout", "") or "").strip()
                 stderr = str(run_data.get("stderr", "") or "").strip()
                 code = run_data.get("code", 0) if execution_result else 1
-                
+                if run_data.get("time_ms") is not None:
+                    max_time_ms = max(max_time_ms or 0.0, float(run_data["time_ms"]))
+                if run_data.get("memory_kb") is not None:
+                    max_memory_kb = max(max_memory_kb or 0, int(run_data["memory_kb"]))
+
                 if code == 0 and not stderr:
-                    passed = type_aware_compare(tc["expected"], stdout, out_type)
-                    if passed:
+                    if type_aware_compare(tc["expected"], stdout, out_type):
                         passed_cases += 1
+                    elif failure_verdict is None:
+                        failure_verdict = "Wrong Answer"
+                elif failure_verdict is None:
+                    failure_verdict = run_data.get("verdict") or "Runtime Error"
         finally:
             sem.release()
-            
+
         elapsed_ms = round((time.perf_counter() - start_time) * 1000, 1)
-        run_time_str = f"{elapsed_ms}ms"
-        
+        run_time_str = f"{max_time_ms:.1f}ms" if max_time_ms is not None else f"{elapsed_ms}ms"
+        memory_str = _format_memory_usage(max_memory_kb)
+
         review = await generate_code_review(code_req.problemId, code_req.code, code_req.language, passed_cases, total_cases)
-        
+
         all_passed = (passed_cases == total_cases and total_cases > 0)
+        verdict = "Accepted" if all_passed else (failure_verdict or "Wrong Answer")
         is_live_assessment = code_req.problemId.startswith("code_") or code_req.problemId.startswith("exam_")
 
         return {
             "passed_cases": passed_cases,
             "total_cases": total_cases,
+            "verdict": verdict,
             "runtime": run_time_str,
-            "memory": "N/A",
+            "memory": memory_str,
             "approach_review": review,
             "regular_solution": reg_sol if (all_passed and not is_live_assessment) else None,
-            "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None
+            "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None,
         }
 
         

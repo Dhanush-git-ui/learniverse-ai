@@ -100,6 +100,106 @@ class TestAPI(unittest.TestCase):
         self.assertEqual((passed, total), (0, 5))
         self.assertEqual(compile_calls, ["1"])
 
+    def test_judge0_batch_execution_and_telemetry(self):
+        import base64
+        from app import execute_code_batch_via_judge0
+
+        post_resp = MagicMock(status_code=201)
+        post_resp.json.return_value = [{"token": "tok-1"}, {"token": "tok-2"}]
+
+        poll_pending = MagicMock(status_code=200)
+        poll_pending.json.return_value = {"submissions": [{"status": {"id": 2}}, {"status": {"id": 1}}]}
+
+        poll_done = MagicMock(status_code=200)
+        poll_done.json.return_value = {
+            "submissions": [
+                {
+                    "status": {"id": 3},
+                    "stdout": base64.b64encode(b"10\n").decode("utf-8"),
+                    "time": "0.025",
+                    "memory": 2048,
+                },
+                {
+                    "status": {"id": 5},
+                    "stdout": None,
+                    "time": "5.001",
+                    "memory": 4096,
+                },
+            ]
+        }
+
+        with patch.dict(os.environ, {"JUDGE0_URL": "http://127.0.0.1:2358", "JUDGE0_API_KEY": "synthetic-token"}, clear=False), \
+             patch("requests.post", return_value=post_resp) as mock_post, \
+             patch("requests.get", side_effect=[poll_pending, poll_done]) as mock_get, \
+             patch("time.sleep"):
+            results = execute_code_batch_via_judge0("python", "print(int(input())*2)", ["5", "99"], assessment=True)
+
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]["run"]["verdict"], "Accepted")
+        self.assertEqual(results[0]["run"]["time_ms"], 25.0)
+        self.assertEqual(results[0]["run"]["memory_kb"], 2048)
+        self.assertEqual(results[1]["run"]["verdict"], "Time Limit Exceeded")
+        self.assertEqual(results[1]["run"]["code"], 124)
+        self.assertIn("/submissions/batch", mock_post.call_args.args[0])
+        self.assertEqual(mock_get.call_count, 2)
+
+    def test_coding_grader_comparators_verdicts_and_suite_verification(self):
+        from placement_assessment_system import coding_grader
+
+        self.assertTrue(coding_grader.compare_output("1.000000 2.5", "1.0000001 2.4999999", comparator="float_tolerance"))
+        self.assertFalse(coding_grader.compare_output("1.0", "1.1", comparator="float_tolerance"))
+        self.assertTrue(coding_grader.compare_output("3 1 2", "1 2 3", comparator="unordered_tokens"))
+        self.assertTrue(coding_grader.compare_output('[{"a":1},{"b":2}]', '[{"b":2},{"a":1}]', comparator="unordered_json"))
+
+        cases = [{"stdin": "1", "expected": "2"}, {"stdin": "2", "expected": "4"}]
+        mle_run = {"status_id": 11, "code": 137, "stderr": "MemoryError", "stdout": "", "time_ms": 12.5, "memory_kb": 65536}
+        ok_run = {"status_id": 3, "code": 0, "stderr": "", "stdout": "2\n", "time_ms": 5.0, "memory_kb": 1024}
+
+        with patch.object(coding_grader, "run_cases_batch", return_value=[ok_run, mle_run]):
+            detail = coding_grader.grade_code_detailed("code", "python", cases)
+        self.assertEqual(detail["passed_cases"], 1)
+        self.assertEqual(detail["total_cases"], 2)
+        self.assertEqual(detail["verdict"], "Memory Limit Exceeded")
+        self.assertEqual(detail["runtime_ms"], 12.5)
+        self.assertEqual(detail["memory_kb"], 65536)
+
+        question = {
+            "examples": [{"input": "1", "output": "2"}],
+            "test_cases": cases,
+            "optimal_code": "print(int(input()) * 2)",
+        }
+        with patch.object(coding_grader, "run_cases_batch", return_value=[ok_run, ok_run, {"status_id": 3, "code": 0, "stdout": "4"}]):
+            verified = coding_grader.verify_problem_suite(question, execute_reference=True)
+        self.assertTrue(verified["valid"])
+        self.assertEqual(verified["verdict"], "Accepted")
+
+    def test_code_submit_reports_real_runtime_memory_and_verdict(self):
+        import app as app_module
+
+        cases = [{"stdin": "1", "expected": "2"}, {"stdin": "2", "expected": "4"}]
+        runs = [
+            {"run": {"stdout": "2", "stderr": "", "code": 0, "verdict": "Accepted", "time_ms": 14.2, "memory_kb": 3072}},
+            {"run": {"stdout": "4", "stderr": "", "code": 0, "verdict": "Accepted", "time_ms": 18.6, "memory_kb": 4096}},
+        ]
+        app.dependency_overrides[verify_api_key] = lambda: "test_user"
+        try:
+            with patch("app.get_test_cases_for_problem", return_value=(cases, {}, {})), \
+                 patch("app.execute_code_via_piston", side_effect=runs), \
+                 patch("app.generate_code_review", return_value="clean"):
+                res = self.client.post(
+                    "/api/code/submit",
+                    json={"problemId": "prob_io", "language": "python", "code": "x = int(input()); print(x * 2)"},
+                )
+        finally:
+            app.dependency_overrides.clear()
+
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["passed_cases"], 2)
+        self.assertEqual(body["verdict"], "Accepted")
+        self.assertEqual(body["runtime"], "18.6ms")
+        self.assertEqual(body["memory"], "4.0 MB")
+
     def test_get_topics(self):
         """Test the topics list retrieval endpoint."""
         response = self.client.get("/api/topics")

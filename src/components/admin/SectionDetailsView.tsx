@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,12 +9,18 @@ interface SectionDetailsViewProps {
   onBack: () => void;
   onSave: (section: AssessmentSection) => void;
   onOpenQuestionPicker: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }
 
-export function SectionDetailsView({ section, onBack, onSave, onOpenQuestionPicker }: SectionDetailsViewProps) {
+export function SectionDetailsView({ section, onBack, onSave, onOpenQuestionPicker, onDirtyChange }: SectionDetailsViewProps) {
   const [name, setName] = useState(section.name);
   const [minutes, setMinutes] = useState(String(section.timeLimit));
   const [points, setPoints] = useState(String(section.marksPerQuestion ?? 1));
+  const dirty = name !== section.name || minutes !== String(section.timeLimit) || points !== String(section.marksPerQuestion ?? 1);
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   const count = section.selectedQuestionIds?.length ?? 0;
   const marks = Math.round(count * Number(points) * 100) / 100;
   const valid = name.trim().length > 0 && Number.isInteger(Number(minutes)) && Number(minutes) >= 1

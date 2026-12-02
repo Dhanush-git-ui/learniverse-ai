@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminNavbar } from '../components/admin/AdminNavbar';
 import { MyAssessmentsDashboard } from '../components/admin/MyAssessmentsDashboard';
 import { CreationModeModal } from '../components/admin/CreationModeModal';
@@ -14,6 +14,7 @@ import { TestCreator } from '../components/admin/TestCreator';
 import { CustomQuestionUpload } from '../components/admin/CustomQuestionUpload';
 import { archiveTrainerTest, deleteTrainerTest, listTrainerTests, saveTrainerTest } from '../services/adminQuestionBankService';
 import type { AdminAssessment, AssessmentSection, QuestionItem, RoleTemplate, SectionType } from '../types/adminAssessment';
+import { buildAssessmentDraft, confirmDiscardAssessmentDraft } from '../utils/adminAssessment';
 
 type View = 'dashboard' | 'legacy' | 'upload' | 'catalog' | 'builder' | 'section' | 'review';
 const questionStorage = 'learniverse_admin_my_questions';
@@ -30,7 +31,12 @@ function stored<T>(key: string, fallback: T): T {
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolean }) {
+interface AdminAssessmentHubProps {
+  hideNavbar?: boolean;
+  onDraftDirtyChange?: (dirty: boolean) => void;
+}
+
+export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: AdminAssessmentHubProps) {
   const [assessments, setAssessments] = useState<AdminAssessment[]>([]);
   const [storageError, setStorageError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -45,6 +51,11 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
   const [draftId, setDraftId] = useState('');
   const [title, setTitle] = useState('');
   const [sections, setSections] = useState<AssessmentSection[]>([]);
+  const [savedDraftSnapshot, setSavedDraftSnapshot] = useState('');
+  const [sectionDirty, setSectionDirty] = useState(false);
+  const [savingBuilderDraft, setSavingBuilderDraft] = useState(false);
+  const [savedFromBuilder, setSavedFromBuilder] = useState(false);
+  const draftSaveInFlight = useRef(false);
   const [legacyAssessment, setLegacyAssessment] = useState<AdminAssessment | null>(null);
   const [editingSectionId, setEditingSectionId] = useState('');
   const [creationOpen, setCreationOpen] = useState(false);
@@ -52,6 +63,21 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
   const [pickerOpen, setPickerOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const editingSection = sections.find(section => section.id === editingSectionId);
+  const draftSnapshot = JSON.stringify([title, sections]);
+  const editingDraft = view === 'builder' || view === 'section' || view === 'review';
+  const draftDirty = editingDraft && (draftSnapshot !== savedDraftSnapshot || sectionDirty);
+
+  useEffect(() => {
+    onDraftDirtyChange?.(draftDirty);
+    return () => onDraftDirtyChange?.(false);
+  }, [draftDirty, onDraftDirtyChange]);
+
+  useEffect(() => {
+    if (!draftDirty) return;
+    const warnOnUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warnOnUnload);
+    return () => window.removeEventListener('beforeunload', warnOnUnload);
+  }, [draftDirty]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -87,10 +113,22 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
     setView('dashboard');
   };
 
+  const leaveDraft = () => {
+    if (draftSaveInFlight.current || (draftDirty && !confirmDiscardAssessmentDraft())) return false;
+    returnToDashboard();
+    return true;
+  };
+
+  const navigateWorkspace = (next: 'home' | 'questions') => {
+    if (leaveDraft()) setActiveNav(next);
+  };
+
   const startDraft = (template?: RoleTemplate) => {
     setCreationOpen(false);
     setSuggestionsOpen(false);
     setDraftId(crypto.randomUUID());
+    setSavedDraftSnapshot(JSON.stringify(['', []]));
+    setSavedFromBuilder(false);
     setTitle(template?.title ?? '');
     setSections((template?.sections ?? []).filter(section => section.type === 'MCQ' || section.type === 'Coding').map(section => ({
       ...section,
@@ -109,6 +147,8 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
     setDraftId(assessment.id);
     setTitle(assessment.title);
     setSections(assessment.sections);
+    setSavedDraftSnapshot(JSON.stringify([assessment.title, assessment.sections]));
+    setSavedFromBuilder(false);
     setView('builder');
   };
 
@@ -148,16 +188,36 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
     });
   };
 
-  const save = async (assessment: AdminAssessment) => {
+  const persistAssessment = async (assessment: AdminAssessment) => {
     try {
       await saveTrainerTest(assessment);
       setAssessments(current => [assessment, ...current.filter(item => item.id !== assessment.id)]);
       setStorageError('');
-      returnToDashboard();
       return true;
     } catch (error) {
       setStorageError(errorText(error, 'Could not save the assessment.'));
       return false;
+    }
+  };
+
+  const save = async (assessment: AdminAssessment) => {
+    if (!await persistAssessment(assessment)) return false;
+    returnToDashboard();
+    return true;
+  };
+
+  const saveBuilderDraft = async () => {
+    if (draftSaveInFlight.current || title.trim().length < 2) return;
+    draftSaveInFlight.current = true;
+    setSavingBuilderDraft(true);
+    try {
+      if (await persistAssessment(buildAssessmentDraft(draftId, title, sections))) {
+        setSavedDraftSnapshot(draftSnapshot);
+        setSavedFromBuilder(true);
+      }
+    } finally {
+      draftSaveInFlight.current = false;
+      setSavingBuilderDraft(false);
     }
   };
 
@@ -183,12 +243,12 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
 
   return (
     <div className={hideNavbar ? 'w-full text-foreground' : 'min-h-screen bg-muted/30 text-foreground'}>
-      {!hideNavbar && <AdminNavbar userName={adminUser} activeNav={activeNav} onNavChange={setActiveNav} onNavigateHome={returnToDashboard} />}
+      {!hideNavbar && <AdminNavbar userName={adminUser} activeNav={activeNav} onNavChange={navigateWorkspace} />}
       <main>
         {hideNavbar && (
           <nav aria-label="Assessment workspace" className="flex flex-wrap gap-2 border-b px-4 pb-4">
-            <button type="button" aria-pressed={activeNav === 'home'} onClick={returnToDashboard} className="rounded-md px-3 py-2 text-sm aria-pressed:bg-muted">Assessments</button>
-            <button type="button" aria-pressed={activeNav === 'questions'} onClick={() => setActiveNav('questions')} className="rounded-md px-3 py-2 text-sm aria-pressed:bg-muted">Question Bank</button>
+            <button type="button" aria-pressed={activeNav === 'home'} onClick={leaveDraft} className="rounded-md px-3 py-2 text-sm aria-pressed:bg-muted">Assessments</button>
+            <button type="button" aria-pressed={activeNav === 'questions'} onClick={() => navigateWorkspace('questions')} className="rounded-md px-3 py-2 text-sm aria-pressed:bg-muted">Question Bank</button>
           </nav>
         )}
         {storageError && <p role="alert" className="mx-auto mt-4 max-w-6xl rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{storageError}</p>}
@@ -206,13 +266,17 @@ export function AdminAssessmentHub({ hideNavbar = false }: { hideNavbar?: boolea
             onCreated={() => { returnToDashboard(); void refresh(); }} />}
           {view === 'catalog' && <RoleCatalogSelector onBack={returnToDashboard} onSelectRole={startDraft} />}
           {view === 'builder' && <SectionStepperWizard roleTitle={title} onTitleChange={setTitle} sections={sections}
-            onBack={returnToDashboard} onUpdateSections={setSections} onOpenCreateSectionType={() => setSectionTypeOpen(true)}
-            onEditSection={section => { setEditingSectionId(section.id); setView('section'); }} onProceedToReview={() => setView('review')} />}
+            onBack={leaveDraft} onUpdateSections={setSections} onOpenCreateSectionType={() => setSectionTypeOpen(true)}
+            onSaveDraft={saveBuilderDraft} savingDraft={savingBuilderDraft} draftSaved={savedFromBuilder && !draftDirty}
+            onEditSection={section => { setEditingSectionId(section.id); setView('section'); }}
+            onProceedToReview={() => { if (!draftSaveInFlight.current) setView('review'); }} />}
           {view === 'section' && editingSection && <SectionDetailsView key={editingSection.id} section={editingSection}
             onBack={() => setView('builder')} onOpenQuestionPicker={() => setPickerOpen(true)}
+            onDirtyChange={setSectionDirty}
             onSave={updated => setSections(current => current.map(section => section.id === updated.id ? updated : section))} />}
           {view === 'review' && <FinalReviewPublish draftId={draftId} roleTitle={title} sections={sections}
             onSaveDraft={save} onBackToSections={() => setView('builder')}
+            onDraftStored={() => setSavedDraftSnapshot(draftSnapshot)}
             onReturnToAssessments={() => { returnToDashboard(); void refresh(); }} />}
         </>}
       </main>

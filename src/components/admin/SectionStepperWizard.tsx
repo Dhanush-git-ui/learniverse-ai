@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AssessmentSection } from '../../types/adminAssessment';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 
 interface SectionStepperWizardProps {
   roleTitle: string;
@@ -30,6 +31,9 @@ interface SectionStepperWizardProps {
   onOpenCreateSectionType: () => void;
   onEditSection: (section: AssessmentSection) => void;
   onProceedToReview: () => void;
+  onSaveDraft: () => void;
+  savingDraft: boolean;
+  draftSaved: boolean;
 }
 
 export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
@@ -41,6 +45,9 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
   onOpenCreateSectionType,
   onEditSection,
   onProceedToReview,
+  onSaveDraft,
+  savingDraft,
+  draftSaved,
 }) => {
   const [activeMenuSectionId, setActiveMenuSectionId] = useState<string | null>(null);
 
@@ -300,7 +307,7 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
         </div>
 
         {/* Bottom Navigation */}
-        <div className="flex items-center justify-between pt-8 border-t border-slate-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-8 border-t border-slate-200">
           <button
             onClick={onBack}
             className="px-5 py-2 border border-slate-300 hover:bg-white text-slate-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
@@ -308,13 +315,15 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
             &larr; Back to assessments
           </button>
 
-          <button
-            onClick={onProceedToReview}
-            className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs rounded-lg shadow-sm hover:shadow transition-all cursor-pointer"
-          >
-            <span>Proceed to Final Review</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {draftSaved && <span role="status" className="text-xs text-muted-foreground">Draft saved</span>}
+            <Button type="button" variant="outline" disabled={savingDraft || roleTitle.trim().length < 2} onClick={onSaveDraft}>
+              {savingDraft ? 'Saving draft…' : 'Save as draft'}
+            </Button>
+            <Button type="button" disabled={savingDraft} onClick={onProceedToReview}>
+              Proceed to Final Review <ArrowRight className="ml-2 w-4 h-4" />
+            </Button>
+          </div>
         </div>
       </div>
     </div>

@@ -1807,15 +1807,16 @@ def run_assessment_samples(req: GradeCodeRequest, current_user: User = Depends(g
     if not coding_grader.grading_slots.acquire(blocking=False):
         raise HTTPException(429, "The code runner is busy. Retry shortly.")
     try:
+        comparator = question.get("comparator", "exact_tokens")
+        runs = coding_grader.run_cases_batch(req.code, req.language, [example["input"] for example in examples])
         results = []
-        for example in examples:
-            run = coding_grader.run_case(req.code, req.language, example["input"])
+        for example, run in zip(examples, runs):
             output = run["stdout"] if run["code"] == 0 else run["stderr"]
             results.append({
                 "input": example["input"],
                 "expected": example["output"],
                 "actual": output,
-                "passed": run["code"] == 0 and coding_grader.compare_output(example["output"], output),
+                "passed": run["code"] == 0 and coding_grader.compare_output(example["output"], output, comparator=comparator),
             })
         return {"results": results}
     except coding_grader.GraderUnavailable:
@@ -1871,8 +1872,21 @@ def _grade_assessment_code(req: GradeCodeRequest, current_user: User):
         db.commit()
 
     try:
-        passed, total = coding_grader.grade_code(req.code, req.language, cases)
-        grade = {**receipt, "passed_cases": passed, "total_cases": total, "submissions": previous.get("submissions", 0) + 1}
+        comparator = question.get("comparator", "exact_tokens")
+        if coding_grader.grade_code is coding_grader._DEFAULT_GRADE_CODE:
+            detail = coding_grader.grade_code_detailed(req.code, req.language, cases, comparator=comparator)
+            grade = {
+                **receipt,
+                "passed_cases": detail["passed_cases"],
+                "total_cases": detail["total_cases"],
+                "verdict": detail["verdict"],
+                "runtime_ms": detail["runtime_ms"],
+                "memory_kb": detail["memory_kb"],
+                "submissions": previous.get("submissions", 0) + 1,
+            }
+        else:
+            passed, total = coding_grader.grade_code(req.code, req.language, cases)
+            grade = {**receipt, "passed_cases": passed, "total_cases": total, "submissions": previous.get("submissions", 0) + 1}
     except coding_grader.GraderUnavailable:
         grade = None
 

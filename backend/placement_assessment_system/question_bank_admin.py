@@ -15,7 +15,9 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from auth import User, require_admin
-from placement_assessment_system.api import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
+from placement_assessment_system.api import (
+    PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, _sanitize_questions_for_candidate, get_db_cursor,
+)
 from placement_assessment_system.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
 from placement_assessment_system import coding_grader, scheduled_tests
 
@@ -612,25 +614,7 @@ def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
             "correct_option": correct, "explanation": row.get("explanation") or ""}
 
 
-@router.post("/tests/{draft_id}/publish", status_code=201)
-def publish_trainer_draft(draft_id: str, payload: scheduled_tests.DraftScheduleInput,
-                          user: User = Depends(require_admin), db=Depends(get_db_cursor)):
-    ensure_question_bank_schema(db)
-    _lock_sqlite_writes(db)
-    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
-    db.execute("SELECT test_id, title, role_name, status FROM trainer_tests WHERE test_id=%s AND owner_id=%s" + lock,
-               (draft_id, user.id))
-    draft = db.fetchone()
-    if not draft:
-        raise HTTPException(404, "Assessment draft not found.")
-    test_id = f"scheduled-{uuid.uuid5(uuid.NAMESPACE_URL, f'learniverse:trainer-draft:{draft_id}')}"
-    if saved := scheduled_tests.scheduled_receipt(db, test_id, user.id):
-        return saved
-    if draft["status"] != "Draft":
-        raise HTTPException(409, "Open a draft to schedule or assign it.")
-
-    db.execute("SELECT section_data FROM trainer_test_sections WHERE test_id=%s ORDER BY position", (draft_id,))
-    sections = [_decode_json(row["section_data"], {}) for row in db.fetchall()]
+def _compile_trainer_sections(db, sections: list[dict], test_id: str) -> tuple[list[dict], list[dict]]:
     if not sections or any(
         not isinstance(section, dict) or section.get("type") not in {"MCQ", "Coding"}
         or not isinstance(section.get("selectedQuestionIds"), list) or not section["selectedQuestionIds"]
@@ -648,7 +632,7 @@ def publish_trainer_draft(draft_id: str, payload: scheduled_tests.DraftScheduleI
                     FROM questions WHERE id IN ({marks}) AND review_status='Approved'""", tuple(ids))
     questions_by_id = {row["id"]: row for row in db.fetchall()}
     if len(questions_by_id) != len(ids):
-        raise HTTPException(409, "Question approval changed. Refresh the draft before publishing.")
+        raise HTTPException(409, "Question approval changed. Refresh the draft and try again.")
 
     snapshots = []
     compiled_sections = []
@@ -669,6 +653,39 @@ def publish_trainer_draft(draft_id: str, payload: scheduled_tests.DraftScheduleI
         compiled_sections.append(compiled)
         snapshots.extend(_question_snapshot(questions_by_id[str(qid)], compiled, points)
                          for qid in section["selectedQuestionIds"])
+    return compiled_sections, snapshots
+
+
+@router.post("/tests/candidate-preview")
+def preview_trainer_test(payload: TrainerTestRequest, db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    sections, snapshots = _compile_trainer_sections(db, payload.sections, "preview")
+    duration = sum(section["timeLimit"] for section in sections)
+    if duration > 480:
+        raise HTTPException(422, "The combined section duration must be between 1 and 480 minutes.")
+    return {"questions": _sanitize_questions_for_candidate(snapshots)}
+
+
+@router.post("/tests/{draft_id}/publish", status_code=201)
+def publish_trainer_draft(draft_id: str, payload: scheduled_tests.DraftScheduleInput,
+                          user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    db.execute("SELECT test_id, title, role_name, status FROM trainer_tests WHERE test_id=%s AND owner_id=%s" + lock,
+               (draft_id, user.id))
+    draft = db.fetchone()
+    if not draft:
+        raise HTTPException(404, "Assessment draft not found.")
+    test_id = f"scheduled-{uuid.uuid5(uuid.NAMESPACE_URL, f'learniverse:trainer-draft:{draft_id}')}"
+    if saved := scheduled_tests.scheduled_receipt(db, test_id, user.id):
+        return saved
+    if draft["status"] != "Draft":
+        raise HTTPException(409, "Open a draft to schedule or assign it.")
+
+    db.execute("SELECT section_data FROM trainer_test_sections WHERE test_id=%s ORDER BY position", (draft_id,))
+    sections = [_decode_json(row["section_data"], {}) for row in db.fetchall()]
+    compiled_sections, snapshots = _compile_trainer_sections(db, sections, test_id)
     return scheduled_tests.publish_bank_draft(
         db, user.id, test_id, draft, payload, compiled_sections, snapshots, datetime.now(timezone.utc),
     )
