@@ -92,6 +92,10 @@ class Top100Event(BaseModel):
     difficulty:    str = Field("Easy", max_length=20)
     status:        str = Field("attempted", max_length=30)
     best_verdict:  str = Field("", max_length=50)
+    language:      str = Field("python", max_length=30)
+    code:          Optional[str] = Field(None, max_length=20000)
+    passed:        int = Field(0, ge=0)
+    total:         int = Field(0, ge=0)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -164,13 +168,14 @@ def post_code_submit(request: Request, body: CodeSubmitEvent):
 def post_top100_progress(request: Request, body: Top100Event):
     payload = _require_student(request)
     user_id = payload.get("sub") or payload.get("user_id", "")
+    if not user_id:
+        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     _ensure_user(payload)
-    try:
-        from analytics_service import upsert_top100_progress
-        upsert_top100_progress(user_id, body.problem_id, body.problem_title,
-                               body.difficulty, body.status, body.best_verdict)
-    except Exception as e:
-        logger.warning("[analytics/top100-progress] %s", e)
+    from analytics_service import upsert_top100_progress
+    if not upsert_top100_progress(user_id, body.problem_id, body.problem_title,
+                                 body.difficulty, body.status, body.best_verdict,
+                                 code=body.code, language=body.language, passed=body.passed, total=body.total):
+        raise HTTPException(status_code=503, detail="Could not save practice progress. Please try again.")
     return {"status": "ok"}
 
 
@@ -182,7 +187,8 @@ def get_top100_progress(request: Request):
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     try:
         from analytics_service import get_top100_progress_for_user
-        progress = get_top100_progress_for_user(user_id)
+        roll_number = str(payload.get("roll_number") or "").strip().upper()
+        progress = get_top100_progress_for_user(user_id, roll_number)
         return {"status": "ok", "progress": progress}
     except Exception as e:
         logger.warning("[analytics/top100-progress GET] %s", e)
@@ -202,7 +208,7 @@ def get_dashboard(request: Request):
     _ensure_user(payload)
     try:
         from analytics_service import get_dashboard_summary
-        data = get_dashboard_summary(user_id)
+        data = get_dashboard_summary(user_id, include_submission_code=True)
         return {"status": "ok", "data": data}
     except Exception as e:
         logger.error("[analytics/dashboard] %s", e)

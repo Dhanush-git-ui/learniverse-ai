@@ -821,49 +821,62 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                 <div>
                   {analyticsData?.recent_submissions?.length ? (
                     <div className="divide-y divide-slate-100">
-                      {analyticsData?.recent_submissions?.map((sub, idx) => (
-                        <div key={idx} className="py-3 flex items-center justify-between gap-4 first:pt-0 last:pb-0">
-                          <div className="flex items-center gap-3">
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                              sub.verdict?.toLowerCase() === "accepted"
-                                ? "bg-emerald-50 text-emerald-600"
-                                : "bg-rose-50 text-rose-600"
-                            }`}>
-                              {sub.verdict?.toLowerCase() === "accepted" ? (
-                                <CheckCircle2 className="w-4 h-4" />
-                              ) : (
-                                <XCircle className="w-4 h-4" />
-                              )}
-                            </div>
-                            <div>
-                              <div className="text-xs font-bold text-slate-900">
-                                {sub.problem_title || `Problem #${sub.problem_id}`}
-                              </div>
-                              <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
-                                <span>Tests: {sub.passed ?? 0} / {sub.total ?? 0} passed</span>
-                                {sub.runtime_ms && <span>• {sub.runtime_ms}ms runtime</span>}
-                                {sub.ts && <span>• {new Date(sub.ts).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}
-                              </div>
-                            </div>
-                          </div>
+                      {analyticsData.recent_submissions.map((sub, idx) => {
+                        const verdict = sub.verdict?.toLowerCase();
+                        const completed = verdict === "accepted" || verdict === "examples_passed";
+                        const practiceProblem = sub.topic_slug === "top-100-codes";
+                        const problemUrl = practiceProblem
+                          ? `/top-100-codes?problem=${encodeURIComponent(sub.problem_id)}`
+                          : sub.topic_slug ? `/topics/${encodeURIComponent(sub.topic_slug)}` : "/top-100-codes";
+                        const label = verdict === "examples_passed" ? "Completed"
+                          : verdict === "examples_failed" ? "Attempted" : sub.verdict;
 
-                          <div className="flex items-center gap-3 shrink-0">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              sub.verdict?.toLowerCase() === "accepted"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-rose-50 text-rose-700 border border-rose-200"
-                            }`}>
-                              {sub.verdict}
-                            </span>
-                            <Link
-                              to="/top-100-codes"
-                              className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5"
-                            >
-                              View <ChevronRight className="w-3.5 h-3.5" />
-                            </Link>
-                          </div>
-                        </div>
-                      ))}
+                        return (
+                          <article key={sub.id ?? idx} className="py-3 first:pt-0 last:pb-0">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                  completed ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"
+                                }`}>
+                                  {completed ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                                </div>
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">
+                                    {sub.problem_title || `Problem #${sub.problem_id}`}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
+                                    <span>{practiceProblem ? "Examples" : "Tests"} passed {sub.passed ?? 0} / {sub.total ?? 0}</span>
+                                    {!!sub.runtime_ms && <span>• {sub.runtime_ms}ms runtime</span>}
+                                    {sub.ts && <span>• {new Date(sub.ts).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-3 shrink-0">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  completed ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : "bg-rose-50 text-rose-700 border border-rose-200"
+                                }`}>
+                                  {label}
+                                </span>
+                                <Link
+                                  to={problemUrl}
+                                  className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5"
+                                >
+                                  Open question <ChevronRight className="w-3.5 h-3.5" />
+                                </Link>
+                              </div>
+                            </div>
+                            {sub.code && (
+                              <details className="mt-2 ml-11">
+                                <summary className="cursor-pointer text-xs font-semibold text-blue-700">
+                                  {completed ? "View saved solution" : "View submitted code"}{sub.language && ` (${sub.language})`}
+                                </summary>
+                                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-900 p-3 text-xs text-slate-100">{sub.code}</pre>
+                              </details>
+                            )}
+                          </article>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="text-center py-8 text-slate-400 space-y-2">

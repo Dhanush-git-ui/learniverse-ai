@@ -35,8 +35,9 @@ import { useToast } from "@/hooks/use-toast";
 import { TOP_100_QUESTIONS, TOP_100_QUESTION_COUNT, Top100Question } from '@/data/top100Data';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import AlgorithmStepPanel from '@/components/coding/AlgorithmStepPanel';
+import PythonTerminal from '@/components/coding/PythonTerminal';
 import { PATTERN_BLUEPRINTS, formatExampleOutput, getQuestionTutorial } from '@/data/top100Tutorials';
-import { getAuthHeaders, getAuthToken } from '@/utils/apiAuth';
+import { getAuthToken } from '@/utils/apiAuth';
 
 function getCodeDraftStorageKey() {
   try {
@@ -49,9 +50,9 @@ function getCodeDraftStorageKey() {
   }
 }
 
-function loadCodeDrafts(): Record<string, Record<string, string>> {
+function loadCodeDrafts(storageKey: string): Record<string, Record<string, string>> {
   try {
-    const saved = localStorage.getItem(getCodeDraftStorageKey());
+    const saved = localStorage.getItem(storageKey);
     return saved ? JSON.parse(saved) : {};
   } catch {
     return {};
@@ -59,6 +60,23 @@ function loadCodeDrafts(): Record<string, Record<string, string>> {
 }
 
 export default function Top100Codes() {
+  const [session, setSession] = useState(() => ({ token: getAuthToken(), storageKey: getCodeDraftStorageKey() }));
+  useEffect(() => {
+    const refreshSession = () => setSession({ token: getAuthToken(), storageKey: getCodeDraftStorageKey() });
+    window.addEventListener('learniverse_auth_change', refreshSession);
+    window.addEventListener('storage', refreshSession);
+    return () => {
+      window.removeEventListener('learniverse_auth_change', refreshSession);
+      window.removeEventListener('storage', refreshSession);
+    };
+  }, []);
+  return <Top100Workspace key={session.storageKey} {...session} />;
+}
+
+type PracticeProgress = Record<string, { status: string }>;
+type ExampleRun = Awaited<ReturnType<typeof runAndEvaluate>>;
+
+function Top100Workspace({ token, storageKey }: { token: string | null; storageKey: string }) {
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   
@@ -73,10 +91,10 @@ export default function Top100Codes() {
   const [selectedCompany, setSelectedCompany] = useState<string>('All');
   
   // User progress from Neon
-  const [userProgress, setUserProgress] = useState<Record<string, { status: string; best_verdict?: string }>>({});
+  const [userProgress, setUserProgress] = useState<PracticeProgress>({});
   
   // Track user code edits per question per language
-  const [userCodes, setUserCodes] = useState<Record<string, Record<string, string>>>(loadCodeDrafts);
+  const [userCodes, setUserCodes] = useState(() => loadCodeDrafts(storageKey));
   
   // UI Panels / tabs
   const [activeLeftTab, setActiveLeftTab] = useState<'description' | 'hints' | 'solution'>('description');
@@ -97,22 +115,26 @@ export default function Top100Codes() {
   const [revealHint2, setRevealHint2] = useState(false);
   
   // Execution states
-  const [compilationResult, setCompilationResult] = useState<any>(null);
+  const [exampleRun, setExampleRun] = useState<{
+    questionId: number;
+    language: string;
+    result: Partial<ExampleRun>;
+  } | null>(null);
   const [runningCode, setRunningCode] = useState(false);
-  const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'output'>('testcases');
+  const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'output' | 'terminal'>('testcases');
   const [copied, setCopied] = useState(false);
   const draftSaveWarningShown = useRef(false);
 
   useEffect(() => {
     try {
-      localStorage.setItem(getCodeDraftStorageKey(), JSON.stringify(userCodes));
+      localStorage.setItem(storageKey, JSON.stringify(userCodes));
     } catch {
       if (!draftSaveWarningShown.current) {
         draftSaveWarningShown.current = true;
         toast({ title: 'Draft not saved', description: 'Browser storage is unavailable. Keep this page open to preserve your code.', variant: 'destructive' });
       }
     }
-  }, [userCodes, toast]);
+  }, [storageKey, userCodes, toast]);
 
   // Algorithm states
   const [algorithmText, setAlgorithmText] = useState('');
@@ -154,38 +176,40 @@ export default function Top100Codes() {
 
   // Load user's Top 100 progress from Neon
   useEffect(() => {
-    try {
-      const token = getAuthToken();
-      if (token) {
-        fetch('/api/analytics/top100-progress', {
-          headers: getAuthHeaders()
-        })
-        .then(r => r.ok ? r.json() : null)
-        .then(d => {
-          if (d?.progress) {
-            setUserProgress(d.progress);
+    if (!token) return;
+    const controller = new AbortController();
+    fetch('/api/analytics/top100-progress', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then(response => response.ok ? response.json() : null)
+      .then((data: { progress?: PracticeProgress } | null) => {
+        if (!data?.progress || controller.signal.aborted) return;
+        setUserProgress(current => {
+          const merged = { ...data.progress };
+          for (const [id, progress] of Object.entries(current)) {
+            if (merged[id]?.status !== 'solved') merged[id] = progress;
           }
-        })
-        .catch(() => {
-          // Progress sync is optional; keep any previously loaded state.
+          return merged;
         });
-      }
-    } catch {
-      // Browser storage can be disabled; progress remains unavailable in that case.
-    }
-  }, []);
+      })
+      .catch(() => { /* Keep progress from runs in this workspace. */ });
+    return () => controller.abort();
+  }, [token]);
 
   // Reset states when selected question changes
   useEffect(() => {
     setRevealHint1(false);
     setRevealHint2(false);
-    setCompilationResult(null);
     setActiveConsoleTab('testcases');
     setActiveLeftTab('description');
   }, [selectedQuestion]);
 
   // Load code from state or default to boilerplate template
-  const currentCode = userCodes[selectedQuestion.id]?.[selectedLang] ?? selectedQuestion.boilerplate[selectedLang as keyof typeof selectedQuestion.boilerplate];
+  const boilerplate = selectedQuestion.boilerplate[selectedLang as keyof typeof selectedQuestion.boilerplate].replace(/\\n/g, '\n');
+  const currentCode = userCodes[selectedQuestion.id]?.[selectedLang] ?? boilerplate;
+  const compilationResult = exampleRun?.questionId === selectedQuestion.id && exampleRun.language === selectedLang
+    ? exampleRun.result : null;
 
   const handleCodeChange = (val: string | undefined) => {
     if (val === undefined) return;
@@ -200,12 +224,11 @@ export default function Top100Codes() {
 
   // Reset current question's code to default template
   const handleResetCode = () => {
-    const template = selectedQuestion.boilerplate[selectedLang as keyof typeof selectedQuestion.boilerplate];
     setUserCodes(prev => ({
       ...prev,
       [selectedQuestion.id]: {
         ...(prev[selectedQuestion.id] || {}),
-        [selectedLang]: template
+        [selectedLang]: boilerplate
       }
     }));
     toast({
@@ -217,82 +240,84 @@ export default function Top100Codes() {
   // Trigger compiler runner
   const handleRunCode = async () => {
     setRunningCode(true);
-    setCompilationResult(null);
+    setExampleRun(null);
     setActiveConsoleTab('output');
-    
-    try {
-      const testCases = selectedQuestion.examples.map(ex => ({
-        input: ex.input,
-        output: ex.output
-      }));
 
-      const result = await runAndEvaluate(currentCode, selectedLang, testCases);
-      setCompilationResult(result);
+    const questionId = selectedQuestion.id;
+    const showResult = (result: Partial<ExampleRun>) => setExampleRun({ questionId, language: selectedLang, result });
+
+    try {
+      const result = await runAndEvaluate(currentCode, selectedLang, selectedQuestion.examples);
+      showResult(result);
       if (result.providerError) {
-        setCompilationResult({ ...result, resultKind: 'example_run' });
         toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
         return;
       }
-      
-      const allPassed = result.passed_cases !== undefined && result.passed_cases === result.total_cases;
-      // These are examples only; do not record an official accepted verdict from them.
-      const status = 'attempted';
+
+      const total = selectedQuestion.examples.length;
+      const passed = result.passed_cases ?? 0;
+      const allPassed = total > 0 && passed === total;
+      const status = allPassed ? 'solved' : 'attempted';
       const verdict = allPassed ? 'examples_passed' : 'examples_failed';
 
-      // Update local state
       setUserProgress(prev => ({
         ...prev,
-        [String(selectedQuestion.id)]: {
-          status: prev[String(selectedQuestion.id)]?.status === 'solved' ? 'solved' : status,
-          best_verdict: prev[String(selectedQuestion.id)]?.best_verdict === 'accepted' ? 'accepted' : verdict
-        }
+        [questionId]: { status: prev[questionId]?.status === 'solved' ? 'solved' : status },
       }));
 
-      // Persist to Neon
       try {
-        const token = getAuthToken();
-        const roll = localStorage.getItem('learniverse_roll_number') ||
-          JSON.parse(localStorage.getItem('learniverse_student') || '{}')?.roll_number ||
-          JSON.parse(localStorage.getItem('learniverse_user') || '{}')?.roll_number;
-        if (token || roll) {
-          fetch('/api/analytics/top100-progress', {
+        if (token && getAuthToken() === token) {
+          const response = await fetch('/api/analytics/top100-progress', {
             method: 'POST',
-            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            keepalive: true,
             body: JSON.stringify({
-              problem_id: String(selectedQuestion.id),
+              problem_id: String(questionId),
               problem_title: selectedQuestion.title,
               difficulty: selectedQuestion.difficulty,
               status,
               best_verdict: verdict,
-            })
-          }).then(r => {
-            if (r.status === 401 && !roll) {
-              toast({
-                title: "Session Expired",
-                description: "Please log in again to sync your progress to your account.",
-                variant: "destructive"
-              });
-            }
-          }).catch(() => {});
-
+              language: selectedLang,
+              code: currentCode,
+              passed,
+              total,
+            }),
+          });
+          if (response.status === 401) {
+            toast({
+              title: 'Session expired',
+              description: 'Sign in again and rerun the examples to save this attempt.',
+              variant: 'destructive',
+            });
+            return;
+          }
+          if (!response.ok) throw new Error(`Could not save practice progress (${response.status}).`);
+        } else {
+          toast({ title: 'Sign in to save progress', description: 'Rerun the examples after signing in to save this attempt to your dashboard.' });
+          return;
         }
       } catch {
-        // The compiler failure is surfaced through the execution result below.
+        toast({
+          title: 'Dashboard progress could not be saved',
+          description: 'Rerun the examples to save this attempt to your dashboard.',
+          variant: 'destructive',
+        });
+        return;
       }
 
       toast({
-        title: allPassed ? '🎉 All Test Cases Passed!' : '❌ Some Test Cases Failed',
+        title: allPassed ? 'Practice completed' : 'Some examples failed',
         description: result.passed_cases !== undefined
-          ? `${result.passed_cases} / ${result.total_cases} passed successfully.`
-          : 'Check logs for compile/execution details.',
+          ? `${passed} / ${total} examples passed.`
+          : 'Open the execution results for details.',
         variant: allPassed ? 'default' : 'destructive',
       });
-    } catch (err: any) {
-      setCompilationResult({ providerError: true, error: err?.message ?? 'The compiler is unavailable. Your draft is saved; retry when the service is ready.' });
-      setActiveConsoleTab('output');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Retry when the compiler is available.';
+      showResult({ providerError: true, error: message });
       toast({
         title: 'Compiler unavailable',
-        description: err?.message ?? 'Your draft is saved. Retry when the compiler is available.',
+        description: message,
         variant: 'destructive',
       });
     } finally {
@@ -974,7 +999,7 @@ export default function Top100Codes() {
                         className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold px-4 py-1.5 flex items-center space-x-1.5 transition-transform active:scale-95 shadow-md shadow-emerald-500/10 text-xs rounded-lg hover:shadow-lg hover:shadow-emerald-500/15"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>{runningCode ? 'Running...' : 'Run Code'}</span>
+                        <span>{runningCode ? 'Running…' : 'Run Examples'}</span>
                       </Button>
                     </div>
                   </div>
@@ -1020,7 +1045,6 @@ export default function Top100Codes() {
                             : 'border-transparent text-slate-500 hover:text-slate-800'
                         }`}
                       >
-                        <Terminal className="w-3.5 h-3.5" />
                         <span>Test Cases</span>
                       </button>
                       
@@ -1033,18 +1057,37 @@ export default function Top100Codes() {
                         }`}
                       >
                         <span>Execution Results</span>
-                        {compilationResult && (
+                        {compilationResult?.total_cases !== undefined && (
                           <span className={`w-2 h-2 rounded-full ${
                             compilationResult.passed_cases === compilationResult.total_cases ? 'bg-green-500 animate-ping' : 'bg-red-500'
                           }`} />
                         )}
                       </button>
+
+                      {selectedLang === 'python' && (
+                        <button
+                          onClick={() => setActiveConsoleTab('terminal')}
+                          className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-bold transition-all ${
+                            activeConsoleTab === 'terminal'
+                              ? 'border-emerald-500 text-emerald-700'
+                              : 'border-transparent text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          <Terminal className="w-3.5 h-3.5" />
+                          <span>Terminal</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                   
                   {/* Console body content */}
                   <div className="flex-1 overflow-y-auto p-5 font-mono text-sm custom-scrollbar bg-slate-50">
-                    {activeConsoleTab === 'testcases' ? (
+                    {selectedLang === 'python' && (
+                      <div hidden={activeConsoleTab !== 'terminal'}>
+                        <PythonTerminal key={selectedQuestion.id} code={currentCode} />
+                      </div>
+                    )}
+                    {(activeConsoleTab === 'testcases' || (activeConsoleTab === 'terminal' && selectedLang !== 'python')) && (
                       <div className="space-y-4">
                         <div className="text-slate-400 text-xs uppercase font-bold tracking-wider select-none">Example parameters for validation:</div>
                         {selectedQuestion.examples.map((ex, idx) => (
@@ -1055,7 +1098,8 @@ export default function Top100Codes() {
                           </div>
                         ))}
                       </div>
-                    ) : (
+                    )}
+                    {activeConsoleTab === 'output' && (
                       <div className="space-y-4">
                         {runningCode && (
                           <div className="flex flex-col items-center justify-center text-slate-500 py-12 space-y-3">
@@ -1079,7 +1123,6 @@ export default function Top100Codes() {
                                     ? `${compilationResult.passed_cases} / ${compilationResult.total_cases} Passed` 
                                     : 'Finished'}`}
                                 </span>
-                                <div className="text-[10px] text-slate-400 mt-0.5">Evaluated against test cases via Sandboxed Compiler Engine</div>
                               </div>
                               <span className="text-slate-500 text-sm font-mono font-medium">Time: {compilationResult.runtime ?? 'N/A'}</span>
                             </div>
@@ -1091,8 +1134,8 @@ export default function Top100Codes() {
                                   <Award className="w-5.5 h-5.5 text-emerald-600" />
                                 </div>
                                 <div>
-                                  <h4 className="font-bold text-xs text-emerald-800 uppercase tracking-wider">Perfect Evaluation!</h4>
-                                  <p className="text-[11px] text-slate-600 mt-0.5">All test cases passed successfully!</p>
+                                  <h4 className="font-bold text-xs text-emerald-800 uppercase tracking-wider">Practice completed</h4>
+                                  <p className="text-[11px] text-slate-600 mt-0.5">All examples passed.</p>
                                 </div>
                               </div>
                             )}
@@ -1108,19 +1151,11 @@ export default function Top100Codes() {
                               </div>
                             )}
                             
-                            {/* stdout Output Logs */}
-                            {compilationResult.stdout && (
-                              <div className="space-y-2">
-                                <div className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Standard Console Output (stdout):</div>
-                                <pre className="p-4 bg-slate-900 rounded-xl border border-slate-200 text-slate-200 overflow-x-auto text-[11px] leading-relaxed">{compilationResult.stdout}</pre>
-                              </div>
-                            )}
-
                             {/* Detailed List of Test Cases */}
                             {compilationResult.results && compilationResult.results.length > 0 && (
                               <div className="space-y-3">
                                 <div className="text-slate-400 text-xs uppercase font-bold tracking-wider">Individual Case Evaluation:</div>
-                                {compilationResult.results.map((c: any, idx: number) => (
+                                {compilationResult.results.map((c, idx) => (
                                   <div key={idx} className={`p-4 rounded-xl border transition-all ${c.passed ? 'bg-emerald-50/70 border-emerald-200' : 'bg-red-50/70 border-red-200'} space-y-2`}>
                                     <div className="flex items-center justify-between">
                                       <span className="font-bold text-xs text-slate-800">Case {idx + 1}</span>

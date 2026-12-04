@@ -58,8 +58,12 @@ export type DashboardAnalytics = {
     hard_solved: number;
   };
   recent_submissions?: {
+    id?: number;
     problem_id: string;
     problem_title?: string;
+    topic_slug?: string;
+    language?: string;
+    code?: string | null;
     verdict: string;
     passed?: number;
     total?: number;

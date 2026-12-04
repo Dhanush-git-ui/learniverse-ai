@@ -143,3 +143,25 @@ it('offers to continue the last topic and recommends practice using recorded qui
   fireEvent.click(screen.getByRole('button', { name: 'Topics (1)' }));
   expect(screen.getByText(/1m 30s study time/)).toBeInTheDocument();
 });
+
+it('shows the saved practice solution and links to the completed question', async () => {
+  setStudentSession();
+  const code = 'def solve(n):\n    return "Even" if n % 2 == 0 else "Odd"';
+  const data = {
+    top100_solved: 1,
+    recent_submissions: [{
+      id: 1, problem_id: '2', problem_title: 'Even or Odd Number', topic_slug: 'top-100-codes',
+      verdict: 'examples_passed', language: 'python', code, passed: 2, total: 2,
+    }],
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/assessment/published-tests'
+    ? Response.json({ items: [] })
+    : Response.json({ data })));
+  renderDashboard();
+  const submission = within((await screen.findByText('Even or Odd Number')).closest('article')!);
+  expect(submission.getByText('Completed')).toBeVisible();
+  expect(submission.getByText('Examples passed 2 / 2')).toBeVisible();
+  expect(submission.getByRole('link', { name: 'Open question' })).toHaveAttribute('href', '/top-100-codes?problem=2');
+  fireEvent.click(submission.getByText('View saved solution (python)'));
+  expect(submission.getByText(/def solve\(n\)/)).toBeVisible();
+});

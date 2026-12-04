@@ -154,13 +154,8 @@ def log_coding_submission(user_id: str, problem_id: str, problem_title: str,
         return
     try:
         cur = conn.cursor()
-        cur.execute("""
-            INSERT INTO coding_submissions
-                (user_id, problem_id, problem_title, topic_slug, language, code,
-                 action, verdict, passed, total, runtime_ms, memory_kb)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
-        """, (user_id, problem_id, problem_title, topic_slug, language,
-              code[:20000], action, verdict, passed, total, runtime_ms, memory_kb))
+        _insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
+                                  language, code, action, verdict, passed, total, runtime_ms, memory_kb)
         conn.commit()
         cur.close()
     except Exception as e:
@@ -171,14 +166,29 @@ def log_coding_submission(user_id: str, problem_id: str, problem_title: str,
         _release(conn)
 
 
+def _insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
+                              language, code, action, verdict, passed, total, runtime_ms, memory_kb):
+    cur.execute("""
+        INSERT INTO coding_submissions
+            (user_id, problem_id, problem_title, topic_slug, language, code,
+             action, verdict, passed, total, runtime_ms, memory_kb)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+    """, (user_id, problem_id, problem_title, topic_slug, language,
+          code[:20000], action, verdict, passed, total, runtime_ms, memory_kb))
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. Upsert Top 100 progress
 # ──────────────────────────────────────────────────────────────────────────────
 def upsert_top100_progress(user_id: str, problem_id: str, problem_title: str,
-                           difficulty: str, status: str, best_verdict: str):
+                           difficulty: str, status: str, best_verdict: str, *,
+                           code: Optional[str] = None, language: str = "python",
+                           passed: int = 0, total: int = 0) -> bool:
     conn = _conn()
     if not conn:
-        return
+        return False
+    if best_verdict == "examples_passed":
+        status = "solved"
     try:
         cur = conn.cursor()
         cur.execute("""
@@ -186,25 +196,36 @@ def upsert_top100_progress(user_id: str, problem_id: str, problem_title: str,
                 (user_id, problem_id, problem_title, difficulty, status, best_verdict, attempts, last_ts)
             VALUES (%s, %s, %s, %s, %s, %s, 1, NOW())
             ON CONFLICT (user_id, problem_id) DO UPDATE
-                SET status       = CASE WHEN EXCLUDED.status = 'solved' THEN 'solved'
-                                        WHEN top100_progress.status = 'solved' THEN 'solved'
+                SET problem_title = EXCLUDED.problem_title,
+                    difficulty   = EXCLUDED.difficulty,
+                    status       = CASE WHEN EXCLUDED.status = 'solved' THEN 'solved'
+                                        WHEN top100_progress.status = 'solved'
+                                          OR top100_progress.best_verdict = 'examples_passed' THEN 'solved'
                                         ELSE EXCLUDED.status END,
                     best_verdict = CASE WHEN EXCLUDED.best_verdict = 'accepted' THEN 'accepted'
-                                        ELSE top100_progress.best_verdict END,
+                                        WHEN top100_progress.best_verdict = 'accepted' THEN 'accepted'
+                                        WHEN EXCLUDED.best_verdict = 'examples_passed'
+                                          OR top100_progress.best_verdict = 'examples_passed' THEN 'examples_passed'
+                                        ELSE EXCLUDED.best_verdict END,
                     attempts     = top100_progress.attempts + 1,
                     last_ts      = NOW();
         """, (user_id, problem_id, problem_title, difficulty, status, best_verdict))
+        if code is not None:
+            _insert_coding_submission(cur, user_id, problem_id, problem_title, "top-100-codes",
+                                      language, code, "run", best_verdict, passed, total, 0, 0)
         conn.commit()
         cur.close()
+        return True
     except Exception as e:
-        logger.debug("[ANALYTICS upsert_top100_progress] %s", e)
+        logger.warning("[ANALYTICS upsert_top100_progress] %s", type(e).__name__)
         try: conn.rollback()
         except Exception: pass
+        return False
     finally:
         _release(conn)
 
 
-def get_top100_progress_for_user(user_id: str) -> dict:
+def get_top100_progress_for_user(user_id: str, roll_number: str = "") -> dict:
     conn = _conn()
     if not conn:
         return {}
@@ -212,10 +233,14 @@ def get_top100_progress_for_user(user_id: str) -> dict:
         from psycopg2.extras import RealDictCursor
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("""
-            SELECT problem_id, problem_title, difficulty, status, best_verdict, attempts, last_ts
+            SELECT DISTINCT ON (problem_id) problem_id, problem_title, difficulty,
+                   CASE WHEN best_verdict = 'examples_passed' THEN 'solved' ELSE status END AS status,
+                   best_verdict, attempts, last_ts
             FROM top100_progress
-            WHERE user_id = %s;
-        """, (user_id,))
+            WHERE user_id = %s OR (%s <> '' AND UPPER(TRIM(user_id)) = %s)
+            ORDER BY problem_id, (top100_progress.status = 'solved' OR best_verdict = 'examples_passed') DESC NULLS LAST,
+                     last_ts DESC NULLS LAST;
+        """, (user_id, roll_number, roll_number))
         rows = cur.fetchall()
         cur.close()
         return {str(r["problem_id"]): dict(r) for r in rows}
@@ -229,7 +254,7 @@ def get_top100_progress_for_user(user_id: str) -> dict:
 # ──────────────────────────────────────────────────────────────────────────────
 # 7. Get dashboard summary for a single user
 # ──────────────────────────────────────────────────────────────────────────────
-def get_dashboard_summary(user_id: str) -> dict:
+def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False) -> dict:
     conn = _conn()
     if not conn:
         return {}
@@ -297,12 +322,13 @@ def get_dashboard_summary(user_id: str) -> dict:
 
         # Recent coding submissions
         cur.execute("""
-            SELECT problem_id, problem_title, language, verdict, passed, total, ts, runtime_ms
+            SELECT id, problem_id, problem_title, topic_slug, language, verdict, passed, total, ts, runtime_ms,
+                   CASE WHEN %s THEN code END AS code
             FROM coding_submissions
             WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
-            ORDER BY ts DESC
+            ORDER BY ts DESC, id DESC
             LIMIT 10;
-        """, (user_ids_list, roll_num))
+        """, (include_submission_code, user_ids_list, roll_num))
         result["recent_submissions"] = [dict(r) for r in cur.fetchall()]
 
         # Ensure coding aggregates are populated even if view join is sparse
@@ -341,21 +367,25 @@ def get_dashboard_summary(user_id: str) -> dict:
         # Top 100 Codes breakdown
         try:
             cur.execute("""
-                SELECT 
-                    COUNT(DISTINCT problem_id) FILTER (WHERE LOWER(status) = 'solved') AS solved_total,
+                WITH progress AS (
+                    SELECT problem_id, difficulty, status,
+                           (LOWER(status) = 'solved' OR best_verdict = 'examples_passed') AS completed
+                    FROM top100_progress
+                    WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
+                )
+                SELECT
+                    COUNT(DISTINCT problem_id) FILTER (WHERE completed) AS solved_total,
                     COUNT(DISTINCT problem_id) FILTER (WHERE status <> 'not_attempted') AS attempted_total,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Easy' AND LOWER(status) = 'solved') AS easy_solved,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Medium' AND LOWER(status) = 'solved') AS medium_solved,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Hard' AND LOWER(status) = 'solved') AS hard_solved
-                FROM top100_progress
-                WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s;
+                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Easy' AND completed) AS easy_solved,
+                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Medium' AND completed) AS medium_solved,
+                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Hard' AND completed) AS hard_solved
+                FROM progress;
             """, (user_ids_list, roll_num))
             trow = cur.fetchone()
             result["top100_summary"] = dict(trow) if trow else {
                 "solved_total": 0, "attempted_total": 0, "easy_solved": 0, "medium_solved": 0, "hard_solved": 0
             }
-            if not result.get("top100_solved"):
-                result["top100_solved"] = result["top100_summary"].get("solved_total", 0)
+            result["top100_solved"] = result["top100_summary"]["solved_total"]
         except Exception:
             result["top100_summary"] = {
                 "solved_total": 0, "attempted_total": 0, "easy_solved": 0, "medium_solved": 0, "hard_solved": 0

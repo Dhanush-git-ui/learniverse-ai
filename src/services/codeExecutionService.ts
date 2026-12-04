@@ -946,7 +946,7 @@ function parseHarnessOutput(
 
 // ─── Core Executor ─────────────────────────────────────────────────────
 
-async function executeCodeOnBackend(code: string, lang: string) {
+async function executeCodeOnBackend(code: string, lang: string, stdin?: string) {
   const mapped = LANGUAGE_MAP[lang];
   if (!mapped) throw new Error(`Unsupported language: ${lang}`);
 
@@ -958,6 +958,7 @@ async function executeCodeOnBackend(code: string, lang: string) {
     language: mapped.language,
     version:  mapped.version,
     files:    [{ name: fileNames[lang] ?? 'solution.txt', content: code }],
+    stdin,
   };
 
   const res = await fetch(EXECUTE_API, {
@@ -993,11 +994,32 @@ async function executeCodeOnBackend(code: string, lang: string) {
 
 // ─── Public API ─────────────────────────────────────────────────────────
 
+export async function runPythonProgram(code: string, stdin: string) {
+  const { stdout, stderr, runCode, compile } = await executeCodeOnBackend(code, 'python', stdin);
+  const waitingForInput = runCode !== 0 && /(?:^|\n)EOFError: EOF when reading a line\s*$/.test(stderr);
+  return {
+    stdout,
+    waitingForInput,
+    error: waitingForInput ? '' : compile?.stderr || stderr || (runCode !== 0 ? 'Program exited with an error.' : ''),
+  };
+}
+
+type ExampleRunResult = {
+  passed_cases?: number;
+  total_cases?: number;
+  runtime: string;
+  memory: string;
+  providerError?: boolean;
+  error?: string;
+  results?: { input: string; expected: string; actual: string; passed: boolean }[];
+  raw_output?: string;
+};
+
 export async function runAndEvaluate(
   code:     string,
   lang:     string,
   examples: { input: string; output: string }[],
-): Promise<any> {
+): Promise<ExampleRunResult> {
   const t0 = performance.now();
 
   const sanitizedExamples = (examples || []).map(ex => ({
@@ -1041,7 +1063,7 @@ export async function runAndEvaluate(
 
   const caseResults = parseHarnessOutput(stdout, sanitizedExamples, pfx_i, pfx_p, pfx_a, pfx_e);
 
-  if (caseResults.length === 0) {
+  if (runCode !== 0 || caseResults.length === 0) {
     const errorMsg = stderr?.trim() || stdout?.trim() || 'No output produced. Check your solve() function.';
     return {
       results: [{ actual: errorMsg, expected: '', input: 'Runtime Error', passed: false }],
