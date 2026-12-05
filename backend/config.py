@@ -39,11 +39,23 @@ class Settings:
         self.SIMILARITY_THRESHOLD = float(os.environ.get("RAG_SIMILARITY_THRESHOLD", "0.8"))
         self.RAG_NUM_RESULTS = 4
         
-    # Local execution is always additionally gated by ENV=development.
-        self.ALLOW_LOCAL_EXECUTION = os.environ.get("ALLOW_LOCAL_EXECUTION", "false").strip().lower() == "true"
+        # Local execution is always additionally gated by ENV=development.
+        self.ALLOW_LOCAL_EXECUTION = self.IS_DEV and (
+            os.environ.get("ALLOW_LOCAL_EXECUTION", "false").strip().lower() == "true"
+        )
         self.JUDGE0_URL = os.environ.get("JUDGE0_URL", "").strip() or "https://judge0-ce.p.rapidapi.com"
         self.JUDGE0_API_KEY = os.environ.get("JUDGE0_API_KEY", "").strip()
-        self.PISTON_FALLBACK_ENABLED = os.environ.get("PISTON_FALLBACK_ENABLED", "false").strip().lower() == "true"
+        self.PISTON_FALLBACK_ENABLED = self.IS_DEV and (
+            os.environ.get("PISTON_FALLBACK_ENABLED", "false").strip().lower() == "true"
+        )
+        self.CODE_RUNNER_ISOLATION_VERIFIED = (
+            os.environ.get("CODE_RUNNER_ISOLATION_VERIFIED", "false").strip().lower() == "true"
+        )
+        default_exec_enabled = "true" if self.IS_DEV else "false"
+        self.CODE_EXECUTION_ENABLED = (
+            os.environ.get("CODE_EXECUTION_ENABLED", default_exec_enabled).strip().lower() == "true"
+            and (self.IS_DEV or self.CODE_RUNNER_ISOLATION_VERIFIED)
+        )
         self.CODE_EXECUTION_SEMAPHORE_LIMIT = int(os.environ.get("CODE_EXECUTION_SEMAPHORE_LIMIT", "150"))
 
         # Assessment settings

@@ -1,4 +1,4 @@
-import { clearAuthSession, getAuthHeaders, getAuthToken } from '@/utils/apiAuth';
+import { clearAuthSession, getAuthHeaders, getAuthToken, logoutAuthSession } from '@/utils/apiAuth';
 import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, Sparkles, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
@@ -678,7 +678,7 @@ export default function PlacementAssessment() {
   const canLeaveAdminDraft = () => !hasUnsavedAdminDraft || confirmDiscardAssessmentDraft();
   const endAdminSession = (leaveConsole: boolean) => {
     if (!canLeaveAdminDraft()) return;
-    clearAuthSession();
+    logoutAuthSession();
     setIsAdminAuthenticated(false);
     if (leaveConsole) window.location.assign('/');
   };

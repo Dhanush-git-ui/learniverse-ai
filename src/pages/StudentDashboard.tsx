@@ -32,7 +32,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { StudentAssessments } from "@/components/StudentAssessments";
 import jsPDF from "jspdf";
-import { clearAuthSession, getAuthHeaders, getAuthToken } from "@/utils/apiAuth";
+import { clearAuthSession, getAuthHeaders, getAuthToken, logoutAuthSession } from "@/utils/apiAuth";
 import { HitamLoginModal } from "@/components/auth/HitamLoginModal";
 import { StudentPriority } from "@/components/StudentPriority";
 import type { DashboardAnalytics, LegacyStudentDashboard, StudentProfile } from "@/types/studentDashboard";
@@ -86,7 +86,7 @@ export default function StudentDashboard() {
     );
   }
 
-  return <DashboardContent key={session.roll_number} student={session} onSignOut={clearAuthSession} />;
+  return <DashboardContent key={session.roll_number} student={session} onSignOut={logoutAuthSession} />;
 }
 
 function DashboardContent({ student, onSignOut }: { student: StudentSession; onSignOut: () => void }) {
@@ -174,7 +174,8 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
       if (controller.signal.aborted) return;
       const legacyData = legacy.status === "fulfilled" ? legacy.value : null;
       const primary = summary.status === "fulfilled" ? summary.value.data : undefined;
-      const analytics = primary && Object.keys(primary).length ? primary : legacyData?.analytics;
+      const hasPrimary = Boolean(primary && (primary.empty || Object.keys(primary).length > 0));
+      const analytics = hasPrimary ? primary : legacyData?.analytics;
       setDashboardData(legacyData);
       setAnalyticsData(analytics ?? null);
       setAnalyticsError(!analytics || !Object.keys(analytics).length);
@@ -585,13 +586,13 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                   </div>
                   <div>
                     <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                      {analyticsData?.coding_solved ?? 0}
+                      {analyticsData?.verified_coding_solved ?? analyticsData?.coding_solved ?? 0}
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-400">Coding problems solved</div>
+                    <div className="text-[11px] font-semibold text-slate-400">Verified coding solutions</div>
                   </div>
                 </div>
                 <span className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200/80 px-2 py-0.5 rounded-full shrink-0">
-                  Challenges
+                  Server-verified
                 </span>
               </div>
               <Link to="/top-100-codes" className="mt-3 text-xs font-semibold text-blue-700">View practice</Link>

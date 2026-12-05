@@ -12,6 +12,10 @@ from typing import Optional
 logger = logging.getLogger("learniverse.analytics")
 
 
+class AnalyticsUnavailableError(RuntimeError):
+    """Raised when durable analytics persistence or retrieval cannot reach the database."""
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Internal: get a connection from the shared pool in app.py
 # ──────────────────────────────────────────────────────────────────────────────
@@ -65,10 +69,10 @@ def upsert_user(user_id: str, roll_number: str, name: str = "",
 # 2. Log a topic view
 # ──────────────────────────────────────────────────────────────────────────────
 def log_topic_view(user_id: str, topic_slug: str, topic_name: str = "",
-                   tab: str = "overview", duration_seconds: int = 0):
+                   tab: str = "overview", duration_seconds: int = 0) -> bool:
     conn = _conn()
     if not conn:
-        return
+        return False
     try:
         cur = conn.cursor()
         cur.execute("""
@@ -77,10 +81,12 @@ def log_topic_view(user_id: str, topic_slug: str, topic_name: str = "",
         """, (user_id, topic_slug, topic_name, tab, duration_seconds))
         conn.commit()
         cur.close()
+        return True
     except Exception as e:
-        logger.debug("[ANALYTICS log_topic_view] %s", e)
+        logger.warning("[ANALYTICS log_topic_view] %s", type(e).__name__)
         try: conn.rollback()
         except Exception: pass
+        return False
     finally:
         _release(conn)
 
@@ -89,10 +95,10 @@ def log_topic_view(user_id: str, topic_slug: str, topic_name: str = "",
 # 3. Log a chat message
 # ──────────────────────────────────────────────────────────────────────────────
 def log_chat_message(user_id: str, topic_slug: str, mode: str,
-                     role: str, content: str):
+                     role: str, content: str) -> bool:
     conn = _conn()
     if not conn:
-        return
+        return False
     try:
         cur = conn.cursor()
         cur.execute("""
@@ -101,10 +107,12 @@ def log_chat_message(user_id: str, topic_slug: str, mode: str,
         """, (user_id, topic_slug, mode[:20], role[:20], content[:4000]))
         conn.commit()
         cur.close()
+        return True
     except Exception as e:
-        logger.debug("[ANALYTICS log_chat_message] %s", e)
+        logger.warning("[ANALYTICS log_chat_message] %s", type(e).__name__)
         try: conn.rollback()
         except Exception: pass
+        return False
     finally:
         _release(conn)
 
@@ -116,10 +124,10 @@ def log_mcq_attempt(user_id: str, topic_slug: str, question_id: str,
                     selected_idx: int, correct_idx: int, is_correct: bool,
                     time_taken_s: int = 0, hint_used: bool = False,
                     selected_answer: str = "", correct_answer: str = "",
-                    question_text: str = "", explanation: str = ""):
+                    question_text: str = "", explanation: str = "") -> bool:
     conn = _conn()
     if not conn:
-        return
+        return False
     try:
         cur = conn.cursor()
         cur.execute("""
@@ -133,10 +141,12 @@ def log_mcq_attempt(user_id: str, topic_slug: str, question_id: str,
               (question_text or "")[:4000], (explanation or "")[:4000]))
         conn.commit()
         cur.close()
+        return True
     except Exception as e:
-        logger.debug("[ANALYTICS log_mcq_attempt] %s", e)
+        logger.warning("[ANALYTICS log_mcq_attempt] %s", type(e).__name__)
         try: conn.rollback()
         except Exception: pass
+        return False
     finally:
         _release(conn)
 
@@ -148,20 +158,22 @@ def log_coding_submission(user_id: str, problem_id: str, problem_title: str,
                           topic_slug: str, language: str, code: str,
                           action: str, verdict: str,
                           passed: int = 0, total: int = 0,
-                          runtime_ms: int = 0, memory_kb: int = 0):
+                          runtime_ms: int = 0, memory_kb: int = 0) -> bool:
     conn = _conn()
     if not conn:
-        return
+        return False
     try:
         cur = conn.cursor()
         _insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
                                   language, code, action, verdict, passed, total, runtime_ms, memory_kb)
         conn.commit()
         cur.close()
+        return True
     except Exception as e:
-        logger.debug("[ANALYTICS log_coding_submission] %s", e)
+        logger.warning("[ANALYTICS log_coding_submission] %s", type(e).__name__)
         try: conn.rollback()
         except Exception: pass
+        return False
     finally:
         _release(conn)
 
@@ -228,14 +240,22 @@ def upsert_top100_progress(user_id: str, problem_id: str, problem_title: str,
 def get_top100_progress_for_user(user_id: str, roll_number: str = "") -> dict:
     conn = _conn()
     if not conn:
-        return {}
+        raise AnalyticsUnavailableError("Top 100 progress database is unavailable.")
+    failed = False
     try:
         from psycopg2.extras import RealDictCursor
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("""
             SELECT DISTINCT ON (problem_id) problem_id, problem_title, difficulty,
                    CASE WHEN best_verdict = 'examples_passed' THEN 'solved' ELSE status END AS status,
-                   best_verdict, attempts, last_ts
+                   best_verdict,
+                   CASE
+                     WHEN best_verdict = 'accepted' THEN 'verified_completion'
+                     WHEN best_verdict = 'examples_passed' THEN 'practice_examples'
+                     WHEN best_verdict IN ('self_reported', 'attempted') THEN 'self_reported'
+                     ELSE 'practice_attempt'
+                   END AS verification_scope,
+                   attempts, last_ts
             FROM top100_progress
             WHERE user_id = %s OR (%s <> '' AND UPPER(TRIM(user_id)) = %s)
             ORDER BY problem_id, (top100_progress.status = 'solved' OR best_verdict = 'examples_passed') DESC NULLS LAST,
@@ -245,10 +265,11 @@ def get_top100_progress_for_user(user_id: str, roll_number: str = "") -> dict:
         cur.close()
         return {str(r["problem_id"]): dict(r) for r in rows}
     except Exception as e:
-        logger.warning("[ANALYTICS get_top100_progress_for_user] %s", e)
-        return {}
+        failed = True
+        logger.warning("[ANALYTICS get_top100_progress_for_user] %s", type(e).__name__)
+        raise AnalyticsUnavailableError("Could not read Top 100 progress.") from e
     finally:
-        _release(conn)
+        _release(conn, close=failed)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -258,7 +279,7 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
                           restrict_to_student_record: bool = False) -> dict:
     conn = _conn()
     if not conn:
-        return {}
+        raise AnalyticsUnavailableError("Analytics database is unavailable.")
     failed = False
     try:
         from psycopg2.extras import RealDictCursor
@@ -292,7 +313,14 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
             LIMIT 1;
         """, (user_ids_list, roll_num, restrict_to_student_record, roll_num))
         row = cur.fetchone()
-        result = dict(row) if row else {}
+        result = dict(row) if row else {
+            "empty": True,
+            "coding_solved": 0,
+            "verified_coding_solved": 0,
+            "mcq_attempts": 0,
+            "mcq_topics_attempted": 0,
+            "mcq_accuracy_pct": 0.0,
+        }
 
         # Per-topic MCQ accuracy
         cur.execute("""
@@ -320,9 +348,15 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         """, (user_ids_list, roll_num))
         result["weak_topics"] = [dict(r) for r in cur.fetchall()]
 
-        # Recent coding submissions
+        # Recent coding submissions with completion provenance
         cur.execute("""
-            SELECT id, problem_id, problem_title, topic_slug, language, verdict, passed, total, ts, runtime_ms,
+            SELECT id, problem_id, problem_title, topic_slug, language, action, verdict, passed, total, ts, runtime_ms,
+                   CASE
+                     WHEN LOWER(action) = 'submit' AND LOWER(verdict) = 'accepted' THEN 'verified_completion'
+                     WHEN verdict IN ('examples_passed', 'examples_failed') THEN 'practice_examples'
+                     WHEN LOWER(verdict) = 'self_reported' THEN 'self_reported'
+                     ELSE 'practice_attempt'
+                   END AS completion_type,
                    CASE WHEN %s THEN code END AS code
             FROM coding_submissions
             WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
@@ -331,78 +365,74 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         """, (include_submission_code, user_ids_list, roll_num))
         result["recent_submissions"] = [dict(r) for r in cur.fetchall()]
 
-        # Ensure coding aggregates are populated even if view join is sparse
+        # Verified coding completion count (strictly server-graded full submissions)
+        cur.execute("""
+            SELECT COUNT(DISTINCT problem_id) as solved_count
+            FROM coding_submissions
+            WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s)
+              AND LOWER(verdict) = 'accepted'
+              AND LOWER(action) = 'submit';
+        """, (user_ids_list, roll_num))
+        cs_row = cur.fetchone()
+        result["verified_coding_solved"] = cs_row["solved_count"] if cs_row and cs_row.get("solved_count") is not None else 0
         if not result.get("coding_solved"):
-            try:
-                cur.execute("""
-                    SELECT COUNT(DISTINCT problem_id) as solved_count
-                    FROM coding_submissions
-                    WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s)
-                      AND LOWER(verdict) = 'accepted'
-                      AND (LOWER(action) = 'submit' OR action IS NULL);
-                """, (user_ids_list, roll_num))
-                cs_row = cur.fetchone()
-                if cs_row and cs_row.get("solved_count") is not None:
-                    result["coding_solved"] = cs_row["solved_count"]
-            except Exception:
-                pass
+            result["coding_solved"] = result["verified_coding_solved"]
 
         # Recent MCQ attempts (questions and answers)
-        try:
-            cur.execute("""
-                SELECT topic_slug, question_id, is_correct, ts,
-                       to_jsonb(attempt)->>'selected_answer' AS selected_answer,
-                       to_jsonb(attempt)->>'correct_answer' AS correct_answer,
-                       to_jsonb(attempt)->>'question_text' AS question_text,
-                       to_jsonb(attempt)->>'explanation' AS explanation
-                FROM mcq_attempts AS attempt
-                WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
-                ORDER BY ts DESC
-                LIMIT 10;
-            """, (user_ids_list, roll_num))
-            result["recent_mcq_attempts"] = [dict(r) for r in cur.fetchall()]
-        except Exception:
-            result["recent_mcq_attempts"] = []
+        cur.execute("""
+            SELECT topic_slug, question_id, is_correct, ts,
+                   to_jsonb(attempt)->>'selected_answer' AS selected_answer,
+                   to_jsonb(attempt)->>'correct_answer' AS correct_answer,
+                   to_jsonb(attempt)->>'question_text' AS question_text,
+                   to_jsonb(attempt)->>'explanation' AS explanation
+            FROM mcq_attempts AS attempt
+            WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
+            ORDER BY ts DESC
+            LIMIT 10;
+        """, (user_ids_list, roll_num))
+        result["recent_mcq_attempts"] = [dict(r) for r in cur.fetchall()]
 
-        # Top 100 Codes breakdown
-        try:
-            cur.execute("""
-                WITH progress AS (
-                    SELECT problem_id, difficulty, status,
-                           (LOWER(status) = 'solved' OR best_verdict = 'examples_passed') AS completed
-                    FROM top100_progress
-                    WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
-                )
-                SELECT
-                    COUNT(DISTINCT problem_id) FILTER (WHERE completed) AS solved_total,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE status <> 'not_attempted') AS attempted_total,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Easy' AND completed) AS easy_solved,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Medium' AND completed) AS medium_solved,
-                    COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Hard' AND completed) AS hard_solved
-                FROM progress;
-            """, (user_ids_list, roll_num))
-            trow = cur.fetchone()
-            result["top100_summary"] = dict(trow) if trow else {
-                "solved_total": 0, "attempted_total": 0, "easy_solved": 0, "medium_solved": 0, "hard_solved": 0
-            }
-            result["top100_solved"] = result["top100_summary"]["solved_total"]
-        except Exception:
-            result["top100_summary"] = {
-                "solved_total": 0, "attempted_total": 0, "easy_solved": 0, "medium_solved": 0, "hard_solved": 0
-            }
+        # Top 100 Codes breakdown: separate full verified submissions vs practice examples vs self-reported
+        cur.execute("""
+            WITH progress AS (
+                SELECT problem_id, difficulty, status, best_verdict,
+                       (LOWER(status) = 'solved' OR best_verdict IN ('examples_passed', 'accepted')) AS completed
+                FROM top100_progress
+                WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
+            )
+            SELECT
+                COUNT(DISTINCT problem_id) FILTER (WHERE completed) AS solved_total,
+                COUNT(DISTINCT problem_id) FILTER (WHERE best_verdict = 'accepted') AS verified_solved_total,
+                COUNT(DISTINCT problem_id) FILTER (WHERE best_verdict = 'examples_passed') AS practice_examples_passed_total,
+                COUNT(DISTINCT problem_id) FILTER (WHERE best_verdict IN ('self_reported', 'attempted')) AS self_reported_total,
+                COUNT(DISTINCT problem_id) FILTER (WHERE status <> 'not_attempted') AS attempted_total,
+                COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Easy' AND completed) AS easy_solved,
+                COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Medium' AND completed) AS medium_solved,
+                COUNT(DISTINCT problem_id) FILTER (WHERE difficulty ILIKE 'Hard' AND completed) AS hard_solved
+            FROM progress;
+        """, (user_ids_list, roll_num))
+        trow = cur.fetchone()
+        result["top100_summary"] = dict(trow) if trow else {
+            "solved_total": 0,
+            "verified_solved_total": 0,
+            "practice_examples_passed_total": 0,
+            "self_reported_total": 0,
+            "attempted_total": 0,
+            "easy_solved": 0,
+            "medium_solved": 0,
+            "hard_solved": 0,
+        }
+        result["top100_solved"] = result["top100_summary"]["solved_total"]
 
         # Recent topics visited
-        try:
-            cur.execute("""
-                SELECT topic_slug, topic_name, tab, duration_seconds, started_at
-                FROM topic_views
-                WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
-                ORDER BY started_at DESC
-                LIMIT 8;
-            """, (user_ids_list, roll_num))
-            result["recent_topics_visited"] = [dict(r) for r in cur.fetchall()]
-        except Exception:
-            result["recent_topics_visited"] = []
+        cur.execute("""
+            SELECT topic_slug, topic_name, tab, duration_seconds, started_at
+            FROM topic_views
+            WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
+            ORDER BY started_at DESC
+            LIMIT 8;
+        """, (user_ids_list, roll_num))
+        result["recent_topics_visited"] = [dict(r) for r in cur.fetchall()]
 
         # Count calendar days with a topic view, including today in IST.
         cur.execute("""
@@ -501,7 +531,7 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         return result
     except Exception as e:
         failed = True
-        logger.warning("[ANALYTICS get_dashboard_summary] %s", e)
-        return {}
+        logger.warning("[ANALYTICS get_dashboard_summary] %s", type(e).__name__)
+        raise AnalyticsUnavailableError("Could not load analytics summary.") from e
     finally:
         _release(conn, close=failed)

@@ -9,10 +9,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import analytics_api
 import analytics_service
+import execution_receipts
 
 
 @pytest.mark.parametrize("save_fails", [False, True])
-def test_progress_and_source_share_one_transaction(monkeypatch, save_fails):
+def test_progress_and_source_share_one_transaction(monkeypatch, tmp_path, save_fails):
+    monkeypatch.setenv("ENV", "development")
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setattr(execution_receipts, "DEVELOPMENT_DB", tmp_path / "receipts.db")
+
+    code = 'n = int(input("Enter the number: "))\nprint("Even" if n % 2 == 0 else "Odd")'
+    receipt = execution_receipts.record_execution_attempt(
+        principal_id="test-student",
+        problem_id="2",
+        language="python",
+        code=code,
+        verification_scope="practice_examples",
+        verdict="examples_passed",
+        passed=2,
+        total=2,
+    )
+
     connection = Mock()
     cursor = connection.cursor.return_value
     if save_fails:
@@ -23,11 +40,13 @@ def test_progress_and_source_share_one_transaction(monkeypatch, save_fails):
     monkeypatch.setattr(analytics_service, "_conn", lambda: connection)
     monkeypatch.setattr(analytics_service, "_release", Mock())
 
-    code = 'n = int(input("Enter the number: "))\nprint("Even" if n % 2 == 0 else "Odd")'
     request = Request({"type": "http", "headers": []})
     event = analytics_api.Top100Event(
-        problem_id="2", problem_title="Even or Odd Number", status="attempted",
-        best_verdict="examples_passed", language="python", code=code, passed=2, total=2,
+        problem_id="2",
+        problem_title="Even or Odd Number",
+        language="python",
+        code=code,
+        execution_attempt_id=receipt["execution_attempt_id"],
     )
     if save_fails:
         with pytest.raises(HTTPException) as failure:
@@ -36,7 +55,9 @@ def test_progress_and_source_share_one_transaction(monkeypatch, save_fails):
         connection.commit.assert_not_called()
         connection.rollback.assert_called_once()
     else:
-        assert analytics_api.post_top100_progress(request, event) == {"status": "ok"}
+        res = analytics_api.post_top100_progress(request, event)
+        assert res["status"] == "ok"
+        assert res["best_verdict"] == "examples_passed"
         connection.commit.assert_called_once()
         connection.rollback.assert_not_called()
 

@@ -165,3 +165,29 @@ it('shows the saved practice solution and links to the completed question', asyn
   fireEvent.click(submission.getByText('View saved solution (python)'));
   expect(submission.getByText(/def solve\(n\)/)).toBeVisible();
 });
+
+it('distinguishes 503 unavailable analytics from valid empty analytics and retries', async () => {
+  setStudentSession();
+  const loadSummary = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({
+      data: {
+        empty: true,
+        coding_solved: 0,
+        verified_coding_solved: 0,
+        top100_solved: 0,
+        mcq_by_topic: [],
+      },
+    }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/assessment/published-tests') return Response.json({ items: [] });
+    if (url === '/api/analytics/dashboard') return loadSummary();
+    return new Response(null, { status: 503 });
+  }));
+
+  renderDashboard();
+  expect(await screen.findByText('Couldn’t load your learning progress.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry progress' }));
+  expect(await screen.findByText('Verified coding solutions')).toBeVisible();
+  expect(screen.queryByText('Couldn’t load your learning progress.')).not.toBeInTheDocument();
+});

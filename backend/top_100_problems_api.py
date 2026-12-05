@@ -385,20 +385,23 @@ async def execute_test_case(code: str, language: str, test_case: dict, problem: 
         }
 
 def execute_python(code: str, test_case: dict, problem: Problem) -> dict:
-    """Execute Python code"""
-    # Extract function call from code
+    """Execute Python code in an isolated dev-only temporary directory."""
+    import tempfile
+    from code_runner_policy import is_local_execution_allowed, sanitized_subprocess_env, truncate_output
+
+    if not is_local_execution_allowed():
+        raise PermissionError("Local code execution is disabled in this environment")
+
     exec_code = f"""{code}
 
 # Test execution
 import sys
 import io
 
-# Capture output
 old_stdout = sys.stdout
 sys.stdout = buffer = io.StringIO()
 
 try:
-    # Call the function
     result = {problem.code_templates[0].function_name}({test_case['input']})
     if result is not None:
         print(result)
@@ -411,30 +414,38 @@ sys.stdout = old_stdout
 output = buffer.getvalue()
 print(output, end='')
 """
-    try:
-        result = subprocess.run(
-            ["python", "-c", exec_code],
-            input=test_case["input"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        return {
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-            "code": result.returncode
-        }
-    except subprocess.TimeoutExpired:
-        raise TimeoutError("Execution timed out (> 5s)")
-    except Exception as e:
-        raise Exception(f"Python execution failed: {e}")
+    with tempfile.TemporaryDirectory(prefix="lv_top100_") as workdir:
+        safe_env = sanitized_subprocess_env(workdir)
+        try:
+            result = subprocess.run(
+                ["python", "-I", "-c", exec_code],
+                input=test_case["input"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                cwd=workdir,
+                env=safe_env,
+            )
+            return {
+                "stdout": truncate_output(result.stdout),
+                "stderr": truncate_output(result.stderr),
+                "code": result.returncode,
+            }
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("Execution timed out (> 5s)")
+        except Exception as e:
+            raise Exception(f"Python execution failed: {e}")
 
 def execute_javascript(code: str, test_case: dict, problem: Problem) -> dict:
-    """Execute JavaScript code"""
-    # Node.js execution
+    """Execute JavaScript code in an isolated dev-only temporary directory."""
+    import tempfile
+    from code_runner_policy import is_local_execution_allowed, sanitized_subprocess_env, truncate_output
+
+    if not is_local_execution_allowed():
+        raise PermissionError("Local code execution is disabled in this environment")
+
     exec_code = f"""{code}
 
-// Test execution
 const input = `{test_case['input']}`;
 try {{
     const result = {problem.code_templates[1].function_name}(input);
@@ -444,22 +455,26 @@ try {{
     process.exit(1);
 }}
 """
-    try:
-        result = subprocess.run(
-            ["node", "-e", exec_code],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        return {
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-            "code": result.returncode
-        }
-    except subprocess.TimeoutExpired:
-        raise TimeoutError("Execution timed out (> 5s)")
-    except Exception as e:
-        raise Exception(f"JavaScript execution failed: {e}")
+    with tempfile.TemporaryDirectory(prefix="lv_top100_") as workdir:
+        safe_env = sanitized_subprocess_env(workdir)
+        try:
+            result = subprocess.run(
+                ["node", "-e", exec_code],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                cwd=workdir,
+                env=safe_env,
+            )
+            return {
+                "stdout": truncate_output(result.stdout),
+                "stderr": truncate_output(result.stderr),
+                "code": result.returncode,
+            }
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("Execution timed out (> 5s)")
+        except Exception as e:
+            raise Exception(f"JavaScript execution failed: {e}")
 
 def execute_java(code: str, test_case: dict, problem: Problem) -> dict:
     """Execute Java code (compile then run)"""

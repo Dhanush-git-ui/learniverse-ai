@@ -44,9 +44,8 @@ function getCodeDraftStorageKey(token: string | null) {
   try {
     const student = JSON.parse(localStorage.getItem('learniverse_student') || '{}');
     const user = JSON.parse(localStorage.getItem('learniverse_user') || '{}');
-    const principal = student?.token === token ? student.principal_id : undefined;
-    const admin = user?.token === token && user.role === 'admin' ? user.id : undefined;
-    return `learniverse_top100_code_drafts:${principal || admin || 'guest'}`;
+    const principal = student?.principal_id || user?.id;
+    return `learniverse_top100_code_drafts:${principal || 'authenticated'}`;
   } catch {
     return 'learniverse_top100_code_drafts:guest';
   }
@@ -99,6 +98,9 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
   
   // User progress from Neon
   const [userProgress, setUserProgress] = useState<PracticeProgress>({});
+  const [progressLoading, setProgressLoading] = useState(false);
+  const [progressLoadError, setProgressLoadError] = useState(false);
+  const [progressReload, setProgressReload] = useState(0);
   
   // Track user code edits per question per language
   const [userCodes, setUserCodes] = useState(() => loadCodeDrafts(storageKey));
@@ -183,15 +185,28 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
 
   // Load user's Top 100 progress from Neon
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setProgressLoading(false);
+      setProgressLoadError(false);
+      return;
+    }
     const controller = new AbortController();
+    setProgressLoading(true);
+    setProgressLoadError(false);
     fetch('/api/analytics/top100-progress', {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
     })
-      .then(response => response.ok ? response.json() : null)
+      .then(async response => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.json();
+      })
       .then((data: { progress?: PracticeProgress } | null) => {
-        if (!data?.progress || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        setProgressLoadError(false);
+        if (!data?.progress) return;
         setUserProgress(current => {
           const merged = { ...data.progress };
           for (const [id, progress] of Object.entries(current)) {
@@ -200,9 +215,18 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
           return merged;
         });
       })
-      .catch(() => { /* Keep progress from runs in this workspace. */ });
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setProgressLoadError(true);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setProgressLoading(false);
+        }
+      });
     return () => controller.abort();
-  }, [token]);
+  }, [token, progressReload]);
 
   // Reset states when selected question changes
   useEffect(() => {
@@ -244,7 +268,7 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
     });
   };
 
-  // Trigger compiler runner
+  // Trigger server-verified example runner
   const handleRunCode = async () => {
     setRunningCode(true);
     setExampleRun(null);
@@ -254,71 +278,106 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
     const showResult = (result: Partial<ExampleRun>) => setExampleRun({ questionId, language: selectedLang, result });
 
     try {
+      const currentToken = getAuthToken();
+      if (token && currentToken === token) {
+        const runResp = await fetch('/api/code/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            problemId: String(questionId),
+            language: selectedLang,
+            code: currentCode,
+          }),
+        });
+        if (runResp.status === 401) {
+          toast({
+            title: 'Session expired',
+            description: 'Sign in again and rerun the examples to save this attempt.',
+            variant: 'destructive',
+          });
+          return;
+        }
+        const runBody = await runResp.json().catch(() => null);
+        if (!runResp.ok || !runBody || runBody.providerError) {
+          const msg = runBody?.detail || runBody?.error || 'Compiler unavailable. Retry shortly.';
+          showResult({ providerError: true, error: msg });
+          toast({ title: 'Compiler unavailable', description: msg, variant: 'destructive' });
+          return;
+        }
+
+        const passed = Number(runBody.passed_cases ?? (Array.isArray(runBody.results) ? runBody.results.filter((r: any) => r.passed).length : 0));
+        const total = Number(runBody.total_cases ?? (Array.isArray(runBody.results) ? runBody.results.length : selectedQuestion.examples.length));
+        const allPassed = Boolean(runBody.passed);
+        showResult({
+          status: runBody.status,
+          passed: allPassed,
+          passed_cases: passed,
+          total_cases: total,
+          results: runBody.results ?? [],
+          runtime: runBody.runtime ?? 'N/A',
+        } as Partial<ExampleRun>);
+
+        if (!runBody.execution_attempt_id) {
+          toast({
+            title: 'Practice result not recorded',
+            description: 'Server verification receipt missing. Please sign in and retry.',
+            variant: 'destructive',
+          });
+          return;
+        }
+
+        const saveResp = await fetch('/api/analytics/top100-progress', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          keepalive: true,
+          body: JSON.stringify({
+            problem_id: String(questionId),
+            problem_title: selectedQuestion.title,
+            difficulty: selectedQuestion.difficulty,
+            language: selectedLang,
+            code: currentCode,
+            execution_attempt_id: runBody.execution_attempt_id,
+          }),
+        });
+        if (saveResp.status === 401) {
+          toast({
+            title: 'Session expired',
+            description: 'Sign in again and rerun the examples to save this attempt.',
+            variant: 'destructive',
+          });
+          return;
+        }
+        if (!saveResp.ok) {
+          toast({
+            title: 'Dashboard progress could not be saved',
+            description: 'Rerun the examples to save this attempt to your dashboard.',
+            variant: 'destructive',
+          });
+          return;
+        }
+
+        const status = allPassed ? 'solved' : 'attempted';
+        setUserProgress(prev => ({
+          ...prev,
+          [questionId]: { status: prev[questionId]?.status === 'solved' ? 'solved' : status },
+        }));
+
+        toast({
+          title: allPassed ? 'Practice examples passed' : 'Some examples failed',
+          description: `${passed} / ${total} examples verified on the server.`,
+          variant: allPassed ? 'default' : 'destructive',
+        });
+        return;
+      }
+
+      // Guest preview path (progress is never recorded server-side without sign-in)
       const result = await runAndEvaluate(currentCode, selectedLang, selectedQuestion.examples);
       showResult(result);
       if (result.providerError) {
         toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
         return;
       }
-
-      const total = selectedQuestion.examples.length;
-      const passed = result.passed_cases ?? 0;
-      const allPassed = total > 0 && passed === total;
-      const status = allPassed ? 'solved' : 'attempted';
-      const verdict = allPassed ? 'examples_passed' : 'examples_failed';
-
-      setUserProgress(prev => ({
-        ...prev,
-        [questionId]: { status: prev[questionId]?.status === 'solved' ? 'solved' : status },
-      }));
-
-      try {
-        if (token && getAuthToken() === token) {
-          const response = await fetch('/api/analytics/top100-progress', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            keepalive: true,
-            body: JSON.stringify({
-              problem_id: String(questionId),
-              problem_title: selectedQuestion.title,
-              difficulty: selectedQuestion.difficulty,
-              status,
-              best_verdict: verdict,
-              language: selectedLang,
-              code: currentCode,
-              passed,
-              total,
-            }),
-          });
-          if (response.status === 401) {
-            toast({
-              title: 'Session expired',
-              description: 'Sign in again and rerun the examples to save this attempt.',
-              variant: 'destructive',
-            });
-            return;
-          }
-          if (!response.ok) throw new Error(`Could not save practice progress (${response.status}).`);
-        } else {
-          toast({ title: 'Sign in to save progress', description: 'Rerun the examples after signing in to save this attempt to your dashboard.' });
-          return;
-        }
-      } catch {
-        toast({
-          title: 'Dashboard progress could not be saved',
-          description: 'Rerun the examples to save this attempt to your dashboard.',
-          variant: 'destructive',
-        });
-        return;
-      }
-
-      toast({
-        title: allPassed ? 'Practice completed' : 'Some examples failed',
-        description: result.passed_cases !== undefined
-          ? `${passed} / ${total} examples passed.`
-          : 'Open the execution results for details.',
-        variant: allPassed ? 'default' : 'destructive',
-      });
+      toast({ title: 'Sign in to save progress', description: 'Rerun the examples after signing in to save this attempt to your dashboard.' });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Retry when the compiler is available.';
       showResult({ providerError: true, error: message });
@@ -457,6 +516,23 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
                   </div>
                 </div>
               </div>
+              {progressLoading && (
+                <div role="status" className="px-4 py-2 text-xs text-slate-500 border-b border-slate-100 bg-slate-50">
+                  Loading saved progress…
+                </div>
+              )}
+              {progressLoadError && (
+                <div role="alert" className="px-4 py-2 text-xs bg-amber-50 text-amber-900 border-b border-amber-200 flex items-center justify-between gap-2">
+                  <span>Couldn’t load saved progress.</span>
+                  <button
+                    type="button"
+                    onClick={() => setProgressReload(v => v + 1)}
+                    className="font-semibold underline shrink-0"
+                  >
+                    Retry progress
+                  </button>
+                </div>
+              )}
               
               {/* Scrollable folder-like Categories */}
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar">

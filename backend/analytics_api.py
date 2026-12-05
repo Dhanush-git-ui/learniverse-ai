@@ -76,6 +76,7 @@ class McqAttemptEvent(BaseModel):
     correct_answer:  str = Field("", max_length=2000)
     question_text:   str = Field("", max_length=4000)
     explanation:     str = Field("", max_length=4000)
+    idempotency_key: Optional[str] = Field(None, max_length=120)
 
 class CodeSubmitEvent(BaseModel):
     problem_id:    str  = Field(..., max_length=200)
@@ -89,6 +90,9 @@ class CodeSubmitEvent(BaseModel):
     total:         int  = Field(0, ge=0)
     runtime_ms:    int  = Field(0, ge=0)
     memory_kb:     int  = Field(0, ge=0)
+    execution_attempt_id: Optional[str] = Field(None, max_length=100)
+    self_reported: bool = False
+    idempotency_key: Optional[str] = Field(None, max_length=120)
 
 class Top100Event(BaseModel):
     problem_id:    str = Field(..., max_length=200)
@@ -100,6 +104,9 @@ class Top100Event(BaseModel):
     code:          Optional[str] = Field(None, max_length=20000)
     passed:        int = Field(0, ge=0)
     total:         int = Field(0, ge=0)
+    execution_attempt_id: Optional[str] = Field(None, max_length=100)
+    self_reported: bool = False
+    idempotency_key: Optional[str] = Field(None, max_length=120)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -137,67 +144,202 @@ def post_chat_message(request: Request, body: ChatMessageEvent):
 
 @analytics_router.post("/mcq-attempt", status_code=201)
 def post_mcq_attempt(request: Request, body: McqAttemptEvent):
+    from execution_receipts import claim_idempotency_key, release_idempotency_key
+    from analytics_service import log_mcq_attempt
+
     payload = _require_student(request)
+    principal_id = payload.get("sub", "")
     user_id = _analytics_record_key(payload)
+    if not user_id or not principal_id:
+        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user from token.")
+    if body.idempotency_key and not claim_idempotency_key(
+        key=body.idempotency_key, principal_id=principal_id, endpoint="mcq-attempt"
+    ):
+        return {"status": "ok", "deduplicated": True}
+
     _ensure_user(payload)
-    try:
-        from analytics_service import log_mcq_attempt
-        log_mcq_attempt(user_id, body.topic_slug, body.question_id,
-                        body.selected_idx, body.correct_idx, body.is_correct,
-                        body.time_taken_s, body.hint_used,
-                        body.selected_answer, body.correct_answer,
-                        body.question_text, body.explanation)
-    except Exception as e:
-        logger.warning("[analytics/mcq-attempt] %s", e)
+    saved = log_mcq_attempt(
+        user_id, body.topic_slug, body.question_id,
+        body.selected_idx, body.correct_idx, body.is_correct,
+        body.time_taken_s, body.hint_used,
+        body.selected_answer, body.correct_answer,
+        body.question_text, body.explanation,
+    )
+    if not saved:
+        if body.idempotency_key:
+            release_idempotency_key(key=body.idempotency_key, principal_id=principal_id, endpoint="mcq-attempt")
+        raise HTTPException(
+            status_code=503,
+            detail="Could not save MCQ attempt. Please try again.",
+            headers={"Retry-After": "2"},
+        )
     return {"status": "ok"}
 
 
 @analytics_router.post("/code-submit", status_code=201)
 def post_code_submit(request: Request, body: CodeSubmitEvent):
+    from analytics_service import log_coding_submission
+    from execution_receipts import consume_execution_attempt, release_consumed_attempt
+
     payload = _require_student(request)
+    principal_id = payload.get("sub", "")
     user_id = _analytics_record_key(payload)
+    if not user_id or not principal_id:
+        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user from token.")
+
+    if body.execution_attempt_id:
+        receipt = consume_execution_attempt(
+            attempt_id=body.execution_attempt_id,
+            principal_id=principal_id,
+            problem_id=body.problem_id,
+            consumed_for="code_submit",
+        )
+        server_language = receipt["language"]
+        server_action = "submit" if receipt["verification_scope"] == "verified_submit" else "run"
+        server_verdict = receipt["verdict"]
+        server_passed = receipt["passed"]
+        server_total = receipt["total"]
+        server_runtime_ms = receipt["runtime_ms"]
+        server_memory_kb = receipt["memory_kb"]
+        verification_scope = receipt["verification_scope"]
+        executed_at = receipt["executed_at"]
+    else:
+        if not (body.self_reported and body.passed == 0 and body.verdict in ("self_reported", "attempted")):
+            raise HTTPException(
+                status_code=400,
+                detail="Forged or unverified coding verdicts are rejected; submit code through the server runner.",
+            )
+        server_language = body.language
+        server_action = "run"
+        server_verdict = "self_reported"
+        server_passed = 0
+        server_total = 0
+        server_runtime_ms = 0
+        server_memory_kb = 0
+        verification_scope = "self_reported"
+        executed_at = None
+
     _ensure_user(payload)
-    try:
-        from analytics_service import log_coding_submission
-        log_coding_submission(user_id, body.problem_id, body.problem_title,
-                              body.topic_slug, body.language, body.code,
-                              body.action, body.verdict,
-                              body.passed, body.total, body.runtime_ms, body.memory_kb)
-    except Exception as e:
-        logger.warning("[analytics/code-submit] %s", e)
-    return {"status": "ok"}
+    saved = log_coding_submission(
+        user_id, body.problem_id, body.problem_title,
+        body.topic_slug, server_language, body.code,
+        server_action, server_verdict,
+        server_passed, server_total, server_runtime_ms, server_memory_kb,
+    )
+    if not saved:
+        if body.execution_attempt_id:
+            release_consumed_attempt(body.execution_attempt_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Could not persist coding submission. Please try again.",
+            headers={"Retry-After": "2"},
+        )
+    return {
+        "status": "ok",
+        "verdict": server_verdict,
+        "passed": server_passed,
+        "total": server_total,
+        "verification_scope": verification_scope,
+        "executed_at": executed_at,
+    }
 
 
 @analytics_router.post("/top100-progress", status_code=201)
 def post_top100_progress(request: Request, body: Top100Event):
-    payload = _require_student(request)
-    user_id = _analytics_record_key(payload)
-    if not user_id:
-        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
-    _ensure_user(payload)
     from analytics_service import upsert_top100_progress
-    if not upsert_top100_progress(user_id, body.problem_id, body.problem_title,
-                                 body.difficulty, body.status, body.best_verdict,
-                                 code=body.code, language=body.language, passed=body.passed, total=body.total):
-        raise HTTPException(status_code=503, detail="Could not save practice progress. Please try again.")
-    return {"status": "ok"}
+    from execution_receipts import consume_execution_attempt, release_consumed_attempt
+
+    payload = _require_student(request)
+    principal_id = payload.get("sub", "")
+    user_id = _analytics_record_key(payload)
+    if not user_id or not principal_id:
+        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
+
+    if body.execution_attempt_id:
+        receipt = consume_execution_attempt(
+            attempt_id=body.execution_attempt_id,
+            principal_id=principal_id,
+            problem_id=body.problem_id,
+            consumed_for="top100_progress",
+        )
+        server_language = receipt["language"]
+        server_passed = receipt["passed"]
+        server_total = receipt["total"]
+        if receipt["verification_scope"] == "verified_submit" and receipt["verdict"] == "Accepted":
+            server_status = "solved"
+            server_verdict = "accepted"
+        elif receipt["verdict"] == "examples_passed":
+            server_status = "solved"
+            server_verdict = "examples_passed"
+        else:
+            server_status = "attempted"
+            server_verdict = receipt["verdict"]
+    else:
+        if not (
+            body.self_reported
+            and body.status == "attempted"
+            and body.best_verdict in ("", "self_reported", "attempted")
+            and body.passed == 0
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Forged or unverified completion rejected; execute against the server runner first.",
+            )
+        server_language = body.language
+        server_passed = 0
+        server_total = 0
+        server_status = "attempted"
+        server_verdict = "self_reported"
+
+    _ensure_user(payload)
+    if not upsert_top100_progress(
+        user_id,
+        body.problem_id,
+        body.problem_title,
+        body.difficulty,
+        server_status,
+        server_verdict,
+        code=body.code,
+        language=server_language,
+        passed=server_passed,
+        total=server_total,
+    ):
+        if body.execution_attempt_id:
+            release_consumed_attempt(body.execution_attempt_id)
+        raise HTTPException(
+            status_code=503,
+            detail="Could not save practice progress. Please try again.",
+            headers={"Retry-After": "2"},
+        )
+    return {"status": "ok", "best_verdict": server_verdict, "progress_status": server_status}
 
 
 @analytics_router.get("/top100-progress")
 def get_top100_progress(request: Request):
+    from analytics_service import AnalyticsUnavailableError, get_top100_progress_for_user
+
     payload = _require_student(request)
     user_id = _analytics_record_key(payload)
     if not user_id:
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     try:
-        from analytics_service import get_top100_progress_for_user
         roll_number = str(payload.get("student_record_key") or "").strip().upper()
         progress = get_top100_progress_for_user(user_id, roll_number)
         return {"status": "ok", "progress": progress}
-    except Exception as e:
+    except AnalyticsUnavailableError as e:
         logger.warning("[analytics/top100-progress GET] %s", e)
-        return {"status": "ok", "progress": {}}
-
+        raise HTTPException(
+            status_code=503,
+            detail="Practice progress could not be loaded. Please retry.",
+            headers={"Retry-After": "2"},
+        ) from e
+    except Exception as e:
+        logger.error("[analytics/top100-progress GET] %s", type(e).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Practice progress could not be loaded. Please retry.",
+            headers={"Retry-After": "2"},
+        ) from e
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -205,19 +347,31 @@ def get_top100_progress(request: Request):
 # ──────────────────────────────────────────────────────────────────────────────
 @analytics_router.get("/dashboard")
 def get_dashboard(request: Request):
+    from analytics_service import AnalyticsUnavailableError, get_dashboard_summary
+
     payload = _require_student(request)
     user_id = _analytics_record_key(payload)
     if not user_id:
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     _ensure_user(payload)
     try:
-        from analytics_service import get_dashboard_summary
         data = get_dashboard_summary(user_id, include_submission_code=True,
                                      restrict_to_student_record=payload.get("role") == "student")
         return {"status": "ok", "data": data}
-    except Exception as e:
+    except AnalyticsUnavailableError as e:
         logger.error("[analytics/dashboard] %s", e)
-        return {"status": "ok", "data": {}}
+        raise HTTPException(
+            status_code=503,
+            detail="Learning analytics could not be loaded. Please retry.",
+            headers={"Retry-After": "2"},
+        ) from e
+    except Exception as e:
+        logger.error("[analytics/dashboard] %s", type(e).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Learning analytics could not be loaded. Please retry.",
+            headers={"Retry-After": "2"},
+        ) from e
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -285,7 +439,7 @@ def admin_student_detail(request: Request, roll: str):
         from psycopg2.extras import RealDictCursor
         conn = get_db_conn()
         if not conn:
-            return {"status": "ok", "data": None}
+            raise RuntimeError("Student analytics database is unavailable")
         try:
             cur = conn.cursor(cursor_factory=RealDictCursor)
 

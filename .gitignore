@@ -70,6 +70,7 @@ backend/data/*.json
 !backend/data/admin_company_practice_batch_001.json
 !backend/data/admin_generated_batch_001.json
 !backend/data/admin_coding_question_bank.json
+!backend/data/top100_catalog.json
 
 # Local virtualenvs and build artifacts
 backend/scraper/venv/

@@ -41,6 +41,7 @@ export type RecentTopic = {
 };
 
 export type DashboardAnalytics = {
+  empty?: boolean;
   placement?: Placement | null;
   topics_viewed?: number;
   streak_days?: number;
@@ -49,9 +50,13 @@ export type DashboardAnalytics = {
   mcq_attempts?: number;
   mcq_by_topic?: TopicPerformance[];
   coding_solved?: number;
+  verified_coding_solved?: number;
   top100_solved?: number;
   top100_summary?: {
     solved_total: number;
+    verified_solved_total?: number;
+    practice_examples_passed_total?: number;
+    self_reported_total?: number;
     attempted_total: number;
     easy_solved: number;
     medium_solved: number;

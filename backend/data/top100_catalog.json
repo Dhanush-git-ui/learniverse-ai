@@ -1,0 +1,2570 @@
+[
+  {
+    "id": "1",
+    "title": "Positive or Negative Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 5",
+        "output": "\"Positive\""
+      },
+      {
+        "input": "n = -3",
+        "output": "\"Negative\""
+      },
+      {
+        "input": "n = 0",
+        "output": "\"Zero\""
+      }
+    ]
+  },
+  {
+    "id": "2",
+    "title": "Even or Odd Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 4",
+        "output": "\"Even\""
+      },
+      {
+        "input": "n = 9",
+        "output": "\"Odd\""
+      }
+    ]
+  },
+  {
+    "id": "3",
+    "title": "Sum of First N Natural Numbers",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 5",
+        "output": "15"
+      },
+      {
+        "input": "n = 10",
+        "output": "55"
+      }
+    ]
+  },
+  {
+    "id": "4",
+    "title": "Sum of N Natural Numbers",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 6",
+        "output": "21"
+      },
+      {
+        "input": "n = 3",
+        "output": "6"
+      }
+    ]
+  },
+  {
+    "id": "5",
+    "title": "Sum of Numbers in a Given Range",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "start = 2, end = 5",
+        "output": "14"
+      },
+      {
+        "input": "start = 5, end = 10",
+        "output": "45"
+      }
+    ]
+  },
+  {
+    "id": "6",
+    "title": "Greatest of Two Numbers",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "a = 12, b = 25",
+        "output": "25"
+      },
+      {
+        "input": "a = 40, b = 15",
+        "output": "40"
+      }
+    ]
+  },
+  {
+    "id": "7",
+    "title": "Greatest of Three Numbers",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "a = 10, b = 20, c = 30",
+        "output": "30"
+      },
+      {
+        "input": "a = 50, b = 10, c = 20",
+        "output": "50"
+      }
+    ]
+  },
+  {
+    "id": "8",
+    "title": "Leap Year or Not",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "year = 2020",
+        "output": "true"
+      },
+      {
+        "input": "year = 2021",
+        "output": "false"
+      },
+      {
+        "input": "year = 1900",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "9",
+    "title": "Prime Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 11",
+        "output": "true"
+      },
+      {
+        "input": "n = 4",
+        "output": "false"
+      },
+      {
+        "input": "n = 1",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "10",
+    "title": "Prime Numbers in a Given Range",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "low = 2, high = 10",
+        "output": "[2,3,5,7]"
+      },
+      {
+        "input": "low = 10, high = 20",
+        "output": "[11,13,17,19]"
+      }
+    ]
+  },
+  {
+    "id": "11",
+    "title": "Sum of Digits of a Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 1234",
+        "output": "10"
+      },
+      {
+        "input": "n = 98",
+        "output": "17"
+      }
+    ]
+  },
+  {
+    "id": "12",
+    "title": "Reverse of a Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 1234",
+        "output": "4321"
+      },
+      {
+        "input": "n = 902",
+        "output": "209"
+      }
+    ]
+  },
+  {
+    "id": "13",
+    "title": "Palindrome Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 1221",
+        "output": "true"
+      },
+      {
+        "input": "n = 123",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "14",
+    "title": "Armstrong Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 153",
+        "output": "true"
+      },
+      {
+        "input": "n = 123",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "15",
+    "title": "Armstrong Number in a Given Range",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "low = 10, high = 500",
+        "output": "[153,370,371,407]"
+      },
+      {
+        "input": "low = 1, high = 10",
+        "output": "[1,2,3,4,5,6,7,8,9]"
+      }
+    ]
+  },
+  {
+    "id": "16",
+    "title": "Fibonacci Series Upto Nth Term",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 5",
+        "output": "[0,1,1,2,3]"
+      },
+      {
+        "input": "n = 8",
+        "output": "[0,1,1,2,3,5,8,13]"
+      }
+    ]
+  },
+  {
+    "id": "17",
+    "title": "Find the Nth Term of the Fibonacci Series",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 4",
+        "output": "3"
+      },
+      {
+        "input": "n = 6",
+        "output": "8"
+      }
+    ]
+  },
+  {
+    "id": "18",
+    "title": "Factorial of a Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 5",
+        "output": "120"
+      },
+      {
+        "input": "n = 0",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "19",
+    "title": "Power of a Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "base = 2, exponent = 3",
+        "output": "8"
+      },
+      {
+        "input": "base = 5, exponent = 4",
+        "output": "625"
+      }
+    ]
+  },
+  {
+    "id": "20",
+    "title": "Factor of a Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 10",
+        "output": "[1,2,5,10]"
+      },
+      {
+        "input": "n = 12",
+        "output": "[1,2,3,4,6,12]"
+      }
+    ]
+  },
+  {
+    "id": "21",
+    "title": "Finding Prime Factors of a Number",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 12",
+        "output": "[2,3]"
+      },
+      {
+        "input": "n = 315",
+        "output": "[3,5,7]"
+      }
+    ]
+  },
+  {
+    "id": "22",
+    "title": "Strong Number",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 145",
+        "output": "true"
+      },
+      {
+        "input": "n = 120",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "23",
+    "title": "Perfect Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 6",
+        "output": "true"
+      },
+      {
+        "input": "n = 28",
+        "output": "true"
+      },
+      {
+        "input": "n = 12",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "24",
+    "title": "Perfect Square",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 25",
+        "output": "true"
+      },
+      {
+        "input": "n = 15",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "25",
+    "title": "Automorphic Number",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 76",
+        "output": "true"
+      },
+      {
+        "input": "n = 25",
+        "output": "true"
+      },
+      {
+        "input": "n = 12",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "26",
+    "title": "Harshad Number",
+    "difficulty": "Easy",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 21",
+        "output": "true"
+      },
+      {
+        "input": "n = 15",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "27",
+    "title": "Abundant Number",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "n = 12",
+        "output": "true"
+      },
+      {
+        "input": "n = 15",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "28",
+    "title": "Friendly Pair",
+    "difficulty": "Medium",
+    "category": "Getting Started",
+    "examples": [
+      {
+        "input": "a = 6, b = 28",
+        "output": "true"
+      },
+      {
+        "input": "a = 6, b = 12",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "29",
+    "title": "Highest Common Factor(HCF)",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "a = 36, b = 60",
+        "output": "12"
+      },
+      {
+        "input": "a = 9, b = 27",
+        "output": "9"
+      }
+    ]
+  },
+  {
+    "id": "30",
+    "title": "Lowest Common Multiple (LCM)",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "a = 12, b = 18",
+        "output": "36"
+      },
+      {
+        "input": "a = 5, b = 7",
+        "output": "35"
+      }
+    ]
+  },
+  {
+    "id": "31",
+    "title": "Greatest Common Divisor",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "a = 45, b = 75",
+        "output": "15"
+      },
+      {
+        "input": "a = 8, b = 12",
+        "output": "4"
+      }
+    ]
+  },
+  {
+    "id": "32",
+    "title": "Binary to Decimal Conversion",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "binary = \"1010\"",
+        "output": "10"
+      },
+      {
+        "input": "binary = \"1111\"",
+        "output": "15"
+      }
+    ]
+  },
+  {
+    "id": "33",
+    "title": "Octal to Decimal Conversion",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "octal = \"12\"",
+        "output": "10"
+      },
+      {
+        "input": "octal = \"117\"",
+        "output": "79"
+      }
+    ]
+  },
+  {
+    "id": "34",
+    "title": "Hexadecimal to Decimal Conversion",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "hex_str = \"A\"",
+        "output": "10"
+      },
+      {
+        "input": "hex_str = \"1A\"",
+        "output": "26"
+      }
+    ]
+  },
+  {
+    "id": "35",
+    "title": "Decimal to Binary Conversion",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 10",
+        "output": "\"1010\""
+      },
+      {
+        "input": "n = 15",
+        "output": "\"1111\""
+      }
+    ]
+  },
+  {
+    "id": "36",
+    "title": "Decimal to Octal Conversion",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 10",
+        "output": "\"12\""
+      },
+      {
+        "input": "n = 79",
+        "output": "\"117\""
+      }
+    ]
+  },
+  {
+    "id": "37",
+    "title": "Decimal to Hexadecimal Conversion",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 10",
+        "output": "\"A\""
+      },
+      {
+        "input": "n = 26",
+        "output": "\"1A\""
+      }
+    ]
+  },
+  {
+    "id": "38",
+    "title": "Binary to Octal Conversion",
+    "difficulty": "Medium",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "binary = \"1010\"",
+        "output": "\"12\""
+      },
+      {
+        "input": "binary = \"1111\"",
+        "output": "\"17\""
+      }
+    ]
+  },
+  {
+    "id": "39",
+    "title": "Octal to Binary Conversion",
+    "difficulty": "Medium",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "octal = \"12\"",
+        "output": "\"1010\""
+      },
+      {
+        "input": "octal = \"17\"",
+        "output": "\"1111\""
+      }
+    ]
+  },
+  {
+    "id": "40",
+    "title": "Quadrants in Which a Given Coordinate Lies",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "x = 4, y = 5",
+        "output": "1"
+      },
+      {
+        "input": "x = -3, y = 2",
+        "output": "2"
+      },
+      {
+        "input": "x = -1, y = -1",
+        "output": "3"
+      },
+      {
+        "input": "x = 2, y = -5",
+        "output": "4"
+      }
+    ]
+  },
+  {
+    "id": "41",
+    "title": "Permutations in Which n People Can Occupy r Seats",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 5, r = 3",
+        "output": "60"
+      },
+      {
+        "input": "n = 6, r = 2",
+        "output": "30"
+      }
+    ]
+  },
+  {
+    "id": "42",
+    "title": "Maximum Number of Handshakes",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 4",
+        "output": "6"
+      },
+      {
+        "input": "n = 10",
+        "output": "45"
+      }
+    ]
+  },
+  {
+    "id": "43",
+    "title": "Addition of Two Fractions",
+    "difficulty": "Medium",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "num1 = 1, den1 = 3, num2 = 1, den2 = 2",
+        "output": "\"5/6\""
+      },
+      {
+        "input": "num1 = 2, den1 = 4, num2 = 1, den2 = 4",
+        "output": "\"3/4\""
+      }
+    ]
+  },
+  {
+    "id": "44",
+    "title": "Replace All 0’s with 1 in a Given Integer",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 10204",
+        "output": "11214"
+      },
+      {
+        "input": "n = 400",
+        "output": "411"
+      }
+    ]
+  },
+  {
+    "id": "45",
+    "title": "Can a Number Be Expressed as a Sum of Two Prime Numbers",
+    "difficulty": "Medium",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 74",
+        "output": "true"
+      },
+      {
+        "input": "n = 11",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "46",
+    "title": "Count Possible Decoding of a Given Digit Sequence",
+    "difficulty": "Hard",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "seq = \"121\"",
+        "output": "3"
+      },
+      {
+        "input": "seq = \"12\"",
+        "output": "2"
+      }
+    ]
+  },
+  {
+    "id": "47",
+    "title": "Calculate the Area of a Circle",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "r = 5.0",
+        "output": "78.54"
+      },
+      {
+        "input": "r = 3.2",
+        "output": "32.17"
+      }
+    ]
+  },
+  {
+    "id": "48",
+    "title": "Find the Prime Numbers Between 1 to 100",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "",
+        "output": "[2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97]"
+      }
+    ]
+  },
+  {
+    "id": "49",
+    "title": "Calculate the Number of Days in a Given Month of a Year",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "month = 2, year = 2020",
+        "output": "29"
+      },
+      {
+        "input": "month = 2, year = 2021",
+        "output": "28"
+      },
+      {
+        "input": "month = 4, year = 2023",
+        "output": "30"
+      }
+    ]
+  },
+  {
+    "id": "50",
+    "title": "Finding Number of Times x Digit Occurs in an Input",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 120204, x = 2",
+        "output": "2"
+      },
+      {
+        "input": "n = 400, x = 0",
+        "output": "2"
+      }
+    ]
+  },
+  {
+    "id": "51",
+    "title": "Finding Number of Integers Which Has Exactly x Divisors",
+    "difficulty": "Hard",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "low = 1, high = 10, x = 3",
+        "output": "2"
+      },
+      {
+        "input": "low = 1, high = 100, x = 2",
+        "output": "25"
+      }
+    ]
+  },
+  {
+    "id": "52",
+    "title": "Finding Roots of a Quadratic Equation",
+    "difficulty": "Medium",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "a = 1.0, b = -5.0, c = 6.0",
+        "output": "\"2.00,3.00\""
+      },
+      {
+        "input": "a = 1.0, b = 2.0, c = 1.0",
+        "output": "\"-1.00,-1.00\""
+      }
+    ]
+  },
+  {
+    "id": "53",
+    "title": "Number of Digits in an Integer",
+    "difficulty": "Easy",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 12345",
+        "output": "5"
+      },
+      {
+        "input": "n = 0",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "54",
+    "title": "Convert Number to Words",
+    "difficulty": "Medium",
+    "category": "Working with Numbers",
+    "examples": [
+      {
+        "input": "n = 123",
+        "output": "\"One Hundred Twenty Three\""
+      },
+      {
+        "input": "n = 0",
+        "output": "\"Zero\""
+      }
+    ]
+  },
+  {
+    "id": "55",
+    "title": "Power of a Number using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "base = 2, exp = 5",
+        "output": "32"
+      },
+      {
+        "input": "base = 3, exp = 4",
+        "output": "81"
+      }
+    ]
+  },
+  {
+    "id": "56",
+    "title": "Prime Number using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 11",
+        "output": "true"
+      },
+      {
+        "input": "n = 15",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "57",
+    "title": "Largest Element in an Array using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "nums = [1, 5, 3, 9, 2]",
+        "output": "9"
+      },
+      {
+        "input": "nums = [-10, -5, -20]",
+        "output": "-5"
+      }
+    ]
+  },
+  {
+    "id": "58",
+    "title": "Smallest Element in an Array using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "nums = [4, 2, 8, 1, 6]",
+        "output": "1"
+      },
+      {
+        "input": "nums = [10, 20, 30]",
+        "output": "10"
+      }
+    ]
+  },
+  {
+    "id": "59",
+    "title": "Reversing a Number using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 1234",
+        "output": "4321"
+      },
+      {
+        "input": "n = 987",
+        "output": "789"
+      }
+    ]
+  },
+  {
+    "id": "60",
+    "title": "HCF of Two Numbers using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "a = 24, b = 36",
+        "output": "12"
+      },
+      {
+        "input": "a = 17, b = 19",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "61",
+    "title": "LCM of Two Numbers using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "a = 4, b = 6",
+        "output": "12"
+      },
+      {
+        "input": "a = 5, b = 7",
+        "output": "35"
+      }
+    ]
+  },
+  {
+    "id": "62",
+    "title": "Length of a String using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "s = \"PrepInsta\"",
+        "output": "9"
+      },
+      {
+        "input": "s = \"\"",
+        "output": "0"
+      }
+    ]
+  },
+  {
+    "id": "63",
+    "title": "Print All Permutations of a String",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "s = \"ABC\"",
+        "output": "[\"ABC\", \"ACB\", \"BAC\", \"BCA\", \"CAB\", \"CBA\"]"
+      }
+    ]
+  },
+  {
+    "id": "64",
+    "title": "F(N)th Term of Sequence",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "127",
+        "explanation": "1 + (2*3) + (4*5*6) = 1 + 6 + 120 = 127"
+      },
+      {
+        "input": "n = 1",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "65",
+    "title": "Subset Sums of all Subsets",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "arr = [2, 3]",
+        "output": "[0, 2, 3, 5]"
+      },
+      {
+        "input": "arr = [1, 2, 1]",
+        "output": "[0, 1, 1, 2, 2, 3, 3, 4]"
+      }
+    ]
+  },
+  {
+    "id": "66",
+    "title": "Last Non-Zero Digit in Factorial",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 5",
+        "output": "2",
+        "explanation": "5! = 120, last non-zero digit is 2"
+      },
+      {
+        "input": "n = 12",
+        "output": "6"
+      }
+    ]
+  },
+  {
+    "id": "67",
+    "title": "Nth Row of Pascal's Triangle",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 4",
+        "output": "[1, 4, 6, 4, 1]"
+      },
+      {
+        "input": "n = 0",
+        "output": "[1]"
+      }
+    ]
+  },
+  {
+    "id": "68",
+    "title": "Generate All Combinations of Balanced Parentheses",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "[\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"]"
+      }
+    ]
+  },
+  {
+    "id": "69",
+    "title": "Factorial of a Number using Recursion",
+    "difficulty": "Easy",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 5",
+        "output": "120"
+      },
+      {
+        "input": "n = 0",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "70",
+    "title": "Palindromic Partitions of a String",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "s = \"aab\"",
+        "output": "[[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]]"
+      }
+    ]
+  },
+  {
+    "id": "71",
+    "title": "N-bit Binary Numbers Having More 1s than 0s",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "[\"111\", \"110\", \"101\"]"
+      },
+      {
+        "input": "n = 2",
+        "output": "[\"11\", \"10\"]"
+      }
+    ]
+  },
+  {
+    "id": "72",
+    "title": "Find All Subsets (Power Set)",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3]",
+        "output": "[[], [1], [2], [1, 2], [3], [1, 3], [2, 3], [1, 2, 3]]"
+      }
+    ]
+  },
+  {
+    "id": "73",
+    "title": "Remove All Adjacent Duplicate Characters Recursively",
+    "difficulty": "Medium",
+    "category": "Recursion",
+    "examples": [
+      {
+        "input": "s = \"abbaca\"",
+        "output": "\"ca\""
+      },
+      {
+        "input": "s = \"azxxzy\"",
+        "output": "\"ay\""
+      }
+    ]
+  },
+  {
+    "id": "74",
+    "title": "Find Largest Element in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [20, 10, 20, 4, 100]",
+        "output": "100"
+      },
+      {
+        "input": "nums = [-5, -2, -9]",
+        "output": "-2"
+      }
+    ]
+  },
+  {
+    "id": "75",
+    "title": "Find Smallest Element in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [20, 10, 20, 4, 100]",
+        "output": "4"
+      },
+      {
+        "input": "nums = [15, 8, 23]",
+        "output": "8"
+      }
+    ]
+  },
+  {
+    "id": "76",
+    "title": "Find the Smallest and Largest Element in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [5, 2, 9, 1, 7]",
+        "output": "[1, 9]"
+      },
+      {
+        "input": "nums = [42]",
+        "output": "[42, 42]"
+      }
+    ]
+  },
+  {
+    "id": "77",
+    "title": "Find Second Smallest Element in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [12, 13, 1, 10, 34, 1]",
+        "output": "10"
+      },
+      {
+        "input": "nums = [5, 2, 8, 2, 9]",
+        "output": "5"
+      }
+    ]
+  },
+  {
+    "id": "78",
+    "title": "Calculate the Sum of Elements in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5]",
+        "output": "15"
+      },
+      {
+        "input": "nums = [-10, 20, -5]",
+        "output": "5"
+      }
+    ]
+  },
+  {
+    "id": "79",
+    "title": "Reverse an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5]",
+        "output": "[5, 4, 3, 2, 1]"
+      },
+      {
+        "input": "nums = [10, 20]",
+        "output": "[20, 10]"
+      }
+    ]
+  },
+  {
+    "id": "80",
+    "title": "Sort First Half Ascending and Second Half Descending",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [5, 2, 4, 7, 9, 3, 1, 6, 8]",
+        "output": "[1, 2, 3, 4, 9, 8, 7, 6, 5]"
+      },
+      {
+        "input": "nums = [1, 2, 3, 4]",
+        "output": "[1, 2, 4, 3]"
+      }
+    ]
+  },
+  {
+    "id": "81",
+    "title": "Sort the Elements of an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [4, 2, 7, 1, 3]",
+        "output": "[1, 2, 3, 4, 7]"
+      },
+      {
+        "input": "nums = [10, -1, 5]",
+        "output": "[-1, 5, 10]"
+      }
+    ]
+  },
+  {
+    "id": "82",
+    "title": "Finding the Frequency of Elements in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [10, 20, 20, 10, 10, 20, 5, 20]",
+        "output": "[[5, 1], [10, 3], [20, 4]]"
+      }
+    ]
+  },
+  {
+    "id": "83",
+    "title": "Sorting Elements of an Array by Frequency",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [2, 5, 2, 8, 5, 6, 8, 8]",
+        "output": "[8, 8, 8, 2, 2, 5, 5, 6]"
+      }
+    ]
+  },
+  {
+    "id": "84",
+    "title": "Finding the Longest Palindrome in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [121, 2322, 54545, 9999]",
+        "output": "54545"
+      },
+      {
+        "input": "nums = [12, 34, 56]",
+        "output": "-1"
+      }
+    ]
+  },
+  {
+    "id": "85",
+    "title": "Counting Distinct Elements in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [10, 20, 20, 10, 30, 40, 10]",
+        "output": "4"
+      },
+      {
+        "input": "nums = [1, 1, 1]",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "86",
+    "title": "Finding Repeating Elements in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [4, 2, 4, 5, 2, 3, 1]",
+        "output": "[2, 4]"
+      },
+      {
+        "input": "nums = [1, 2, 3]",
+        "output": "[]"
+      }
+    ]
+  },
+  {
+    "id": "87",
+    "title": "Finding Non Repeating Elements in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, -1, 1, 3, 2]",
+        "output": "[-1, 3]"
+      }
+    ]
+  },
+  {
+    "id": "88",
+    "title": "Removing Duplicate Elements from an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [10, 20, 20, 30, 40, 40, 40, 50]",
+        "output": "[10, 20, 30, 40, 50]"
+      }
+    ]
+  },
+  {
+    "id": "89",
+    "title": "Minimum Scalar Product of Two Vectors",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "a = [1, 2, 6, 3, 7], b = [10, 7, 45, 3, 7]",
+        "output": "149"
+      }
+    ]
+  },
+  {
+    "id": "90",
+    "title": "Maximum Scalar Product of Two Vectors",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "a = [1, 2, 6, 3, 7], b = [10, 7, 45, 3, 7]",
+        "output": "395"
+      }
+    ]
+  },
+  {
+    "id": "91",
+    "title": "Count Even and Odd Elements in an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5, 6]",
+        "output": "[3, 3]"
+      },
+      {
+        "input": "nums = [2, 4, 6]",
+        "output": "[3, 0]"
+      }
+    ]
+  },
+  {
+    "id": "92",
+    "title": "Find All Symmetric Pairs in an Array",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "pairs = [[11, 20], [30, 40], [5, 10], [40, 30], [10, 5]]",
+        "output": "[[5, 10], [30, 40]]"
+      }
+    ]
+  },
+  {
+    "id": "93",
+    "title": "Maximum Product Subarray",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [2, 3, -2, 4]",
+        "output": "6"
+      },
+      {
+        "input": "nums = [-2, 0, -1]",
+        "output": "0"
+      }
+    ]
+  },
+  {
+    "id": "94",
+    "title": "Determine if Two Arrays are Disjoint",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "a = [12, 34, 11, 9, 3], b = [7, 2, 1, 5]",
+        "output": "true"
+      },
+      {
+        "input": "a = [12, 34, 11, 9, 3], b = [2, 1, 3, 5]",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "95",
+    "title": "Determine Array is a Subset of Another Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "arr = [11, 1, 13, 21, 3, 7], sub = [11, 3, 7, 1]",
+        "output": "true"
+      },
+      {
+        "input": "arr = [10, 5, 2, 23, 19], sub = [19, 5, 3]",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "96",
+    "title": "Determine Can All Numbers of an Array Be Made Equal",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [50, 75, 150]",
+        "output": "true"
+      },
+      {
+        "input": "nums = [10, 14]",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "97",
+    "title": "Minimum Sum of Absolute Difference of Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [2, 4, 5, 3]",
+        "output": "4"
+      },
+      {
+        "input": "nums = [1, 2, 3]",
+        "output": "2"
+      }
+    ]
+  },
+  {
+    "id": "98",
+    "title": "Sort an Array According to Order Defined by Another Array",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "a = [2, 1, 2, 5, 7, 1, 9, 3, 6, 8, 8], b = [2, 1, 8, 3]",
+        "output": "[2, 2, 1, 1, 8, 8, 3, 5, 6, 7, 9]"
+      }
+    ]
+  },
+  {
+    "id": "99",
+    "title": "Replace Each Element of Array by its Rank",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [100, 2, 70, 2]",
+        "output": "[3, 1, 2, 1]"
+      },
+      {
+        "input": "nums = [40, 10, 20, 30]",
+        "output": "[4, 1, 2, 3]"
+      }
+    ]
+  },
+  {
+    "id": "100",
+    "title": "Finding Equilibrium Index of an Array",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [-7, 1, 5, 2, -4, 3, 0]",
+        "output": "3",
+        "explanation": "nums[0]+nums[1]+nums[2] = -1, nums[4]+nums[5]+nums[6] = -1"
+      },
+      {
+        "input": "nums = [1, 2, 3]",
+        "output": "-1"
+      }
+    ]
+  },
+  {
+    "id": "101",
+    "title": "Rotation of Elements of Array Left and Right",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5], k = 2",
+        "output": "[3, 4, 5, 1, 2]"
+      }
+    ]
+  },
+  {
+    "id": "102",
+    "title": "Block Swap Algorithm for Array Rotation",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5, 6, 7], d = 2",
+        "output": "[3, 4, 5, 6, 7, 1, 2]"
+      }
+    ]
+  },
+  {
+    "id": "103",
+    "title": "Juggling Algorithm for Array Rotation",
+    "difficulty": "Medium",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5, 6], k = 2",
+        "output": "[3, 4, 5, 6, 1, 2]"
+      }
+    ]
+  },
+  {
+    "id": "104",
+    "title": "Circular Rotation of an Array by K Positions",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "nums = [1, 2, 3, 4, 5], k = 2",
+        "output": "[4, 5, 1, 2, 3]"
+      }
+    ]
+  },
+  {
+    "id": "105",
+    "title": "Balanced Parenthesis Problem",
+    "difficulty": "Easy",
+    "category": "Arrays",
+    "examples": [
+      {
+        "input": "s = \"{[()]}\"",
+        "output": "true"
+      },
+      {
+        "input": "s = \"{[(])}\"",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "106",
+    "title": "Check whether a Character is a Vowel or Consonant",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "ch = \"a\"",
+        "output": "\"Vowel\""
+      },
+      {
+        "input": "ch = \"z\"",
+        "output": "\"Consonant\""
+      }
+    ]
+  },
+  {
+    "id": "107",
+    "title": "Check whether a Character is an Alphabet or Not",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "ch = \"A\"",
+        "output": "true"
+      },
+      {
+        "input": "ch = \"9\"",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "108",
+    "title": "Find the ASCII Value of a Character",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "ch = \"A\"",
+        "output": "65"
+      },
+      {
+        "input": "ch = \"a\"",
+        "output": "97"
+      }
+    ]
+  },
+  {
+    "id": "109",
+    "title": "Length of String Without Using strlen",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"Hello World\"",
+        "output": "11"
+      },
+      {
+        "input": "s = \"\"",
+        "output": "0"
+      }
+    ]
+  },
+  {
+    "id": "110",
+    "title": "Toggle Each Character in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"Hello World\"",
+        "output": "\"hELLO wORLD\""
+      },
+      {
+        "input": "s = \"PrepInsta\"",
+        "output": "\"pREPiNSTA\""
+      }
+    ]
+  },
+  {
+    "id": "111",
+    "title": "Count the Number of Vowels in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"prepinsta\"",
+        "output": "3"
+      },
+      {
+        "input": "s = \"rhythm\"",
+        "output": "0"
+      }
+    ]
+  },
+  {
+    "id": "112",
+    "title": "Remove Vowels from a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"prepinsta\"",
+        "output": "\"prpnst\""
+      },
+      {
+        "input": "s = \"apple\"",
+        "output": "\"ppl\""
+      }
+    ]
+  },
+  {
+    "id": "113",
+    "title": "Check if String is Palindrome",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"racecar\"",
+        "output": "true"
+      },
+      {
+        "input": "s = \"hello\"",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "114",
+    "title": "Reverse a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"PrepInsta\"",
+        "output": "\"atsnIperP\""
+      },
+      {
+        "input": "s = \"12345\"",
+        "output": "\"54321\""
+      }
+    ]
+  },
+  {
+    "id": "115",
+    "title": "Remove All Characters Except Alphabets",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"take12% *&u ^$#forward\"",
+        "output": "\"takeuforward\""
+      },
+      {
+        "input": "s = \"1a2b3c!\"",
+        "output": "\"abc\""
+      }
+    ]
+  },
+  {
+    "id": "116",
+    "title": "Remove Spaces from a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"P r e p I n s t a\"",
+        "output": "\"PrepInsta\""
+      },
+      {
+        "input": "s = \"  hello  world \"",
+        "output": "\"helloworld\""
+      }
+    ]
+  },
+  {
+    "id": "117",
+    "title": "Remove Brackets from an Algebraic Expression",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"(a-[b+c]*d)\"",
+        "output": "\"a-b+c*d\""
+      },
+      {
+        "input": "s = \"(a+b)=c\"",
+        "output": "\"a+b=c\""
+      }
+    ]
+  },
+  {
+    "id": "118",
+    "title": "Sum of Numbers in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"12abc20yz68\"",
+        "output": "100",
+        "explanation": "12 + 20 + 68 = 100"
+      },
+      {
+        "input": "s = \"a1b2c3\"",
+        "output": "6"
+      }
+    ]
+  },
+  {
+    "id": "119",
+    "title": "Capitalize First and Last Character of Each Word",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"prep insta is best\"",
+        "output": "\"PreP InstA IS BesT\""
+      }
+    ]
+  },
+  {
+    "id": "120",
+    "title": "Calculate Frequency of Characters in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"takeuforward\"",
+        "output": "[[\"t\", 1], [\"a\", 2], [\"k\", 1], [\"e\", 1], [\"u\", 1], [\"f\", 1], [\"o\", 1], [\"r\", 2], [\"w\", 1], [\"d\", 1]]"
+      }
+    ]
+  },
+  {
+    "id": "121",
+    "title": "Find Non-Repeating Characters in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"google\"",
+        "output": "[\"l\", \"e\"]"
+      },
+      {
+        "input": "s = \"prepinsta\"",
+        "output": "[\"e\", \"i\", \"n\", \"s\", \"t\", \"a\"]"
+      }
+    ]
+  },
+  {
+    "id": "122",
+    "title": "Check if Two Strings are Anagrams",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s1 = \"listen\", s2 = \"silent\"",
+        "output": "true"
+      },
+      {
+        "input": "s1 = \"hello\", s2 = \"world\"",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "123",
+    "title": "Replace Substring in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"hello world\", old_sub = \"world\", new_sub = \"there\"",
+        "output": "\"hello there\""
+      }
+    ]
+  },
+  {
+    "id": "124",
+    "title": "Replacing Word with Another Word in a String",
+    "difficulty": "Easy",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"apple banana apple\", old_w = \"apple\", new_w = \"orange\"",
+        "output": "\"orange banana orange\""
+      }
+    ]
+  },
+  {
+    "id": "125",
+    "title": "Count Common Subsequences in Two Strings",
+    "difficulty": "Medium",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s1 = \"ajblqcpks\", s2 = \"apple\"",
+        "output": "3"
+      }
+    ]
+  },
+  {
+    "id": "126",
+    "title": "Wildcard Matching",
+    "difficulty": "Hard",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"aa\", p = \"*\"",
+        "output": "true"
+      },
+      {
+        "input": "s = \"cb\", p = \"?a\"",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "127",
+    "title": "Lexicographical Permutations of a String",
+    "difficulty": "Medium",
+    "category": "Strings",
+    "examples": [
+      {
+        "input": "s = \"ABC\"",
+        "output": "[\"ABC\", \"ACB\", \"BAC\", \"BCA\", \"CAB\", \"CBA\"]"
+      },
+      {
+        "input": "s = \"ABA\"",
+        "output": "[\"AAB\", \"ABA\", \"BAA\"]"
+      }
+    ]
+  },
+  {
+    "id": "128",
+    "title": "Sort Array of 0s, 1s and 2s",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [2,0,2,1,1,0]",
+        "output": "[0,0,1,1,2,2]"
+      }
+    ]
+  },
+  {
+    "id": "129",
+    "title": "Find the Kth Max and Min Element of an Array",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [7,10,4,3,20,15], k = 3",
+        "output": "\"7,15\""
+      }
+    ]
+  },
+  {
+    "id": "130",
+    "title": "Move Negative Elements to One Side of the Array",
+    "difficulty": "Easy",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [-12,11,-13,-5,6,-7,5,-3,-6]",
+        "output": "[-12,-13,-5,-7,-3,-6,11,6,5]"
+      }
+    ]
+  },
+  {
+    "id": "131",
+    "title": "Union and Intersection of Two Sorted Arrays",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "arr1 = [1,3,4,5,7], arr2 = [2,3,5,6]",
+        "output": "\"[1,2,3,4,5,6,7],[3,5]\""
+      }
+    ]
+  },
+  {
+    "id": "132",
+    "title": "Find Largest Sum Contiguous Subarray",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [-2,1,-3,4,-1,2,1,-5,4]",
+        "output": "6"
+      }
+    ]
+  },
+  {
+    "id": "133",
+    "title": "Minimize the Maximum Difference Between Heights",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "arr = [1,15,10], k = 6",
+        "output": "5"
+      }
+    ]
+  },
+  {
+    "id": "134",
+    "title": "Minimum Number of Jumps to Reach the End of an Array",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [2,3,1,1,2,4,2,0,1,1]",
+        "output": "4"
+      }
+    ]
+  },
+  {
+    "id": "135",
+    "title": "Find Duplicate in an Array of N+1 Integers",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,3,4,2,2]",
+        "output": "2"
+      }
+    ]
+  },
+  {
+    "id": "136",
+    "title": "Merge 2 Sorted Arrays Without Using Extra Space",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "arr1 = [1,5,9,10,15,20], arr2 = [2,3,8,13]",
+        "output": "\"[1,2,3,8,9,10],[13,15,15,20]\""
+      }
+    ]
+  },
+  {
+    "id": "137",
+    "title": "Kadane's Algorithm",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [-1,-2,-3,-4]",
+        "output": "-1"
+      }
+    ]
+  },
+  {
+    "id": "138",
+    "title": "Merge Intervals",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "intervals = [[1,3],[2,6],[8,10],[15,18]]",
+        "output": "[[1,6],[8,10],[15,18]]"
+      }
+    ]
+  },
+  {
+    "id": "139",
+    "title": "Count Inversion",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [2,4,1,3,5]",
+        "output": "3"
+      }
+    ]
+  },
+  {
+    "id": "140",
+    "title": "Best Time to Buy and Sell Stock",
+    "difficulty": "Easy",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "prices = [7,1,5,3,6,4]",
+        "output": "5"
+      }
+    ]
+  },
+  {
+    "id": "141",
+    "title": "Find All Pairs on Integer Array Whose Sum is Equal to Given Number",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,5,7,-1,5], target = 6",
+        "output": "3"
+      }
+    ]
+  },
+  {
+    "id": "142",
+    "title": "Find if There is Any Subarray With Sum Equal to 0",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [4,2,-3,1,6]",
+        "output": "true"
+      },
+      {
+        "input": "nums = [1,2,3]",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "143",
+    "title": "Find Factorial of a Large Number",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "n = 20",
+        "output": "\"2432902008176640000\""
+      }
+    ]
+  },
+  {
+    "id": "144",
+    "title": "Find Common Elements in 3 Sorted Arrays",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "arr1 = [1,5,10,20], arr2 = [6,7,20,80], arr3 = [3,4,15,20,30]",
+        "output": "[20]"
+      }
+    ]
+  },
+  {
+    "id": "145",
+    "title": "Rearrange the Array in Alternating Positive and Negative Items",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,2,3,-4,-1,4]",
+        "output": "[1,-4,2,-1,3,4]"
+      }
+    ]
+  },
+  {
+    "id": "146",
+    "title": "Find All Elements That Appear More Than n/k Times",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [3,1,2,2,1,2,3,3], k = 4",
+        "output": "[2,3]"
+      }
+    ]
+  },
+  {
+    "id": "147",
+    "title": "Maximum Profit by Buying and Selling a Share Atmost Twice",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "prices = [10,22,5,75,65,80]",
+        "output": "87"
+      }
+    ]
+  },
+  {
+    "id": "148",
+    "title": "Next Permutation",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,2,3]",
+        "output": "[1,3,2]"
+      },
+      {
+        "input": "nums = [3,2,1]",
+        "output": "[1,2,3]"
+      }
+    ]
+  },
+  {
+    "id": "149",
+    "title": "Find Longest Consecutive Subsequence",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [100,4,200,1,3,2]",
+        "output": "4"
+      }
+    ]
+  },
+  {
+    "id": "150",
+    "title": "Trapping Rain Water Problem",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [0,1,0,2,1,0,1,3,2,1,2,1]",
+        "output": "6"
+      }
+    ]
+  },
+  {
+    "id": "151",
+    "title": "Chocolate Distribution Problem",
+    "difficulty": "Easy",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [7,3,2,4,9,12,56], m = 3",
+        "output": "2"
+      }
+    ]
+  },
+  {
+    "id": "152",
+    "title": "Smallest Subarray With Sum Greater Than a Given Value",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,4,45,6,0,19], x = 51",
+        "output": "3"
+      }
+    ]
+  },
+  {
+    "id": "153",
+    "title": "Three Way Partitioning of an Array Around a Given Value",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,14,5,20,4,2,54,20,87,98,3,1,32], low = 14, high = 20",
+        "output": "[1,5,4,2,3,1,14,20,20,54,87,98,32]"
+      }
+    ]
+  },
+  {
+    "id": "154",
+    "title": "Minimum Operations Required to Make Array Palindrome",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "nums = [1,4,5,1]",
+        "output": "1"
+      }
+    ]
+  },
+  {
+    "id": "155",
+    "title": "Median of 2 Sorted Arrays of Equal Size",
+    "difficulty": "Medium",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "arr1 = [1,12,15,26,38], arr2 = [2,13,17,30,45]",
+        "output": "16.0"
+      }
+    ]
+  },
+  {
+    "id": "156",
+    "title": "Median of 2 Sorted Arrays of Different Size",
+    "difficulty": "Hard",
+    "category": "Advanced Arrays",
+    "examples": [
+      {
+        "input": "arr1 = [900], arr2 = [5,8,10,20]",
+        "output": "10.0"
+      }
+    ]
+  },
+  {
+    "id": "157",
+    "title": "Spiral Traversal on a Matrix",
+    "difficulty": "Medium",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[1,2,3],[4,5,6],[7,8,9]]",
+        "output": "[1,2,3,6,9,8,7,4,5]"
+      }
+    ]
+  },
+  {
+    "id": "158",
+    "title": "Search an Element in a Matrix",
+    "difficulty": "Easy",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[1,3,5],[7,9,11],[13,15,17]], target = 9",
+        "output": "true"
+      },
+      {
+        "input": "matrix = [[1,3,5],[7,9,11],[13,15,17]], target = 6",
+        "output": "false"
+      }
+    ]
+  },
+  {
+    "id": "159",
+    "title": "Find Median in a Row Wise Sorted Matrix",
+    "difficulty": "Hard",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[1,3,5],[2,6,9],[3,6,9]]",
+        "output": "5"
+      }
+    ]
+  },
+  {
+    "id": "160",
+    "title": "Find Row With Maximum No. of 1's",
+    "difficulty": "Medium",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[0,1,1,1],[0,0,1,1],[1,1,1,1],[0,0,0,0]]",
+        "output": "2"
+      }
+    ]
+  },
+  {
+    "id": "161",
+    "title": "Print Elements in Sorted Order Using Row-Column Wise Sorted Matrix",
+    "difficulty": "Medium",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[10,20,30],[15,25,35],[27,29,37]]",
+        "output": "[10,15,20,25,27,29,30,35,37]"
+      }
+    ]
+  },
+  {
+    "id": "162",
+    "title": "Find a Specific Pair in Matrix",
+    "difficulty": "Hard",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[1,2,-1,-4,-20],[-8,-3,4,2,1],[3,8,6,1,3],[-4,-1,1,7,-6],[0,-4,10,-5,1]]",
+        "output": "18"
+      }
+    ]
+  },
+  {
+    "id": "163",
+    "title": "Rotate Matrix by 90 Degrees",
+    "difficulty": "Medium",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[1,2,3],[4,5,6],[7,8,9]]",
+        "output": "[[7,4,1],[8,5,2],[9,6,3]]"
+      }
+    ]
+  },
+  {
+    "id": "164",
+    "title": "Kth Smallest Element in a Row-Column Wise Sorted Matrix",
+    "difficulty": "Hard",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[16,28,60],[22,30,62],[25,35,67]], k = 3",
+        "output": "25"
+      }
+    ]
+  },
+  {
+    "id": "165",
+    "title": "Common Elements in All Rows of a Given Matrix",
+    "difficulty": "Medium",
+    "category": "Matrix",
+    "examples": [
+      {
+        "input": "matrix = [[1,2,3,4],[2,4,5,8],[3,2,9,4]]",
+        "output": "[2,4]"
+      }
+    ]
+  },
+  {
+    "id": "166",
+    "title": "Square Star Pattern",
+    "difficulty": "Easy",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"***\\n***\\n***\\n\""
+      }
+    ]
+  },
+  {
+    "id": "167",
+    "title": "Hollow Square Star Pattern",
+    "difficulty": "Easy",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 4",
+        "output": "\"****\\n*  *\\n*  *\\n****\\n\""
+      }
+    ]
+  },
+  {
+    "id": "168",
+    "title": "Triangle Star Pattern",
+    "difficulty": "Easy",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"*\\n**\\n***\\n\""
+      }
+    ]
+  },
+  {
+    "id": "169",
+    "title": "Pyramid Star Pattern",
+    "difficulty": "Easy",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"  *\\n ***\\n*****\\n\""
+      }
+    ]
+  },
+  {
+    "id": "170",
+    "title": "Hollow Pyramid Star Pattern",
+    "difficulty": "Medium",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"  *\\n * *\\n*****\\n\""
+      }
+    ]
+  },
+  {
+    "id": "171",
+    "title": "Inverted Pyramid Star Pattern",
+    "difficulty": "Easy",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"*****\\n ***\\n  *\\n\""
+      }
+    ]
+  },
+  {
+    "id": "172",
+    "title": "Diamond Star Pattern",
+    "difficulty": "Medium",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"  *\\n ***\\n*****\\n*****\\n ***\\n  *\\n\""
+      }
+    ]
+  },
+  {
+    "id": "173",
+    "title": "Floyd's Triangle",
+    "difficulty": "Easy",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"1 \\n2 3 \\n4 5 6 \\n\""
+      }
+    ]
+  },
+  {
+    "id": "174",
+    "title": "Pascal's Triangle",
+    "difficulty": "Medium",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "\"1 \\n1 1 \\n1 2 1 \\n\""
+      }
+    ]
+  },
+  {
+    "id": "175",
+    "title": "Butterfly Star Pattern",
+    "difficulty": "Medium",
+    "category": "Pattern Printing",
+    "examples": [
+      {
+        "input": "n = 3",
+        "output": "[\"*    *\", \"**  **\", \"******\", \"******\", \"**  **\", \"*    *\"]"
+      }
+    ]
+  }
+]

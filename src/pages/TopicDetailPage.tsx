@@ -118,18 +118,33 @@ const TopicLesson = ({ slug }: { slug: string }) => {
   const topic = getTopicBySlug(slug);
   const topicTitle = topic?.title;
 
-  // ── Analytics: fire-and-forget helper ────────────────────────────────────
-  const logAnalytics = (path: string, body: object) => {
+  // ── Analytics helper with durable failure detection ──────────────────────
+  const logAnalytics = async (path: string, body: object, { durable = false }: { durable?: boolean } = {}) => {
     try {
       const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
       if (!headers['Authorization']) return;
-      fetch(path, {
+      const res = await fetch(path, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
         keepalive: true,
-      }).catch(() => {/* silent */});
-    } catch { /* silent */ }
+      });
+      if (durable && !res.ok) {
+        toast({
+          title: 'Progress save failed',
+          description: 'Your latest learning record could not be saved. Please retry.',
+          variant: 'destructive',
+        });
+      }
+    } catch {
+      if (durable) {
+        toast({
+          title: 'Progress save failed',
+          description: 'Network error while saving your learning record. Please retry.',
+          variant: 'destructive',
+        });
+      }
+    }
   };
 
   // Log topic view when loaded and when tab changes
@@ -451,52 +466,70 @@ const TopicLesson = ({ slug }: { slug: string }) => {
     }
   };
 
-  // Submit code via Piston (evaluates against test cases)
+  // Submit code via server-side grader (evaluates against official test cases)
   const handleSubmitCode = async () => {
     setSubmittingCode(true);
     setCompilationResult(null);
     const challenge = codingChallenges[selectedProblemIdx];
     if (!challenge) { setSubmittingCode(false); return; }
     try {
-      const testCases = [...(challenge.examples ?? [])];
-      if (challenge.hidden_test_cases && Array.isArray(challenge.hidden_test_cases)) {
-        testCases.push(...challenge.hidden_test_cases);
-      }
-      const result = await runAndEvaluate(userCode, selectedLang, testCases);
-      setCompilationResult({ ...result, resultKind: 'grading' });
-      if (result.providerError) {
-        toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
+      const problemId = challenge.id || `topic_${slug}_${selectedProblemIdx}`;
+      const resp = await fetch('/api/code/submit', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          problemId,
+          language: selectedLang,
+          code: userCode,
+        }),
+      });
+      const body = await resp.json().catch(() => null);
+      if (!resp.ok || !body) {
+        const msg = body?.detail || 'Compiler service is unavailable. Your draft is saved; retry shortly.';
+        setCompilationResult({ providerError: true, resultKind: 'grading', error: msg });
+        toast({ title: 'Compiler unavailable', description: msg, variant: 'destructive' });
         return;
       }
-      const allPassed = result.passed_cases !== undefined && result.passed_cases === result.total_cases;
-      
-      // Log coding submission to analytics
-      logAnalytics('/api/analytics/code-submit', {
-        problem_id: challenge.id || `topic_${slug}_${selectedProblemIdx}`,
-        problem_title: challenge.title || 'Coding Challenge',
-        topic_slug: slug || '',
-        language: selectedLang,
-        code: userCode,
-        action: 'submit',
-        verdict: allPassed ? 'Accepted' : 'Wrong Answer',
-        passed: result.passed_cases || 0,
-        total: result.total_cases || testCases.length,
-        runtime_ms: parseInt(result.runtime) || 120,
-        memory_kb: 0,
+
+      const passed = Number(body.passed_cases ?? 0);
+      const total = Number(body.total_cases ?? 0);
+      const allPassed = body.verdict === 'Accepted' || (total > 0 && passed === total);
+      setCompilationResult({
+        status: allPassed ? 'success' : 'failed',
+        passed: allPassed,
+        passed_cases: passed,
+        total_cases: total,
+        runtime: body.runtime || 'N/A',
+        resultKind: 'grading',
+        results: [{
+          testcase: 'Server Verification',
+          expected: 'All test cases pass',
+          actual: `${body.verdict || (allPassed ? 'Accepted' : 'Wrong Answer')} (${passed}/${total})`,
+          passed: allPassed,
+        }],
       });
 
+      if (body.execution_attempt_id) {
+        await logAnalytics('/api/analytics/code-submit', {
+          problem_id: problemId,
+          problem_title: challenge.title || 'Coding Challenge',
+          topic_slug: slug || '',
+          language: selectedLang,
+          code: userCode,
+          execution_attempt_id: body.execution_attempt_id,
+        }, { durable: true });
+      }
+
       toast({
-        title: allPassed ? '✅ All Tests Passed!' : '❌ Some Tests Failed',
-        description: result.passed_cases !== undefined
-          ? `${result.passed_cases} / ${result.total_cases} test cases passed in ${result.runtime}`
-          : 'Check the output console for details.',
+        title: allPassed ? 'All Tests Passed (Server-Verified)!' : 'Some Tests Failed',
+        description: `${passed} / ${total} test cases passed in ${body.runtime || 'N/A'}`,
         variant: allPassed ? 'default' : 'destructive',
       });
     } catch (err: any) {
       setCompilationResult({ providerError: true, resultKind: 'grading', error: err?.message ?? 'Compiler service is unavailable. Your draft is saved; retry shortly.' });
       toast({
         title: 'Submit Error',
-        description: err?.message ?? 'Piston submission failed.',
+        description: err?.message ?? 'Submission failed.',
         variant: 'destructive',
       });
     } finally {
@@ -851,7 +884,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                                       const selectedIdx = q.options?.findIndex((o: string) => o === selectedAnswers[q.id]) ?? -1;
                                       const selAnswer = selectedAnswers[q.id] || '';
                                       const corrAnswer = q.correctOption || (correctIdx >= 0 ? q.options?.[correctIdx] : '');
-                                      logAnalytics('/api/analytics/mcq-attempt', {
+                                      void logAnalytics('/api/analytics/mcq-attempt', {
                                         topic_slug: slug || '',
                                         question_id: q.id || `q${idx}`,
                                         selected_idx: selectedIdx,
@@ -862,7 +895,8 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                                         correct_answer: corrAnswer,
                                         question_text: q.question || '',
                                         explanation: q.explanation || '',
-                                      });
+                                        idempotency_key: `${slug || ''}:${q.id || `q${idx}`}:${mcqQuizStartTime}`,
+                                      }, { durable: true });
                                     }}
                                     disabled={!selectedAnswers[q.id] || !q.correctOption}
                                     className="bg-blue-600 text-white"

@@ -49,7 +49,8 @@ _code_execution_semaphore = None
 def get_code_execution_semaphore():
     global _code_execution_semaphore
     if _code_execution_semaphore is None:
-        _code_execution_semaphore = asyncio.Semaphore(settings.CODE_EXECUTION_SEMAPHORE_LIMIT)
+        from code_runner_policy import configured_semaphore_limit
+        _code_execution_semaphore = asyncio.Semaphore(configured_semaphore_limit(settings))
     return _code_execution_semaphore
 
 # Only import lightweight config at startup. Defer heavy RAG imports to request time.
@@ -102,7 +103,8 @@ from utils.http_client import http_client
 async def lifespan(app: FastAPI):
     # Startup: Initialize DB pool
     global _db_pool, _code_execution_semaphore
-    _code_execution_semaphore = asyncio.Semaphore(50)
+    from code_runner_policy import configured_semaphore_limit
+    _code_execution_semaphore = asyncio.Semaphore(configured_semaphore_limit(settings))
     if not DB_URL and not settings.IS_DEV:
         raise RuntimeError("DATABASE_URL must be configured outside development")
     if DB_URL:
@@ -314,7 +316,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
+    allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-CSRF-Token"],
     max_age=3600,
 )
 @app.middleware("http")
@@ -1145,6 +1147,27 @@ def _parse_example_value(value: str):
     except Exception:
         return normalized
 
+def _load_top100_catalog() -> dict[str, dict]:
+    from utils.cache_manager import topic_cache
+    cached = topic_cache.get("top100_catalog_map")
+    if cached is not None:
+        return cached
+    catalog_path = os.path.join(os.path.dirname(__file__), "data", "top100_catalog.json")
+    mapping: dict[str, dict] = {}
+    if os.path.exists(catalog_path):
+        try:
+            with open(catalog_path, "r", encoding="utf-8") as handle:
+                items = json.load(handle)
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict) and item.get("id") is not None:
+                        mapping[str(item["id"])] = item
+        except Exception as exc:
+            logger.warning("Failed to load top100_catalog.json (%s)", type(exc).__name__)
+    topic_cache.set("top100_catalog_map", mapping, 3600 * 24)
+    return mapping
+
+
 def get_test_cases_for_problem(problem_id: str) -> tuple[list, dict, dict]:
     from utils.cache_manager import topic_cache
     cache_key = f"test_cases_{problem_id}"
@@ -1152,25 +1175,30 @@ def get_test_cases_for_problem(problem_id: str) -> tuple[list, dict, dict]:
     if cached:
         return cached[0], cached[1], cached[2]
     topics_dir = os.path.join(os.path.dirname(__file__), "data", "topics")
-    if not os.path.exists(topics_dir):
-        return [], {}, {}
-        
-    for file_name in os.listdir(topics_dir):
-        if not file_name.endswith(".json"):
-            continue
-        try:
-            with open(os.path.join(topics_dir, file_name), "r", encoding="utf-8") as f:
-                data = json.load(f)
-                for problem in data.get("coding_problems", []):
-                    if problem.get("id") == problem_id or problem.get("title") == problem_id:
-                        tc = parse_examples_into_test_cases(problem.get("examples", []))
-                        reg = problem.get("solution_regular", {})
-                        opt = problem.get("solution_optimal", {})
-                        topic_cache.set(cache_key, (tc, reg, opt), 3600*24)
-                        return tc, reg, opt
-        except Exception as e:
-            print(f"Error loading topic file {file_name}: {e}")
-            
+    if os.path.exists(topics_dir):
+        for file_name in os.listdir(topics_dir):
+            if not file_name.endswith(".json"):
+                continue
+            try:
+                with open(os.path.join(topics_dir, file_name), "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    for problem in data.get("coding_problems", []):
+                        if problem.get("id") == problem_id or problem.get("title") == problem_id:
+                            tc = parse_examples_into_test_cases(problem.get("examples", []))
+                            reg = problem.get("solution_regular", {})
+                            opt = problem.get("solution_optimal", {})
+                            topic_cache.set(cache_key, (tc, reg, opt), 3600*24)
+                            return tc, reg, opt
+            except Exception as e:
+                print(f"Error loading topic file {file_name}: {e}")
+
+    top100_item = _load_top100_catalog().get(str(problem_id))
+    if top100_item:
+        tc = parse_examples_into_test_cases(top100_item.get("examples", []))
+        if tc:
+            topic_cache.set(cache_key, (tc, {}, {}), 3600 * 24)
+            return tc, {}, {}
+
     return [{"input": [5, 2, 3, 1], "expected": [1, 2, 3, 5]}], {}, {}
 
 def parse_examples_into_test_cases(examples: list) -> list:
@@ -1526,285 +1554,180 @@ public class Main {{
     return user_code
 
 
+def _run_sandboxed_dev_subprocess(cmd: list[str], *, workdir: str, safe_env: dict[str, str], stdin: str = "", timeout_s: float = 5.0, preexec=None):
+    import signal
+    import subprocess
+    from code_runner_policy import LOCAL_TIMEOUT_EXIT_CODE, truncate_output
+
+    popen_kwargs: dict[str, Any] = {
+        "cwd": workdir,
+        "env": safe_env,
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+    }
+    if sys.platform != "win32":
+        popen_kwargs["preexec_fn"] = preexec
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    try:
+        out, err = proc.communicate(input=stdin, timeout=timeout_s)
+        return truncate_output(out), truncate_output(err), proc.returncode
+    except subprocess.TimeoutExpired:
+        try:
+            if sys.platform != "win32":
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            else:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=5)
+        except Exception:
+            proc.kill()
+        try:
+            proc.communicate(timeout=2)
+        except Exception:
+            pass
+        return "", f"Time Limit Exceeded (Timeout > {int(timeout_s)}s)", LOCAL_TIMEOUT_EXIT_CODE
+
+
 def execute_code_locally(language: str, code: str, stdin: str = "") -> dict:
-    # Local execution is inherently unsafe. This function is intended
-    # for development only and will refuse to run unless explicitly enabled
-    # via `ALLOW_LOCAL_EXECUTION=true` AND `ENV=development` in the environment.
-    allow_local = os.environ.get("ALLOW_LOCAL_EXECUTION", "false").lower() == "true"
-    env_mode = os.environ.get("ENV", "production").lower()
-    if not (allow_local and env_mode == "development"):
+    from code_runner_policy import (
+        COMPILE_WALL_TIME_SECONDS,
+        MAX_FILE_SIZE_KB,
+        WALL_TIME_LIMIT_SECONDS,
+        extract_safe_java_class_name,
+        is_local_execution_allowed,
+        sanitized_subprocess_env,
+        truncate_output,
+        validate_execution_inputs,
+    )
+
+    # Local execution is strictly development-only and opt-in.
+    if not is_local_execution_allowed():
         return {
             "run": {
                 "stdout": "",
                 "stderr": "Local execution is disabled on this host. Enable ALLOW_LOCAL_EXECUTION=true and ENV=development to allow it (development only).",
-                "code": 1
+                "code": 1,
             }
         }
 
-    import subprocess
-    import tempfile
-    import shutil
-    import sys
+    try:
+        lang, _ = validate_execution_inputs(language, code, stdin)
+    except ValueError as err:
+        return {"run": {"stdout": "", "stderr": str(err), "code": 1}}
 
-    # Define resource limits for the sandbox subprocesses (Unix only)
+    import tempfile
+
     preexec = None
     if sys.platform != "win32":
         def set_resource_limits():
             try:
                 import resource
-                # Max 512MB memory limit
                 resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
-                # Max 5 CPU seconds
                 resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
-                # Max 20 threads/processes to prevent fork-bombs
                 resource.setrlimit(resource.RLIMIT_NPROC, (20, 20))
-            except Exception:
-                pass
+                resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE_SIZE_KB * 1024, MAX_FILE_SIZE_KB * 1024))
+            except Exception as limit_err:
+                logger.warning("[LOCAL RUNNER] Failed to apply rlimits (%s)", type(limit_err).__name__)
         preexec = set_resource_limits
 
-    # Sanitize env to prevent credential leaks (like DATABASE_URL or GEMINI_API_KEY)
-    safe_env = {}
-    for var in ["PATH", "SystemRoot", "SystemDrive", "TEMP", "TMP"]:
-        if var in os.environ:
-            safe_env[var] = os.environ[var]
-        elif var.upper() in os.environ:
-            safe_env[var.upper()] = os.environ[var.upper()]
-
-    lang = language.lower()
-    stdout = ""
-    stderr = ""
-    exit_code = 1
-
-    if lang in ["python", "py"]:
-        with tempfile.NamedTemporaryFile(suffix=".py", delete=False, mode="w", encoding="utf-8") as f:
-            f.write(code)
-            temp_path = f.name
+    with tempfile.TemporaryDirectory(prefix="lv_exec_") as workdir:
+        safe_env = sanitized_subprocess_env(workdir)
         try:
-            py_bin = sys.executable or "python"
-            res = subprocess.run(
-                [py_bin, temp_path],
-                input=stdin,
-                capture_output=True,
-                text=True,
-                timeout=5,
-                env=safe_env,
-                preexec_fn=preexec
-            )
-            stdout = res.stdout[:50000]
-            stderr = res.stderr[:50000]
-            exit_code = res.returncode
-        except subprocess.TimeoutExpired:
-            stdout = ""
-            stderr = "Time Limit Exceeded (Timeout > 5s)"
-            exit_code = 124
-        except Exception as e:
-            stdout = ""
-            stderr = f"Local execution failed: {str(e)}"
-            exit_code = 1
-        finally:
-            try:
-                os.remove(temp_path)
-            except:
-                pass
-        return {
-            "run": {
-                "stdout": stdout,
-                "stderr": stderr,
-                "code": exit_code
-            }
-        }
-    elif lang in ["javascript", "js"]:
-        with tempfile.NamedTemporaryFile(suffix=".js", delete=False, mode="w", encoding="utf-8") as f:
-            f.write(code)
-            temp_path = f.name
-        try:
-            res = subprocess.run(
-                ["node", temp_path],
-                input=stdin,
-                capture_output=True,
-                text=True,
-                timeout=5,
-                env=safe_env,
-                preexec_fn=preexec
-            )
-            stdout = res.stdout[:50000]
-            stderr = res.stderr[:50000]
-            exit_code = res.returncode
-        except subprocess.TimeoutExpired:
-            stdout = ""
-            stderr = "Time Limit Exceeded (Timeout > 5s)"
-            exit_code = 124
-        except Exception as e:
-            stdout = ""
-            stderr = f"Local execution failed: {str(e)}"
-            exit_code = 1
-        finally:
-            try:
-                os.remove(temp_path)
-            except:
-                pass
-        return {
-            "run": {
-                "stdout": stdout,
-                "stderr": stderr,
-                "code": exit_code
-            }
-        }
-    elif lang in ["cpp", "c++"]:
-        with tempfile.NamedTemporaryFile(suffix=".cpp", delete=False, mode="w", encoding="utf-8") as f:
-            f.write(code)
-            temp_path = f.name
-        exe_path = temp_path.replace(".cpp", ".exe")
-        try:
-            compile_res = subprocess.run(
-                ["g++", temp_path, "-o", exe_path],
-                capture_output=True,
-                text=True,
-                timeout=12,
-                env=safe_env,
-                preexec_fn=preexec
-            )
-            if compile_res.returncode != 0:
-                return {
-                    "run": {
-                        "stdout": "",
-                        "stderr": ("Compilation Error:\n" + compile_res.stderr)[:50000],
-                        "code": compile_res.returncode
+            if lang == "python":
+                script_path = os.path.join(workdir, "main.py")
+                with open(script_path, "w", encoding="utf-8") as handle:
+                    handle.write(code)
+                py_bin = sys.executable or "python"
+                stdout, stderr, exit_code = _run_sandboxed_dev_subprocess(
+                    [py_bin, "-I", script_path],
+                    workdir=workdir,
+                    safe_env=safe_env,
+                    stdin=stdin,
+                    timeout_s=WALL_TIME_LIMIT_SECONDS,
+                    preexec=preexec,
+                )
+            elif lang == "javascript":
+                script_path = os.path.join(workdir, "main.js")
+                with open(script_path, "w", encoding="utf-8") as handle:
+                    handle.write(code)
+                stdout, stderr, exit_code = _run_sandboxed_dev_subprocess(
+                    ["node", script_path],
+                    workdir=workdir,
+                    safe_env=safe_env,
+                    stdin=stdin,
+                    timeout_s=WALL_TIME_LIMIT_SECONDS,
+                    preexec=preexec,
+                )
+            elif lang == "cpp":
+                src_path = os.path.join(workdir, "main.cpp")
+                bin_name = "main.exe" if sys.platform == "win32" else "main.out"
+                exe_path = os.path.join(workdir, bin_name)
+                with open(src_path, "w", encoding="utf-8") as handle:
+                    handle.write(code)
+                _, comp_err, comp_code = _run_sandboxed_dev_subprocess(
+                    ["g++", src_path, "-o", exe_path],
+                    workdir=workdir,
+                    safe_env=safe_env,
+                    timeout_s=COMPILE_WALL_TIME_SECONDS,
+                    preexec=preexec,
+                )
+                if comp_code != 0:
+                    return {
+                        "run": {
+                            "stdout": "",
+                            "stderr": truncate_output("Compilation Error:\n" + comp_err),
+                            "code": comp_code,
+                        }
                     }
-                }
-        except subprocess.TimeoutExpired:
-            return {
-                "run": {
-                    "stdout": "",
-                    "stderr": "Compilation Timed Out (g++ took > 12s)",
-                    "code": 124
-                }
-            }
-        except FileNotFoundError:
-            return {
-                "run": {
-                    "stdout": "",
-                    "stderr": "C++ compiler (g++) is not installed or not in PATH.",
-                    "code": 1
-                }
-            }
-
-        try:
-            res = subprocess.run(
-                [exe_path],
-                input=stdin,
-                capture_output=True,
-                text=True,
-                timeout=5,
-                env=safe_env,
-                preexec_fn=preexec
-            )
-            stdout = res.stdout[:50000]
-            stderr = res.stderr[:50000]
-            exit_code = res.returncode
-        except subprocess.TimeoutExpired:
-            stdout = ""
-            stderr = "Time Limit Exceeded (Timeout > 5s)"
-            exit_code = 124
-        except Exception as e:
-            stdout = ""
-            stderr = f"Local C++ execution failed: {str(e)}"
-            exit_code = 1
-        finally:
-            try:
-                os.remove(temp_path)
-                if os.path.exists(exe_path):
-                    os.remove(exe_path)
-            except:
-                pass
-        return {
-            "run": {
-                "stdout": stdout,
-                "stderr": stderr,
-                "code": exit_code
-            }
-        }
-    elif lang == "java":
-        temp_dir = tempfile.mkdtemp()
-        import re
-        class_match = re.search(r'\bpublic\s+class\s+(\w+)', code)
-        class_name = class_match.group(1) if class_match else "Solution"
-        java_file = os.path.join(temp_dir, f"{class_name}.java")
-        with open(java_file, "w", encoding="utf-8") as f:
-            f.write(code)
-        try:
-            compile_res = subprocess.run(
-                ["javac", f"{class_name}.java"],
-                cwd=temp_dir,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                env=safe_env,
-                preexec_fn=preexec
-            )
-            if compile_res.returncode != 0:
-                return {
-                    "run": {
-                        "stdout": "",
-                        "stderr": ("Compilation Error:\n" + compile_res.stderr)[:50000],
-                        "code": compile_res.returncode
+                stdout, stderr, exit_code = _run_sandboxed_dev_subprocess(
+                    [exe_path],
+                    workdir=workdir,
+                    safe_env=safe_env,
+                    stdin=stdin,
+                    timeout_s=WALL_TIME_LIMIT_SECONDS,
+                    preexec=preexec,
+                )
+            elif lang == "java":
+                class_name = extract_safe_java_class_name(code)
+                java_file = os.path.join(workdir, f"{class_name}.java")
+                with open(java_file, "w", encoding="utf-8") as handle:
+                    handle.write(code)
+                _, comp_err, comp_code = _run_sandboxed_dev_subprocess(
+                    ["javac", f"{class_name}.java"],
+                    workdir=workdir,
+                    safe_env=safe_env,
+                    timeout_s=COMPILE_WALL_TIME_SECONDS,
+                    preexec=preexec,
+                )
+                if comp_code != 0:
+                    return {
+                        "run": {
+                            "stdout": "",
+                            "stderr": truncate_output("Compilation Error:\n" + comp_err),
+                            "code": comp_code,
+                        }
                     }
-                }
-            res = subprocess.run(
-                ["java", class_name],
-                cwd=temp_dir,
-                input=stdin,
-                capture_output=True,
-                text=True,
-                timeout=5,
-                env=safe_env,
-                preexec_fn=preexec
-            )
-            stdout = res.stdout[:50000]
-            stderr = res.stderr[:50000]
-            exit_code = res.returncode
-        except subprocess.TimeoutExpired:
-            stdout = ""
-            stderr = "Time Limit Exceeded (Timeout > 5s)"
-            exit_code = 124
+                stdout, stderr, exit_code = _run_sandboxed_dev_subprocess(
+                    ["java", class_name],
+                    workdir=workdir,
+                    safe_env=safe_env,
+                    stdin=stdin,
+                    timeout_s=WALL_TIME_LIMIT_SECONDS,
+                    preexec=preexec,
+                )
+            else:
+                return {"run": {"stdout": "", "stderr": f"Local execution for '{language}' is not supported.", "code": 1}}
         except FileNotFoundError:
-            stdout = ""
-            stderr = "Java compiler (javac/java) is not installed or not in PATH."
-            exit_code = 1
-        except Exception as e:
-            stdout = ""
-            stderr = f"Local Java execution failed: {str(e)}"
-            exit_code = 1
-        finally:
-            try:
-                shutil.rmtree(temp_dir)
-            except:
-                pass
-        return {
-            "run": {
-                "stdout": stdout,
-                "stderr": stderr,
-                "code": exit_code
-            }
-        }
-    else:
-        return {
-            "run": {
-                "stdout": "",
-                "stderr": f"Local execution for '{language}' is not supported.",
-                "code": 1
-            }
-        }
+            stdout, stderr, exit_code = "", f"Runtime for '{lang}' is not installed or not in PATH.", 1
+        except Exception as exc:
+            stdout, stderr, exit_code = "", f"Local execution failed: {type(exc).__name__}", 1
 
-JUDGE0_LANGUAGE_IDS = {
-    "cpp": 54,
-    "c++": 54,
-    "java": 62,
-    "python": 71,
-    "py": 71,
-    "javascript": 63,
-    "js": 63,
-}
+    return {"run": {"stdout": stdout, "stderr": stderr, "code": exit_code}}
+
+
+from code_runner_policy import JUDGE0_LANGUAGE_IDS
 
 _JUDGE0_BATCH_UNSUPPORTED_HOSTS: set[str] = set()
 
@@ -1832,13 +1755,18 @@ def classify_judge0_status(status_id: Optional[int], exit_code: int = 0, stderr:
 
 
 def _resolve_judge0_target(*, assessment: bool = False) -> Optional[tuple[str, dict[str, str]]]:
-    from config import settings
+    from code_runner_policy import DEFAULT_JUDGE0_URL, validate_runner_configuration
+
+    valid, reason = validate_runner_configuration(assessment=assessment)
+    if not valid:
+        logger.warning("[JUDGE0] Runner validation blocked execution: %s", reason)
+        return None
 
     judge0_url = os.environ.get("JUDGE0_URL", "").strip() or getattr(settings, "JUDGE0_URL", "")
     judge0_api_key = os.environ.get("JUDGE0_API_KEY", "").strip() or getattr(settings, "JUDGE0_API_KEY", "")
-    default_url = "https://judge0-ce.p.rapidapi.com"
+    default_url = DEFAULT_JUDGE0_URL
     url = judge0_url
-    if not url or (not assessment and ("nginx" in url or "localhost" in url)):
+    if not url or (not assessment and ("nginx" in url)):
         url = default_url
     if not judge0_api_key:
         logger.error("[JUDGE0] JUDGE0_API_KEY is not configured; refusing unauthenticated execution")
@@ -1857,6 +1785,7 @@ def _resolve_judge0_target(*, assessment: bool = False) -> Optional[tuple[str, d
 
 def _parse_judge0_result(data: dict, *, assessment: bool = False) -> Optional[dict]:
     import base64
+    from code_runner_policy import truncate_output
 
     status_id = (data.get("status") or {}).get("id", None if assessment else 3)
     if assessment and status_id not in range(3, 13) and status_id != 14:
@@ -1893,8 +1822,8 @@ def _parse_judge0_result(data: dict, *, assessment: bool = False) -> Optional[di
 
     verdict = classify_judge0_status(status_id, exit_code, stderr)
     run_payload = {
-        "stdout": stdout,
-        "stderr": stderr.strip(),
+        "stdout": truncate_output(stdout),
+        "stderr": truncate_output(stderr.strip()),
         "code": exit_code,
         "verdict": verdict,
     }
@@ -1908,24 +1837,16 @@ def _parse_judge0_result(data: dict, *, assessment: bool = False) -> Optional[di
 
 
 def execute_code_via_judge0(language: str, code: str, stdin: str = "", *, assessment: bool = False) -> Optional[dict]:
-    import base64
     import requests
+    from code_runner_policy import build_judge0_submission_payload
 
     target = _resolve_judge0_target(assessment=assessment)
     if target is None:
         return None
     base_url, headers = target
-    lang_id = JUDGE0_LANGUAGE_IDS.get(language.lower(), 71)
 
     try:
-        payload = {
-            "source_code": base64.b64encode(code.encode("utf-8")).decode("utf-8"),
-            "language_id": lang_id,
-            "stdin": base64.b64encode(stdin.encode("utf-8")).decode("utf-8"),
-        }
-        if assessment:
-            payload.update(enable_network=False, cpu_time_limit=3, wall_time_limit=5, max_file_size=128)
-
+        payload = build_judge0_submission_payload(language, code, stdin, assessment=assessment)
         endpoint = f"{base_url}/submissions?base64_encoded=true&wait=true"
         for attempt in range(2):
             resp = requests.post(endpoint, json=payload, headers=headers, timeout=10 if assessment else 25)
@@ -1937,6 +1858,9 @@ def execute_code_via_judge0(language: str, code: str, stdin: str = "", *, assess
         if resp.status_code in [200, 201]:
             return _parse_judge0_result(resp.json(), assessment=assessment)
         logger.info("[JUDGE0] API call returned status %s", resp.status_code)
+        return None
+    except ValueError as e:
+        logger.warning("[JUDGE0] Rejected execution input: %s", e)
         return None
     except Exception as e:
         logger.error("[JUDGE0] Exception occurred: %s", e)
@@ -1952,9 +1876,9 @@ def execute_code_batch_via_judge0(
     poll_timeout_s: float = 12.0,
 ) -> Optional[list[dict]]:
     """Submit multiple stdin test cases in a single Judge0 /submissions/batch round-trip."""
-    import base64
     import time
     import requests
+    from code_runner_policy import MAX_BATCH_CASES, build_judge0_submission_payload
 
     if not stdins:
         return []
@@ -1964,24 +1888,16 @@ def execute_code_batch_via_judge0(
     base_url, headers = target
     if base_url in _JUDGE0_BATCH_UNSUPPORTED_HOSTS:
         return None
-    lang_id = JUDGE0_LANGUAGE_IDS.get(language.lower(), 71)
-    code_b64 = base64.b64encode(code.encode("utf-8")).decode("utf-8")
 
     results: list[dict] = []
-    chunk_size = 20
+    chunk_size = MAX_BATCH_CASES
     try:
         for offset in range(0, len(stdins), chunk_size):
             batch_stdins = stdins[offset : offset + chunk_size]
-            submissions = []
-            for item_stdin in batch_stdins:
-                entry = {
-                    "source_code": code_b64,
-                    "language_id": lang_id,
-                    "stdin": base64.b64encode(item_stdin.encode("utf-8")).decode("utf-8"),
-                }
-                if assessment:
-                    entry.update(enable_network=False, cpu_time_limit=3, wall_time_limit=5, max_file_size=128)
-                submissions.append(entry)
+            submissions = [
+                build_judge0_submission_payload(language, code, item_stdin, assessment=assessment)
+                for item_stdin in batch_stdins
+            ]
 
             create_resp = requests.post(
                 f"{base_url}/submissions/batch?base64_encoded=true",
@@ -2032,35 +1948,42 @@ def execute_code_batch_via_judge0(
                     return None
                 results.append(parsed)
         return results
+    except ValueError as e:
+        logger.warning("[JUDGE0] Batch execution rejected: %s", e)
+        return None
     except Exception as e:
         logger.error("[JUDGE0] Batch execution exception occurred: %s", e)
         return None
 
 def execute_code_via_piston_api(language: str, code: str, stdin: str = "") -> Optional[dict]:
     import requests
-    lang_map = {
-        "python": "python",
-        "py": "python",
-        "javascript": "javascript",
-        "js": "javascript",
-        "java": "java",
-        "cpp": "cpp",
-        "c++": "cpp"
-    }
+    from code_runner_policy import is_piston_fallback_allowed, truncate_output, validate_execution_inputs
+
+    if not is_piston_fallback_allowed():
+        logger.warning("[PISTON API] Refused unverified public Piston execution in non-development or disabled config.")
+        return None
+
+    try:
+        lang, _ = validate_execution_inputs(language, code, stdin)
+    except ValueError as err:
+        logger.warning("[PISTON API] Input validation rejected execution: %s", err)
+        return None
+
     version_map = {
         "python": "3.10.0",
         "javascript": "18.15.0",
         "java": "15.0.2",
-        "cpp": "10.2.0"
+        "cpp": "10.2.0",
     }
-    lang = lang_map.get(language.lower(), "python")
     version = version_map.get(lang, "*")
-    
+
     payload = {
         "language": lang,
         "version": version,
         "files": [{"content": code}],
-        "stdin": stdin
+        "stdin": stdin,
+        "run_timeout": 5000,
+        "compile_timeout": 10000,
     }
     try:
         resp = requests.post("https://emkc.org/api/v2/piston/execute", json=payload, timeout=10)
@@ -2068,17 +1991,17 @@ def execute_code_via_piston_api(language: str, code: str, stdin: str = "") -> Op
         data = resp.json()
         run = data.get("run", {})
         compile_res = data.get("compile", {})
-        
+
         stdout = run.get("stdout", "")
         stderr = run.get("stderr", "")
         if compile_res and compile_res.get("stderr"):
             stderr = compile_res.get("stderr") + "\n" + stderr
-            
+
         return {
             "run": {
-                "stdout": stdout,
-                "stderr": stderr.strip(),
-                "code": run.get("code", 0)
+                "stdout": truncate_output(stdout),
+                "stderr": truncate_output(stderr.strip()),
+                "code": run.get("code", 0),
             }
         }
     except Exception as e:
@@ -2086,24 +2009,41 @@ def execute_code_via_piston_api(language: str, code: str, stdin: str = "") -> Op
         return None
 
 def execute_code_via_piston(language: str, code: str, stdin: str = "") -> Optional[dict]:
-    from config import settings
-    # 1. Prefer Judge0 whenever it is configured
+    from code_runner_policy import (
+        is_code_execution_allowed,
+        is_local_execution_allowed,
+        is_piston_fallback_allowed,
+        validate_execution_inputs,
+    )
+
+    allowed, reason = is_code_execution_allowed(assessment=False)
+    if not allowed:
+        logger.warning("[EXECUTION] %s", reason)
+        return None
+
+    try:
+        validate_execution_inputs(language, code, stdin)
+    except ValueError as err:
+        logger.warning("[EXECUTION] Rejected execution request: %s", err)
+        return {"run": {"stdout": "", "stderr": str(err), "code": 1}}
+
+    # 1. Prefer Judge0 whenever configured and validated
     judge0_res = execute_code_via_judge0(language, code, stdin)
     if judge0_res is not None:
         return judge0_res
 
-    # Piston has a separate operational/security profile; enable it explicitly.
-    if settings.PISTON_FALLBACK_ENABLED:
+    # 2. Piston is strictly disabled outside development
+    if is_piston_fallback_allowed() and settings.PISTON_FALLBACK_ENABLED:
         piston_res = execute_code_via_piston_api(language, code, stdin)
         if piston_res is not None:
             return piston_res
 
-    # 3. If remote compilers fail, allow local fallback if enabled or in development
-    if settings.ALLOW_LOCAL_EXECUTION and settings.IS_DEV:
-        logger.info("[EXECUTION] Falling back to local sandbox execution.")
+    # 3. Local subprocess fallback is strictly development-only and opt-in
+    if is_local_execution_allowed() and settings.IS_DEV:
+        logger.info("[EXECUTION] Falling back to development local runner.")
         return execute_code_locally(language, code, stdin)
 
-    logger.info("[EXECUTION] Judge0 & Piston failed, and local execution disabled in this environment.")
+    logger.info("[EXECUTION] No verified code execution backend available in this environment.")
     return None
 
 async def generate_code_review(problem_id: str, user_code: str, language: str, passed_count: int, total_count: int) -> str:
@@ -2137,6 +2077,12 @@ class RawExecuteRequest(BaseModel):
 @app.post("/api/code/execute-raw", dependencies=[Depends(verify_api_key)])
 @limiter.limit("60/minute")
 async def execute_raw_code(request: Request, req: RawExecuteRequest):
+    from code_runner_policy import is_code_execution_allowed, validate_execution_inputs
+
+    allowed, reason = is_code_execution_allowed(assessment=False)
+    if not allowed:
+        return JSONResponse(status_code=503, content={"detail": reason, "run": {"stdout": "", "stderr": reason, "code": 1}})
+
     # Basic payload protections: limit file content size to avoid memory abuse.
     code = ""
     if req.files:
@@ -2144,6 +2090,11 @@ async def execute_raw_code(request: Request, req: RawExecuteRequest):
         if code and len(code) > 20000:
             logger.warning("Code execution payload too large: code_len=%d", len(code))
             return JSONResponse(status_code=413, content={"detail": "Payload too large (max 20KB)"})
+
+    try:
+        validate_execution_inputs(req.language, code, req.stdin)
+    except ValueError as err:
+        return JSONResponse(status_code=400, content={"detail": str(err), "run": {"stdout": "", "stderr": str(err), "code": 1}})
 
     logger.info("Code execution: code_len=%d", len(code))
 
@@ -2286,12 +2237,72 @@ def _format_memory_usage(max_memory_kb: Optional[int]) -> str:
     return f"{max_memory_kb} KB"
 
 
+def _optional_authenticated_user(request: Request) -> Optional[User]:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        return None
+    raw_token = auth_header.split(" ", 1)[1].strip()
+    if not raw_token:
+        return None
+    try:
+        from auth import _decode_access_token
+        payload = _decode_access_token(raw_token)
+        return User(
+            id=payload["sub"],
+            email=payload.get("email"),
+            role=payload["role"],
+            student_record_key=payload.get("student_record_key") if payload["role"] == "student" else None,
+        )
+    except Exception:
+        return None
+
+
+def _issue_execution_receipt(
+    current_user: Optional[User],
+    *,
+    problem_id: str,
+    language: str,
+    code: str,
+    verification_scope: str,
+    verdict: str,
+    passed: int,
+    total: int,
+    runtime_ms: int = 0,
+    memory_kb: int = 0,
+) -> dict:
+    if not current_user or not current_user.id or current_user.id == "service":
+        return {}
+    from execution_receipts import record_execution_attempt
+
+    return record_execution_attempt(
+        principal_id=current_user.id,
+        problem_id=problem_id,
+        language=language,
+        code=code,
+        verification_scope=verification_scope,
+        verdict=verdict,
+        passed=passed,
+        total=total,
+        runtime_ms=runtime_ms,
+        memory_kb=memory_kb,
+    )
+
+
 @app.post("/api/code/run", dependencies=[Depends(verify_api_key)])
 @limiter.limit("6/minute")
 async def run_user_code(request: Request, code_req: CodeRunRequest):
+    from code_runner_policy import is_code_execution_allowed, validate_execution_inputs
+
+    allowed, reason = is_code_execution_allowed(assessment=False)
+    if not allowed:
+        raise HTTPException(status_code=503, detail=reason)
     if code_req.code and len(code_req.code) > 20000:
         raise HTTPException(status_code=413, detail="Payload too large")
-    
+    try:
+        canonical_lang, _ = validate_execution_inputs(code_req.language, code_req.code)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    current_user = _optional_authenticated_user(request)
     test_cases = []
     
     # 1. First, check if it's a placement assessment question (code_0001, etc.) in the database
@@ -2366,6 +2377,14 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
             acquired = True
             execution_results = await run_in_threadpool(_execute_io_cases, code_req.language, code_req.code, test_cases)
+            if execution_results and all(res is None for res in execution_results):
+                return {
+                    "status": "failed",
+                    "passed": False,
+                    "providerError": True,
+                    "error": "Code execution server offline. Please try again.",
+                    "results": [{"testcase": "Sandbox check", "expected": "Compiler response", "actual": "Code execution server offline. Please try again.", "passed": False}],
+                }
             for idx, (tc, execution_result) in enumerate(zip(test_cases, execution_results)):
                 stdin_data = format_stdin_adapter(tc)
                 out_type = tc.get("outputType") or tc.get("output_type") or "auto"
@@ -2405,10 +2424,25 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
                 sem.release()
 
         all_passed = (passed_cases == total_cases and total_cases > 0)
+        verdict = "examples_passed" if all_passed else "examples_failed"
+        receipt = _issue_execution_receipt(
+            current_user,
+            problem_id=code_req.problemId,
+            language=canonical_lang,
+            code=code_req.code,
+            verification_scope="practice_examples",
+            verdict=verdict,
+            passed=passed_cases,
+            total=total_cases,
+        )
         return {
             "status": "success" if all_passed else "failed",
             "passed": all_passed,
+            "passed_cases": passed_cases,
+            "total_cases": total_cases,
+            "best_verdict": verdict,
             "results": results,
+            **receipt,
         }
         
     # For standard function-style topic questions, use the legacy wrapper harness
@@ -2428,6 +2462,8 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         return {
             "status": "failed",
             "passed": False,
+            "providerError": True,
+            "error": "Code execution server offline. Please try again.",
             "results": [{"testcase": "Sandbox check", "expected": "Compiler response", "actual": "Code execution server offline. Please try again.", "passed": False}]
         }
         
@@ -2438,33 +2474,77 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
     
     if code != 0 or stderr:
         error_msg = stderr if stderr else f"Execution failed with exit code {code}"
+        verdict = "examples_failed"
+        receipt = _issue_execution_receipt(
+            current_user,
+            problem_id=code_req.problemId,
+            language=canonical_lang,
+            code=code_req.code,
+            verification_scope="practice_examples",
+            verdict=verdict,
+            passed=0,
+            total=len(test_cases),
+        )
         return {
             "status": "failed",
             "passed": False,
-            "results": [{"testcase": "Compilation/Runtime check", "expected": "Clean execution", "actual": error_msg, "passed": False}]
+            "passed_cases": 0,
+            "total_cases": len(test_cases),
+            "best_verdict": verdict,
+            "results": [{"testcase": "Compilation/Runtime check", "expected": "Clean execution", "actual": error_msg, "passed": False}],
+            **receipt,
         }
         
-    results, _, _, all_passed = _evaluate_harness_results(stdout, test_cases)
+    results, passed_cases, total_cases, all_passed = _evaluate_harness_results(stdout, test_cases)
+    verdict = "examples_passed" if all_passed else "examples_failed"
+    receipt = _issue_execution_receipt(
+        current_user,
+        problem_id=code_req.problemId,
+        language=canonical_lang,
+        code=code_req.code,
+        verification_scope="practice_examples",
+        verdict=verdict,
+        passed=passed_cases,
+        total=total_cases,
+    )
     return {
         "status": "success" if all_passed else "failed",
         "passed": all_passed,
+        "passed_cases": passed_cases,
+        "total_cases": total_cases,
+        "best_verdict": verdict,
         "results": results,
+        **receipt,
     }
 
 @app.post("/api/code/submit", dependencies=[Depends(verify_api_key)])
 @limiter.limit("3/minute")
 async def submit_user_code(request: Request, code_req: CodeRunRequest):
+    from code_runner_policy import is_code_execution_allowed, validate_execution_inputs
+
+    allowed, reason = is_code_execution_allowed(assessment=False)
+    if not allowed:
+        raise HTTPException(status_code=503, detail=reason)
     if code_req.code and len(code_req.code) > 20000:
         raise HTTPException(status_code=413, detail="Payload too large")
+    try:
+        canonical_lang, _ = validate_execution_inputs(code_req.language, code_req.code)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
     import time
+    current_user = _optional_authenticated_user(request)
     
-    # Save optional algorithm if provided
-    if code_req.algorithm and code_req.algorithm.strip():
-        key = get_algo_key(code_req.studentId or "student_default", code_req.problemId, code_req.contextType or "coding_challenge", code_req.contextId)
-        _algorithm_store[key] = {
-            "algorithm": code_req.algorithm,
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }
+    # Persist optional algorithm notes strictly under the verified authenticated principal
+    if code_req.algorithm and code_req.algorithm.strip() and current_user and current_user.id != "service":
+        from identity_store import save_algorithm_note
+        save_algorithm_note(
+            current_user.role,
+            current_user.id,
+            code_req.problemId,
+            code_req.contextType or "coding_challenge",
+            code_req.contextId or "",
+            code_req.algorithm,
+        )
 
     test_cases = []
     reg_sol = {}
@@ -2571,6 +2651,18 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         all_passed = (passed_cases == total_cases and total_cases > 0)
         verdict = "Accepted" if all_passed else (failure_verdict or "Wrong Answer")
         is_live_assessment = code_req.problemId.startswith("code_") or code_req.problemId.startswith("exam_")
+        receipt = _issue_execution_receipt(
+            current_user,
+            problem_id=code_req.problemId,
+            language=canonical_lang,
+            code=code_req.code,
+            verification_scope="verified_submit",
+            verdict=verdict,
+            passed=passed_cases,
+            total=total_cases,
+            runtime_ms=int(round(max_time_ms if max_time_ms is not None else elapsed_ms)),
+            memory_kb=int(max_memory_kb or 0),
+        )
 
         return {
             "passed_cases": passed_cases,
@@ -2581,6 +2673,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
             "approach_review": review,
             "regular_solution": reg_sol if (all_passed and not is_live_assessment) else None,
             "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None,
+            **receipt,
         }
 
         
@@ -2602,6 +2695,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
     run_time_str = f"{elapsed_ms}ms"
     
     stdout = ""
+    failure_verdict = None
     if execution_result:
         run_data = execution_result.get("run", {}) if isinstance(execution_result, dict) else {}
         stdout = str(run_data.get("stdout", "") or "").strip()
@@ -2609,20 +2703,39 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         code = run_data.get("code", 0)
         if code == 0 and not stderr:
             _, passed_cases, total_cases, _ = _evaluate_harness_results(stdout, test_cases)
+        else:
+            failure_verdict = run_data.get("verdict") or "Runtime Error"
+    else:
+        failure_verdict = "Service Unavailable"
                 
     review = await generate_code_review(code_req.problemId, code_req.code, code_req.language, passed_cases, total_cases)
     
     all_passed = (passed_cases == total_cases and total_cases > 0)
+    verdict = "Accepted" if all_passed else (failure_verdict or "Wrong Answer")
     is_live_assessment = code_req.problemId.startswith("code_") or code_req.problemId.startswith("exam_")
+    receipt = _issue_execution_receipt(
+        current_user,
+        problem_id=code_req.problemId,
+        language=canonical_lang,
+        code=code_req.code,
+        verification_scope="verified_submit",
+        verdict=verdict,
+        passed=passed_cases,
+        total=total_cases,
+        runtime_ms=int(round(elapsed_ms)),
+        memory_kb=0,
+    )
 
     return {
         "passed_cases": passed_cases,
         "total_cases": total_cases,
+        "verdict": verdict,
         "runtime": run_time_str,
         "memory": "N/A",
         "approach_review": review,
         "regular_solution": reg_sol if (all_passed and not is_live_assessment) else None,
-        "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None
+        "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None,
+        **receipt,
     }
 
 

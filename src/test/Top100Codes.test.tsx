@@ -20,11 +20,12 @@ function renderPractice() {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
 
-it('saves the original code and completion together after all examples pass', async () => {
+it('saves server-verified completion with execution_attempt_id after all examples pass', async () => {
   localStorage.setItem('learniverse_token', 'student-token');
   const saved = vi.fn();
   let passing = true;
@@ -33,15 +34,23 @@ it('saves the original code and completion together after all examples pass', as
       if (request?.method === 'POST') saved(JSON.parse(String(request.body)));
       return Response.json({ progress: {} });
     }
-
-    const harness = JSON.parse(String(request?.body)).files[0].content;
-    const markers = ['I', 'P', 'A', 'E'].map(field => harness.match(new RegExp(`__CODE_${field}_\\w+__`))[0]);
-    const [index, pass, actual, expected] = markers;
-    const stdout = [
-      `${index}0`, `${pass}${passing}`, `${actual}Even`, `${expected}Even`,
-      `${index}1`, `${pass}${passing}`, `${actual}Odd`, `${expected}Odd`,
-    ].join('\n');
-    return Response.json({ run: { stdout, code: 0 } });
+    if (url === '/api/code/run') {
+      const payload = JSON.parse(String(request?.body));
+      expect(payload.problemId).toBe('2');
+      return Response.json({
+        status: passing ? 'success' : 'failed',
+        passed: passing,
+        passed_cases: passing ? 2 : 0,
+        total_cases: 2,
+        best_verdict: passing ? 'examples_passed' : 'examples_failed',
+        execution_attempt_id: passing ? 'attempt-pass-1' : 'attempt-fail-2',
+        results: [
+          { testcase: 'Case 1', expected: 'Even', actual: passing ? 'Even' : 'Odd', passed: passing },
+          { testcase: 'Case 2', expected: 'Odd', actual: 'Odd', passed: passing },
+        ],
+      });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
   }));
 
   renderPractice();
@@ -52,7 +61,9 @@ it('saves the original code and completion together after all examples pass', as
   fireEvent.click(screen.getByRole('button', { name: 'Run Examples' }));
   expect(await screen.findByText('Practice completed')).toBeVisible();
   expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({
-    problem_id: '2', status: 'solved', best_verdict: 'examples_passed', code, passed: 2, total: 2,
+    problem_id: '2',
+    code,
+    execution_attempt_id: 'attempt-pass-1',
   }));
   const question = screen.getByRole('button', { name: /Even or Odd Number/ });
   expect(within(question).getByLabelText('Solved')).toBeInTheDocument();
@@ -60,8 +71,27 @@ it('saves the original code and completion together after all examples pass', as
   passing = false;
   fireEvent.click(screen.getByRole('button', { name: 'Run Examples' }));
   await waitFor(() => expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({
-    status: 'attempted', best_verdict: 'examples_failed', passed: 0,
+    problem_id: '2',
+    execution_attempt_id: 'attempt-fail-2',
   })));
+  expect(within(question).getByLabelText('Solved')).toBeInTheDocument();
+});
+
+it('shows an error alert and retries when saved progress cannot be loaded', async () => {
+  localStorage.setItem('learniverse_token', 'student-token');
+  const loadProgress = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ progress: { '2': { status: 'solved' } } }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/analytics/top100-progress') return loadProgress();
+    return Response.json({});
+  }));
+
+  renderPractice();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load saved progress.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry progress' }));
+  await waitFor(() => expect(screen.queryByText('Couldn’t load saved progress.')).not.toBeInTheDocument());
+  const question = screen.getByRole('button', { name: /Even or Odd Number/ });
   expect(within(question).getByLabelText('Solved')).toBeInTheDocument();
 });
 

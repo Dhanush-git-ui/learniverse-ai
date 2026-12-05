@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { HitamLoginModal } from './auth/HitamLoginModal';
-import { clearAuthSession } from '@/utils/apiAuth';
+import { clearAuthSession, logoutAuthSession } from '@/utils/apiAuth';
 import { HitamStudentDemographics } from '@/utils/hitamParser';
 
 const Navbar = () => {
@@ -90,7 +90,7 @@ const Navbar = () => {
   }, [location.pathname]);
 
   const handleLogout = () => {
-    clearAuthSession();
+    logoutAuthSession();
     setStudent(null);
     setIsAdmin(false);
     window.location.href = "/";

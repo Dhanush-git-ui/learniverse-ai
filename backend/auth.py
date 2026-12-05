@@ -8,6 +8,11 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from jose import jwt, JWTError
 from config import settings
+from session_store import (
+    ACCESS_TOKEN_TTL_MINUTES,
+    is_jti_revoked,
+    is_session_active,
+)
 
 security = HTTPBearer(auto_error=False)
 TOKEN_ISSUER = "learniverse-ai"
@@ -44,6 +49,15 @@ def _decode_access_token(token: str) -> dict:
             raise JWTError("Invalid student principal") from error
         if str(principal) != payload["sub"] or key == payload["sub"]:
             raise JWTError("Invalid student principal")
+    if payload.get("typ") == "access":
+        sid = payload.get("sid")
+        if not isinstance(sid, str) or not sid.strip() or not is_session_active(sid, payload.get("jti")):
+            raise JWTError("Session is invalid or revoked")
+    elif payload.get("sid"):
+        if not is_session_active(payload.get("sid"), payload.get("jti")):
+            raise JWTError("Session has been revoked")
+    elif is_jti_revoked(payload.get("jti")):
+        raise JWTError("Token has been revoked")
     return payload
 
 class User(BaseModel):
@@ -81,8 +95,17 @@ async def verify_api_key(
     # Reject invalid keys immediately. No more free passes.
     raise HTTPException(status_code=401, detail="Invalid or missing API Key")
 
-def create_access_token(user_id: str, email: str = "", role: str = "student", expires_hours: int = 24, *,
-                        student_record_key: str | None = None, **kwargs) -> str:
+def create_access_token(
+    user_id: str,
+    email: str = "",
+    role: str = "student",
+    expires_hours: Optional[int] = None,
+    *,
+    expires_minutes: Optional[int] = None,
+    session_id: Optional[str] = None,
+    student_record_key: str | None = None,
+    **kwargs,
+) -> str:
     """Create a signed JWT access token for students/admins."""
     active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
     if not active_key:
@@ -90,17 +113,26 @@ def create_access_token(user_id: str, email: str = "", role: str = "student", ex
     if role == "student" and not student_record_key:
         raise ValueError("A verified student record key is required to issue a student session")
     now = datetime.now(timezone.utc)
+    if expires_minutes is not None:
+        ttl = timedelta(minutes=expires_minutes)
+    elif expires_hours is not None:
+        ttl = timedelta(hours=expires_hours)
+    else:
+        ttl = timedelta(minutes=ACCESS_TOKEN_TTL_MINUTES)
     payload = {
         **kwargs,
         "sub": user_id,
         "email": email,
         "role": role,
         "iat": now,
-        "exp": now + timedelta(hours=expires_hours),
+        "exp": now + ttl,
         "iss": TOKEN_ISSUER,
         "aud": TOKEN_AUDIENCE,
         "jti": str(uuid4()),
     }
+    if session_id:
+        payload["sid"] = session_id
+        payload.setdefault("typ", "access")
     if role == "student":
         payload.update(student_identity_version=STUDENT_IDENTITY_VERSION, student_record_key=student_record_key)
     return jwt.encode(payload, active_key, algorithm="HS256")

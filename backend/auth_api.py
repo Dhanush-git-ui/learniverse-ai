@@ -1,13 +1,23 @@
 import os
 import re
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from pydantic import BaseModel
-from auth import create_access_token
+from auth import User, create_access_token, get_current_user, _decode_access_token
+from config import settings
 from identity_store import resolve_student_principal
 from rate_limiter import limiter
+from session_store import (
+    ACCESS_TOKEN_TTL_MINUTES,
+    REFRESH_TOKEN_TTL_HOURS,
+    create_session,
+    parse_refresh_cookie,
+    revoke_session,
+    revoke_user_sessions,
+    rotate_refresh_session,
+)
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
@@ -189,9 +199,59 @@ def verify_admin_password(password: str) -> bool:
         return False
 
 
+REFRESH_COOKIE_NAME = "learniverse_refresh"
+CSRF_COOKIE_NAME = "learniverse_csrf"
+
+
+def _cookie_security_flags() -> tuple[bool, str]:
+    env = (os.environ.get("ENV") or ("development" if settings.IS_DEV else "production")).strip().lower()
+    is_secure = env != "development"
+    samesite = os.environ.get("AUTH_COOKIE_SAMESITE", "none" if is_secure else "lax").strip().lower()
+    if samesite not in {"lax", "strict", "none"}:
+        samesite = "lax"
+    if samesite == "none" and not is_secure:
+        samesite = "lax"
+    return is_secure, samesite
+
+
+def _set_session_cookies(response: Response, *, refresh_token: str, csrf_token: str) -> None:
+    is_secure, samesite = _cookie_security_flags()
+    max_age = REFRESH_TOKEN_TTL_HOURS * 3600
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        max_age=max_age,
+        httponly=True,
+        secure=is_secure,
+        samesite=samesite,
+        path="/api/auth",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        max_age=max_age,
+        httponly=False,
+        secure=is_secure,
+        samesite=samesite,
+        path="/",
+    )
+
+
+def _clear_session_cookies(response: Response) -> None:
+    is_secure, samesite = _cookie_security_flags()
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/auth", secure=is_secure, samesite=samesite)
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/", secure=is_secure, samesite=samesite)
+
+
+def _assert_allowed_origin(request: Request) -> None:
+    origin = request.headers.get("Origin")
+    if origin and origin not in settings.ALLOWED_ORIGINS:
+        raise HTTPException(status_code=403, detail="Origin not permitted for session renewal.")
+
+
 @auth_router.post("/admin-login")
 @limiter.limit("5/minute")
-def admin_login_endpoint(request: Request, payload: AdminLoginRequest):
+def admin_login_endpoint(request: Request, response: Response, payload: AdminLoginRequest):
     """
     Dedicated Admin Login endpoint with bcrypt password verification.
     """
@@ -205,7 +265,21 @@ def admin_login_endpoint(request: Request, payload: AdminLoginRequest):
             detail="Invalid admin credentials. Access denied."
         )
 
-    jwt_token = create_access_token(user_id=username.lower(), email=username.lower(), role="admin", expires_hours=8)
+    bundle = create_session(
+        user_id=username.lower(),
+        role="admin",
+        email=username.lower(),
+        name="Super Administrator",
+        branch="Startup Assessment Hub & Placement Admin",
+    )
+    jwt_token = create_access_token(
+        user_id=username.lower(),
+        email=username.lower(),
+        role="admin",
+        expires_minutes=ACCESS_TOKEN_TTL_MINUTES,
+        session_id=bundle.session_id,
+    )
+    _set_session_cookies(response, refresh_token=bundle.refresh_token, csrf_token=bundle.csrf_token)
 
     admin_profile = {
         "roll_number": "ADMIN",
@@ -222,6 +296,9 @@ def admin_login_endpoint(request: Request, payload: AdminLoginRequest):
     return {
         "status": "success",
         "token": jwt_token,
+        "expires_in": ACCESS_TOKEN_TTL_MINUTES * 60,
+        "session_id": bundle.session_id,
+        "csrf_token": bundle.csrf_token,
         "student": admin_profile,
         "user": {
             "id": username.lower(),
@@ -237,7 +314,7 @@ def admin_login_endpoint(request: Request, payload: AdminLoginRequest):
 @auth_router.post("/google-hitam-login")
 @auth_router.post("/google-login")
 @limiter.limit("10/minute")
-def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
+def google_login_endpoint(request: Request, response: Response, payload: GoogleLoginRequest):
     """Universal Google OAuth login endpoint for both HITAM students and Admins."""
     raw_token = payload.token or payload.credential
     if not raw_token:
@@ -293,16 +370,26 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
     if role == "student":
         student_data["principal_id"] = user_id
 
+    bundle = create_session(
+        user_id=user_id,
+        role=role,
+        student_record_key=roll_number if role == "student" else None,
+        email=email,
+        name=display_name,
+        branch=branch,
+    )
     jwt_token = create_access_token(
         user_id=user_id,
         email=email,
         role=role,
-        expires_hours=8,
+        expires_minutes=ACCESS_TOKEN_TTL_MINUTES,
+        session_id=bundle.session_id,
         student_record_key=roll_number if role == "student" else None,
         roll_number=roll_number,
         name=display_name,
         branch=branch
     )
+    _set_session_cookies(response, refresh_token=bundle.refresh_token, csrf_token=bundle.csrf_token)
 
     try:
         from analytics_service import upsert_user
@@ -320,6 +407,9 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
 
     return {
         "token": jwt_token,
+        "expires_in": ACCESS_TOKEN_TTL_MINUTES * 60,
+        "session_id": bundle.session_id,
+        "csrf_token": bundle.csrf_token,
         "student": student_data,
         "user": {
             "id": user_id,
@@ -334,7 +424,7 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
 
 @auth_router.post("/hitam-login")
 @limiter.limit("5/minute")
-def manual_hitam_login_endpoint(request: Request, payload: ManualLoginRequest):
+def manual_hitam_login_endpoint(request: Request, response: Response, payload: ManualLoginRequest):
     """Manual Roll Number or Email login for HITAM students and admins."""
     identifier = payload.identifier.strip()
     if not identifier:
@@ -346,7 +436,21 @@ def manual_hitam_login_endpoint(request: Request, payload: ManualLoginRequest):
         if not payload.password or not verify_admin_password(payload.password):
             raise HTTPException(status_code=401, detail="Invalid admin credentials. Access denied.")
 
-        jwt_token = create_access_token(user_id=identifier.lower(), email=identifier.lower(), role="admin", expires_hours=8)
+        bundle = create_session(
+            user_id=identifier.lower(),
+            role="admin",
+            email=identifier.lower(),
+            name="Super Administrator",
+            branch="Startup Assessment Hub & Placement Admin",
+        )
+        jwt_token = create_access_token(
+            user_id=identifier.lower(),
+            email=identifier.lower(),
+            role="admin",
+            expires_minutes=ACCESS_TOKEN_TTL_MINUTES,
+            session_id=bundle.session_id,
+        )
+        _set_session_cookies(response, refresh_token=bundle.refresh_token, csrf_token=bundle.csrf_token)
         admin_profile = {
             "roll_number": "ADMIN",
             "rollNumber": "ADMIN",
@@ -360,6 +464,9 @@ def manual_hitam_login_endpoint(request: Request, payload: ManualLoginRequest):
         }
         return {
             "token": jwt_token,
+            "expires_in": ACCESS_TOKEN_TTL_MINUTES * 60,
+            "session_id": bundle.session_id,
+            "csrf_token": bundle.csrf_token,
             "student": admin_profile,
             "user": {
                 "id": identifier.lower(),
@@ -373,4 +480,116 @@ def manual_hitam_login_endpoint(request: Request, payload: ManualLoginRequest):
 
     # A supplied roll number/email is not proof of account ownership.
     raise HTTPException(status_code=401, detail="Student sign-in requires verified Google authentication.")
+
+
+@auth_router.post("/refresh")
+@limiter.limit("30/minute")
+def refresh_session_endpoint(request: Request, response: Response):
+    """Rotate refresh cookie and issue a fresh short-lived access JWT."""
+    _assert_allowed_origin(request)
+    parsed = parse_refresh_cookie(request.cookies.get(REFRESH_COOKIE_NAME))
+    if not parsed:
+        _clear_session_cookies(response)
+        raise HTTPException(status_code=401, detail="Refresh session cookie is missing.")
+
+    session_id, refresh_secret = parsed
+    csrf_header = request.headers.get("X-CSRF-Token")
+    try:
+        bundle = rotate_refresh_session(
+            session_id=session_id,
+            refresh_secret=refresh_secret,
+            csrf_token=csrf_header,
+            require_csrf=True,
+        )
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            _clear_session_cookies(response)
+        raise
+
+    token_kwargs: Dict[str, Any] = {
+        "session_id": bundle.session_id,
+        "expires_minutes": ACCESS_TOKEN_TTL_MINUTES,
+        "student_record_key": bundle.student_record_key if bundle.role == "student" else None,
+    }
+    if bundle.role == "student":
+        token_kwargs.update(
+            roll_number=bundle.student_record_key or "",
+            name=bundle.name,
+            branch=bundle.branch,
+        )
+    jwt_token = create_access_token(
+        user_id=bundle.user_id,
+        email=bundle.email,
+        role=bundle.role,
+        **token_kwargs,
+    )
+    _set_session_cookies(response, refresh_token=bundle.refresh_token, csrf_token=bundle.csrf_token)
+    return {
+        "token": jwt_token,
+        "expires_in": ACCESS_TOKEN_TTL_MINUTES * 60,
+        "session_id": bundle.session_id,
+        "csrf_token": bundle.csrf_token,
+    }
+
+
+@auth_router.post("/logout")
+@limiter.limit("30/minute")
+def logout_endpoint(request: Request, response: Response):
+    """Revoke active server session and clear refresh/CSRF cookies."""
+    from jose import jwt as jose_jwt
+    from auth import TOKEN_AUDIENCE, TOKEN_ISSUER
+    from session_store import verify_refresh_csrf
+
+    _assert_allowed_origin(request)
+    session_id = None
+    jti = None
+    exp_dt = None
+    authenticated = False
+
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        raw_jwt = auth_header.split(" ", 1)[1].strip()
+        active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
+        if active_key:
+            try:
+                payload = jose_jwt.decode(
+                    raw_jwt,
+                    active_key,
+                    algorithms=["HS256"],
+                    issuer=TOKEN_ISSUER,
+                    audience=TOKEN_AUDIENCE,
+                    options={"verify_exp": False},
+                )
+                session_id = payload.get("sid")
+                jti = payload.get("jti")
+                if isinstance(payload.get("exp"), (int, float)):
+                    exp_dt = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
+                authenticated = True
+            except Exception:
+                pass
+
+    parsed_cookie = parse_refresh_cookie(request.cookies.get(REFRESH_COOKIE_NAME))
+    csrf_header = request.headers.get("X-CSRF-Token")
+    if parsed_cookie:
+        cookie_sid, cookie_secret = parsed_cookie
+        if authenticated:
+            session_id = session_id or cookie_sid
+        elif verify_refresh_csrf(cookie_sid, cookie_secret, csrf_header):
+            session_id = cookie_sid
+            authenticated = True
+
+    if (authenticated or (not auth_header and not parsed_cookie)) and (session_id or jti):
+        revoke_session(session_id=session_id, jti=jti, expires_at=exp_dt, reason="logout")
+
+    _clear_session_cookies(response)
+    return {"status": "logged_out"}
+
+
+@auth_router.post("/revoke-all")
+@limiter.limit("10/minute")
+def revoke_all_sessions_endpoint(request: Request, response: Response, current_user: User = Depends(get_current_user)):
+    """Revoke all server-side sessions belonging to the authenticated account."""
+    revoke_user_sessions(current_user.id, reason="revoke_all")
+    _clear_session_cookies(response)
+    return {"status": "revoked"}
 

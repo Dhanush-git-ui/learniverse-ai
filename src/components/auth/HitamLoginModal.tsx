@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
+import { setAuthSession } from "@/utils/apiAuth";
 
 import { 
   CheckCircle2, 
@@ -139,6 +140,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       // The backend verifies the Google token and determines the account's role.
       const res = await fetch("/api/auth/google-hitam-login", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: idToken }),
       });
@@ -181,6 +183,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
 
       const res = await fetch(endpoint, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -236,23 +239,13 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
   };
 
   const saveSessionAndClose = (data: any) => {
-    localStorage.setItem("learniverse_token", data.token);
+    setAuthSession(data);
     const isAdmin = Boolean(
-      data.student?.is_admin || 
-      data.user?.role === "admin" || 
+      data.student?.is_admin ||
+      data.user?.role === "admin" ||
       data.student?.role === "admin" ||
       data.redirect_url?.includes("admin=true")
     );
-
-    const studentWithToken = { ...(data.student || {}), token: data.token };
-    if (data.user) {
-      localStorage.setItem("learniverse_user", JSON.stringify({ ...data.user, token: data.token }));
-    }
-    localStorage.setItem("learniverse_student", JSON.stringify(studentWithToken));
-    if (data.student?.roll_number) {
-      localStorage.setItem("learniverse_roll_number", data.student.roll_number);
-    }
-    window.dispatchEvent(new Event("learniverse_auth_change"));
 
     if (onLoginSuccess) {
       onLoginSuccess(data.student);
