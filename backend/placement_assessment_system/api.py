@@ -264,11 +264,10 @@ def _normalized_candidate_identity(value: str) -> str:
 
 
 def _assert_candidate_identity(user: User, candidate_identity: str) -> None:
-    """Bind candidate operations to the JWT identity; admins may act across candidates."""
+    """Bind candidate operations to the record key authorized for the signed principal."""
     if user.role == "admin":
         return
-    allowed = {_normalized_candidate_identity(user.id)}
-    if _normalized_candidate_identity(candidate_identity) not in allowed:
+    if candidate_identity.strip().upper() != user.record_key.strip().upper():
         raise HTTPException(status_code=403, detail="Cannot access another candidate's assessment")
 
 
@@ -282,7 +281,7 @@ def _authorized_lookup_identifier(user: User, identifier: str) -> str:
         return identifier
     if not user.email or identifier.casefold() != user.email.strip().casefold():
         _assert_candidate_identity(user, identifier)
-    return user.id
+    return user.record_key
 
 
 _RETRYABLE_PG_FRAGMENTS = (
@@ -303,20 +302,24 @@ ROSTER_PATH = os.environ.get("STUDENT_ROSTER_PATH", "").strip() or os.path.join(
 )
 
 def _get_roster():
-    if os.path.exists(ROSTER_PATH):
-        with open(ROSTER_PATH, "r", encoding="utf-8") as f:
+    roster_path = os.environ.get("STUDENT_ROSTER_PATH", "").strip() or ROSTER_PATH
+    if os.path.exists(roster_path):
+        with open(roster_path, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
 @router.get("/student-lookup")
 def lookup_student(roll_number: str, current_user: User = Depends(get_current_user)):
-    clean = _normalized_candidate_identity(_authorized_lookup_identifier(current_user, roll_number))
+    allowed = _authorized_lookup_identifier(current_user, roll_number)
+    clean = allowed.strip().upper() if current_user.role == "student" else _normalized_candidate_identity(allowed)
     if not clean:
         return {"found": False}
         
     roster = _get_roster()
-    # 1. Exact or clean match
-    student = next((s for s in roster if re.sub(r'[^A-Z0-9]', '', s.get("roll_number", "").upper()) == clean), None)
+    if current_user.role == "student":
+        student = next((s for s in roster if str(s.get("roll_number") or "").strip().upper() == clean), None)
+    else:
+        student = next((s for s in roster if _normalized_candidate_identity(s.get("roll_number", "")) == clean), None)
     if student:
         return {"found": True, "student": {key: student.get(key) for key in ("roll_number", "name", "branch", "role")}}
 
@@ -1494,7 +1497,7 @@ def list_published_trainer_tests(current_user: User = Depends(get_current_user),
         raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
     ensure_question_bank_schema(db)
     now = datetime.now(timezone.utc)
-    roll = current_user.id.strip().upper()
+    roll = current_user.record_key.strip().upper()
     db.execute("""
         SELECT t.test_id, t.title, t.role_name, t.total_time, t.total_score, s.starts_at, s.ends_at, s.description,
                COALESCE(s.question_count, (SELECT COUNT(DISTINCT q.question_id) FROM trainer_test_questions q
@@ -1527,7 +1530,7 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
     from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
 
     clean_roll = (req.roll_number or req.user_id or "").strip().upper()
-    if not re.fullmatch(r"[A-Z0-9]{8,12}", clean_roll):
+    if not re.fullmatch(r"(?:[A-Z0-9]{8,12}|LU[0-9A-F]{32})", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
     if not req.proctor_token:
@@ -1551,7 +1554,7 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
         if schedule:
             if current_user.role != "student":
                 raise HTTPException(403, "Open this assessment with an assigned student account.")
-            assignment = scheduled_tests.assignment_for(db, assessment_test_id, current_user.id.strip().upper())
+            assignment = scheduled_tests.assignment_for(db, assessment_test_id, current_user.record_key.strip().upper())
             if not assignment or assignment["roll_number"] != clean_roll:
                 raise HTTPException(404, "This assessment is unavailable for your account.")
     if isinstance(db, PostgresCursorAdapter):
@@ -1579,7 +1582,7 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
     if trainer_test and trainer_test["status"] not in {"Published", "In Progress"}:
         raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
 
-    registered = next((s for s in _get_roster() if _normalized_candidate_identity(s.get("roll_number")) == clean_roll), None) or {}
+    registered = next((s for s in _get_roster() if str(s.get("roll_number") or "").strip().upper() == clean_roll), None) or {}
     student_name = registered.get("name") or req.student_name or "Candidate"
     branch = registered.get("branch") or req.branch or "CSE"
     year = req.year or "3rd/4th Year"

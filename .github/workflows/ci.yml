@@ -2,12 +2,26 @@ name: Learniverse AI CI Pipeline
 
 on:
   push:
-    branches: [ main, master, "hardening/**" ]
+    branches: [ main, master, "hardening/**", "remediation/**" ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
+  secret-scan:
+    name: Redacted repository secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked files and new commits
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check_repository_secrets.py --base "$BASE_COMMIT"
+
   backend-unit-tests:
     name: Backend Compilation, Unit & Security Tests
     runs-on: ubuntu-latest
@@ -38,7 +52,7 @@ jobs:
           GEMINI_API_KEY: mock-test-key
           OPENROUTER_API_KEY: mock-test-key
           DATABASE_URL: ''
-        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py
+        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py
 
   postgres-integration-tests:
     name: PostgreSQL Reliability & Migration Tests

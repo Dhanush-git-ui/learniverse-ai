@@ -18,6 +18,7 @@ export function isTokenExpired(token: string | null): boolean {
         .join('')
     );
     const payload = JSON.parse(jsonPayload);
+    if (payload.role === 'student' && payload.student_identity_version !== 2) return true;
     if (payload.exp && typeof payload.exp === 'number') {
       return Date.now() >= payload.exp * 1000;
     }

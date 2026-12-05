@@ -334,7 +334,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
     def test_assessment_coding_grade_is_persisted_and_used_in_postgres(self):
         from fastapi.testclient import TestClient
         from app import app
-        from auth import create_access_token
+        from auth_fixtures import create_test_access_token as create_access_token
         from placement_assessment_system import api as assessment_api
 
         question = {
@@ -748,7 +748,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         import psycopg2
         from app import app
-        from auth import create_access_token
+        from auth_fixtures import create_test_access_token as create_access_token
         from placement_assessment_system import api as assessment_api
 
         roll = f"REC{uuid4().hex[:9].upper()}"

@@ -652,7 +652,7 @@ def get_student_dashboard_endpoint(roll_number: str, current_user: User = Depend
 
     try:
         from analytics_service import get_dashboard_summary
-        summary = get_dashboard_summary(roll)
+        summary = get_dashboard_summary(roll, restrict_to_student_record=current_user.role == "student")
         if summary:
             data["analytics"] = summary
             if not sub and summary.get("placement"):
@@ -671,9 +671,7 @@ def get_student_dashboard_endpoint(roll_number: str, current_user: User = Depend
 
 
 def _assert_student_route_owner(current_user: User, roll_number: str) -> None:
-    normalized = re.sub(r"[^A-Z0-9]", "", roll_number.upper())
-    caller = re.sub(r"[^A-Z0-9]", "", current_user.id.upper())
-    if current_user.role != "admin" and caller != normalized:
+    if current_user.role != "admin" and current_user.record_key.strip().upper() != roll_number.strip().upper():
         raise HTTPException(status_code=403, detail="Cannot access another student's portfolio")
 
 
@@ -1528,30 +1526,6 @@ public class Main {{
     return user_code
 
 
-# Serve built frontend (Vite `dist/`) when available. This allows the backend
-# to serve the production frontend build directly for simple deployments.
-DIST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'dist'))
-if os.path.isdir(DIST_DIR):
-    try:
-        # Mount the dist directory under a dedicated mount so API routes remain reachable.
-        app.mount('/_dist', StaticFiles(directory=DIST_DIR), name='dist')
-        @app.get('/{full_path:path}', include_in_schema=False)
-        async def _serve_spa(full_path: str):
-            # Prevent accidentally serving API endpoints through the SPA fallback
-            if full_path.startswith('api') or full_path.startswith('health'):
-                raise HTTPException(status_code=404)
-            file_path = os.path.join(DIST_DIR, full_path)
-            if os.path.exists(file_path) and os.path.isfile(file_path):
-                return FileResponse(file_path)
-            index_path = os.path.join(DIST_DIR, 'index.html')
-            if os.path.exists(index_path):
-                return FileResponse(index_path, media_type='text/html')
-            raise HTTPException(status_code=404)
-    except Exception as e:
-        print(f"Warning: could not mount frontend dist directory: {e}")
-
-
-
 def execute_code_locally(language: str, code: str, stdin: str = "") -> dict:
     # Local execution is inherently unsafe. This function is intended
     # for development only and will refuse to run unless explicitly enabled
@@ -2214,35 +2188,41 @@ async def execute_raw_code(request: Request, req: RawExecuteRequest):
     return execution_result
 
 class AlgorithmPersistRequest(BaseModel):
-    student_id: str
-    problem_id: str
-    context_type: str = "coding_challenge"
-    context_id: Optional[str] = None
-    algorithm: str
-    time_complexity: Optional[str] = ""
-    space_complexity: Optional[str] = ""
+    student_id: Optional[str] = Field(None, max_length=100)
+    problem_id: str = Field(min_length=1, max_length=200)
+    context_type: str = Field("coding_challenge", min_length=1, max_length=100)
+    context_id: Optional[str] = Field(None, max_length=200)
+    algorithm: str = Field(max_length=20000)
+    time_complexity: Optional[str] = Field("", max_length=200)
+    space_complexity: Optional[str] = Field("", max_length=200)
 
-_algorithm_store: Dict[str, dict] = {}
 
-def get_algo_key(student_id: str, problem_id: str, context_type: str, context_id: Optional[str] = None) -> str:
-    ctx = context_id or ""
-    return f"{student_id}:{problem_id}:{context_type}:{ctx}"
+def _check_note_owner_hint(user: User, student_id: str | None) -> None:
+    # Old clients may still send an owner hint. It must never select a storage owner.
+    if student_id is not None and student_id not in {user.id, user.record_key}:
+        raise HTTPException(403, "Cannot access another account's algorithm notes.")
 
-@app.post("/api/code/algorithm", dependencies=[Depends(verify_api_key)])
-def save_algorithm(req: AlgorithmPersistRequest):
-    key = get_algo_key(req.student_id, req.problem_id, req.context_type, req.context_id)
-    _algorithm_store[key] = {
-        "algorithm": req.algorithm,
-        "time_complexity": req.time_complexity,
-        "space_complexity": req.space_complexity,
-        "updated_at": datetime.now(timezone.utc).isoformat()
-    }
+
+@app.post("/api/code/algorithm")
+def save_algorithm(req: AlgorithmPersistRequest, current_user: User = Depends(get_current_user)):
+    from identity_store import save_algorithm_note
+
+    _check_note_owner_hint(current_user, req.student_id)
+    save_algorithm_note(current_user.role, current_user.id, req.problem_id, req.context_type, req.context_id or "",
+                        req.algorithm, req.time_complexity or "", req.space_complexity or "")
     return {"status": "success", "message": "Algorithm saved successfully."}
 
-@app.get("/api/code/algorithm", dependencies=[Depends(verify_api_key)])
-def get_algorithm(student_id: str, problem_id: str, context_type: str = "coding_challenge", context_id: Optional[str] = None):
-    key = get_algo_key(student_id, problem_id, context_type, context_id)
-    algo_data = _algorithm_store.get(key)
+
+@app.get("/api/code/algorithm")
+def get_algorithm(problem_id: str = Query(min_length=1, max_length=200),
+                  context_type: str = Query("coding_challenge", min_length=1, max_length=100),
+                  context_id: Optional[str] = Query(None, max_length=200),
+                  student_id: Optional[str] = Query(None, max_length=100),
+                  current_user: User = Depends(get_current_user)):
+    from identity_store import get_algorithm_note
+
+    _check_note_owner_hint(current_user, student_id)
+    algo_data = get_algorithm_note(current_user.role, current_user.id, problem_id, context_type, context_id or "")
     if algo_data:
         return {"exists": True, **algo_data}
     return {"exists": False, "algorithm": "", "time_complexity": "", "space_complexity": ""}
@@ -2644,6 +2624,28 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         "regular_solution": reg_sol if (all_passed and not is_live_assessment) else None,
         "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None
     }
+
+
+# Serve built frontend (Vite `dist/`) when available, registered after all API routes so
+# /{full_path:path} never shadows backend GET handlers.
+DIST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'dist'))
+if os.path.isdir(DIST_DIR):
+    try:
+        app.mount('/_dist', StaticFiles(directory=DIST_DIR), name='dist')
+
+        @app.get('/{full_path:path}', include_in_schema=False)
+        async def _serve_spa(full_path: str):
+            if full_path.startswith('api') or full_path.startswith('health'):
+                raise HTTPException(status_code=404)
+            file_path = os.path.join(DIST_DIR, full_path)
+            if os.path.exists(file_path) and os.path.isfile(file_path):
+                return FileResponse(file_path)
+            index_path = os.path.join(DIST_DIR, 'index.html')
+            if os.path.exists(index_path):
+                return FileResponse(index_path, media_type='text/html')
+            raise HTTPException(status_code=404)
+    except Exception as e:
+        print(f"Warning: could not mount frontend dist directory: {e}")
 
 
 if __name__ == "__main__":

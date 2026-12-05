@@ -12,7 +12,7 @@ from openpyxl import Workbook, load_workbook
 import pytest
 
 from app import app
-from auth import create_access_token
+from auth_fixtures import create_test_access_token as create_access_token
 from placement_assessment_system import api, question_bank_admin
 from placement_assessment_system.scheduled_tests import KOLKATA
 

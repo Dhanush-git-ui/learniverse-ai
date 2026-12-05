@@ -39,12 +39,14 @@ import PythonTerminal from '@/components/coding/PythonTerminal';
 import { PATTERN_BLUEPRINTS, formatExampleOutput, getQuestionTutorial } from '@/data/top100Tutorials';
 import { getAuthToken } from '@/utils/apiAuth';
 
-function getCodeDraftStorageKey() {
+function getCodeDraftStorageKey(token: string | null) {
+  if (!token) return 'learniverse_top100_code_drafts:guest';
   try {
-    const roll = localStorage.getItem('learniverse_roll_number') ||
-      JSON.parse(localStorage.getItem('learniverse_student') || '{}')?.roll_number ||
-      JSON.parse(localStorage.getItem('learniverse_user') || '{}')?.roll_number || 'guest';
-    return `learniverse_top100_code_drafts:${String(roll).toUpperCase()}`;
+    const student = JSON.parse(localStorage.getItem('learniverse_student') || '{}');
+    const user = JSON.parse(localStorage.getItem('learniverse_user') || '{}');
+    const principal = student?.token === token ? student.principal_id : undefined;
+    const admin = user?.token === token && user.role === 'admin' ? user.id : undefined;
+    return `learniverse_top100_code_drafts:${principal || admin || 'guest'}`;
   } catch {
     return 'learniverse_top100_code_drafts:guest';
   }
@@ -60,9 +62,9 @@ function loadCodeDrafts(storageKey: string): Record<string, Record<string, strin
 }
 
 export default function Top100Codes() {
-  const [session, setSession] = useState(() => ({ token: getAuthToken(), storageKey: getCodeDraftStorageKey() }));
+  const [session, setSession] = useState(readPracticeSession);
   useEffect(() => {
-    const refreshSession = () => setSession({ token: getAuthToken(), storageKey: getCodeDraftStorageKey() });
+    const refreshSession = () => setSession(readPracticeSession());
     window.addEventListener('learniverse_auth_change', refreshSession);
     window.addEventListener('storage', refreshSession);
     return () => {
@@ -71,6 +73,11 @@ export default function Top100Codes() {
     };
   }, []);
   return <Top100Workspace key={session.storageKey} {...session} />;
+}
+
+function readPracticeSession() {
+  const token = getAuthToken();
+  return { token, storageKey: getCodeDraftStorageKey(token) };
 }
 
 type PracticeProgress = Record<string, { status: string }>;

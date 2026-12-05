@@ -254,7 +254,8 @@ def get_top100_progress_for_user(user_id: str, roll_number: str = "") -> dict:
 # ──────────────────────────────────────────────────────────────────────────────
 # 7. Get dashboard summary for a single user
 # ──────────────────────────────────────────────────────────────────────────────
-def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False) -> dict:
+def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False,
+                          restrict_to_student_record: bool = False) -> dict:
     conn = _conn()
     if not conn:
         return {}
@@ -264,33 +265,32 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
         clean_uid = str(user_id or "").strip()
-        # Resolve all associated user identities (Google sub id, roll number, email)
-        cur.execute("""
-            SELECT id, roll_number, email FROM users
-            WHERE id = %s 
-               OR UPPER(TRIM(roll_number)) = UPPER(TRIM(%s))
-               OR LOWER(TRIM(email)) = LOWER(TRIM(%s))
-            LIMIT 1;
-        """, (clean_uid, clean_uid, clean_uid))
-        u_row = cur.fetchone()
-
         user_ids = {clean_uid}
         roll_num = clean_uid.upper()
-        if u_row:
-            if u_row.get("id"):
-                user_ids.add(str(u_row["id"]).strip())
-            if u_row.get("roll_number"):
-                user_ids.add(str(u_row["roll_number"]).strip())
-                roll_num = str(u_row["roll_number"]).strip().upper()
+        if not restrict_to_student_record:
+            cur.execute("""
+                SELECT id, roll_number FROM users
+                WHERE id = %s OR UPPER(TRIM(roll_number)) = UPPER(TRIM(%s))
+                   OR LOWER(TRIM(email)) = LOWER(TRIM(%s))
+                LIMIT 1;
+            """, (clean_uid, clean_uid, clean_uid))
+            u_row = cur.fetchone()
+            if u_row:
+                if u_row.get("id"):
+                    user_ids.add(str(u_row["id"]).strip())
+                if u_row.get("roll_number"):
+                    user_ids.add(str(u_row["roll_number"]).strip())
+                    roll_num = str(u_row["roll_number"]).strip().upper()
 
         user_ids_list = list(user_ids)
 
         # Main aggregates from view
         cur.execute("""
             SELECT * FROM v_student_dashboard 
-            WHERE user_id = ANY(%s) OR UPPER(TRIM(roll_number)) = %s
+            WHERE (user_id = ANY(%s) OR UPPER(TRIM(roll_number)) = %s)
+              AND (NOT %s OR UPPER(TRIM(user_id)) = %s)
             LIMIT 1;
-        """, (user_ids_list, roll_num))
+        """, (user_ids_list, roll_num, restrict_to_student_record, roll_num))
         row = cur.fetchone()
         result = dict(row) if row else {}
 

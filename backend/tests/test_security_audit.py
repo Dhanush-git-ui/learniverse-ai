@@ -14,7 +14,8 @@ if backend_dir not in sys.path:
 
 from fastapi.testclient import TestClient
 from app import app, get_rate_limit_key, get_db_connection
-from auth import User, create_access_token
+from auth import User
+from auth_fixtures import create_test_access_token as create_access_token, synthetic_principal
 from auth_api import verify_google_id_token, is_admin_email, verify_admin_password
 from fastapi import HTTPException
 from placement_assessment_system.api import (
@@ -98,6 +99,8 @@ class TestPostgresDeployability(unittest.TestCase):
 class TestSecurityAuditRemediation(unittest.TestCase):
     def setUp(self):
         app.dependency_overrides[get_db_cursor] = lambda: MagicMock()
+        if getattr(app.state, "limiter", None) is not None:
+            app.state.limiter.reset()
         self.client = TestClient(app)
 
     def tearDown(self):
@@ -147,7 +150,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         mock_req.client.host = "10.0.0.1"
 
         key = get_rate_limit_key(mock_req)
-        self.assertEqual(key, "user:TEST_STUDENT_42")
+        self.assertEqual(key, f"user:{synthetic_principal('TEST_STUDENT_42')}")
 
     def test_rate_limit_key_ignores_roll_number_header(self):
         """Spoofed identity and forwarding headers cannot reset an IP bucket."""
@@ -211,34 +214,45 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_google_login_requires_exact_roster_email(self):
-        claims = {"email": "student@example.org", "email_verified": True, "sub": "google-sub-1"}
+        claims = {"iss": "https://accounts.google.com", "email": "student@example.org", "email_verified": True, "sub": "google-sub-1"}
         with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
              patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
              patch("auth_api._verified_student_for_email", return_value=None):
             response = self.client.post("/api/auth/google-login", json={"credential": "verified-token"})
         self.assertEqual(response.status_code, 403)
 
-    def test_enrolled_google_identity_uses_roster_roll_as_subject(self):
-        claims = {"email": "student@example.org", "email_verified": True, "sub": "google-sub-1"}
-        record = {"roll_number": "24E51A0501", "name": "Synthetic Student", "branch": "CSE"}
+    def test_enrolled_google_identity_has_separate_principal_and_roster_roll(self):
+        from identity_store import StudentPrincipal
+
+        claims = {"iss": "https://accounts.google.com", "email": "student@example.org", "email_verified": True, "sub": "google-sub-1"}
+        record = {"roll_number": "24E51A0501", "name": "Synthetic Student", "branch": "CSE", "google_subject": "google-sub-1"}
+        principal = StudentPrincipal(synthetic_principal("24E51A0501"), "24E51A0501")
         with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
              patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
-             patch("auth_api._verified_student_for_email", return_value=record):
+             patch("auth_api._verified_student_for_email", return_value=record), \
+             patch("auth_api.resolve_student_principal", return_value=principal):
             response = self.client.post("/api/auth/google-login", json={"credential": "verified-token"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["user"]["id"], "24E51A0501")
+        self.assertEqual(response.json()["user"]["id"], principal.id)
+        self.assertEqual(response.json()["student"]["roll_number"], principal.record_key)
 
     def test_verified_hitam_domain_google_identity_grants_student_access_without_roster(self):
-        claims = {"email": "24e51a0501@hitam.org", "email_verified": True, "sub": "google-sub-hitam-1"}
+        from identity_store import StudentPrincipal
+
+        claims = {"iss": "https://accounts.google.com", "email": "24e51a0501@hitam.org", "email_verified": True, "sub": "google-sub-hitam-1"}
+        principal = StudentPrincipal(synthetic_principal("unrostered"), "LU" + "A" * 32)
         with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
              patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
              patch("auth_api._verified_student_for_email", return_value=None), \
+             patch("auth_api.resolve_student_principal", return_value=principal) as resolve, \
              patch.dict(os.environ, {"ADMIN_EMAILS": "admin@example.org"}, clear=False):
             response = self.client.post("/api/auth/google-hitam-login", json={"token": "verified-token"})
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["user"]["role"], "student")
-        self.assertEqual(body["user"]["id"], "24E51A0501")
+        self.assertEqual(body["user"]["id"], principal.id)
+        self.assertEqual(body["student"]["roll_number"], principal.record_key)
+        self.assertIsNone(resolve.call_args.kwargs["roster_roll"])
         self.assertFalse(body["student"]["is_admin"])
 
     def test_forged_google_token_is_rejected(self):

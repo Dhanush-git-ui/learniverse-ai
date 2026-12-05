@@ -6,7 +6,7 @@ import json
 # Add parent dir to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app import type_aware_compare, format_stdin_adapter, save_algorithm, get_algorithm, AlgorithmPersistRequest
+from app import type_aware_compare, format_stdin_adapter
 
 def test_type_aware_compare_exact_text():
     # Verify exact_text preserves exact formatting and does NOT strip prefixes from actual
@@ -65,33 +65,3 @@ def test_format_stdin_adapter_legacy_fallback(caplog):
     assert "[STDIN FALLBACK]" in caplog.text
 
 
-def test_algorithm_persistence_flexible_keys():
-    req = AlgorithmPersistRequest(
-        student_id="student_101",
-        problem_id="prob_two_sum",
-        context_type="coding_challenge",
-        context_id="ctx_001",
-        algorithm="1. Use Hash Map for O(N) lookup.",
-        time_complexity="O(N)",
-        space_complexity="O(N)"
-    )
-    res = save_algorithm(req)
-    assert res["status"] == "success"
-
-    fetched = get_algorithm(
-        student_id="student_101",
-        problem_id="prob_two_sum",
-        context_type="coding_challenge",
-        context_id="ctx_001"
-    )
-    assert fetched["exists"] == True
-    assert "Hash Map" in fetched["algorithm"]
-
-
-def test_algorithm_persistence_missing():
-    fetched = get_algorithm(
-        student_id="student_nonexistent",
-        problem_id="prob_unknown",
-        context_type="top_100"
-    )
-    assert fetched["exists"] == False

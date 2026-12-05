@@ -1236,7 +1236,7 @@ export default function PlacementAssessment() {
 
   const validateRollNumber = (input: string): boolean => {
     const cleaned = input.trim().toUpperCase();
-    const pattern = /^[A-Z0-9]{8,12}$/;
+    const pattern = /^(?:[A-Z0-9]{8,12}|LU[0-9A-F]{32})$/;
     return pattern.test(cleaned);
   };
 

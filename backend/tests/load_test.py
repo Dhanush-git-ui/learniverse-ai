@@ -14,7 +14,7 @@ os.environ.setdefault("ENV", "development")
 
 import httpx
 from app import app
-from auth import create_access_token
+from auth_fixtures import create_test_access_token as create_access_token
 from placement_assessment_system import api, coding_grader
 
 API_KEY = os.environ.get("API_SECRET_KEY", "")

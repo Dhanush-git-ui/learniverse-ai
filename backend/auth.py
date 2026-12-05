@@ -1,7 +1,7 @@
 import os
 import hmac
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 from typing import Optional
 from fastapi import Header, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -13,6 +13,7 @@ security = HTTPBearer(auto_error=False)
 TOKEN_ISSUER = "learniverse-ai"
 TOKEN_AUDIENCE = "learniverse-api"
 VALID_ROLES = {"student", "admin"}
+STUDENT_IDENTITY_VERSION = 2
 
 
 def _decode_access_token(token: str) -> dict:
@@ -33,12 +34,27 @@ def _decode_access_token(token: str) -> dict:
         raise JWTError("Required token claims are missing")
     if payload.get("role") not in VALID_ROLES or not isinstance(payload.get("sub"), str) or not payload["sub"].strip():
         raise JWTError("Invalid token identity or role")
+    if payload["role"] == "student":
+        key = payload.get("student_record_key")
+        if payload.get("student_identity_version") != STUDENT_IDENTITY_VERSION or not isinstance(key, str) or not key.strip() or len(key) > 50:
+            raise JWTError("Student session requires sign-in with a verified account")
+        try:
+            principal = UUID(payload["sub"])
+        except ValueError as error:
+            raise JWTError("Invalid student principal") from error
+        if str(principal) != payload["sub"] or key == payload["sub"]:
+            raise JWTError("Invalid student principal")
     return payload
 
 class User(BaseModel):
     id: str
     email: Optional[str] = None
     role: str = "student"
+    student_record_key: Optional[str] = None
+
+    @property
+    def record_key(self) -> str:
+        return self.student_record_key or self.id
 
 async def verify_api_key(
     x_api_key: Optional[str] = Header(default=None),
@@ -65,13 +81,17 @@ async def verify_api_key(
     # Reject invalid keys immediately. No more free passes.
     raise HTTPException(status_code=401, detail="Invalid or missing API Key")
 
-def create_access_token(user_id: str, email: str = "", role: str = "student", expires_hours: int = 24, **kwargs) -> str:
+def create_access_token(user_id: str, email: str = "", role: str = "student", expires_hours: int = 24, *,
+                        student_record_key: str | None = None, **kwargs) -> str:
     """Create a signed JWT access token for students/admins."""
     active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
     if not active_key:
         raise RuntimeError("API_SECRET_KEY must be explicitly configured before issuing tokens")
+    if role == "student" and not student_record_key:
+        raise ValueError("A verified student record key is required to issue a student session")
     now = datetime.now(timezone.utc)
     payload = {
+        **kwargs,
         "sub": user_id,
         "email": email,
         "role": role,
@@ -80,19 +100,19 @@ def create_access_token(user_id: str, email: str = "", role: str = "student", ex
         "iss": TOKEN_ISSUER,
         "aud": TOKEN_AUDIENCE,
         "jti": str(uuid4()),
-        **kwargs
     }
+    if role == "student":
+        payload.update(student_identity_version=STUDENT_IDENTITY_VERSION, student_record_key=student_record_key)
     return jwt.encode(payload, active_key, algorithm="HS256")
 
 async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> User:
     """Extract and validate the current authenticated user from Bearer JWT token."""
     if not credentials or not credentials.credentials:
         raise HTTPException(status_code=401, detail="Authentication token required")
-    active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
     try:
         payload = _decode_access_token(credentials.credentials)
-        user_id = payload.get("sub")
-        return User(id=user_id, email=payload.get("email"), role=payload["role"])
+        return User(id=payload["sub"], email=payload.get("email"), role=payload["role"],
+                    student_record_key=payload.get("student_record_key") if payload["role"] == "student" else None)
     except (JWTError, ValueError, TypeError):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 

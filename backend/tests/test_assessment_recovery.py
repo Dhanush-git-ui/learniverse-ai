@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app import app
-from auth import create_access_token
+from auth_fixtures import create_test_access_token as create_access_token
 from placement_assessment_system import api, coding_grader
 
 

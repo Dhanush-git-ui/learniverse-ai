@@ -6,6 +6,7 @@ from typing import Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from auth import create_access_token
+from identity_store import resolve_student_principal
 from rate_limiter import limiter
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
@@ -24,6 +25,7 @@ def _resolve_google_client_ids() -> list[str]:
     return [client_id for client_id in ids if client_id]
 
 GOOGLE_CLIENT_IDS = _resolve_google_client_ids()
+GOOGLE_ISSUER = "https://accounts.google.com"
 
 
 def _configured_admins(env_name: str) -> set[str]:
@@ -114,7 +116,18 @@ def _verified_student_for_email(email: str) -> Optional[Dict[str, Any]]:
         return None
     if not isinstance(records, list):
         return None
-    return next((record for record in records if isinstance(record, dict) and str(record.get("email") or "").strip().casefold() == normalized), None)
+    roster = [record for record in records if isinstance(record, dict)]
+    matches = [record for record in roster if str(record.get("email") or "").strip().casefold() == normalized]
+    if not matches:
+        return None
+    record = matches[0]
+    roll = str(record.get("roll_number") or "").strip().upper()
+    subject = record.get("google_subject")
+    if (len(matches) != 1 or sum(str(other.get("roll_number") or "").strip().upper() == roll for other in roster) != 1
+            or (subject and sum(other.get("google_subject") == subject for other in roster) != 1)):
+        logger.warning("An ambiguous student roster binding requires review")
+        raise HTTPException(409, "Student record ownership requires review by the college administrator.")
+    return record
 
 def verify_google_id_token(token_str: str) -> Dict[str, Any]:
     """Verify a Google ID token against an explicitly configured client ID."""
@@ -248,22 +261,22 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
             raise HTTPException(status_code=401, detail="Google identity has no subject.")
         roll_number = "ADMIN"
     else:
+        subject = idinfo.get("sub")
+        if (idinfo.get("iss") not in {GOOGLE_ISSUER, "accounts.google.com"}
+                or not isinstance(subject, str) or not subject.strip() or len(subject) > 255):
+            raise HTTPException(401, "Invalid Google account identity.")
         student_record = _verified_student_for_email(email)
+        roster_roll = None
         if student_record:
-            user_id = str(student_record.get("roll_number") or "").strip().upper()
-            if not user_id:
-                raise HTTPException(status_code=403, detail="Roster record has no student identity.")
-            roll_number = user_id
-        elif email.partition("@")[2] == "hitam.org":
-            if demographics.get("isValid") and demographics.get("rollNumber"):
-                roll_number = str(demographics["rollNumber"]).strip().upper()
-            else:
-                local_alnum = re.sub(r"[^A-Z0-9]", "", email.partition("@")[0].upper())
-                sub_alnum = re.sub(r"[^A-Z0-9]", "", str(idinfo.get("sub") or "").upper())
-                roll_number = local_alnum[:12] if len(local_alnum) >= 8 else (local_alnum or sub_alnum[:12] or "HITAMSTUDENT")
-            user_id = roll_number
-        else:
+            roster_roll = str(student_record.get("roll_number") or "").strip().upper()
+            if not re.fullmatch(r"[A-Z0-9]{8,12}", roster_roll) or student_record.get("google_subject") != subject:
+                logger.warning("A student roster binding is missing or has changed")
+                raise HTTPException(409, "Student record ownership requires review by the college administrator.")
+        elif email.partition("@")[2] != "hitam.org":
             raise HTTPException(status_code=403, detail="This verified Google account is not enrolled.")
+        principal = resolve_student_principal(GOOGLE_ISSUER, subject, roster_roll=roster_roll, email=email)
+        user_id = principal.id
+        roll_number = principal.record_key
 
     display_name = (student_record.get("name") if student_record else None) or name
     branch = (student_record.get("branch") if student_record else None) or demographics.get("branch", "Computer Science & Engineering (CSE)")
@@ -277,12 +290,15 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
         "collegeName": demographics.get("collegeName", "HITAM Hyderabad"),
         "is_admin": is_admin
     }
+    if role == "student":
+        student_data["principal_id"] = user_id
 
     jwt_token = create_access_token(
         user_id=user_id,
         email=email,
         role=role,
         expires_hours=8,
+        student_record_key=roll_number if role == "student" else None,
         roll_number=roll_number,
         name=display_name,
         branch=branch
@@ -291,7 +307,7 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
     try:
         from analytics_service import upsert_user
         upsert_user(
-            user_id=user_id,
+            user_id=roll_number if role == "student" else user_id,
             roll_number=roll_number,
             name=display_name,
             email=email,
@@ -299,8 +315,8 @@ def google_login_endpoint(request: Request, payload: GoogleLoginRequest):
             branch=branch,
             college=student_data.get("collegeName", "HITAM Hyderabad")
         )
-    except Exception as e:
-        logger.debug("[AUTH UPSERT USER] %s", e)
+    except Exception as error:
+        logger.debug("Account activity profile could not be updated (%s)", type(error).__name__)
 
     return {
         "token": jwt_token,

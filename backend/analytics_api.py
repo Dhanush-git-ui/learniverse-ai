@@ -38,6 +38,10 @@ def _require_student(request: Request) -> dict:
     return payload
 
 
+def _analytics_record_key(payload: dict) -> str:
+    return payload.get("student_record_key") or payload.get("sub", "")
+
+
 def _require_admin(request: Request) -> dict:
     payload = _get_token_payload(request)
     if payload.get("role") != "admin":
@@ -105,7 +109,7 @@ class Top100Event(BaseModel):
 @analytics_router.post("/topic-view", status_code=201)
 def post_topic_view(request: Request, body: TopicViewEvent):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     if not user_id:
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user from token.")
     # Ensure user row exists
@@ -121,7 +125,7 @@ def post_topic_view(request: Request, body: TopicViewEvent):
 @analytics_router.post("/chat-message", status_code=201)
 def post_chat_message(request: Request, body: ChatMessageEvent):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     _ensure_user(payload)
     try:
         from analytics_service import log_chat_message
@@ -134,7 +138,7 @@ def post_chat_message(request: Request, body: ChatMessageEvent):
 @analytics_router.post("/mcq-attempt", status_code=201)
 def post_mcq_attempt(request: Request, body: McqAttemptEvent):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     _ensure_user(payload)
     try:
         from analytics_service import log_mcq_attempt
@@ -151,7 +155,7 @@ def post_mcq_attempt(request: Request, body: McqAttemptEvent):
 @analytics_router.post("/code-submit", status_code=201)
 def post_code_submit(request: Request, body: CodeSubmitEvent):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     _ensure_user(payload)
     try:
         from analytics_service import log_coding_submission
@@ -167,7 +171,7 @@ def post_code_submit(request: Request, body: CodeSubmitEvent):
 @analytics_router.post("/top100-progress", status_code=201)
 def post_top100_progress(request: Request, body: Top100Event):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     if not user_id:
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     _ensure_user(payload)
@@ -182,12 +186,12 @@ def post_top100_progress(request: Request, body: Top100Event):
 @analytics_router.get("/top100-progress")
 def get_top100_progress(request: Request):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     if not user_id:
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     try:
         from analytics_service import get_top100_progress_for_user
-        roll_number = str(payload.get("roll_number") or "").strip().upper()
+        roll_number = str(payload.get("student_record_key") or "").strip().upper()
         progress = get_top100_progress_for_user(user_id, roll_number)
         return {"status": "ok", "progress": progress}
     except Exception as e:
@@ -202,13 +206,14 @@ def get_top100_progress(request: Request):
 @analytics_router.get("/dashboard")
 def get_dashboard(request: Request):
     payload = _require_student(request)
-    user_id = payload.get("sub") or payload.get("user_id", "")
+    user_id = _analytics_record_key(payload)
     if not user_id:
         raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
     _ensure_user(payload)
     try:
         from analytics_service import get_dashboard_summary
-        data = get_dashboard_summary(user_id, include_submission_code=True)
+        data = get_dashboard_summary(user_id, include_submission_code=True,
+                                     restrict_to_student_record=payload.get("role") == "student")
         return {"status": "ok", "data": data}
     except Exception as e:
         logger.error("[analytics/dashboard] %s", e)
@@ -408,17 +413,11 @@ def _ensure_user(payload: dict):
     try:
         from analytics_service import upsert_user
         from auth_api import parse_student_credentials
-        user_id = payload.get("sub") or payload.get("user_id", "")
+        user_id = _analytics_record_key(payload)
         email = payload.get("email", "")
         name = payload.get("name", "")
         role = payload.get("role", "student")
-        roll = payload.get("roll_number")
-        if not roll or roll == user_id:
-            parsed = parse_student_credentials(email or user_id)
-            if parsed.get("isValid") and parsed.get("rollNumber"):
-                roll = parsed["rollNumber"]
-            else:
-                roll = user_id
+        roll = user_id if role == "student" else payload.get("roll_number") or user_id
         parsed_demo = parse_student_credentials(roll or email)
         branch = payload.get("branch") or parsed_demo.get("branchName", "Engineering")
         if not name:
