@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import Top100Codes from '@/pages/Top100Codes';
+import { setAuthSession } from '@/utils/apiAuth';
+import { Toaster } from '@/components/ui/toaster';
 
 vi.mock('@/components/Navbar', () => ({ default: () => null }));
 vi.mock('@monaco-editor/react', () => ({
@@ -14,6 +16,7 @@ function renderPractice() {
   render(
     <MemoryRouter initialEntries={['/top-100-codes?problem=2']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Top100Codes />
+      <Toaster />
     </MemoryRouter>,
   );
 }
@@ -25,16 +28,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('saves server-verified completion with execution_attempt_id after all examples pass', async () => {
-  localStorage.setItem('learniverse_token', 'student-token');
+it('retries saving the same example result and preserves a completion after a later failed run', async () => {
+  setAuthSession({ token: 'student-token' });
   const saved = vi.fn();
   let passing = true;
+  let failFirstSave = true;
+  let runs = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, request?: RequestInit) => {
     if (url === '/api/analytics/top100-progress') {
-      if (request?.method === 'POST') saved(JSON.parse(String(request.body)));
+      if (request?.method === 'POST') {
+        saved(JSON.parse(String(request.body)));
+        if (failFirstSave) {
+          failFirstSave = false;
+          return Response.json({}, { status: 503 });
+        }
+      }
       return Response.json({ progress: {} });
     }
     if (url === '/api/code/run') {
+      runs++;
       const payload = JSON.parse(String(request?.body));
       expect(payload.problemId).toBe('2');
       return Response.json({
@@ -59,7 +71,10 @@ it('saves server-verified completion with execution_attempt_id after all example
   const code = 'n = int(input("Enter the number: "))\nprint("Even" if n % 2 == 0 else "Odd")';
   fireEvent.change(editor, { target: { value: code } });
   fireEvent.click(screen.getByRole('button', { name: 'Run Examples' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Retry$/ }));
   expect(await screen.findByText('Practice completed')).toBeVisible();
+  expect(runs).toBe(1);
+  expect(saved.mock.calls[1][0]).toEqual(saved.mock.calls[0][0]);
   expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({
     problem_id: '2',
     code,
@@ -75,10 +90,10 @@ it('saves server-verified completion with execution_attempt_id after all example
     execution_attempt_id: 'attempt-fail-2',
   })));
   expect(within(question).getByLabelText('Solved')).toBeInTheDocument();
-});
+}, 15000);
 
 it('shows an error alert and retries when saved progress cannot be loaded', async () => {
-  localStorage.setItem('learniverse_token', 'student-token');
+  setAuthSession({ token: 'student-token' });
   const loadProgress = vi.fn()
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(Response.json({ progress: { '2': { status: 'solved' } } }));
@@ -97,7 +112,10 @@ it('shows an error alert and retries when saved progress cannot be loaded', asyn
 
 it('shows each Python prompt and sends entered lines as stdin', async () => {
   const code = 'a = int(input("First: "))\nb = int(input("Second: "))\nprint(a + b)';
-  const execute = vi.fn(async (_url: string, request: RequestInit) => {
+  const execute = vi.fn(async (url: string, request: RequestInit) => {
+    if (url === '/api/readiness/features') {
+      return Response.json({ status: 'ready', critical_ready: true, features: { code_execution: { status: 'ok', available: true, message: 'Code runner available.' } } });
+    }
     const payload = JSON.parse(String(request.body));
     expect(payload.files[0].content).toBe(code);
     const eof = 'Traceback (most recent call last):\nEOFError: EOF when reading a line';
@@ -122,5 +140,9 @@ it('shows each Python prompt and sends entered lines as stdin', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByText('First: 4 Second: 5 9')).toBeVisible();
   expect(screen.queryByRole('textbox', { name: 'Program input' })).not.toBeInTheDocument();
-  expect(execute.mock.calls.map(([, request]) => JSON.parse(String(request.body)).stdin)).toEqual(['', '4\n', '4\n5\n']);
+  expect(
+    execute.mock.calls
+      .filter(([url]) => url !== '/api/readiness/features')
+      .map(([, request]) => JSON.parse(String(request.body)).stdin),
+  ).toEqual(['', '4\n', '4\n5\n']);
 });

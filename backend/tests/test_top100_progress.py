@@ -1,70 +1,21 @@
-import sys
-from pathlib import Path
-from unittest.mock import Mock
-
-import pytest
-from fastapi import HTTPException, Request
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import analytics_api
-import analytics_service
-import execution_receipts
+from test_analytics_integrity_durability import _db_rows, _student_headers, receipt_env
+from execution_receipts import PRACTICE_EXAMPLES_SCOPE, record_execution_attempt
 
 
-@pytest.mark.parametrize("save_fails", [False, True])
-def test_progress_and_source_share_one_transaction(monkeypatch, tmp_path, save_fails):
-    monkeypatch.setenv("ENV", "development")
-    monkeypatch.setenv("DATABASE_URL", "")
-    monkeypatch.setattr(execution_receipts, "DEVELOPMENT_DB", tmp_path / "receipts.db")
-
-    code = 'n = int(input("Enter the number: "))\nprint("Even" if n % 2 == 0 else "Odd")'
-    receipt = execution_receipts.record_execution_attempt(
-        principal_id="test-student",
-        problem_id="2",
-        language="python",
-        code=code,
-        verification_scope="practice_examples",
-        verdict="examples_passed",
-        passed=2,
-        total=2,
-    )
-
-    connection = Mock()
-    cursor = connection.cursor.return_value
-    if save_fails:
-        cursor.execute.side_effect = [None, RuntimeError("Could not insert coding submission")]
-
-    monkeypatch.setattr(analytics_api, "_require_student", lambda request: {"sub": "test-student"})
-    monkeypatch.setattr(analytics_api, "_ensure_user", Mock())
-    monkeypatch.setattr(analytics_service, "_conn", lambda: connection)
-    monkeypatch.setattr(analytics_service, "_release", Mock())
-
-    request = Request({"type": "http", "headers": []})
-    event = analytics_api.Top100Event(
-        problem_id="2",
-        problem_title="Even or Odd Number",
-        language="python",
-        code=code,
-        execution_attempt_id=receipt["execution_attempt_id"],
-    )
-    if save_fails:
-        with pytest.raises(HTTPException) as failure:
-            analytics_api.post_top100_progress(request, event)
-        assert failure.value.status_code == 503
-        connection.commit.assert_not_called()
-        connection.rollback.assert_called_once()
-    else:
-        res = analytics_api.post_top100_progress(request, event)
-        assert res["status"] == "ok"
-        assert res["best_verdict"] == "examples_passed"
-        connection.commit.assert_called_once()
-        connection.rollback.assert_not_called()
-
-    progress, submission = cursor.execute.call_args_list
-    assert "INSERT INTO top100_progress" in progress.args[0]
-    assert progress.args[1] == ("test-student", "2", "Even or Odd Number", "Easy", "solved", "examples_passed")
-    assert "INSERT INTO coding_submissions" in submission.args[0]
-    assert submission.args[1] == (
-        "test-student", "2", "Even or Odd Number", "top-100-codes", "python", code, "run", "examples_passed", 2, 2, 0, 0,
-    )
+def test_progress_preserves_a_previously_solved_result(receipt_env):
+    client, db_file = receipt_env
+    principal = "00000000-0000-4000-8000-000000000500"
+    headers = _student_headers(principal, "24E51A0515")
+    for code, verdict, passed in (("print(2)", "examples_passed", 2), ("print(1)", "examples_failed", 0)):
+        receipt = record_execution_attempt(
+            principal_id=principal, problem_id="2", language="python", code=code,
+            verification_scope=PRACTICE_EXAMPLES_SCOPE, verdict=verdict, passed=passed, total=2,
+        )
+        result = client.post("/api/analytics/top100-progress", headers=headers, json={
+            "problem_id": "2", "code": code, "execution_attempt_id": receipt["execution_attempt_id"],
+        })
+        assert result.status_code == 201
+    assert _db_rows(db_file, "SELECT status, best_verdict, attempts FROM top100_progress") == [
+        ("solved", "examples_passed", 2),
+    ]
+    assert _db_rows(db_file, "SELECT COUNT(*) FROM coding_submissions") == [(2,)]

@@ -2,10 +2,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import StudentDashboard from '@/pages/StudentDashboard';
+import { setAuthSession } from '@/utils/apiAuth';
 
 function setStudentSession() {
-  localStorage.setItem('learniverse_token', 'test-token');
-  localStorage.setItem('learniverse_student', JSON.stringify({ roll_number: 'SCHED0001', name: 'Test Student' }));
+  setAuthSession({ token: 'test-token', student: { roll_number: 'SCHED0001', name: 'Test Student' } });
 }
 
 function renderDashboard() {
@@ -19,6 +19,7 @@ function renderDashboard() {
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -188,6 +189,6 @@ it('distinguishes 503 unavailable analytics from valid empty analytics and retri
   renderDashboard();
   expect(await screen.findByText('Couldn’t load your learning progress.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Retry progress' }));
-  expect(await screen.findByText('Verified coding solutions')).toBeVisible();
+  expect(await screen.findByText('Coding practice completed')).toBeVisible();
   expect(screen.queryByText('Couldn’t load your learning progress.')).not.toBeInTheDocument();
 });

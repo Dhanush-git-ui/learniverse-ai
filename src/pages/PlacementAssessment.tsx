@@ -1,4 +1,4 @@
-import { clearAuthSession, getAuthHeaders, getAuthToken, logoutAuthSession } from '@/utils/apiAuth';
+import { authorizedFetch, clearAuthSession, getAuthHeaders, getAuthToken, hasAuthSession, logoutAuthSession } from '@/utils/apiAuth';
 import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, Sparkles, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
@@ -24,7 +24,7 @@ const initialAdminSync: AdminSync = { status: 'Connecting' };
 
 function hasAdminSession() {
   try {
-    if (!getAuthToken()) return false;
+    if (!hasAuthSession()) return false;
     const user = JSON.parse(localStorage.getItem('learniverse_student') || localStorage.getItem('learniverse_user') || '{}');
     return user.is_admin === true || user.role === 'admin';
   } catch {
@@ -395,7 +395,7 @@ export default function PlacementAssessment() {
     if (feedbackRating === 0) return;
     setIsSubmittingFeedback(true);
     try {
-      await fetch('/api/assessment/feedback', {
+      await authorizedFetch('/api/assessment/feedback', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -678,9 +678,9 @@ export default function PlacementAssessment() {
   const canLeaveAdminDraft = () => !hasUnsavedAdminDraft || confirmDiscardAssessmentDraft();
   const endAdminSession = (leaveConsole: boolean) => {
     if (!canLeaveAdminDraft()) return;
-    logoutAuthSession();
+    const revocation = logoutAuthSession();
     setIsAdminAuthenticated(false);
-    if (leaveConsole) window.location.assign('/');
+    if (leaveConsole) void revocation.then(() => window.location.assign('/'));
   };
 
   const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
@@ -721,7 +721,7 @@ export default function PlacementAssessment() {
     setStudentsLoading(true);
     setStudentsError(false);
     try {
-      const res = await fetch(`/api/analytics/admin/students?search=${encodeURIComponent(query)}&branch=${encodeURIComponent(branch)}`, {
+      const res = await authorizedFetch(`/api/analytics/admin/students?search=${encodeURIComponent(query)}&branch=${encodeURIComponent(branch)}`, {
         headers: getAuthHeaders(),
         signal: controller.signal,
       });
@@ -744,7 +744,7 @@ export default function PlacementAssessment() {
     setStudentDetailLoading(true);
     setStudentDetailActiveTab('overview');
     try {
-      const res = await fetch(`/api/analytics/admin/student/${encodeURIComponent(roll)}`, {
+      const res = await authorizedFetch(`/api/analytics/admin/student/${encodeURIComponent(roll)}`, {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -829,7 +829,7 @@ export default function PlacementAssessment() {
     } catch {
       // Candidate can still enter identity manually if local profile data is unavailable.
     }
-    fetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
+    authorizedFetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
       .then(response => response.ok ? response.json() : Promise.reject(new Error('Could not load this published test.')))
       .then(data => {
         const test = (data.items || []).find((item: PublishedAssessment) => item.test_id === trainerTestId) || null;
@@ -864,7 +864,7 @@ export default function PlacementAssessment() {
     const request = ++latestCatalogRequest.current;
     if (!silent) setCatalogLoading(true);
     try {
-      const res = await fetch('/api/assessment/catalog', {
+      const res = await authorizedFetch('/api/assessment/catalog', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -898,7 +898,7 @@ export default function PlacementAssessment() {
     const request = ++latestMonitorRequest.current;
     if (!silent) setLiveMonitorLoading(true);
     try {
-      const res = await fetch(`/api/assessment/admin/tests/${encodeURIComponent(tId)}/live`, {
+      const res = await authorizedFetch(`/api/assessment/admin/tests/${encodeURIComponent(tId)}/live`, {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -928,7 +928,7 @@ export default function PlacementAssessment() {
     }
     setResettingCandidateRoll(roll);
     try {
-      const res = await fetch(`/api/assessment/admin/tests/${encodeURIComponent(activeMonitorTestId)}/candidate-reset`, {
+      const res = await authorizedFetch(`/api/assessment/admin/tests/${encodeURIComponent(activeMonitorTestId)}/candidate-reset`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ roll_number: roll, session_id: sessionId })
@@ -960,7 +960,7 @@ export default function PlacementAssessment() {
         .map(s => s.trim())
         .filter(Boolean);
 
-      const res = await fetch(`/api/assessment/admin/tests/${encodeURIComponent(activeMonitorTestId)}/bulk-assign`, {
+      const res = await authorizedFetch(`/api/assessment/admin/tests/${encodeURIComponent(activeMonitorTestId)}/bulk-assign`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -1025,7 +1025,7 @@ export default function PlacementAssessment() {
     setBuilderErrorMsg('');
     setBuilderSuccessMsg('');
     try {
-      const res = await fetch('/api/assessment/admin/tests', {
+      const res = await authorizedFetch('/api/assessment/admin/tests', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -1063,7 +1063,7 @@ export default function PlacementAssessment() {
     const clean = identifier.trim();
     if (clean.length < 3) return;
     const headers = getAuthHeaders();
-    if (!headers.Authorization) {
+    if (!hasAuthSession()) {
       setLookupError('Sign in with your college account to verify your identity.');
       return;
     }
@@ -1075,7 +1075,7 @@ export default function PlacementAssessment() {
     try {
       const options = { headers, signal: controller.signal };
       const encoded = encodeURIComponent(clean);
-      const response = await fetch(`/api/assessment/student-lookup?roll_number=${encoded}`, options);
+      const response = await authorizedFetch(`/api/assessment/student-lookup?roll_number=${encoded}`, options);
       if (response.status === 401 || response.status === 403) {
         setLookupError(response.status === 401
           ? 'Sign in again to verify your identity.'
@@ -1102,7 +1102,7 @@ export default function PlacementAssessment() {
       else if (rosterBranch.includes('mech')) setBranch('MECH');
       else if (rosterBranch) setBranch('CSE');
 
-      const assignment = await fetch(`/api/assessment/lookup-candidate?identifier=${encodeURIComponent(student.roll_number)}`, options);
+      const assignment = await authorizedFetch(`/api/assessment/lookup-candidate?identifier=${encodeURIComponent(student.roll_number)}`, options);
       if (assignment.ok) {
         const data = await assignment.json();
         if (!controller.signal.aborted && data.found) setCandidateLookupResult(data);
@@ -1213,7 +1213,7 @@ export default function PlacementAssessment() {
   useEffect(() => {
     if (step !== 'test' || !attemptId || !activeTestId) return;
     const sendHeartbeat = () => {
-      fetch('/api/assessment/heartbeat', {
+      authorizedFetch('/api/assessment/heartbeat', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -1241,7 +1241,7 @@ export default function PlacementAssessment() {
   };
 
   const prepareAssessment = () => {
-    if (!getAuthToken()) {
+    if (!hasAuthSession()) {
       setShowCandidateLogin(true);
       return;
     }
@@ -1264,7 +1264,7 @@ export default function PlacementAssessment() {
     if (startingRef.current) return;
     const roll = rollNumber.trim().toUpperCase();
     const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
-    if (!headers.Authorization) {
+    if (!hasAuthSession()) {
       setErrorMsg('Your sign-in expired. Return to setup to sign in and recover your attempt.');
       return;
     }
@@ -1285,7 +1285,7 @@ export default function PlacementAssessment() {
       }
       const id = requestedAttemptRef.current.id;
       writeAttemptStorage(attemptStorageKey(roll), id);
-      const response = await fetch('/api/assessment/start', {
+      const response = await authorizedFetch('/api/assessment/start', {
         method: 'POST',
         headers,
         signal: AbortSignal.timeout(15000),
@@ -1578,7 +1578,7 @@ export default function PlacementAssessment() {
   }, [step, attemptId, answers, codingSubmissions]);
 
   async function recoverServerAttempt(id: string, roll: string) {
-    const response = await fetch('/api/assessment/resume', {
+    const response = await authorizedFetch('/api/assessment/resume', {
       method: 'POST',
       headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       signal: AbortSignal.timeout(10000),
@@ -1608,7 +1608,7 @@ export default function PlacementAssessment() {
     if (fingerprint === savedDraftRef.current) return;
     const request = (async () => {
       try {
-        const response = await fetch('/api/assessment/autosave', {
+        const response = await authorizedFetch('/api/assessment/autosave', {
           method: 'POST',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           signal: AbortSignal.timeout(10000),
@@ -1692,7 +1692,7 @@ export default function PlacementAssessment() {
             throw new Error('Reconnect to confirm the proctoring log before submitting.');
           }
         }
-        const response = await fetch('/api/assessment/submit', {
+        const response = await authorizedFetch('/api/assessment/submit', {
           method: 'POST',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           signal: AbortSignal.timeout(20000),
@@ -1799,7 +1799,7 @@ export default function PlacementAssessment() {
     const request = (async () => {
       while (pendingProctorEventsRef.current.length && !resultReceivedRef.current) {
         const event = pendingProctorEventsRef.current[0];
-        const response = await fetch('/api/assessment/log-violation', {
+        const response = await authorizedFetch('/api/assessment/log-violation', {
           method: 'POST',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           signal: AbortSignal.timeout(10000),
@@ -2104,7 +2104,7 @@ export default function PlacementAssessment() {
   };
 
   async function requestAssessmentCode(route: 'run-code' | 'grade-code', questionId: string, code: string, language: string) {
-    const response = await fetch(`/api/assessment/${route}`, {
+    const response = await authorizedFetch(`/api/assessment/${route}`, {
       method: 'POST',
       headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       signal: AbortSignal.timeout(route === 'grade-code' ? 85000 : 20000),
@@ -4131,7 +4131,7 @@ export default function PlacementAssessment() {
                 ✨ Enter Roll Number or Email to auto-route to your assigned test
               </span>
             </div>
-            {!getAuthToken() && (
+            {!hasAuthSession() && (
               <Button type="button" variant="outline" onClick={() => setShowCandidateLogin(true)}>
                 Sign in with your college account
               </Button>
@@ -4335,7 +4335,7 @@ export default function PlacementAssessment() {
           <Button 
             onClick={prepareAssessment}
             disabled={loadingQuestions || (trainerTestId
-              ? Boolean(getAuthToken()) && scheduledStatus !== 'Live' && scheduledStatus !== 'Ready'
+              ? hasAuthSession() && scheduledStatus !== 'Live' && scheduledStatus !== 'Ready'
               : lookupLoading || candidateLookupResult?.test?.window_state === 'upcoming')}
             className="w-full bg-black hover:bg-slate-800 text-white font-bold text-base py-4 rounded-xl border border-black shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
           >

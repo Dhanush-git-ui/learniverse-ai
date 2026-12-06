@@ -2,7 +2,7 @@
  * Centralized API authentication & session lifecycle helper (LEV-011).
  * - Short-lived access JWT + CSRF metadata kept in sessionStorage (ephemeral tab storage).
  * - Long-lived rotating refresh credentials stay inside HttpOnly cookie (/api/auth).
- * - Falls back cleanly to legacy localStorage keys only when pre-existing fixtures set them.
+ * - Moves existing access tokens out of persistent storage when restoring older sessions.
  */
 
 const TOKEN_KEY = 'learniverse_token';
@@ -19,7 +19,10 @@ const ALL_AUTH_KEYS = [
   'learniverse_admin_authed',
 ] as const;
 
+const SESSION_LOCK = 'learniverse-auth-session';
 let inflightRefresh: Promise<string | null> | null = null;
+let sessionVersion = 0;
+let sessionCleared = false;
 
 function readStorage(storage: Storage | undefined, key: string): string | null {
   try {
@@ -45,90 +48,80 @@ function removeStorage(storage: Storage | undefined, key: string): void {
   }
 }
 
-export function isTokenExpired(token: string | null): boolean {
-  if (!token) return true;
+function readTokenClaims(token: string | null): { sub?: string; sid?: string; role?: string; exp?: number; student_identity_version?: number } | null {
   try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return false;
-    const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
+    const payload = token?.split('.')[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = decodeURIComponent(
+      atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
     );
-    const payload = JSON.parse(jsonPayload);
-    if (payload.role === 'student' && payload.student_identity_version !== 2) return true;
-    if (payload.exp && typeof payload.exp === 'number') {
-      return Date.now() >= payload.exp * 1000;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-function stripTokenFromStoredProfile(storage: Storage | undefined, key: string): string | null {
-  const raw = readStorage(storage, key);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed?.token) {
-      if (isTokenExpired(parsed.token)) {
-        delete parsed.token;
-        writeStorage(storage, key, JSON.stringify(parsed));
-      } else {
-        return parsed.token;
-      }
-    }
+    return JSON.parse(decoded);
   } catch {
     return null;
   }
-  return null;
+}
+
+export function isTokenExpired(token: string | null): boolean {
+  if (!token) return true;
+  const claims = readTokenClaims(token);
+  if (claims?.role === 'student' && claims.student_identity_version !== 2) return true;
+  return typeof claims?.exp === 'number' && Date.now() >= claims.exp * 1000;
+}
+
+function takeLegacyProfileToken(storage: Storage, key: string): string | null {
+  try {
+    const profile = JSON.parse(readStorage(storage, key) || 'null');
+    const token = profile?.token;
+    if (typeof token !== 'string') return null;
+    delete profile.token;
+    writeStorage(storage, key, JSON.stringify(profile));
+    return isTokenExpired(token) ? null : token;
+  } catch {
+    return null;
+  }
 }
 
 export function getAuthToken(): string | null {
   try {
-    const sessionDirect = readStorage(window.sessionStorage, TOKEN_KEY);
-    if (sessionDirect) {
-      if (isTokenExpired(sessionDirect)) {
-        removeStorage(window.sessionStorage, TOKEN_KEY);
-      } else {
-        return sessionDirect;
-      }
-    }
-
-    const localDirect = readStorage(window.localStorage, TOKEN_KEY);
-    if (localDirect) {
-      if (isTokenExpired(localDirect)) {
-        removeStorage(window.localStorage, TOKEN_KEY);
-      } else {
-        return localDirect;
-      }
-    }
-
+    const sessionToken = readStorage(window.sessionStorage, TOKEN_KEY);
+    let legacyToken = readStorage(window.localStorage, TOKEN_KEY);
+    removeStorage(window.localStorage, TOKEN_KEY);
+    if (isTokenExpired(legacyToken)) legacyToken = null;
     for (const storage of [window.sessionStorage, window.localStorage]) {
       for (const key of PROFILE_KEYS) {
-        const candidate = stripTokenFromStoredProfile(storage, key);
-        if (candidate) return candidate;
+        const candidate = takeLegacyProfileToken(storage, key);
+        legacyToken ??= candidate;
       }
     }
+    if (sessionCleared) return null;
+    if (sessionToken && !isTokenExpired(sessionToken)) return sessionToken;
+    if (legacyToken) writeStorage(window.sessionStorage, TOKEN_KEY, legacyToken);
+    return legacyToken;
   } catch {
     return null;
   }
-  return null;
 }
 
-export function getCsrfToken(): string | null {
-  const fromSession = readStorage(window.sessionStorage, CSRF_KEY);
-  if (fromSession) return fromSession;
+function readCsrfCookie(): string | null {
   try {
     const match = document.cookie.match(/(?:^|;\s*)learniverse_csrf=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : null;
   } catch {
     return null;
   }
+}
+
+export function getCsrfToken(): string | null {
+  return readCsrfCookie() ?? readStorage(window.sessionStorage, CSRF_KEY);
+}
+
+export function getAuthSessionVersion(): number {
+  return sessionVersion;
+}
+
+export function hasAuthSession(): boolean {
+  return Boolean(getAuthToken() || (!sessionCleared && getCsrfToken()));
 }
 
 export interface AuthSessionPayload {
@@ -140,6 +133,9 @@ export interface AuthSessionPayload {
 
 export function setAuthSession(data: AuthSessionPayload): void {
   if (!data?.token) return;
+  sessionVersion++;
+  sessionCleared = false;
+  if (!data.csrf_token) removeStorage(window.sessionStorage, CSRF_KEY);
   writeStorage(window.sessionStorage, TOKEN_KEY, data.token);
   if (data.csrf_token) {
     writeStorage(window.sessionStorage, CSRF_KEY, data.csrf_token);
@@ -169,59 +165,92 @@ export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Recor
   return token ? { ...extraHeaders, Authorization: `Bearer ${token}` } : { ...extraHeaders };
 }
 
+function withSessionLock<T>(operation: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request(SESSION_LOCK, { mode: 'exclusive' }, operation) : operation();
+}
+
 export async function refreshAuthSession(): Promise<string | null> {
   if (inflightRefresh) return inflightRefresh;
-  inflightRefresh = (async () => {
-    try {
-      const headers: Record<string, string> = {};
-      const csrf = getCsrfToken();
-      if (csrf) headers['X-CSRF-Token'] = csrf;
-      const res = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-      });
-      if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
-          clearAuthSession();
-        }
-        return null;
-      }
-      const body = await res.json();
-      if (!body?.token) return null;
-      writeStorage(window.sessionStorage, TOKEN_KEY, body.token);
-      if (body.csrf_token) {
-        writeStorage(window.sessionStorage, CSRF_KEY, body.csrf_token);
-      }
-      window.dispatchEvent(new Event('learniverse_auth_change'));
-      return body.token as string;
-    } catch {
+  if (sessionCleared || !getCsrfToken()) return null;
+  const version = sessionVersion;
+  const previous = readTokenClaims(readStorage(window.sessionStorage, TOKEN_KEY));
+  const refresh = withSessionLock(async () => {
+    if (version !== sessionVersion) return null;
+    const csrf = getCsrfToken();
+    if (!csrf) return null;
+    const res = await fetch('/api/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-CSRF-Token': csrf },
+    });
+    if (version !== sessionVersion) return null;
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) clearAuthSession();
       return null;
-    } finally {
-      inflightRefresh = null;
     }
-  })();
-  return inflightRefresh;
+    const body = await res.json();
+    if (version !== sessionVersion || typeof body?.token !== 'string') return null;
+    const next = readTokenClaims(body.token);
+    if (previous?.sid && (previous.sid !== next?.sid || previous.sub !== next?.sub)) {
+      clearAuthSession();
+      return null;
+    }
+    writeStorage(window.sessionStorage, TOKEN_KEY, body.token);
+    if (body.csrf_token) writeStorage(window.sessionStorage, CSRF_KEY, body.csrf_token);
+    window.dispatchEvent(new Event('learniverse_auth_change'));
+    return body.token as string;
+  }).catch(() => null);
+  inflightRefresh = refresh;
+  try {
+    return await refresh;
+  } finally {
+    if (inflightRefresh === refresh) inflightRefresh = null;
+  }
 }
 
 export async function authorizedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const initialHeaders = new Headers(init.headers || {});
-  const token = getAuthToken();
-  if (token && !initialHeaders.has('Authorization')) {
-    initialHeaders.set('Authorization', `Bearer ${token}`);
-  }
-  const response = await fetch(input, { ...init, credentials: init.credentials ?? 'include', headers: initialHeaders });
-  if (response.status !== 401) return response;
+  const request = input instanceof Request ? input : null;
+  const url = new URL(request?.url ?? String(input), window.location.href);
+  if (url.origin !== window.location.origin) return fetch(input, init);
 
-  const refreshed = await refreshAuthSession();
-  if (!refreshed) return response;
+  const retryInput = request?.clone() ?? input;
+  const headers = new Headers(init.headers ?? request?.headers);
+  const version = sessionVersion;
+  const couldRenew = !sessionCleared && Boolean(getCsrfToken());
+  const retryableError = () => Response.json({ detail: 'Session renewal is temporarily unavailable. Please retry.' }, {
+    status: 503,
+    headers: { 'Retry-After': '2' },
+  });
+  const sessionExpired = () => Response.json({ detail: 'Your session expired. Please sign in again.' }, { status: 401 });
+  const aborted = () => Boolean(init.signal?.aborted || request?.signal.aborted);
+  const existing = getAuthToken();
+  const token = existing ?? (couldRenew && !aborted() ? await refreshAuthSession() : null);
+  if (version !== sessionVersion) return sessionExpired();
+  if (couldRenew && !token && !aborted()) return retryableError();
 
-  const retryHeaders = new Headers(init.headers || {});
-  retryHeaders.set('Authorization', `Bearer ${refreshed}`);
-  return fetch(input, { ...init, credentials: init.credentials ?? 'include', headers: retryHeaders });
+  const send = (target: RequestInfo | URL, accessToken: string | null) => {
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    const requestHeaders = Object.fromEntries(headers.entries());
+    if (headers.has('Authorization')) {
+      delete requestHeaders.authorization;
+      requestHeaders.Authorization = headers.get('Authorization')!;
+    }
+    return fetch(target, { ...init, credentials: init.credentials ?? 'include', headers: requestHeaders });
+  };
+
+  const response = await send(input, token);
+  if (response.status !== 401 || version !== sessionVersion || aborted() || !couldRenew || !existing) return response;
+
+  const current = getAuthToken();
+  const refreshed = current && current !== token ? current : await refreshAuthSession();
+  if (version !== sessionVersion || aborted()) return response;
+  return refreshed ? send(retryInput, refreshed) : retryableError();
 }
 
 export function clearAuthSession(): void {
+  sessionVersion++;
+  sessionCleared = true;
+  inflightRefresh = null;
   for (const key of ALL_AUTH_KEYS) {
     removeStorage(window.sessionStorage, key);
     removeStorage(window.localStorage, key);
@@ -229,21 +258,26 @@ export function clearAuthSession(): void {
   window.dispatchEvent(new Event('learniverse_auth_change'));
 }
 
-export function logoutAuthSession(): void {
-  const token = getAuthToken();
+export function logoutAuthSession(): Promise<void> {
+  const token = readStorage(window.sessionStorage, TOKEN_KEY) ?? getAuthToken();
   const csrf = getCsrfToken();
+  const previousRefresh = inflightRefresh;
   clearAuthSession();
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (csrf) headers['X-CSRF-Token'] = csrf;
-  try {
-    void fetch('/api/auth/logout', {
+  const version = sessionVersion;
+
+  const revoke = async () => {
+    if (version !== sessionVersion) return;
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const currentCsrf = readCsrfCookie() ?? csrf;
+    if (currentCsrf) headers['X-CSRF-Token'] = currentCsrf;
+    await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'include',
       keepalive: true,
       headers,
-    })?.catch?.(() => undefined);
-  } catch {
-    // Client session is already cleared.
-  }
+    });
+  };
+  const revokeSession = () => withSessionLock(revoke);
+  return (previousRefresh ? previousRefresh.then(revokeSession) : revokeSession()).catch(() => undefined);
 }

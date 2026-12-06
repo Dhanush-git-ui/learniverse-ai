@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from typing import Optional
 from fastapi import Header, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from jose import jwt, JWTError
 from config import settings
@@ -85,7 +86,7 @@ async def verify_api_key(
     # Check Bearer JWT token as valid alternative for student/admin requests
     if credentials and credentials.credentials:
         try:
-            payload = _decode_access_token(credentials.credentials)
+            payload = await run_in_threadpool(_decode_access_token, credentials.credentials)
             user_id = payload.get("sub")
             if user_id:
                 return user_id
@@ -142,7 +143,7 @@ async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] =
     if not credentials or not credentials.credentials:
         raise HTTPException(status_code=401, detail="Authentication token required")
     try:
-        payload = _decode_access_token(credentials.credentials)
+        payload = await run_in_threadpool(_decode_access_token, credentials.credentials)
         return User(id=payload["sub"], email=payload.get("email"), role=payload["role"],
                     student_record_key=payload.get("student_record_key") if payload["role"] == "student" else None)
     except (JWTError, ValueError, TypeError):

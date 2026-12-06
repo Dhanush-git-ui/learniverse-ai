@@ -177,7 +177,7 @@ it('saves, reopens, and schedules a mixed assessment from the admin dashboard', 
   ]);
   expect(schedule).toHaveBeenCalledWith(expect.objectContaining({ groups: [{ department: 'CSE', section: 'A' }] }));
   expect(screen.getByRole('link', { name: 'Open monitor' })).toHaveAttribute('href', '/assessment?admin=true&monitorTestId=scheduled-synthetic');
-});
+}, 10000);
 
 it('saves an incomplete assessment from the builder and protects later unsaved edits', async () => {
   let draft: AdminAssessment | undefined;

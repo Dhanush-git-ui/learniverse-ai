@@ -1,13 +1,9 @@
-"""
-backend/analytics_service.py
-Reusable fire-and-forget analytics write helper.
-All functions are non-blocking: they swallow exceptions so a DB hiccup
-never disrupts the learning flow.
-"""
+"""Analytics persistence and dashboard queries."""
+from contextlib import contextmanager
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from fastapi import HTTPException
 
 logger = logging.getLogger("learniverse.analytics")
 
@@ -39,31 +35,46 @@ def _release(conn, close: bool = False):
 # ──────────────────────────────────────────────────────────────────────────────
 # 1. Upsert user row (called on every authenticated request)
 # ──────────────────────────────────────────────────────────────────────────────
-def upsert_user(user_id: str, roll_number: str, name: str = "",
-                email: str = "", role: str = "student", branch: str = "", college: str = "HITAM Hyderabad"):
+@contextmanager
+def durable_analytics_write():
     conn = _conn()
-    if not conn:
-        return
+    if conn is None:
+        raise _analytics_write_unavailable()
     try:
-        cur = conn.cursor()
-        cur.execute("""
-            INSERT INTO users (id, roll_number, name, email, role, branch, college, last_seen_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
-            ON CONFLICT (id) DO UPDATE
-                SET name         = EXCLUDED.name,
-                    email        = EXCLUDED.email,
-                    branch       = EXCLUDED.branch,
-                    last_seen_at = NOW();
-        """, (user_id, roll_number.upper(), name, email.lower(), role, branch, college))
-        conn.commit()
-        cur.close()
-    except Exception as e:
-        logger.debug("[ANALYTICS upsert_user] %s", e)
-        try: conn.rollback()
-        except Exception: pass
+        with conn, conn.cursor() as cursor:
+            yield cursor
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.warning("Durable analytics write failed (%s)", type(error).__name__)
+        raise _analytics_write_unavailable() from error
     finally:
         _release(conn)
 
+
+def _analytics_write_unavailable():
+    return HTTPException(503, "Could not save progress. Please try again.", headers={"Retry-After": "2"})
+
+
+def upsert_user(user_id: str, roll_number: str, name: str = "",
+                email: str = "", role: str = "student", branch: str = "", college: str = "HITAM Hyderabad"):
+    try:
+        with durable_analytics_write() as cursor:
+            upsert_user_record(cursor, user_id, roll_number, name, email, role, branch, college)
+    except HTTPException:
+        logger.debug("Could not update analytics profile")
+
+
+def upsert_user_record(cur, user_id, roll_number, name, email, role, branch, college):
+    cur.execute("""
+        INSERT INTO users (id, roll_number, name, email, role, branch, college, last_seen_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+        ON CONFLICT (id) DO UPDATE
+            SET name         = EXCLUDED.name,
+                email        = EXCLUDED.email,
+                branch       = EXCLUDED.branch,
+                last_seen_at = NOW();
+    """, (user_id, roll_number.upper(), name, email.lower(), role, branch, college))
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 2. Log a topic view
@@ -120,36 +131,20 @@ def log_chat_message(user_id: str, topic_slug: str, mode: str,
 # ──────────────────────────────────────────────────────────────────────────────
 # 4. Log an MCQ attempt
 # ──────────────────────────────────────────────────────────────────────────────
-def log_mcq_attempt(user_id: str, topic_slug: str, question_id: str,
+def insert_mcq_attempt(cur, user_id: str, topic_slug: str, question_id: str,
                     selected_idx: int, correct_idx: int, is_correct: bool,
                     time_taken_s: int = 0, hint_used: bool = False,
                     selected_answer: str = "", correct_answer: str = "",
-                    question_text: str = "", explanation: str = "") -> bool:
-    conn = _conn()
-    if not conn:
-        return False
-    try:
-        cur = conn.cursor()
-        cur.execute("""
-            INSERT INTO mcq_attempts
-                (user_id, topic_slug, question_id, selected_idx, correct_idx,
-                 is_correct, time_taken_s, hint_used, selected_answer, correct_answer, question_text, explanation)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
-        """, (user_id, topic_slug, question_id, selected_idx, correct_idx,
-              is_correct, time_taken_s, hint_used,
-              (selected_answer or "")[:2000], (correct_answer or "")[:2000],
-              (question_text or "")[:4000], (explanation or "")[:4000]))
-        conn.commit()
-        cur.close()
-        return True
-    except Exception as e:
-        logger.warning("[ANALYTICS log_mcq_attempt] %s", type(e).__name__)
-        try: conn.rollback()
-        except Exception: pass
-        return False
-    finally:
-        _release(conn)
-
+                    question_text: str = "", explanation: str = "") -> None:
+    cur.execute("""
+        INSERT INTO mcq_attempts
+            (user_id, topic_slug, question_id, selected_idx, correct_idx,
+             is_correct, time_taken_s, hint_used, selected_answer, correct_answer, question_text, explanation)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+    """, (user_id, topic_slug, question_id, selected_idx, correct_idx,
+          is_correct, time_taken_s, hint_used,
+          (selected_answer or "")[:2000], (correct_answer or "")[:2000],
+          (question_text or "")[:4000], (explanation or "")[:4000]))
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 5. Log a coding submission
@@ -158,14 +153,15 @@ def log_coding_submission(user_id: str, problem_id: str, problem_title: str,
                           topic_slug: str, language: str, code: str,
                           action: str, verdict: str,
                           passed: int = 0, total: int = 0,
-                          runtime_ms: int = 0, memory_kb: int = 0) -> bool:
+                          runtime_ms: int = 0, memory_kb: int = 0, *, assessment_graded: bool = False) -> bool:
     conn = _conn()
     if not conn:
         return False
     try:
         cur = conn.cursor()
-        _insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
-                                  language, code, action, verdict, passed, total, runtime_ms, memory_kb)
+        insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
+                                 language, code, action, verdict, passed, total, runtime_ms, memory_kb,
+                                 assessment_graded=assessment_graded)
         conn.commit()
         cur.close()
         return True
@@ -178,64 +174,42 @@ def log_coding_submission(user_id: str, problem_id: str, problem_title: str,
         _release(conn)
 
 
-def _insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
-                              language, code, action, verdict, passed, total, runtime_ms, memory_kb):
+def insert_coding_submission(cur, user_id, problem_id, problem_title, topic_slug,
+                             language, code, action, verdict, passed, total, runtime_ms, memory_kb,
+                             *, execution_attempt_id=None, assessment_graded=False):
     cur.execute("""
         INSERT INTO coding_submissions
             (user_id, problem_id, problem_title, topic_slug, language, code,
-             action, verdict, passed, total, runtime_ms, memory_kb)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+             action, verdict, passed, total, runtime_ms, memory_kb, execution_attempt_id, assessment_graded)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
     """, (user_id, problem_id, problem_title, topic_slug, language,
-          code[:20000], action, verdict, passed, total, runtime_ms, memory_kb))
+          code[:20000], action, verdict, passed, total, runtime_ms, memory_kb, execution_attempt_id, assessment_graded))
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 6. Upsert Top 100 progress
 # ──────────────────────────────────────────────────────────────────────────────
-def upsert_top100_progress(user_id: str, problem_id: str, problem_title: str,
-                           difficulty: str, status: str, best_verdict: str, *,
-                           code: Optional[str] = None, language: str = "python",
-                           passed: int = 0, total: int = 0) -> bool:
-    conn = _conn()
-    if not conn:
-        return False
-    if best_verdict == "examples_passed":
-        status = "solved"
-    try:
-        cur = conn.cursor()
-        cur.execute("""
-            INSERT INTO top100_progress
-                (user_id, problem_id, problem_title, difficulty, status, best_verdict, attempts, last_ts)
-            VALUES (%s, %s, %s, %s, %s, %s, 1, NOW())
-            ON CONFLICT (user_id, problem_id) DO UPDATE
-                SET problem_title = EXCLUDED.problem_title,
-                    difficulty   = EXCLUDED.difficulty,
-                    status       = CASE WHEN EXCLUDED.status = 'solved' THEN 'solved'
-                                        WHEN top100_progress.status = 'solved'
-                                          OR top100_progress.best_verdict = 'examples_passed' THEN 'solved'
-                                        ELSE EXCLUDED.status END,
-                    best_verdict = CASE WHEN EXCLUDED.best_verdict = 'accepted' THEN 'accepted'
-                                        WHEN top100_progress.best_verdict = 'accepted' THEN 'accepted'
-                                        WHEN EXCLUDED.best_verdict = 'examples_passed'
-                                          OR top100_progress.best_verdict = 'examples_passed' THEN 'examples_passed'
-                                        ELSE EXCLUDED.best_verdict END,
-                    attempts     = top100_progress.attempts + 1,
-                    last_ts      = NOW();
-        """, (user_id, problem_id, problem_title, difficulty, status, best_verdict))
-        if code is not None:
-            _insert_coding_submission(cur, user_id, problem_id, problem_title, "top-100-codes",
-                                      language, code, "run", best_verdict, passed, total, 0, 0)
-        conn.commit()
-        cur.close()
-        return True
-    except Exception as e:
-        logger.warning("[ANALYTICS upsert_top100_progress] %s", type(e).__name__)
-        try: conn.rollback()
-        except Exception: pass
-        return False
-    finally:
-        _release(conn)
-
+def upsert_top100_progress(cur, user_id: str, problem_id: str, problem_title: str,
+                           difficulty: str, status: str, best_verdict: str) -> None:
+    cur.execute("""
+        INSERT INTO top100_progress
+            (user_id, problem_id, problem_title, difficulty, status, best_verdict, attempts, last_ts)
+        VALUES (%s, %s, %s, %s, %s, %s, 1, NOW())
+        ON CONFLICT (user_id, problem_id) DO UPDATE
+            SET problem_title = EXCLUDED.problem_title,
+                difficulty   = EXCLUDED.difficulty,
+                status       = CASE WHEN EXCLUDED.status = 'solved' THEN 'solved'
+                                    WHEN top100_progress.status = 'solved'
+                                      OR top100_progress.best_verdict = 'examples_passed' THEN 'solved'
+                                    ELSE EXCLUDED.status END,
+                best_verdict = CASE WHEN EXCLUDED.best_verdict = 'accepted' THEN 'accepted'
+                                    WHEN top100_progress.best_verdict = 'accepted' THEN 'accepted'
+                                    WHEN EXCLUDED.best_verdict = 'examples_passed'
+                                      OR top100_progress.best_verdict = 'examples_passed' THEN 'examples_passed'
+                                    ELSE EXCLUDED.best_verdict END,
+                attempts     = top100_progress.attempts + 1,
+                last_ts      = NOW();
+    """, (user_id, problem_id, problem_title, difficulty, status, best_verdict))
 
 def get_top100_progress_for_user(user_id: str, roll_number: str = "") -> dict:
     conn = _conn()
@@ -250,7 +224,7 @@ def get_top100_progress_for_user(user_id: str, roll_number: str = "") -> dict:
                    CASE WHEN best_verdict = 'examples_passed' THEN 'solved' ELSE status END AS status,
                    best_verdict,
                    CASE
-                     WHEN best_verdict = 'accepted' THEN 'verified_completion'
+                     WHEN best_verdict = 'accepted' THEN 'legacy_completion'
                      WHEN best_verdict = 'examples_passed' THEN 'practice_examples'
                      WHEN best_verdict IN ('self_reported', 'attempted') THEN 'self_reported'
                      ELSE 'practice_attempt'
@@ -317,6 +291,7 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
             "empty": True,
             "coding_solved": 0,
             "verified_coding_solved": 0,
+            "practice_examples_passed_total": 0,
             "mcq_attempts": 0,
             "mcq_topics_attempted": 0,
             "mcq_accuracy_pct": 0.0,
@@ -352,12 +327,16 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         cur.execute("""
             SELECT id, problem_id, problem_title, topic_slug, language, action, verdict, passed, total, ts, runtime_ms,
                    CASE
-                     WHEN LOWER(action) = 'submit' AND LOWER(verdict) = 'accepted' THEN 'verified_completion'
-                     WHEN verdict IN ('examples_passed', 'examples_failed') THEN 'practice_examples'
+                     WHEN assessment_graded AND LOWER(verdict) = 'accepted' THEN 'verified_completion'
+                     WHEN execution_attempt_id IS NOT NULL THEN 'practice_examples'
+                     WHEN LOWER(verdict) IN ('accepted', 'examples_passed') THEN 'legacy_completion'
                      WHEN LOWER(verdict) = 'self_reported' THEN 'self_reported'
                      ELSE 'practice_attempt'
                    END AS completion_type,
-                   CASE WHEN %s THEN code END AS code
+                   CASE WHEN %s THEN code END AS code,
+                   execution_attempt_id,
+                   (SELECT attempt.executed_at FROM verified_execution_attempts AS attempt
+                    WHERE attempt.attempt_id = coding_submissions.execution_attempt_id) AS executed_at
             FROM coding_submissions
             WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s
             ORDER BY ts DESC, id DESC
@@ -367,14 +346,16 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
 
         # Verified coding completion count (strictly server-graded full submissions)
         cur.execute("""
-            SELECT COUNT(DISTINCT problem_id) as solved_count
+            SELECT COUNT(DISTINCT problem_id) FILTER (WHERE assessment_graded AND LOWER(verdict) = 'accepted') AS solved_count,
+                   COUNT(DISTINCT problem_id) FILTER (
+                       WHERE execution_attempt_id IS NOT NULL AND verdict = 'examples_passed'
+                   ) AS practice_examples_passed_total
             FROM coding_submissions
-            WHERE (user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s)
-              AND LOWER(verdict) = 'accepted'
-              AND LOWER(action) = 'submit';
+            WHERE user_id = ANY(%s) OR UPPER(TRIM(user_id)) = %s;
         """, (user_ids_list, roll_num))
         cs_row = cur.fetchone()
         result["verified_coding_solved"] = cs_row["solved_count"] if cs_row and cs_row.get("solved_count") is not None else 0
+        result["practice_examples_passed_total"] = cs_row["practice_examples_passed_total"] if cs_row else 0
         if not result.get("coding_solved"):
             result["coding_solved"] = result["verified_coding_solved"]
 
@@ -402,7 +383,7 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
             )
             SELECT
                 COUNT(DISTINCT problem_id) FILTER (WHERE completed) AS solved_total,
-                COUNT(DISTINCT problem_id) FILTER (WHERE best_verdict = 'accepted') AS verified_solved_total,
+                0 AS verified_solved_total,
                 COUNT(DISTINCT problem_id) FILTER (WHERE best_verdict = 'examples_passed') AS practice_examples_passed_total,
                 COUNT(DISTINCT problem_id) FILTER (WHERE best_verdict IN ('self_reported', 'attempted')) AS self_reported_total,
                 COUNT(DISTINCT problem_id) FILTER (WHERE status <> 'not_attempted') AS attempted_total,

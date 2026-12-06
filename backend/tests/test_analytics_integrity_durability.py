@@ -1,19 +1,50 @@
+import re
+import sqlite3
 import sys
+from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import analytics_api
 import analytics_service
 import app as app_module
 import execution_receipts
 import identity_store
 import session_store
 from auth import create_access_token
+
+
+class AnalyticsCursor:
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def execute(self, sql, parameters=()):
+        sql = sql.replace("%s", "?").replace("NOW()", "CURRENT_TIMESTAMP").replace(" FOR UPDATE", "")
+        self.cursor.execute(sql, parameters)
+
+    def __getattr__(self, key):
+        return getattr(self.cursor, key)
+
+
+class AnalyticsConnection(sqlite3.Connection):
+    @contextmanager
+    def cursor(self):
+        cursor = super().cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            yield AnalyticsCursor(cursor)
+        finally:
+            cursor.close()
+
+
+def _analytics_connection(db_file):
+    conn = sqlite3.connect(db_file, factory=AnalyticsConnection)
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
 
 
 @pytest.fixture()
@@ -25,9 +56,31 @@ def receipt_env(tmp_path, monkeypatch):
     monkeypatch.setattr(identity_store, "DEVELOPMENT_DB", db_file)
     monkeypatch.setattr(session_store, "DEVELOPMENT_DB", db_file)
     monkeypatch.setattr(execution_receipts, "DEVELOPMENT_DB", db_file)
-    monkeypatch.setattr(analytics_api, "_ensure_user", Mock())
+    with sqlite3.connect(db_file) as conn:
+        conn.executescript(execution_receipts.SCHEMA.read_text(encoding="utf-8"))
+        schema = execution_receipts.SCHEMA.with_name("003_analytics_tables.sql").read_text(encoding="utf-8")
+        for table in ("users", "coding_submissions", "top100_progress", "mcq_attempts"):
+            create = re.search(rf"CREATE TABLE IF NOT EXISTS {table} \(.*?^\);", schema, re.M | re.S)[0]
+            conn.execute(create.replace("NOW()", "CURRENT_TIMESTAMP").replace("BIGSERIAL", "INTEGER"))
+        for column in ("selected_answer", "correct_answer", "question_text", "explanation"):
+            conn.execute(f"ALTER TABLE mcq_attempts ADD COLUMN {column} TEXT")
+        conn.executescript(
+            """
+            ALTER TABLE coding_submissions ADD COLUMN execution_attempt_id TEXT REFERENCES verified_execution_attempts (attempt_id);
+            CREATE UNIQUE INDEX coding_attempt_reference ON coding_submissions (execution_attempt_id);
+            ALTER TABLE coding_submissions ADD COLUMN assessment_graded BOOLEAN NOT NULL DEFAULT FALSE;
+            """
+        )
+    monkeypatch.setattr(analytics_service, "_conn", lambda: _analytics_connection(db_file))
+    monkeypatch.setattr(analytics_service, "_release", lambda conn: conn.close())
     app_module.app.state.limiter.reset()
-    return TestClient(app_module.app)
+    client = TestClient(app_module.app)
+    return client, db_file
+
+
+def _db_rows(db_file, sql):
+    with sqlite3.connect(db_file) as conn:
+        return conn.execute(sql).fetchall()
 
 
 def _student_headers(principal: str, roll: str) -> dict[str, str]:
@@ -41,9 +94,10 @@ def _student_headers(principal: str, roll: str) -> dict[str, str]:
 
 
 def test_forged_coding_verdicts_without_server_receipt_are_rejected(receipt_env):
+    client, _ = receipt_env
     headers = _student_headers("00000000-0000-4000-8000-000000000101", "24E51A0510")
 
-    forged_submit = receipt_env.post(
+    forged_submit = client.post(
         "/api/analytics/code-submit",
         headers=headers,
         json={
@@ -58,7 +112,7 @@ def test_forged_coding_verdicts_without_server_receipt_are_rejected(receipt_env)
     )
     assert forged_submit.status_code == 400
 
-    forged_top100 = receipt_env.post(
+    forged_top100 = client.post(
         "/api/analytics/top100-progress",
         headers=headers,
         json={
@@ -72,7 +126,9 @@ def test_forged_coding_verdicts_without_server_receipt_are_rejected(receipt_env)
     assert forged_top100.status_code == 400
 
 
-def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_env, monkeypatch):
+def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_env):
+    client, db_file = receipt_env
+    code = "n = int(input()); print('Even' if n % 2 == 0 else 'Odd')"
     principal_a = "00000000-0000-4000-8000-000000000201"
     principal_b = "00000000-0000-4000-8000-000000000202"
     headers_a = _student_headers(principal_a, "24E51A0511")
@@ -84,20 +140,20 @@ def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_e
     ]
     with patch("app.execute_code_via_piston", side_effect=runs), \
          patch("app.generate_code_review", return_value="good"):
-        submit_res = receipt_env.post(
+        submit_res = client.post(
             "/api/code/submit",
             headers=headers_a,
-            json={"problemId": "2", "language": "python", "code": "n = int(input()); print('Even' if n % 2 == 0 else 'Odd')"},
+            json={"problemId": "2", "language": "python", "code": code, "algorithm": "Check divisibility by 2."},
         )
     assert submit_res.status_code == 200
     body = submit_res.json()
     attempt_id = body["execution_attempt_id"]
-    assert body["verification_scope"] == "verified_submit"
+    assert body["verification_scope"] == "practice_examples"
     assert body["verdict"] == "Accepted"
     assert body["executed_at"]
 
     # Account B cannot attribute Account A's receipt
-    cross_account = receipt_env.post(
+    cross_account = client.post(
         "/api/analytics/code-submit",
         headers=headers_b,
         json={"problem_id": "2", "language": "python", "code": "x", "execution_attempt_id": attempt_id},
@@ -105,7 +161,7 @@ def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_e
     assert cross_account.status_code == 403
 
     # Account A cannot attribute receipt to a different question ID
-    wrong_q = receipt_env.post(
+    wrong_q = client.post(
         "/api/analytics/code-submit",
         headers=headers_a,
         json={"problem_id": "99", "language": "python", "code": "x", "execution_attempt_id": attempt_id},
@@ -113,19 +169,20 @@ def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_e
     assert wrong_q.status_code == 400
 
     # Even if client sends forged fields, server overwrites with server-owned receipt verdict
-    recorded = []
-    monkeypatch.setattr(
-        analytics_service,
-        "log_coding_submission",
-        lambda *args, **kwargs: recorded.append((args, kwargs)) or True,
+    changed_code = client.post(
+        "/api/analytics/code-submit",
+        headers=headers_a,
+        json={"problem_id": "2", "code": code + "\n", "execution_attempt_id": attempt_id},
     )
-    valid_save = receipt_env.post(
+    assert changed_code.status_code == 400
+
+    valid_save = client.post(
         "/api/analytics/code-submit",
         headers=headers_a,
         json={
             "problem_id": "2",
             "language": "java",
-            "code": "n = int(input()); print('Even' if n % 2 == 0 else 'Odd')",
+            "code": code,
             "verdict": "Wrong Answer",
             "passed": 0,
             "total": 99,
@@ -133,27 +190,27 @@ def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_e
         },
     )
     assert valid_save.status_code == 201
-    assert valid_save.json()["verdict"] == "Accepted"
+    assert valid_save.json()["verdict"] == "examples_passed"
+    assert valid_save.json()["executed_at"] == body["executed_at"]
     assert valid_save.json()["passed"] == 2
-    assert recorded[0][0][7] == "Accepted"
-    assert recorded[0][0][4] == "python"
+    assert _db_rows(db_file, "SELECT language, verdict, execution_attempt_id, assessment_graded FROM coding_submissions") == [
+        ("python", "examples_passed", attempt_id, 0),
+    ]
 
     # Replaying the consumed execution attempt is rejected cleanly
-    replay = receipt_env.post(
+    replay = client.post(
         "/api/analytics/code-submit",
         headers=headers_a,
-        json={"problem_id": "2", "language": "python", "code": "x", "execution_attempt_id": attempt_id},
+        json={"problem_id": "2", "language": "python", "code": code, "execution_attempt_id": attempt_id},
     )
     assert replay.status_code == 409
-    assert len(recorded) == 1
+    assert _db_rows(db_file, "SELECT COUNT(*) FROM coding_submissions") == [(1,)]
 
 
-def test_self_reported_practice_activity_never_counts_as_verified_completion(receipt_env, monkeypatch):
+def test_self_reported_practice_activity_never_counts_as_verified_completion(receipt_env):
+    client, db_file = receipt_env
     headers = _student_headers("00000000-0000-4000-8000-000000000301", "24E51A0513")
-    calls = []
-    monkeypatch.setattr(analytics_service, "upsert_top100_progress", lambda *args, **kwargs: calls.append(args) or True)
-
-    res = receipt_env.post(
+    res = client.post(
         "/api/analytics/top100-progress",
         headers=headers,
         json={
@@ -167,63 +224,74 @@ def test_self_reported_practice_activity_never_counts_as_verified_completion(rec
     assert res.status_code == 201
     assert res.json()["best_verdict"] == "self_reported"
     assert res.json()["progress_status"] == "attempted"
-    assert calls[0][4] == "attempted"
-    assert calls[0][5] == "self_reported"
+    assert _db_rows(db_file, "SELECT status, best_verdict FROM top100_progress") == [("attempted", "self_reported")]
 
 
-def test_analytics_db_failures_return_503_and_allow_idempotent_retry(receipt_env, monkeypatch):
+def test_analytics_read_outage_returns_503(receipt_env, monkeypatch):
+    client, _ = receipt_env
+    headers = _student_headers("00000000-0000-4000-8000-000000000401", "24E51A0514")
+    monkeypatch.setattr(analytics_service, "_conn", lambda: None)
+    for path in ("/api/analytics/dashboard", "/api/analytics/top100-progress"):
+        response = client.get(path, headers=headers)
+        assert response.status_code == 503
+        assert response.headers["Retry-After"] == "2"
+
+
+@pytest.mark.parametrize("endpoint", ["code-submit", "top100-progress"])
+def test_receipt_and_progress_roll_back_together(receipt_env, monkeypatch, endpoint):
+    client, db_file = receipt_env
     principal = "00000000-0000-4000-8000-000000000401"
     headers = _student_headers(principal, "24E51A0514")
-
-    # Dashboard & Top 100 reads fail with 503 (never 200 empty) when DB unavailable
-    monkeypatch.setattr(analytics_service, "_conn", lambda: None)
-    assert receipt_env.get("/api/analytics/dashboard", headers=headers).status_code == 503
-    assert receipt_env.get("/api/analytics/top100-progress", headers=headers).status_code == 503
-
-    # Transient DB failure during code-submit returns 503 and releases attempt claim for retry
     receipt = execution_receipts.record_execution_attempt(
         principal_id=principal,
         problem_id="2",
         language="python",
         code="print(1)",
-        verification_scope="verified_submit",
-        verdict="Accepted",
+        verification_scope=execution_receipts.PRACTICE_EXAMPLES_SCOPE,
+        verdict="examples_passed",
         passed=2,
         total=2,
     )
-    monkeypatch.setattr(analytics_service, "log_coding_submission", lambda *args, **kwargs: False)
-    fail_submit = receipt_env.post(
-        "/api/analytics/code-submit",
-        headers=headers,
-        json={"problem_id": "2", "language": "python", "code": "print(1)", "execution_attempt_id": receipt["execution_attempt_id"]},
-    )
-    assert fail_submit.status_code == 503
+    payload = {"problem_id": "2", "code": "print(1)", "execution_attempt_id": receipt["execution_attempt_id"]}
+    url = f"/api/analytics/{endpoint}"
 
-    # Recovery retry succeeds cleanly once DB recovers
-    monkeypatch.setattr(analytics_service, "log_coding_submission", lambda *args, **kwargs: True)
-    ok_submit = receipt_env.post(
-        "/api/analytics/code-submit",
-        headers=headers,
-        json={"problem_id": "2", "language": "python", "code": "print(1)", "execution_attempt_id": receipt["execution_attempt_id"]},
-    )
-    assert ok_submit.status_code == 201
+    with monkeypatch.context() as failed:
+        def fail_insert(*args, **kwargs):
+            raise RuntimeError("synthetic write failure")
 
-    # MCQ attempt transient 503 + idempotent retry prevents duplicate rows
-    mcq_payload = {
-        "topic_slug": "arrays",
-        "question_id": "q1",
-        "selected_idx": 1,
-        "correct_idx": 1,
-        "is_correct": True,
-        "idempotency_key": "mcq-retry-key-1",
+        failed.setattr(analytics_service, "insert_coding_submission", fail_insert)
+        response = client.post(url, headers=headers, json=payload)
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "2"
+    assert _db_rows(db_file, "SELECT consumed_at FROM verified_execution_attempts") == [(None,)]
+    assert _db_rows(db_file, "SELECT COUNT(*) FROM top100_progress") == [(0,)]
+    assert _db_rows(db_file, "SELECT COUNT(*) FROM coding_submissions") == [(0,)]
+
+    assert client.post(url, headers=headers, json=payload).status_code == 201
+    assert client.post(url, headers=headers, json=payload).status_code == 409
+    assert _db_rows(db_file, "SELECT execution_attempt_id FROM coding_submissions") == [(receipt["execution_attempt_id"],)]
+    if endpoint == "top100-progress":
+        assert _db_rows(db_file, "SELECT status, attempts FROM top100_progress") == [("solved", 1)]
+
+
+def test_mcq_idempotency_key_rolls_back_with_failed_insert(receipt_env, monkeypatch):
+    client, db_file = receipt_env
+    headers = _student_headers("00000000-0000-4000-8000-000000000401", "24E51A0514")
+    payload = {
+        "topic_slug": "arrays", "question_id": "q1", "selected_idx": 1, "correct_idx": 1,
+        "is_correct": True, "idempotency_key": "mcq-retry-key-1",
     }
-    monkeypatch.setattr(analytics_service, "log_mcq_attempt", lambda *args, **kwargs: False)
-    assert receipt_env.post("/api/analytics/mcq-attempt", headers=headers, json=mcq_payload).status_code == 503
+    url = "/api/analytics/mcq-attempt"
+    with monkeypatch.context() as failed:
+        def fail_insert(*args, **kwargs):
+            raise RuntimeError("synthetic write failure")
 
-    mcq_writes = []
-    monkeypatch.setattr(analytics_service, "log_mcq_attempt", lambda *args, **kwargs: mcq_writes.append(args) or True)
-    assert receipt_env.post("/api/analytics/mcq-attempt", headers=headers, json=mcq_payload).status_code == 201
-    dedup = receipt_env.post("/api/analytics/mcq-attempt", headers=headers, json=mcq_payload)
-    assert dedup.status_code == 201
-    assert dedup.json()["deduplicated"] is True
-    assert len(mcq_writes) == 1
+        failed.setattr(analytics_service, "insert_mcq_attempt", fail_insert)
+        assert client.post(url, headers=headers, json=payload).status_code == 503
+    assert _db_rows(db_file, "SELECT COUNT(*) FROM analytics_idempotency") == [(0,)]
+
+    assert client.post(url, headers=headers, json=payload).status_code == 201
+    duplicate = client.post(url, headers=headers, json=payload)
+    assert duplicate.status_code == 201
+    assert duplicate.json()["deduplicated"] is True
+    assert _db_rows(db_file, "SELECT COUNT(*) FROM mcq_attempts") == [(1,)]

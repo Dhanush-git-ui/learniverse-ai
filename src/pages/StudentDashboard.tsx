@@ -32,7 +32,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { StudentAssessments } from "@/components/StudentAssessments";
 import jsPDF from "jspdf";
-import { clearAuthSession, getAuthHeaders, getAuthToken, logoutAuthSession } from "@/utils/apiAuth";
+import { authorizedFetch, clearAuthSession, hasAuthSession, logoutAuthSession } from "@/utils/apiAuth";
 import { HitamLoginModal } from "@/components/auth/HitamLoginModal";
 import { StudentPriority } from "@/components/StudentPriority";
 import type { DashboardAnalytics, LegacyStudentDashboard, StudentProfile } from "@/types/studentDashboard";
@@ -42,7 +42,7 @@ import { TOP_100_DIFFICULTY_COUNTS, TOP_100_QUESTION_COUNT } from "@/data/top100
 type StudentSession = StudentProfile & { roll_number: string };
 
 function readStudentSession(): StudentSession | null {
-  if (!getAuthToken()) return null;
+  if (!hasAuthSession()) return null;
   try {
     const profile: StudentProfile = JSON.parse(localStorage.getItem("learniverse_student")
       || localStorage.getItem("learniverse_user") || "null") || {};
@@ -112,10 +112,10 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
     publishedRequest.current = controller;
     setPublishedState("loading");
     try {
-      const response = await fetch('/api/assessment/published-tests', { headers: getAuthHeaders(), signal: controller.signal });
+      const response = await authorizedFetch('/api/assessment/published-tests', { signal: controller.signal });
       if (controller.signal.aborted) return;
-      if (response.status === 401) {
-        onSignOut();
+      if (response.status === 401 && hasAuthSession()) {
+        clearAuthSession();
         return;
       }
       if (!response.ok) throw new Error('Could not load published tests.');
@@ -130,7 +130,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
       setPublishedTests([]);
       setPublishedState('error');
     }
-  }, [onSignOut]);
+  }, []);
 
   // 1. Ctrl + K Keyboard Shortcut Listener
   useEffect(() => {
@@ -159,8 +159,8 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
   useEffect(() => {
     const controller = new AbortController();
     const request = async <T,>(url: string): Promise<T> => {
-      const response = await fetch(url, { headers: getAuthHeaders(), signal: controller.signal });
-      if (response.status === 401 && !controller.signal.aborted) onSignOut();
+      const response = await authorizedFetch(url, { signal: controller.signal });
+      if (response.status === 401 && !controller.signal.aborted && hasAuthSession()) clearAuthSession();
       if (!response.ok) throw new Error("Could not load dashboard data.");
       return response.json();
     };
@@ -182,7 +182,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
       setAnalyticsLoading(false);
     });
     return () => controller.abort();
-  }, [student.roll_number, onSignOut, analyticsReload]);
+  }, [student.roll_number, analyticsReload]);
 
   const placement = analyticsData?.placement;
   const hasLegacyScore = Boolean(dashboardData?.test_status && dashboardData.test_status !== "not_started"
@@ -586,16 +586,17 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                   </div>
                   <div>
                     <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                      {analyticsData?.verified_coding_solved ?? analyticsData?.coding_solved ?? 0}
+                      {analyticsData?.practice_examples_passed_total ?? 0}
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-400">Verified coding solutions</div>
+                    <div className="text-[11px] font-semibold text-slate-400">Coding practice completed</div>
                   </div>
                 </div>
                 <span className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200/80 px-2 py-0.5 rounded-full shrink-0">
-                  Server-verified
+                  Examples passed
                 </span>
               </div>
-              <Link to="/top-100-codes" className="mt-3 text-xs font-semibold text-blue-700">View practice</Link>
+              <p className="mt-2 text-xs text-slate-500">{analyticsData?.verified_coding_solved ?? 0} verified assessment solutions</p>
+              <Link to="/top-100-codes" className="mt-2 text-xs font-semibold text-blue-700">View practice</Link>
             </div>
 
             {/* Top 100 progress */}
@@ -829,7 +830,8 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                         const problemUrl = practiceProblem
                           ? `/top-100-codes?problem=${encodeURIComponent(sub.problem_id)}`
                           : sub.topic_slug ? `/topics/${encodeURIComponent(sub.topic_slug)}` : "/top-100-codes";
-                        const label = verdict === "examples_passed" ? "Completed"
+                        const label = sub.completion_type === "legacy_completion" ? "Previously recorded"
+                          : verdict === "examples_passed" ? "Completed"
                           : verdict === "examples_failed" ? "Attempted" : sub.verdict;
 
                         return (
@@ -846,9 +848,9 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                                     {sub.problem_title || `Problem #${sub.problem_id}`}
                                   </div>
                                   <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
-                                    <span>{practiceProblem ? "Examples" : "Tests"} passed {sub.passed ?? 0} / {sub.total ?? 0}</span>
+                                    <span>{practiceProblem || sub.completion_type === "practice_examples" ? "Examples" : "Tests"} passed {sub.passed ?? 0} / {sub.total ?? 0}</span>
                                     {!!sub.runtime_ms && <span>• {sub.runtime_ms}ms runtime</span>}
-                                    {sub.ts && <span>• {new Date(sub.ts).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}
+                                    {(sub.executed_at || sub.ts) && <span>• {new Date((sub.executed_at || sub.ts)!).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}
                                   </div>
                                 </div>
                               </div>

@@ -72,10 +72,13 @@ def get_judge0_language_id(language: str) -> int:
 
 def validate_execution_inputs(language: str, code: str, stdin: str = "") -> tuple[str, int]:
     canonical = normalize_language(language)
-    code_bytes = len((code or "").encode("utf-8", errors="replace"))
+    try:
+        code_bytes = len((code or "").encode("utf-8"))
+        stdin_bytes = len((stdin or "").encode("utf-8"))
+    except UnicodeEncodeError as error:
+        raise ValueError("Source and input must be valid UTF-8.") from error
     if code_bytes > MAX_SOURCE_BYTES:
         raise ValueError(f"Source payload exceeds maximum allowed size ({MAX_SOURCE_BYTES} bytes).")
-    stdin_bytes = len((stdin or "").encode("utf-8", errors="replace"))
     if stdin_bytes > MAX_STDIN_BYTES:
         raise ValueError(f"Standard input exceeds maximum allowed size ({MAX_STDIN_BYTES} bytes).")
     return canonical, JUDGE0_LANGUAGE_IDS[canonical]

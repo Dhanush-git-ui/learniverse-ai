@@ -7,6 +7,7 @@ import logging
 import os
 from pathlib import Path
 import sqlite3
+import threading
 from typing import Optional
 from uuid import uuid4
 
@@ -18,7 +19,24 @@ from db_pool import acquire_connection, release_connection
 
 logger = logging.getLogger("learniverse.execution_receipts")
 SCHEMA = Path(__file__).with_name("migrations") / "014_verified_execution_attempts.sql"
+PRACTICE_EXAMPLES_SCOPE = "server_graded_practice_examples"
 DEVELOPMENT_DB = Path(__file__).with_name("local_identity.db")
+_SCHEMA_INIT_LOCK = threading.Lock()
+_INITIALIZED_SQLITE_PATHS: set[Path] = set()
+
+
+def _ensure_sqlite_ready(connection: sqlite3.Connection, db_file: Path) -> None:
+    resolved = db_file.resolve()
+    connection.execute("PRAGMA busy_timeout=5000")
+    if resolved in _INITIALIZED_SQLITE_PATHS:
+        return
+    with _SCHEMA_INIT_LOCK:
+        if resolved in _INITIALIZED_SQLITE_PATHS:
+            return
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+        _INITIALIZED_SQLITE_PATHS.add(resolved)
 
 
 def _db_path() -> Path:
@@ -50,7 +68,7 @@ def _transaction():
             db_file = _db_path()
             db_file.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(db_file, timeout=5)) as connection:
-                connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+                _ensure_sqlite_ready(connection, db_file)
                 with connection, closing(connection.cursor()) as cursor:
                     cursor.execute("BEGIN IMMEDIATE")
                     yield (
@@ -63,9 +81,18 @@ def _transaction():
             raise HTTPException(503, "Execution receipt store is unavailable.")
     except HTTPException:
         raise
+    except sqlite3.OperationalError as error:
+        if "no such table" in str(error).lower():
+            _INITIALIZED_SQLITE_PATHS.discard(_db_path().resolve())
+        logger.warning("Execution receipt store unavailable (%s)", type(error).__name__)
+        raise HTTPException(503, "Execution verification store is temporarily unavailable.") from error
     except (OSError, PostgresError, sqlite3.Error, RuntimeError) as error:
         logger.warning("Execution receipt store unavailable (%s)", type(error).__name__)
         raise HTTPException(503, "Execution verification store is temporarily unavailable.") from error
+
+
+def _source_digest(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
 def record_execution_attempt(
@@ -86,7 +113,7 @@ def record_execution_attempt(
         raise ValueError("An authenticated user principal is required to issue an execution receipt.")
     attempt_id = str(uuid4())
     executed_at = datetime.now(timezone.utc).isoformat()
-    code_sha256 = hashlib.sha256((code or "").encode("utf-8", errors="replace")).hexdigest()
+    code_sha256 = _source_digest(code)
 
     with _transaction() as (execute, _fetchone, _rowcount, _local):
         execute(
@@ -123,61 +150,72 @@ def record_execution_attempt(
 
 
 def consume_execution_attempt(
+    cursor,
     *,
     attempt_id: str,
     principal_id: str,
     problem_id: str,
+    code: Optional[str],
     consumed_for: str,
 ) -> dict:
-    """Verify ownership & question match and atomically claim an execution attempt once."""
+    """Validate and claim the receipt in the transaction that saves the analytics event."""
     now_iso = datetime.now(timezone.utc).isoformat()
-    with _transaction() as (execute, fetchone, rowcount, local):
-        lock_suffix = "" if local else " FOR UPDATE"
-        execute(
-            f"""
-            SELECT principal_id, problem_id, language, code_sha256, verification_scope,
-                   verdict, passed, total, runtime_ms, memory_kb, executed_at, consumed_at
-            FROM verified_execution_attempts
-            WHERE attempt_id = %s{lock_suffix}
-            """,
-            (attempt_id,),
-        )
-        row = fetchone()
-        if not row:
-            raise HTTPException(400, "Unknown or unverified execution_attempt_id.")
+    cursor.execute(
+        """
+        SELECT principal_id, problem_id, language, code_sha256, verification_scope,
+               verdict, passed, total, runtime_ms, memory_kb, executed_at, consumed_at, consumed_for
+        FROM verified_execution_attempts
+        WHERE attempt_id = %s FOR UPDATE
+        """,
+        (attempt_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(400, "Unknown or unverified execution_attempt_id.")
 
-        (
-            owner_principal,
-            bound_problem_id,
-            language,
-            code_sha256,
-            verification_scope,
-            verdict,
-            passed,
-            total,
-            runtime_ms,
-            memory_kb,
-            executed_at,
-            consumed_at,
-        ) = row
+    (
+        owner_principal,
+        bound_problem_id,
+        language,
+        code_sha256,
+        verification_scope,
+        verdict,
+        passed,
+        total,
+        runtime_ms,
+        memory_kb,
+        executed_at,
+        consumed_at,
+        recorded_for,
+    ) = row
 
-        if owner_principal != principal_id:
-            raise HTTPException(403, "Cannot attribute another authenticated account's execution attempt.")
-        if str(bound_problem_id) != str(problem_id):
-            raise HTTPException(400, "Execution attempt does not match the submitted question identifier.")
-        if consumed_at is not None:
-            raise HTTPException(409, "Execution attempt has already been recorded.")
+    if owner_principal != principal_id:
+        raise HTTPException(403, "Cannot attribute another authenticated account's execution attempt.")
+    if str(bound_problem_id) != str(problem_id):
+        raise HTTPException(400, "Execution attempt does not match the submitted question identifier.")
+    try:
+        submitted_digest = _source_digest(code) if code is not None else None
+    except UnicodeEncodeError as error:
+        raise HTTPException(400, "Submitted source must be valid UTF-8.") from error
+    if submitted_digest != code_sha256:
+        raise HTTPException(400, "Submitted source differs from the executed source.")
+    if verification_scope != PRACTICE_EXAMPLES_SCOPE:
+        raise HTTPException(400, "Run this question again to obtain a current execution receipt.")
+    if consumed_at is not None:
+        if recorded_for != consumed_for:
+            raise HTTPException(400, "Execution attempt was recorded for a different activity.")
+        raise HTTPException(409, "Execution attempt has already been recorded.")
 
-        execute(
-            """
-            UPDATE verified_execution_attempts
-            SET consumed_at = %s, consumed_for = %s
-            WHERE attempt_id = %s AND consumed_at IS NULL
-            """,
-            (now_iso, consumed_for, attempt_id),
-        )
-        if rowcount() != 1:
-            raise HTTPException(409, "Execution attempt has already been recorded.")
+    cursor.execute(
+        """
+        UPDATE verified_execution_attempts
+        SET consumed_at = %s, consumed_for = %s
+        WHERE attempt_id = %s AND consumed_at IS NULL
+        """,
+        (now_iso, consumed_for, attempt_id),
+    )
+    if cursor.rowcount != 1:
+        raise HTTPException(409, "Execution attempt has already been recorded.")
 
     return {
         "execution_attempt_id": attempt_id,
@@ -195,50 +233,18 @@ def consume_execution_attempt(
     }
 
 
-def release_consumed_attempt(attempt_id: str) -> None:
-    """Release an attempt claim if downstream durable persistence fails with 503 so retries can succeed."""
-    if not attempt_id:
-        return
-    try:
-        with _transaction() as (execute, _fetchone, _rowcount, _local):
-            execute(
-                """
-                UPDATE verified_execution_attempts
-                SET consumed_at = NULL, consumed_for = NULL
-                WHERE attempt_id = %s
-                """,
-                (attempt_id,),
-            )
-    except HTTPException:
-        pass
-
-
-def claim_idempotency_key(*, key: str, principal_id: str, endpoint: str) -> bool:
-    """Return True if key was claimed cleanly, False if this exact key was already processed."""
+def claim_idempotency_key(cursor, *, key: Optional[str], principal_id: str, endpoint: str) -> bool:
+    """Claim the key in the transaction that saves the event."""
     clean_key = (key or "").strip()
     if not clean_key:
         return True
     scoped_key = f"{principal_id}:{endpoint}:{clean_key}"
-    now_iso = datetime.now(timezone.utc).isoformat()
-    with _transaction() as (execute, _fetchone, rowcount, _local):
-        execute(
-            """
-            INSERT INTO analytics_idempotency (idempotency_key, principal_id, endpoint, created_at)
-            VALUES (%s, %s, %s, %s)
-            ON CONFLICT (idempotency_key) DO NOTHING
-            """,
-            (scoped_key, principal_id, endpoint, now_iso),
-        )
-        return rowcount() == 1
-
-
-def release_idempotency_key(*, key: str, principal_id: str, endpoint: str) -> None:
-    clean_key = (key or "").strip()
-    if not clean_key:
-        return
-    scoped_key = f"{principal_id}:{endpoint}:{clean_key}"
-    try:
-        with _transaction() as (execute, _fetchone, _rowcount, _local):
-            execute("DELETE FROM analytics_idempotency WHERE idempotency_key = %s", (scoped_key,))
-    except HTTPException:
-        pass
+    cursor.execute(
+        """
+        INSERT INTO analytics_idempotency (idempotency_key, principal_id, endpoint, created_at)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (idempotency_key) DO NOTHING
+        """,
+        (scoped_key, principal_id, endpoint, datetime.now(timezone.utc).isoformat()),
+    )
+    return cursor.rowcount == 1

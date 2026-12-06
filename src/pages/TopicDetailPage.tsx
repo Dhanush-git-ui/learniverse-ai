@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Book, Code, Award, Sparkles, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,9 +10,11 @@ import { useToast } from "@/hooks/use-toast";
 import CodingWorkspace from '@/components/coding/CodingWork';
 import GenealogyCard from '@/components/GenealogyCard';
 import { runAndEvaluate } from '@/services/codeExecutionService';
-import { getAuthHeaders } from '@/utils/apiAuth';
+import { authorizedFetch, getAuthSessionVersion, hasAuthSession } from '@/utils/apiAuth';
+import { ToastAction } from '@/components/ui/toast';
 import MCQSummaryScreen from '@/components/MCQSummaryScreen';
 import { getStableQuestionId, resolveCorrectOption } from '@/utils/mcq';
+import { fetchFeatureReadiness, type FeatureReadinessPayload } from '@/utils/featureReadiness';
 
 export const LEETCODE_MAP: Record<string, { id: number; url: string }> = {
   "Two Sum": { id: 1, url: "https://leetcode.com/problems/two-sum/" },
@@ -114,46 +116,53 @@ const TopicLesson = ({ slug }: { slug: string }) => {
   });
   const [mcqSummary, setMcqSummary] = useState<{ strong: string[]; improve: string[] } | null>(null);
   const [genealogyResult, setGenealogyResult] = useState<any>(null);
+  const [featureReadiness, setFeatureReadiness] = useState<FeatureReadinessPayload | null>(null);
 
   const topic = getTopicBySlug(slug);
   const topicTitle = topic?.title;
 
+  useEffect(() => {
+    let active = true;
+    void fetchFeatureReadiness().then((payload) => {
+      if (active && payload) setFeatureReadiness(payload);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // ── Analytics helper with durable failure detection ──────────────────────
-  const logAnalytics = async (path: string, body: object, { durable = false }: { durable?: boolean } = {}) => {
-    try {
-      const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
-      if (!headers['Authorization']) return;
-      const res = await fetch(path, {
+  const logAnalytics = useCallback(async (path: string, body: object, { durable = false }: { durable?: boolean } = {}) => {
+    if (!hasAuthSession()) return;
+    const session = getAuthSessionVersion();
+    const payload = JSON.stringify(body);
+    const save = async () => {
+      if (session !== getAuthSessionVersion()) return;
+      const res = await authorizedFetch(path, {
         method: 'POST',
-        headers,
-        body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
         keepalive: true,
+      }).catch(() => null);
+      if (!durable || res?.ok || (path === '/api/analytics/code-submit' && res?.status === 409)) return;
+      const canRetry = session === getAuthSessionVersion() && (!res || res.status === 503 || res.status === 429);
+      toast({
+        title: 'Progress save failed',
+        description: canRetry ? 'Retry to save this result to your dashboard.' : 'Sign in and try again to save your progress.',
+        action: canRetry ? <ToastAction altText="Retry saving progress" onClick={() => void save()}>Retry</ToastAction> : undefined,
+        variant: 'destructive',
       });
-      if (durable && !res.ok) {
-        toast({
-          title: 'Progress save failed',
-          description: 'Your latest learning record could not be saved. Please retry.',
-          variant: 'destructive',
-        });
-      }
-    } catch {
-      if (durable) {
-        toast({
-          title: 'Progress save failed',
-          description: 'Network error while saving your learning record. Please retry.',
-          variant: 'destructive',
-        });
-      }
-    }
-  };
+    };
+    await save();
+  }, [toast]);
 
   // Log topic view when loaded and when tab changes
   useEffect(() => {
-    if (!topic || !activeTab) return;
+    if (!topicTitle || !activeTab) return;
     // Immediate visit entry
     logAnalytics('/api/analytics/topic-view', {
       topic_slug: slug || '',
-      topic_name: topic.title,
+      topic_name: topicTitle,
       tab: activeTab,
       duration_seconds: 1,
     });
@@ -163,12 +172,12 @@ const TopicLesson = ({ slug }: { slug: string }) => {
       const elapsed = Math.max(1, Math.round((Date.now() - t) / 1000));
       logAnalytics('/api/analytics/topic-view', {
         topic_slug: slug || '',
-        topic_name: topic.title,
+        topic_name: topicTitle,
         tab: activeTab,
         duration_seconds: elapsed,
       });
     };
-  }, [activeTab, slug, topic?.title]);
+  }, [activeTab, logAnalytics, slug, topicTitle]);
 
   const normalize = (s: string | undefined | null) => {
     if (!s) return '';
@@ -466,7 +475,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
     }
   };
 
-  // Submit code via server-side grader (evaluates against official test cases)
+  // Submit code to grade the catalog examples on the server.
   const handleSubmitCode = async () => {
     setSubmittingCode(true);
     setCompilationResult(null);
@@ -474,9 +483,10 @@ const TopicLesson = ({ slug }: { slug: string }) => {
     if (!challenge) { setSubmittingCode(false); return; }
     try {
       const problemId = challenge.id || `topic_${slug}_${selectedProblemIdx}`;
-      const resp = await fetch('/api/code/submit', {
+      const session = getAuthSessionVersion();
+      const resp = await authorizedFetch('/api/code/submit', {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           problemId,
           language: selectedLang,
@@ -502,14 +512,14 @@ const TopicLesson = ({ slug }: { slug: string }) => {
         runtime: body.runtime || 'N/A',
         resultKind: 'grading',
         results: [{
-          testcase: 'Server Verification',
-          expected: 'All test cases pass',
+          testcase: 'Practice examples',
+          expected: 'All examples pass',
           actual: `${body.verdict || (allPassed ? 'Accepted' : 'Wrong Answer')} (${passed}/${total})`,
           passed: allPassed,
         }],
       });
 
-      if (body.execution_attempt_id) {
+      if (body.execution_attempt_id && session === getAuthSessionVersion()) {
         await logAnalytics('/api/analytics/code-submit', {
           problem_id: problemId,
           problem_title: challenge.title || 'Coding Challenge',
@@ -521,7 +531,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
       }
 
       toast({
-        title: allPassed ? 'All Tests Passed (Server-Verified)!' : 'Some Tests Failed',
+        title: allPassed ? 'Practice examples passed' : 'Some examples failed',
         description: `${passed} / ${total} test cases passed in ${body.runtime || 'N/A'}`,
         variant: allPassed ? 'default' : 'destructive',
       });
@@ -575,6 +585,18 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               </div>
               <p className="text-base text-gray-600 dark:text-gray-350 max-w-4xl">{topic.description}</p>
             </header>
+          )}
+
+          {/* Feature availability degradation notices (LEV-006) */}
+          {activeTab === 'coding' && featureReadiness?.features?.code_execution?.available === false && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+              {featureReadiness.features.code_execution.message}
+            </div>
+          )}
+          {(activeTab === 'socratic' || activeTab === 'overview') && featureReadiness?.features?.ai_tutor?.available === false && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+              {featureReadiness.features.ai_tutor.message}
+            </div>
           )}
 
           {/* Navigation Tabs bar */}
@@ -873,9 +895,9 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                                         setGenealogyResult(null);
                                       } else {
                                         // Fire Wrong-Answer Genealogy
-                                        fetch('/api/genealogy', {
+                                        authorizedFetch('/api/genealogy', {
                                           method: 'POST',
-                                          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                                          headers: { 'Content-Type': 'application/json' },
                                           body: JSON.stringify({ topic: q.topic || topic.title, expected: q.correctOption, actual: selectedAnswers[q.id], student_id: 'anonymous' })
                                         }).then(r => r.ok ? r.json() : null).then(d => { if (d) setGenealogyResult(d); }).catch(() => {});
                                       }

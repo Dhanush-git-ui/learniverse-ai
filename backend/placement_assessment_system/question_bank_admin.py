@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
@@ -28,13 +29,26 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 _schema_ready = False
+_schema_ready_target: str | None = None
+_schema_lock = threading.Lock()
 
 
 def ensure_question_bank_schema(db) -> None:
     """Apply additive, idempotent schema changes for either supported DB."""
-    global _schema_ready
-    if _schema_ready:
+    global _schema_ready, _schema_ready_target
+    from placement_assessment_system import api as assessment_api
+
+    target = str(assessment_api.SQLITE_DB_PATH) if isinstance(db, SQLiteCursorAdapter) else "postgres"
+    if _schema_ready and _schema_ready_target == target:
         return
+    with _schema_lock:
+        if _schema_ready and _schema_ready_target == target:
+            return
+        _apply_question_bank_schema(db, target)
+
+
+def _apply_question_bank_schema(db, target: str) -> None:
+    global _schema_ready, _schema_ready_target
 
     _lock_sqlite_writes(db)
     if isinstance(db, PostgresCursorAdapter):
@@ -152,6 +166,7 @@ def ensure_question_bank_schema(db) -> None:
             db.execute("CREATE INDEX IF NOT EXISTS idx_test_sessions_scheduled_deadline ON test_sessions (deadline_at, test_id) WHERE status = 'started'")
             db.execute("CREATE TABLE IF NOT EXISTS trainer_test_results (session_id UUID PRIMARY KEY REFERENCES test_sessions(session_id) ON DELETE CASCADE, result_data TEXT NOT NULL)")
     db.commit()
+    _schema_ready_target = target
     _schema_ready = True
 
 

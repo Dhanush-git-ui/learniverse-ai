@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import secrets
 import sqlite3
+import threading
 from typing import Optional
 from uuid import uuid4
 
@@ -25,6 +26,22 @@ DEVELOPMENT_DB = Path(__file__).with_name("local_identity.db")
 
 ACCESS_TOKEN_TTL_MINUTES = 15
 REFRESH_TOKEN_TTL_HOURS = 8
+_SCHEMA_INIT_LOCK = threading.Lock()
+_INITIALIZED_SQLITE_PATHS: set[Path] = set()
+
+
+def _ensure_sqlite_ready(connection: sqlite3.Connection, db_file: Path) -> None:
+    resolved = db_file.resolve()
+    connection.execute("PRAGMA busy_timeout=5000")
+    if resolved in _INITIALIZED_SQLITE_PATHS and db_file.exists():
+        return
+    with _SCHEMA_INIT_LOCK:
+        if resolved in _INITIALIZED_SQLITE_PATHS and db_file.exists():
+            return
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+        _INITIALIZED_SQLITE_PATHS.add(resolved)
 
 
 @dataclass(frozen=True)
@@ -69,7 +86,7 @@ def _database_url() -> Optional[str]:
 
 
 @contextmanager
-def _transaction():
+def _transaction(*, read_only: bool = False):
     db_url = _database_url()
     try:
         if db_url:
@@ -83,14 +100,20 @@ def _transaction():
             db_file = _db_path()
             db_file.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(db_file, timeout=5)) as connection:
-                connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+                _ensure_sqlite_ready(connection, db_file)
                 with connection, closing(connection.cursor()) as cursor:
-                    cursor.execute("BEGIN IMMEDIATE")
+                    if not read_only:
+                        cursor.execute("BEGIN IMMEDIATE")
                     yield lambda sql, args=(): cursor.execute(sql.replace("%s", "?"), args), cursor.fetchone, True
         else:
             raise HTTPException(503, "Session store is unavailable.")
     except HTTPException:
         raise
+    except sqlite3.OperationalError as error:
+        if "no such table" in str(error).lower():
+            _INITIALIZED_SQLITE_PATHS.discard(_db_path().resolve())
+        logger.warning("Session store unavailable (%s)", type(error).__name__)
+        raise HTTPException(503, "Session service is temporarily unavailable.") from error
     except (OSError, PostgresError, sqlite3.Error, RuntimeError) as error:
         logger.warning("Session store unavailable (%s)", type(error).__name__)
         raise HTTPException(503, "Session service is temporarily unavailable.") from error
@@ -166,7 +189,25 @@ def parse_refresh_cookie(cookie_value: Optional[str]) -> Optional[tuple[str, str
 def is_session_active(session_id: Optional[str], jti: Optional[str] = None) -> bool:
     now = datetime.now(timezone.utc)
     try:
-        with _transaction() as (execute, fetchone, _local):
+        with _transaction(read_only=True) as (execute, fetchone, _local):
+            if session_id and jti:
+                execute(
+                    """
+                    SELECT a.revoked_at, a.expires_at,
+                           CASE WHEN EXISTS(SELECT 1 FROM revoked_tokens r WHERE r.jti = %s) THEN 1 ELSE 0 END
+                    FROM auth_sessions a
+                    WHERE a.session_id = %s
+                    """,
+                    (jti, session_id),
+                )
+                row = fetchone()
+                if not row or row[2]:
+                    return False
+                revoked_at, expires_at_raw = row[0], row[1]
+                if revoked_at is not None:
+                    return False
+                expires_at = _parse_iso(expires_at_raw)
+                return expires_at is not None and now < expires_at
             if jti:
                 execute("SELECT 1 FROM revoked_tokens WHERE jti = %s", (jti,))
                 if fetchone():
@@ -194,7 +235,7 @@ def is_jti_revoked(jti: Optional[str]) -> bool:
     if not jti:
         return True
     try:
-        with _transaction() as (execute, fetchone, _local):
+        with _transaction(read_only=True) as (execute, fetchone, _local):
             execute("SELECT 1 FROM revoked_tokens WHERE jti = %s", (jti,))
             return fetchone() is not None
     except HTTPException:
@@ -356,7 +397,7 @@ def verify_refresh_csrf(session_id: str, refresh_secret: str, csrf_token: Option
     if not session_id or not refresh_secret or not csrf_token:
         return False
     try:
-        with _transaction() as (execute, fetchone, _local):
+        with _transaction(read_only=True) as (execute, fetchone, _local):
             execute(
                 "SELECT refresh_token_hash, csrf_token_hash FROM auth_sessions WHERE session_id = %s",
                 (session_id,),

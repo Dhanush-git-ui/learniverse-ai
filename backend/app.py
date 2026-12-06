@@ -22,7 +22,12 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+from log_redaction import StudentIdentifierRedactionFilter, redact_student_path
+
+for _handler in logging.getLogger().handlers:
+    _handler.addFilter(StudentIdentifierRedactionFilter())
 logger = logging.getLogger("learniverse.backend")
+logger.addFilter(StudentIdentifierRedactionFilter())
 
 from dotenv import load_dotenv
 env_path = os.path.join(backend_dir, ".env")
@@ -43,8 +48,10 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-# Limit concurrent code executions
+# Limit concurrent code executions and AI tutor requests independently
 _code_execution_semaphore = None
+_ai_tutor_semaphore = None
+
 
 def get_code_execution_semaphore():
     global _code_execution_semaphore
@@ -52,6 +59,14 @@ def get_code_execution_semaphore():
         from code_runner_policy import configured_semaphore_limit
         _code_execution_semaphore = asyncio.Semaphore(configured_semaphore_limit(settings))
     return _code_execution_semaphore
+
+
+def get_ai_tutor_semaphore():
+    global _ai_tutor_semaphore
+    if _ai_tutor_semaphore is None:
+        limit = max(1, int(getattr(settings, "AI_TUTOR_SEMAPHORE_LIMIT", 40)))
+        _ai_tutor_semaphore = asyncio.Semaphore(limit)
+    return _ai_tutor_semaphore
 
 # Only import lightweight config at startup. Defer heavy RAG imports to request time.
 from config import ALLOWED_ORIGINS
@@ -102,9 +117,13 @@ from utils.http_client import http_client
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Initialize DB pool
-    global _db_pool, _code_execution_semaphore
+    global _db_pool, _code_execution_semaphore, _ai_tutor_semaphore
     from code_runner_policy import configured_semaphore_limit
+    from readiness_service import record_worker_heartbeat
+
     _code_execution_semaphore = asyncio.Semaphore(configured_semaphore_limit(settings))
+    _ai_tutor_semaphore = asyncio.Semaphore(max(1, int(getattr(settings, "AI_TUTOR_SEMAPHORE_LIMIT", 40))))
+    record_worker_heartbeat()
     if not DB_URL and not settings.IS_DEV:
         raise RuntimeError("DATABASE_URL must be configured outside development")
     if DB_URL:
@@ -123,15 +142,45 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Failed to preload topics: {e}")
         
-    async def finalize_expired_uploads():
+    def _run_background_worker_cycle():
         from placement_assessment_system.api import expire_scheduled_attempts
+        from outbox_service import reconcile_pending_outbox
 
+        if DB_URL:
+            conn = None
+            locked = False
+            try:
+                conn = get_db_conn()
+                if conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT pg_try_advisory_lock(724901)")
+                        locked = bool((cur.fetchone() or [False])[0])
+                    if not locked:
+                        return
+                    expire_scheduled_attempts()
+                    reconcile_pending_outbox(limit=25)
+                    return
+            finally:
+                if conn:
+                    if locked:
+                        try:
+                            with conn.cursor() as cur:
+                                cur.execute("SELECT pg_advisory_unlock(724901)")
+                        except Exception:
+                            pass
+                    release_db_conn(conn)
+        expire_scheduled_attempts()
+        reconcile_pending_outbox(limit=25)
+
+    async def finalize_expired_uploads():
         while True:
             await asyncio.sleep(10)
             try:
-                await asyncio.to_thread(expire_scheduled_attempts)
-            except Exception:
-                logger.exception("Could not finalize expired trainer assessment attempts")
+                await asyncio.to_thread(_run_background_worker_cycle)
+                record_worker_heartbeat()
+            except Exception as err:
+                record_worker_heartbeat(error=type(err).__name__)
+                logger.exception("Could not run background maintenance cycle")
 
     expiry_task = asyncio.create_task(finalize_expired_uploads())
     try:
@@ -339,7 +388,7 @@ async def request_timing_middleware(request: Request, call_next):
     path = request.url.path
     skip_exts = (".js", ".css", ".png", ".ico", ".svg", ".woff", ".woff2", ".ttf")
     if not path.startswith("/static") and not any(path.endswith(ext) for ext in skip_exts):
-        logger.info("%s %s → %d (%sms)", request.method, path, response.status_code, duration_ms)
+        logger.info("%s %s → %d (%sms)", request.method, redact_student_path(path), response.status_code, duration_ms)
     return response
 
 from placement_assessment_system.api import router as assessment_router
@@ -461,6 +510,15 @@ async def chat(request: Request, chat_req: ChatRequest):
     # Lazy imports keep the tutor provider off the application's startup path.
     from rag.rag_pipeline import TutorUnavailable, run_rag_pipeline
 
+    sem = get_ai_tutor_semaphore()
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=2.0)
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=429,
+            detail="AI tutor is temporarily busy. Please retry shortly.",
+            headers={"Retry-After": "2"},
+        )
     try:
         # Hand the payload over to our operational RAG orchestrator
         response_bundle = await run_rag_pipeline(
@@ -499,6 +557,8 @@ async def chat(request: Request, chat_req: ChatRequest):
             status_code=500,
             detail="An internal server error occurred while processing your request. Please try again later."
         )
+    finally:
+        sem.release()
 
     
 class DebateRequest(BaseModel):
@@ -516,6 +576,15 @@ class DebateResponse(BaseModel):
 @app.post("/api/debate", response_model=DebateResponse, dependencies=[Depends(verify_api_key)])
 @limiter.limit("15/minute")
 async def debate(request: Request, debate_req: DebateRequest):
+    sem = get_ai_tutor_semaphore()
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=2.0)
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=429,
+            detail="AI tutor is temporarily busy. Please retry shortly.",
+            headers={"Retry-After": "2"},
+        )
     try:
         from rag.generator import generate_disagreement
         result = await generate_disagreement(
@@ -531,8 +600,10 @@ async def debate(request: Request, debate_req: DebateRequest):
             reason=result.get("reason", "")
         )
     except Exception as e:
-        logger.error("[DEBATE] %s", e)
+        logger.error("[DEBATE] %s", type(e).__name__)
         raise HTTPException(status_code=500, detail="Disagreement analysis failed.")
+    finally:
+        sem.release()
 
 def stats_text(data: dict) -> str:
     if data.get("assessment_score") is not None:
@@ -808,14 +879,25 @@ def home():
     return {"message": "Learniverse Backend Running"}
 
 
+@app.get("/health/live")
+def health_live():
+    """Pure process liveness probe: always 200 when the ASGI process can answer."""
+    return {"status": "ok"}
+
+
 @app.get("/health")
 def health():
     """
-    Liveness probe: returns HTTP 200 as long as the FastAPI process is running.
-    Individual dependency checks are reported as informational status strings.
-    A degraded dependency DOES NOT change the HTTP status to 503 — that is the
-    job of the /readiness endpoint.  Never expose API keys or secrets here.
+    Informational liveness and independent feature snapshot probe (HTTP 200).
+    Never reveals secrets, internal URLs, or host diagnostics.
     """
+    from readiness_service import (
+        probe_ai_tutor,
+        probe_assessments,
+        probe_background_workers,
+        probe_code_execution,
+    )
+
     checks = {"api": "ok"}
     try:
         with get_db_connection() as conn:
@@ -825,7 +907,7 @@ def health():
                 checks["database"] = "ok" if not DB_URL else "unavailable"
     except Exception as e:
         checks["database"] = "error"
-        logger.warning("Health check: database error: %s", e)
+        logger.warning("Health check: database error (%s)", type(e).__name__)
 
     try:
         from rag.retriever import get_chroma_collection
@@ -833,56 +915,69 @@ def health():
         col.count()
         checks["chromadb"] = "ok"
     except Exception as e:
-        # ChromaDB not being seeded/available is an infrastructure concern,
-        # not a reason to report the application as dead.
         checks["chromadb"] = "not_configured"
-        logger.debug("Health check: chromadb not available: %s", e)
+        logger.debug("Health check: chromadb not available (%s)", type(e).__name__)
 
-    # Check that at least one LLM key is present (presence only, never the value).
-    from config import settings
     llm_ok = bool(settings.OPENROUTER_API_KEY or settings.GEMINI_API_KEY)
     checks["llm"] = "ok" if llm_ok else "unconfigured"
     checks["embeddings"] = "ok" if settings.GEMINI_API_KEY else "unconfigured"
+    checks["assessments"] = probe_assessments(DB_URL)["status"] if checks["database"] == "ok" else "unavailable"
+    checks["code_execution"] = probe_code_execution()["status"]
+    checks["ai_tutor"] = probe_ai_tutor()["status"]
+    checks["rag"] = checks["chromadb"]
+    checks["background_workers"] = probe_background_workers()["status"]
 
-    overall = "healthy" if all(v == "ok" for v in checks.values()) else "degraded"
-    # Always return 200 — liveness probes must not fail because a dependency is
-    # missing. Use /readiness to gate traffic.
-    from fastapi.responses import JSONResponse
+    core_health_keys = ("api", "database", "chromadb", "llm", "embeddings")
+    overall = "healthy" if all(checks[k] == "ok" for k in core_health_keys) else "degraded"
     return JSONResponse(content={"status": overall, "checks": checks}, status_code=200)
 
 
 @app.get("/readiness")
 def readiness():
-    """Check that PostgreSQL can serve the current assessment schema."""
+    """
+    Critical traffic readiness probe (PostgreSQL + assessment core schema).
+    Degraded optional features (AI tutor, code execution, RAG) do NOT fail readiness.
+    """
+    import readiness_service
+
     if settings.IS_DEV and not DB_URL:
-        return {"status": "ok", "checks": {"database": "not-required-in-development"}}
+        return {"status": "ok", "checks": {"database": "not-required-in-development", "assessments": "ok"}}
     if not DB_URL:
         return JSONResponse(
-            content={"status": "not_ready", "checks": {"database": "unconfigured"}},
+            content={"status": "not_ready", "checks": {"database": "unconfigured", "assessments": "unavailable"}},
             status_code=503,
         )
-    try:
-        with get_db_connection() as conn:
-            if not conn:
-                raise RuntimeError("Database pool is unavailable")
-            cursor = conn.cursor()
-            try:
-                cursor.execute("""
-                    SELECT s.deadline_at, s.draft_revision, s.proctor_token_hash, s.coding_grading,
-                           v.created_at, f.response_payload, m.selected_answer
-                    FROM test_sessions s CROSS JOIN violations v CROSS JOIN fixly_test_submissions f
-                    CROSS JOIN mcq_attempts m
-                    LIMIT 0
-                """)
-            finally:
-                cursor.close()
-    except Exception:
+
+    # Check if readiness_service.probe_database was injected/mocked by tests; otherwise
+    # verify database + assessment schema together in one query through get_db_connection.
+    if readiness_service.probe_database.__module__ != "readiness_service":
+        db_probe = readiness_service.probe_database(DB_URL)
+        assessment_probe = (
+            readiness_service.probe_assessments(DB_URL)
+            if db_probe["available"]
+            else {"status": "unavailable", "available": False}
+        )
+        checks = {"database": db_probe["status"], "assessments": assessment_probe["status"]}
+        if not db_probe["available"] or not assessment_probe["available"]:
+            logger.warning("Readiness check failed because the assessment schema is unavailable")
+            return JSONResponse(content={"status": "not_ready", "checks": checks}, status_code=503)
+        return {"status": "ready", "checks": checks}
+
+    assessment_probe = readiness_service.probe_assessments(DB_URL, conn_provider=get_db_connection)
+    db_status = "ok" if assessment_probe["available"] else "unavailable"
+    checks = {"database": db_status, "assessments": assessment_probe["status"]}
+    if not assessment_probe["available"]:
         logger.warning("Readiness check failed because the assessment schema is unavailable")
-        return JSONResponse(
-            content={"status": "not_ready", "checks": {"database": "unavailable"}},
-            status_code=503,
-        )
-    return {"status": "ready", "checks": {"database": "ok"}}
+        return JSONResponse(content={"status": "not_ready", "checks": checks}, status_code=503)
+    return {"status": "ready", "checks": checks}
+
+
+@app.get("/api/readiness/features")
+def feature_readiness():
+    """Public credential-safe readiness breakdown for UI degradation notices."""
+    from readiness_service import collect_feature_readiness
+
+    return collect_feature_readiness(DB_URL)
 
 
 @app.get("/api/topics")
@@ -1199,7 +1294,7 @@ def get_test_cases_for_problem(problem_id: str) -> tuple[list, dict, dict]:
             topic_cache.set(cache_key, (tc, {}, {}), 3600 * 24)
             return tc, {}, {}
 
-    return [{"input": [5, 2, 3, 1], "expected": [1, 2, 3, 5]}], {}, {}
+    return [], {}, {}
 
 def parse_examples_into_test_cases(examples: list) -> list:
     test_cases = []
@@ -1259,54 +1354,29 @@ def _evaluate_harness_results(stdout: str, test_cases: list) -> tuple[list, int,
             False,
         )
 
-    for idx, item in enumerate(parsed):
-        passed_flag = item.get("passed")
-        testcase_label = str(item.get("testcase", ""))
-        if not isinstance(passed_flag, bool):
-            return (
-                [{
-                    "testcase": "Output",
-                    "expected": "Boolean pass verdict per test case",
-                    "actual": stdout,
-                    "passed": False,
-                }],
-                0,
-                total_cases,
-                False,
-            )
-        if not (testcase_label == f"Case {idx + 1}" or testcase_label.startswith("Input:")):
-            return (
-                [{
-                    "testcase": "Output",
-                    "expected": f"Valid harness case label for case {idx + 1}",
-                    "actual": stdout,
-                    "passed": False,
-                }],
-                0,
-                total_cases,
-                False,
-            )
-        if passed_flag and str(item.get("actual", "")).startswith("Error:"):
-            return (
-                [{
-                    "testcase": "Output",
-                    "expected": "Consistent test result payload",
-                    "actual": stdout,
-                    "passed": False,
-                }],
-                0,
-                total_cases,
-                False,
-            )
+    results = []
+    for index, (item, test_case) in enumerate(zip(parsed, test_cases), start=1):
+        expected = test_case["expected"]
+        output_type = test_case.get("outputType") or test_case.get("output_type") or "auto"
+        actual = item.get("actual")
+        error = item.get("error")
+        passed = "actual" in item and "error" not in item and type_aware_compare(expected, actual, output_type)
+        results.append({
+            "testcase": f"Case {index}",
+            "expected": f"Output: {expected}",
+            "actual": f"Error: {error}" if isinstance(error, str) else (
+                f"Output: {actual}" if "actual" in item else "No result returned."
+            ),
+            "passed": passed,
+        })
 
-    passed_cases = sum(1 for item in parsed if item.get("passed") is True)
-    all_passed = passed_cases == total_cases
-    return parsed, passed_cases, total_cases, all_passed
+    passed_cases = sum(item["passed"] for item in results)
+    return results, passed_cases, total_cases, passed_cases == total_cases
 
 
 def build_harness(user_code: str, language: str, test_cases: list) -> str:
     lang = language.lower()
-    test_cases_json = json.dumps(test_cases)
+    inputs_json = json.dumps([case["input"] for case in test_cases])
     
     if lang in ["python", "py"]:
         return f"""
@@ -1340,11 +1410,9 @@ if _target_fn is None:
     _target_fn = _missing_solve
 
 # DRIVER
-test_cases = {test_cases_json}
+inputs = json.loads({inputs_json!r})
 results = []
-for tc in test_cases:
-    args = tc['input']
-    expected = tc['expected']
+for args in inputs:
     try:
         import inspect
         has_args = False
@@ -1363,20 +1431,9 @@ for tc in test_cases:
         else:
             actual = _target_fn(args)
 
-        passed = (actual == expected)
-        results.append({{
-            "testcase": f"Input: {{args}}",
-            "expected": f"Output: {{expected}}",
-            "actual": f"Output: {{actual}}",
-            "passed": passed
-        }})
+        results.append({{"actual": actual}})
     except Exception as e:
-        results.append({{
-            "testcase": f"Input: {{args}}",
-            "expected": f"Output: {{expected}}",
-            "actual": f"Error: {{str(e)}}",
-            "passed": False
-        }})
+        results.append({{"error": str(e)}})
 sys.stdout = _orig_stdout
 print(json.dumps(results))
 """
@@ -1402,27 +1459,8 @@ if (!targetFn) {{
     targetFn = () => {{ throw new Error("Entry point 'solve' function or 'class Solution' not found."); }};
 }}
 
-const isDeepEqual = (a, b) => {{
-    if (Object.is(a, b)) return true;
-    if (typeof a !== typeof b || a === null || b === null) return false;
-    if (Array.isArray(a) !== Array.isArray(b)) return false;
-    if (Array.isArray(a)) {{
-        return a.length === b.length && a.every((v, idx) => isDeepEqual(v, b[idx]));
-    }}
-    if (typeof a === 'object') {{
-        const keysA = Object.keys(a);
-        const keysB = Object.keys(b);
-        return keysA.length === keysB.length && keysA.every((k) => Object.prototype.hasOwnProperty.call(b, k) && isDeepEqual(a[k], b[k]));
-    }}
-    return false;
-}};
-
-// DRIVER
-const testCases = {test_cases_json};
-for (let i = 0; i < testCases.length; i++) {{
-    const tc = testCases[i];
-    const args = tc.input;
-    const expected = tc.expected;
+const inputs = {inputs_json};
+for (const args of inputs) {{
     try {{
         let actual;
         const hasArgs = typeof targetFn === 'function' && targetFn.length > 0;
@@ -1436,20 +1474,9 @@ for (let i = 0; i < testCases.length; i++) {{
             actual = targetFn(args);
         }}
 
-        const passed = isDeepEqual(actual, expected);
-        results.push({{
-            testcase: "Input: " + JSON.stringify(args),
-            expected: "Output: " + JSON.stringify(expected),
-            actual: "Output: " + JSON.stringify(actual),
-            passed: passed
-        }});
+        results.push({{actual}});
     }} catch (e) {{
-        results.push({{
-            testcase: "Input: " + JSON.stringify(args),
-            expected: "Output: " + JSON.stringify(expected),
-            actual: "Error: " + e.message,
-            passed: false
-        }});
+        results.push({{error: e.message}});
     }}
 }}
 }} finally {{
@@ -1459,22 +1486,14 @@ console.log(JSON.stringify(results));
 """
     elif lang in ["cpp", "c++"]:
         inputs_str = []
-        expecteds_str = []
         for tc in test_cases:
             inp = tc['input']
             if isinstance(inp, list):
                 inputs_str.append("{" + ", ".join(map(str, inp)) + "}")
             else:
                 inputs_str.append(f"{{{str(inp)}}}")
-                
-            exp = tc['expected']
-            if isinstance(exp, list):
-                expecteds_str.append("{" + ", ".join(map(str, exp)) + "}")
-            else:
-                expecteds_str.append(f"{{{str(exp)}}}")
-            
+
         inputs_cpp = "{" + ", ".join(inputs_str) + "}"
-        expecteds_cpp = "{" + ", ".join(expecteds_str) + "}"
         
         # Support both 'solve' and 'sortBinaryArray' by wrapping it if needed
         wrapper = ""
@@ -1495,14 +1514,17 @@ using namespace std;
 
 int main() {{
     vector<vector<int>> inputs = {inputs_cpp};
-    vector<vector<int>> expecteds = {expecteds_cpp};
     
     cout << "[";
     for (size_t i = 0; i < inputs.size(); ++i) {{
         vector<int> actual = solve(inputs[i]);
-        bool passed = (actual == expecteds[i]);
         if (i > 0) cout << ",";
-        cout << "{{\\"testcase\\": \\"Case " << (i+1) << "\\\", \\"passed\\": " << (passed ? "true" : "false") << "}}";
+        cout << "{{\\"actual\\": [";
+        for (size_t j = 0; j < actual.size(); ++j) {{
+            if (j > 0) cout << ",";
+            cout << actual[j];
+        }}
+        cout << "]}}";
     }}
     cout << "]" << endl;
     return 0;
@@ -1510,22 +1532,14 @@ int main() {{
 """
     elif lang == "java":
         inputs_str = []
-        expecteds_str = []
         for tc in test_cases:
             inp = tc['input']
             if isinstance(inp, list):
                 inputs_str.append("new int[]{" + ", ".join(map(str, inp)) + "}")
             else:
                 inputs_str.append(f"new int[]{{{str(inp)}}}")
-                
-            exp = tc['expected']
-            if isinstance(exp, list):
-                expecteds_str.append("new int[]{" + ", ".join(map(str, exp)) + "}")
-            else:
-                expecteds_str.append(f"new int[]{{{str(exp)}}}")
-            
+
         inputs_java = "new int[][]{" + ", ".join(inputs_str) + "}"
-        expecteds_java = "new int[][]{" + ", ".join(expecteds_str) + "}"
         
         return f"""
 import java.util.*;
@@ -1536,14 +1550,12 @@ public class Main {{
     public static void main(String[] args) {{
         Solution sol = new Solution();
         int[][] inputs = {inputs_java};
-        int[][] expecteds = {expecteds_java};
         
         System.out.print("[");
         for (int i = 0; i < inputs.length; i++) {{
             int[] actual = sol.solve(inputs[i]);
-            boolean passed = Arrays.equals(actual, expecteds[i]);
             if (i > 0) System.out.print(",");
-            System.out.print("{{\\"testcase\\": \\"Case " + (i+1) + "\\\", \\"passed\\": " + passed + "}}");
+            System.out.print("{{\\"actual\\": " + Arrays.toString(actual) + "}}");
         }}
         System.out.println("]");
     }}
@@ -2238,23 +2250,22 @@ def _format_memory_usage(max_memory_kb: Optional[int]) -> str:
 
 
 def _optional_authenticated_user(request: Request) -> Optional[User]:
-    auth_header = request.headers.get("Authorization", "")
-    if not auth_header.startswith("Bearer "):
-        return None
-    raw_token = auth_header.split(" ", 1)[1].strip()
-    if not raw_token:
+    from auth import _decode_access_token
+    from jose import JWTError
+
+    scheme, _, raw_token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer":
         return None
     try:
-        from auth import _decode_access_token
-        payload = _decode_access_token(raw_token)
-        return User(
-            id=payload["sub"],
-            email=payload.get("email"),
-            role=payload["role"],
-            student_record_key=payload.get("student_record_key") if payload["role"] == "student" else None,
-        )
-    except Exception:
-        return None
+        payload = _decode_access_token(raw_token.strip())
+    except (JWTError, ValueError, TypeError) as error:
+        raise HTTPException(401, "Invalid or expired token") from error
+    return User(
+        id=payload["sub"],
+        email=payload.get("email"),
+        role=payload["role"],
+        student_record_key=payload.get("student_record_key") if payload["role"] == "student" else None,
+    )
 
 
 def _issue_execution_receipt(
@@ -2263,7 +2274,6 @@ def _issue_execution_receipt(
     problem_id: str,
     language: str,
     code: str,
-    verification_scope: str,
     verdict: str,
     passed: int,
     total: int,
@@ -2272,20 +2282,22 @@ def _issue_execution_receipt(
 ) -> dict:
     if not current_user or not current_user.id or current_user.id == "service":
         return {}
-    from execution_receipts import record_execution_attempt
+    from execution_receipts import PRACTICE_EXAMPLES_SCOPE, record_execution_attempt
 
-    return record_execution_attempt(
+    receipt = record_execution_attempt(
         principal_id=current_user.id,
         problem_id=problem_id,
         language=language,
         code=code,
-        verification_scope=verification_scope,
+        verification_scope=PRACTICE_EXAMPLES_SCOPE,
         verdict=verdict,
         passed=passed,
         total=total,
         runtime_ms=runtime_ms,
         memory_kb=memory_kb,
     )
+
+    return {**receipt, "verification_scope": "practice_examples"}
 
 
 @app.post("/api/code/run", dependencies=[Depends(verify_api_key)])
@@ -2302,7 +2314,7 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         canonical_lang, _ = validate_execution_inputs(code_req.language, code_req.code)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
-    current_user = _optional_authenticated_user(request)
+    current_user = await run_in_threadpool(_optional_authenticated_user, request)
     test_cases = []
     
     # 1. First, check if it's a placement assessment question (code_0001, etc.) in the database
@@ -2333,7 +2345,10 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
     if not test_cases:
         test_cases, _, _ = get_test_cases_for_problem(code_req.problemId)
         
-    if not test_cases or code_req.problemId in ["free_run", "playground", "general", "free"]:
+    free_run = code_req.problemId in {"free_run", "playground", "general", "free"}
+    if not test_cases and not free_run:
+        raise HTTPException(status_code=404, detail="No test cases configured for this problem.")
+    if free_run:
         sem = get_code_execution_semaphore()
         acquired = False
         try:
@@ -2430,7 +2445,6 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
             problem_id=code_req.problemId,
             language=canonical_lang,
             code=code_req.code,
-            verification_scope="practice_examples",
             verdict=verdict,
             passed=passed_cases,
             total=total_cases,
@@ -2480,7 +2494,6 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
             problem_id=code_req.problemId,
             language=canonical_lang,
             code=code_req.code,
-            verification_scope="practice_examples",
             verdict=verdict,
             passed=0,
             total=len(test_cases),
@@ -2502,7 +2515,6 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         problem_id=code_req.problemId,
         language=canonical_lang,
         code=code_req.code,
-        verification_scope="practice_examples",
         verdict=verdict,
         passed=passed_cases,
         total=total_cases,
@@ -2532,20 +2544,8 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
     import time
-    current_user = _optional_authenticated_user(request)
+    current_user = await run_in_threadpool(_optional_authenticated_user, request)
     
-    # Persist optional algorithm notes strictly under the verified authenticated principal
-    if code_req.algorithm and code_req.algorithm.strip() and current_user and current_user.id != "service":
-        from identity_store import save_algorithm_note
-        save_algorithm_note(
-            current_user.role,
-            current_user.id,
-            code_req.problemId,
-            code_req.contextType or "coding_challenge",
-            code_req.contextId or "",
-            code_req.algorithm,
-        )
-
     test_cases = []
     reg_sol = {}
     opt_sol = {}
@@ -2605,8 +2605,26 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
             "space": raw_opt.get("space", "O(N)")
         }
         
+    if not test_cases:
+        raise HTTPException(status_code=404, detail="No test cases configured for this problem.")
+
+    # Persist optional algorithm notes strictly under the verified authenticated principal
+    if code_req.algorithm and code_req.algorithm.strip() and current_user and current_user.id != "service":
+        from identity_store import save_algorithm_note
+        await run_in_threadpool(
+            save_algorithm_note,
+            current_user.role,
+            current_user.id,
+            code_req.problemId,
+            code_req.contextType or "coding_challenge",
+            code_req.contextId or "",
+            code_req.algorithm,
+            "",
+            "",
+        )
+
     passed_cases = 0
-    total_cases = len(test_cases) if test_cases else 1
+    total_cases = len(test_cases)
     
     is_io_mode = code_req.problemId.startswith("code_") or detect_io_mode(code_req.code, code_req.language)
     if is_io_mode:
@@ -2656,8 +2674,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
             problem_id=code_req.problemId,
             language=canonical_lang,
             code=code_req.code,
-            verification_scope="verified_submit",
-            verdict=verdict,
+            verdict="examples_passed" if all_passed else "examples_failed",
             passed=passed_cases,
             total=total_cases,
             runtime_ms=int(round(max_time_ms if max_time_ms is not None else elapsed_ms)),
@@ -2667,13 +2684,14 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         return {
             "passed_cases": passed_cases,
             "total_cases": total_cases,
-            "verdict": verdict,
             "runtime": run_time_str,
             "memory": memory_str,
             "approach_review": review,
             "regular_solution": reg_sol if (all_passed and not is_live_assessment) else None,
             "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None,
             **receipt,
+            "verdict": verdict,
+            "verification_scope": "practice_examples",
         }
 
         
@@ -2718,8 +2736,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         problem_id=code_req.problemId,
         language=canonical_lang,
         code=code_req.code,
-        verification_scope="verified_submit",
-        verdict=verdict,
+        verdict="examples_passed" if all_passed else "examples_failed",
         passed=passed_cases,
         total=total_cases,
         runtime_ms=int(round(elapsed_ms)),
@@ -2729,13 +2746,14 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
     return {
         "passed_cases": passed_cases,
         "total_cases": total_cases,
-        "verdict": verdict,
         "runtime": run_time_str,
         "memory": "N/A",
         "approach_review": review,
         "regular_solution": reg_sol if (all_passed and not is_live_assessment) else None,
         "optimal_solution": opt_sol if (all_passed and not is_live_assessment) else None,
         **receipt,
+        "verdict": verdict,
+        "verification_scope": "practice_examples",
     }
 
 

@@ -1,22 +1,19 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterAll, afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import PlacementAssessment from '@/pages/PlacementAssessment';
+import { setAuthSession } from '@/utils/apiAuth';
 
 vi.hoisted(() => vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'synthetic-google-client-id'));
 afterAll(() => vi.unstubAllEnvs());
 
-vi.mock('@/utils/apiAuth', async importOriginal => ({
-  ...await importOriginal<typeof import('@/utils/apiAuth')>(),
-  getAuthToken: () => 'synthetic-token',
-  getAuthHeaders: (headers: Record<string, string>) => ({
-    ...headers,
-    Authorization: 'Bearer synthetic-token',
-  }),
-}));
+beforeEach(() => {
+  setAuthSession({ token: 'synthetic-token', csrf_token: 'synthetic-csrf' });
+});
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -231,6 +228,37 @@ it('starts only from the fullscreen gate and reuses the attempt after a lost res
   expect(tokens).toEqual([tokens[0], tokens[0]]);
   expect(tokens[0]).toBeTruthy();
   expect(requestFullscreen).toHaveBeenCalledTimes(2);
+});
+
+it('renews an expired session while saving an assessment draft', async () => {
+  const roll = 'RECOVERY005';
+  allowProctoredBrowser();
+  const drafts: RequestInit[] = [];
+  const refresh = vi.fn(() => Response.json({ token: 'renewed-access', csrf_token: 'renewed-csrf' }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/auth/refresh') return refresh();
+    if (url === '/api/assessment/start') {
+      const { attempt_id } = JSON.parse(String(options?.body));
+      return Response.json(activeAttempt(attempt_id, roll));
+    }
+    if (url === '/api/assessment/autosave') {
+      drafts.push(options!);
+      return drafts.length === 1
+        ? new Response(null, { status: 401 })
+        : Response.json({ draft_revision: 3 });
+    }
+    return Response.json({});
+  }));
+
+  const gate = await openFullscreenGate(roll);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  await act(async () => { fireEvent.click(gate); });
+  fireEvent.click(screen.getByText('No'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+  expect(drafts).toHaveLength(2);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(drafts[0].body).toBe(drafts[1].body);
+  expect(new Headers(drafts[1].headers).get('Authorization')).toBe('Bearer renewed-access');
 });
 
 it('hides exam controls while away, retries the offline violation, and shows server disqualification', async () => {

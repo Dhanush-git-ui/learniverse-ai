@@ -52,7 +52,7 @@ jobs:
           GEMINI_API_KEY: mock-test-key
           OPENROUTER_API_KEY: mock-test-key
           DATABASE_URL: ''
-        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py tests/test_code_execution_security.py tests/test_session_lifecycle.py tests/test_analytics_integrity_durability.py tests/test_top100_progress.py
+        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py tests/test_code_execution_security.py tests/test_session_lifecycle.py tests/test_analytics_integrity_durability.py tests/test_top100_progress.py tests/test_governance_and_readiness.py
 
   postgres-integration-tests:
     name: PostgreSQL Reliability & Migration Tests
@@ -149,6 +149,16 @@ jobs:
         run: |
           pytest -q tests --junitxml=backend-full.xml
           python scripts/check_postgres_junit.py backend-full.xml
+      - name: Verify Native PostgreSQL Backup & Restore
+        env:
+          PGPASSWORD: postgres
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client-15
+          pg_dump -h localhost -U postgres -Fc -f /tmp/learniverse_ci.dump learniverse_test
+          createdb -h localhost -U postgres learniverse_restore_verify
+          pg_restore -h localhost -U postgres -d learniverse_restore_verify --no-owner /tmp/learniverse_ci.dump
+          psql -h localhost -U postgres -d learniverse_restore_verify -c "SELECT COUNT(*) FROM submission_outbox; SELECT COUNT(*) FROM student_principals;"
+          dropdb -h localhost -U postgres learniverse_restore_verify
 
   frontend-build:
     name: Frontend Build & Type Validation

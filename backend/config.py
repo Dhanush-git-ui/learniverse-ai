@@ -57,6 +57,14 @@ class Settings:
             and (self.IS_DEV or self.CODE_RUNNER_ISOLATION_VERIFIED)
         )
         self.CODE_EXECUTION_SEMAPHORE_LIMIT = int(os.environ.get("CODE_EXECUTION_SEMAPHORE_LIMIT", "150"))
+        self.ASSESSMENT_SEMAPHORE_LIMIT = int(os.environ.get("ASSESSMENT_SEMAPHORE_LIMIT", "150"))
+        self.AI_TUTOR_SEMAPHORE_LIMIT = int(os.environ.get("AI_TUTOR_SEMAPHORE_LIMIT", "40"))
+        self.ENABLE_REQUEST_FILE_BACKUPS = (
+            os.environ.get("ENABLE_REQUEST_FILE_BACKUPS", "false").strip().lower() == "true"
+        )
+        self.TRUST_PROXY_HEADERS = (
+            os.environ.get("TRUST_PROXY_HEADERS", "false").strip().lower() == "true"
+        )
 
         # Assessment settings
         self.ASSESSMENT_MAX_DURATION_SECONDS = int(os.environ.get("ASSESSMENT_MAX_DURATION_SECONDS", "7200"))

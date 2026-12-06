@@ -1,19 +1,57 @@
+import os
+from jose import jwt
 from slowapi import Limiter
 from starlette.requests import Request
 
+
+def _extract_client_ip(request: Request) -> str:
+    if os.environ.get("TRUST_PROXY_HEADERS", "false").strip().lower() == "true":
+        forwarded_for = request.headers.get("x-forwarded-for", "")
+        if forwarded_for:
+            first_hop = forwarded_for.split(",", 1)[0].strip()
+            if first_hop:
+                return first_hop
+    return request.client.host if request.client else "127.0.0.1"
+
+
 def get_rate_limit_key(request: Request) -> str:
-    # Authenticated traffic is bucketed by a fully validated application JWT.
+    """Bucket authenticated users by validated JWT `sub` without duplicating session DB lookups."""
     auth_header = request.headers.get("authorization")
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ", 1)[1].strip()
         try:
-            from auth import _decode_access_token
-            return f"user:{_decode_access_token(token)['sub']}"
+            from config import settings
+            from auth import TOKEN_ISSUER, TOKEN_AUDIENCE
+
+            active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
+            if active_key:
+                payload = jwt.decode(
+                    token,
+                    active_key,
+                    algorithms=["HS256"],
+                    issuer=TOKEN_ISSUER,
+                    audience=TOKEN_AUDIENCE,
+                )
+                sub = str(payload.get("sub") or "").strip()
+                if sub:
+                    return f"user:{sub}"
         except Exception:
             pass
 
-    # Forwarding headers are attacker-controlled unless a trusted-proxy chain
-    # has explicitly been configured. Use the ASGI peer address by default.
-    return request.client.host if request.client else "127.0.0.1"
+    return _extract_client_ip(request)
+
+
+def get_auth_rate_limit_key(request: Request) -> str:
+    """Fair key for shared institutional NATs on authentication endpoints."""
+    ip = _extract_client_ip(request)
+    if request.url.path.endswith("/auth/google"):
+        return f"auth-ip:{ip}"
+    session_cookie = request.cookies.get("learniverse_refresh")
+    if session_cookie and "." in session_cookie:
+        sid = session_cookie.split(".", 1)[0].strip()
+        if sid:
+            return f"session:{sid}:{ip}"
+    return f"auth-ip:{ip}"
+
 
 limiter = Limiter(key_func=get_rate_limit_key)

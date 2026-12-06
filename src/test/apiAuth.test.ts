@@ -1,9 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { clearAuthSession, getAuthToken, getCsrfToken, logoutAuthSession, refreshAuthSession, setAuthSession } from '@/utils/apiAuth';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { authorizedFetch, clearAuthSession, getAuthToken, getCsrfToken, logoutAuthSession, refreshAuthSession, setAuthSession } from '@/utils/apiAuth';
 
 function token(claims: Record<string, unknown>) {
   return `header.${btoa(JSON.stringify({ exp: Date.now() / 1000 + 600, ...claims }))}.signature`;
 }
+
+beforeEach(() => {
+  setAuthSession({ token: 'test-session' });
+  sessionStorage.clear();
+});
 
 afterEach(() => {
   sessionStorage.clear();
@@ -25,8 +30,11 @@ it('clears all stored copies of a pre-cutover student token', () => {
 it('leaves valid current student and administrator sessions available', () => {
   for (const claims of [{ role: 'student', student_identity_version: 2 }, { role: 'admin' }]) {
     const current = token(claims);
+    sessionStorage.clear();
     localStorage.setItem('learniverse_token', current);
     expect(getAuthToken()).toBe(current);
+    expect(localStorage.getItem('learniverse_token')).toBeNull();
+    expect(sessionStorage.getItem('learniverse_token')).toBe(current);
   }
 });
 
@@ -68,4 +76,35 @@ it('stores short-lived access tokens in sessionStorage rather than localStorage 
   expect(await refreshAuthSession()).toBeNull();
   expect(getAuthToken()).toBeNull();
   clearAuthSession();
+});
+
+it('retries concurrently rejected requests after one renewal', async () => {
+  const expired = token({ sub: 'student', sid: 'test-sid', exp: 100 });
+  const renewed = token({ sub: 'student', sid: 'test-sid' });
+  setAuthSession({ token: expired, csrf_token: 'csrf' });
+  const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+    if (url === '/api/auth/refresh') return Response.json({ token: renewed });
+    const authorized = new Headers(init.headers).get('Authorization') === `Bearer ${renewed}`;
+    return new Response(null, { status: authorized ? 200 : 401 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const responses = await Promise.all([authorizedFetch('/api/first'), authorizedFetch('/api/second')]);
+  expect(responses.map(response => response.status)).toEqual([200, 200]);
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/refresh')).toHaveLength(1);
+});
+
+it('does not restore access when a pending refresh finishes after logout', async () => {
+  setAuthSession({ token: token({ sub: 'student', sid: 'test-sid' }), csrf_token: 'csrf' });
+  let finishRefresh!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finishRefresh = resolve; });
+  const fetchMock = vi.fn(async (url: string) => (
+    url === '/api/auth/refresh' ? pending : Response.json({ status: 'logged_out' })
+  ));
+  vi.stubGlobal('fetch', fetchMock);
+  const refreshing = refreshAuthSession();
+  logoutAuthSession();
+  finishRefresh(Response.json({ token: token({ sub: 'student', sid: 'test-sid' }) }));
+  expect(await refreshing).toBeNull();
+  expect(getAuthToken()).toBeNull();
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/refresh', '/api/auth/logout']);
 });

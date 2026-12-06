@@ -107,11 +107,36 @@ def test_refresh_requires_csrf_rotates_token_and_blocks_reuse(session_client, mo
     session_client.cookies.set("learniverse_refresh", initial_refresh_cookie)
     replay = session_client.post("/api/auth/refresh", headers={"X-CSRF-Token": csrf_2})
     assert replay.status_code == 401
+    expired_cookies = replay.headers.get_list("set-cookie")
+    assert any("learniverse_refresh=" in cookie and "Max-Age=0" in cookie for cookie in expired_cookies)
+    assert any("learniverse_csrf=" in cookie and "Max-Age=0" in cookie for cookie in expired_cookies)
     assert "reuse" in replay.json()["detail"].lower()
 
     # The active access token from that compromised family is also immediately revoked
     revoked_check = session_client.get("/api/code/algorithm?problem_id=p1", headers={"Authorization": f"Bearer {new_token}"})
     assert revoked_check.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/code/run", "/api/code/submit"])
+def test_expired_student_access_is_not_downgraded_to_anonymous(session_client, monkeypatch, path):
+    login = _google_login(session_client, monkeypatch)
+    expired = create_access_token(
+        user_id=login.json()["user"]["id"],
+        role="student",
+        student_record_key="24E51A0501",
+        expires_minutes=-1,
+    )
+    with patch("app.execute_code_via_piston") as runner:
+        response = session_client.post(
+            path,
+            headers={
+                "X-API-Key": "synthetic-session-lifecycle-key",
+                "Authorization": f"Bearer {expired}",
+            },
+            json={"problemId": "2", "language": "python", "code": "print(1)"},
+        )
+    assert response.status_code == 401
+    runner.assert_not_called()
 
 
 def test_logout_revokes_access_token_and_prevents_refresh_recovery(session_client, monkeypatch):

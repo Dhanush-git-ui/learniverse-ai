@@ -4,11 +4,12 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from auth import User, create_access_token, get_current_user, _decode_access_token
 from config import settings
 from identity_store import resolve_student_principal
-from rate_limiter import limiter
+from rate_limiter import get_auth_rate_limit_key, limiter
 from session_store import (
     ACCESS_TOKEN_TTL_MINUTES,
     REFRESH_TOKEN_TTL_HOURS,
@@ -250,7 +251,7 @@ def _assert_allowed_origin(request: Request) -> None:
 
 
 @auth_router.post("/admin-login")
-@limiter.limit("5/minute")
+@limiter.limit("5/minute", key_func=get_auth_rate_limit_key)
 def admin_login_endpoint(request: Request, response: Response, payload: AdminLoginRequest):
     """
     Dedicated Admin Login endpoint with bcrypt password verification.
@@ -313,7 +314,7 @@ def admin_login_endpoint(request: Request, response: Response, payload: AdminLog
 
 @auth_router.post("/google-hitam-login")
 @auth_router.post("/google-login")
-@limiter.limit("10/minute")
+@limiter.limit("10/minute", key_func=get_auth_rate_limit_key)
 def google_login_endpoint(request: Request, response: Response, payload: GoogleLoginRequest):
     """Universal Google OAuth login endpoint for both HITAM students and Admins."""
     raw_token = payload.token or payload.credential
@@ -423,7 +424,7 @@ def google_login_endpoint(request: Request, response: Response, payload: GoogleL
 
 
 @auth_router.post("/hitam-login")
-@limiter.limit("5/minute")
+@limiter.limit("5/minute", key_func=get_auth_rate_limit_key)
 def manual_hitam_login_endpoint(request: Request, response: Response, payload: ManualLoginRequest):
     """Manual Roll Number or Email login for HITAM students and admins."""
     identifier = payload.identifier.strip()
@@ -483,14 +484,15 @@ def manual_hitam_login_endpoint(request: Request, response: Response, payload: M
 
 
 @auth_router.post("/refresh")
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_auth_rate_limit_key)
 def refresh_session_endpoint(request: Request, response: Response):
     """Rotate refresh cookie and issue a fresh short-lived access JWT."""
     _assert_allowed_origin(request)
     parsed = parse_refresh_cookie(request.cookies.get(REFRESH_COOKIE_NAME))
     if not parsed:
-        _clear_session_cookies(response)
-        raise HTTPException(status_code=401, detail="Refresh session cookie is missing.")
+        expired = JSONResponse({"detail": "Refresh session cookie is missing."}, status_code=401)
+        _clear_session_cookies(expired)
+        return expired
 
     session_id, refresh_secret = parsed
     csrf_header = request.headers.get("X-CSRF-Token")
@@ -502,9 +504,11 @@ def refresh_session_endpoint(request: Request, response: Response):
             require_csrf=True,
         )
     except HTTPException as exc:
-        if exc.status_code == 401:
-            _clear_session_cookies(response)
-        raise
+        if exc.status_code != 401:
+            raise
+        expired = JSONResponse({"detail": exc.detail}, status_code=401, headers=exc.headers)
+        _clear_session_cookies(expired)
+        return expired
 
     token_kwargs: Dict[str, Any] = {
         "session_id": bundle.session_id,
@@ -533,7 +537,7 @@ def refresh_session_endpoint(request: Request, response: Response):
 
 
 @auth_router.post("/logout")
-@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=get_auth_rate_limit_key)
 def logout_endpoint(request: Request, response: Response):
     """Revoke active server session and clear refresh/CSRF cookies."""
     from jose import jwt as jose_jwt
@@ -577,8 +581,10 @@ def logout_endpoint(request: Request, response: Response):
         elif verify_refresh_csrf(cookie_sid, cookie_secret, csrf_header):
             session_id = cookie_sid
             authenticated = True
+        else:
+            raise HTTPException(403, "The session could not be verified for logout.")
 
-    if (authenticated or (not auth_header and not parsed_cookie)) and (session_id or jti):
+    if authenticated and (session_id or jti):
         revoke_session(session_id=session_id, jti=jti, expires_at=exp_dt, reason="logout")
 
     _clear_session_cookies(response)
@@ -586,7 +592,7 @@ def logout_endpoint(request: Request, response: Response):
 
 
 @auth_router.post("/revoke-all")
-@limiter.limit("10/minute")
+@limiter.limit("10/minute", key_func=get_auth_rate_limit_key)
 def revoke_all_sessions_endpoint(request: Request, response: Response, current_user: User = Depends(get_current_user)):
     """Revoke all server-side sessions belonging to the authenticated account."""
     revoke_user_sessions(current_user.id, reason="revoke_all")

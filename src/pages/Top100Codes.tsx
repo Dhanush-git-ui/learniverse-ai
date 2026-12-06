@@ -37,10 +37,12 @@ import { runAndEvaluate } from '@/services/codeExecutionService';
 import AlgorithmStepPanel from '@/components/coding/AlgorithmStepPanel';
 import PythonTerminal from '@/components/coding/PythonTerminal';
 import { PATTERN_BLUEPRINTS, formatExampleOutput, getQuestionTutorial } from '@/data/top100Tutorials';
-import { getAuthToken } from '@/utils/apiAuth';
+import { authorizedFetch, getAuthSessionVersion, hasAuthSession } from '@/utils/apiAuth';
+import { ToastAction } from '@/components/ui/toast';
+import { fetchFeatureReadiness } from '@/utils/featureReadiness';
 
-function getCodeDraftStorageKey(token: string | null) {
-  if (!token) return 'learniverse_top100_code_drafts:guest';
+function getCodeDraftStorageKey(signedIn: boolean) {
+  if (!signedIn) return 'learniverse_top100_code_drafts:guest';
   try {
     const student = JSON.parse(localStorage.getItem('learniverse_student') || '{}');
     const user = JSON.parse(localStorage.getItem('learniverse_user') || '{}');
@@ -75,14 +77,14 @@ export default function Top100Codes() {
 }
 
 function readPracticeSession() {
-  const token = getAuthToken();
-  return { token, storageKey: getCodeDraftStorageKey(token) };
+  const signedIn = hasAuthSession();
+  return { signedIn, storageKey: getCodeDraftStorageKey(signedIn) };
 }
 
 type PracticeProgress = Record<string, { status: string }>;
 type ExampleRun = Awaited<ReturnType<typeof runAndEvaluate>>;
 
-function Top100Workspace({ token, storageKey }: { token: string | null; storageKey: string }) {
+function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageKey: string }) {
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   
@@ -132,7 +134,20 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
   const [runningCode, setRunningCode] = useState(false);
   const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'output' | 'terminal'>('testcases');
   const [copied, setCopied] = useState(false);
+  const [runnerUnavailableMessage, setRunnerUnavailableMessage] = useState<string | null>(null);
   const draftSaveWarningShown = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void fetchFeatureReadiness().then((payload) => {
+      if (active && payload?.features?.code_execution?.available === false) {
+        setRunnerUnavailableMessage(payload.features.code_execution.message);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -185,7 +200,7 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
 
   // Load user's Top 100 progress from Neon
   useEffect(() => {
-    if (!token) {
+    if (!signedIn) {
       setProgressLoading(false);
       setProgressLoadError(false);
       return;
@@ -193,8 +208,7 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
     const controller = new AbortController();
     setProgressLoading(true);
     setProgressLoadError(false);
-    fetch('/api/analytics/top100-progress', {
-      headers: { Authorization: `Bearer ${token}` },
+    authorizedFetch('/api/analytics/top100-progress', {
       signal: controller.signal,
     })
       .then(async response => {
@@ -226,7 +240,7 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
         }
       });
     return () => controller.abort();
-  }, [token, progressReload]);
+  }, [signedIn, progressReload]);
 
   // Reset states when selected question changes
   useEffect(() => {
@@ -278,11 +292,11 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
     const showResult = (result: Partial<ExampleRun>) => setExampleRun({ questionId, language: selectedLang, result });
 
     try {
-      const currentToken = getAuthToken();
-      if (token && currentToken === token) {
-        const runResp = await fetch('/api/code/run', {
+      if (signedIn && hasAuthSession()) {
+        const session = getAuthSessionVersion();
+        const runResp = await authorizedFetch('/api/code/run', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             problemId: String(questionId),
             language: selectedLang,
@@ -326,47 +340,49 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
           return;
         }
 
-        const saveResp = await fetch('/api/analytics/top100-progress', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          keepalive: true,
-          body: JSON.stringify({
-            problem_id: String(questionId),
-            problem_title: selectedQuestion.title,
-            difficulty: selectedQuestion.difficulty,
-            language: selectedLang,
-            code: currentCode,
-            execution_attempt_id: runBody.execution_attempt_id,
-          }),
+        const attempt = JSON.stringify({
+          problem_id: String(questionId),
+          problem_title: selectedQuestion.title,
+          difficulty: selectedQuestion.difficulty,
+          language: selectedLang,
+          code: currentCode,
+          execution_attempt_id: runBody.execution_attempt_id,
         });
-        if (saveResp.status === 401) {
-          toast({
-            title: 'Session expired',
-            description: 'Sign in again and rerun the examples to save this attempt.',
-            variant: 'destructive',
-          });
-          return;
-        }
-        if (!saveResp.ok) {
-          toast({
-            title: 'Dashboard progress could not be saved',
-            description: 'Rerun the examples to save this attempt to your dashboard.',
-            variant: 'destructive',
-          });
-          return;
-        }
+        const saveAttempt = async () => {
+          if (session !== getAuthSessionVersion()) return;
+          const saveResp = await authorizedFetch('/api/analytics/top100-progress', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: attempt,
+          }).catch(() => null);
+          if (session !== getAuthSessionVersion() || saveResp?.status === 401) {
+            toast({ title: 'Session expired', description: 'Sign in and rerun the examples to save this attempt.', variant: 'destructive' });
+            return;
+          }
+          if (!(saveResp?.ok || saveResp?.status === 409)) {
+            const canRetry = !saveResp || saveResp.status === 503 || saveResp.status === 429;
+            toast({
+              title: 'Dashboard progress could not be saved',
+              description: canRetry ? 'Retry to save this attempt.' : 'Run the examples again to save a new attempt.',
+              action: canRetry ? <ToastAction altText="Retry saving progress" onClick={() => void saveAttempt()}>Retry</ToastAction> : undefined,
+              variant: 'destructive',
+            });
+            return;
+          }
 
-        const status = allPassed ? 'solved' : 'attempted';
-        setUserProgress(prev => ({
-          ...prev,
-          [questionId]: { status: prev[questionId]?.status === 'solved' ? 'solved' : status },
-        }));
-
-        toast({
-          title: allPassed ? 'Practice examples passed' : 'Some examples failed',
-          description: `${passed} / ${total} examples verified on the server.`,
-          variant: allPassed ? 'default' : 'destructive',
-        });
+          const status = allPassed ? 'solved' : 'attempted';
+          setUserProgress(prev => ({
+            ...prev,
+            [questionId]: { status: prev[questionId]?.status === 'solved' ? 'solved' : status },
+          }));
+          toast({
+            title: allPassed ? 'Practice examples passed' : 'Some examples failed',
+            description: `${passed} / ${total} examples checked by the server.`,
+            variant: allPassed ? 'default' : 'destructive',
+          });
+        };
+        await saveAttempt();
         return;
       }
 
@@ -432,6 +448,12 @@ function Top100Workspace({ token, storageKey }: { token: string | null; storageK
       
       {/* Spacer below Navbar */}
       <div className="h-16 flex-none" />
+
+      {runnerUnavailableMessage && (
+        <div className="flex-none border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800">
+          {runnerUnavailableMessage}
+        </div>
+      )}
 
       {/* Main Workspace Dashboard */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">

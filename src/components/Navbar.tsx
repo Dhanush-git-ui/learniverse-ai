@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   Lightbulb, 
   ExternalLink, 
@@ -33,6 +33,7 @@ const Navbar = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [streakCount, setStreakCount] = useState<number | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Synchronize student and admin session and streak from localStorage
   const syncStudentState = () => {
@@ -93,7 +94,7 @@ const Navbar = () => {
     logoutAuthSession();
     setStudent(null);
     setIsAdmin(false);
-    window.location.href = "/";
+    navigate("/");
   };
 
   useEffect(() => {

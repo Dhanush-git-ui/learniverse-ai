@@ -1,10 +1,10 @@
-import { getAuthHeaders } from '../utils/apiAuth';
+import { authorizedFetch, getAuthHeaders } from '../utils/apiAuth';
 import { AdminAssessment, QuestionItem } from '../types/adminAssessment';
 
 const BASE = '/api/admin/question-bank';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await authorizedFetch(`${BASE}${path}`, {
     ...init,
     headers: getAuthHeaders({ 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) }),
   });
@@ -27,9 +27,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       }
     } catch {
       // Keep the status-based message when the backend does not return JSON.
-    }
-    if (response.status === 401) {
-      localStorage.removeItem('learniverse_token');
     }
     throw new Error(detail);
   }
@@ -73,7 +70,7 @@ export type ScheduledTestDraft = DraftSchedule & {
 export type CreatedScheduledTest = { id: string; title: string; question_count: number; assigned_count: number };
 
 export async function downloadQuestionTemplate(): Promise<void> {
-  const response = await fetch(`${BASE}/custom-tests/template`, { headers: getAuthHeaders() });
+  const response = await authorizedFetch(`${BASE}/custom-tests/template`, { headers: getAuthHeaders() });
   if (response.status === 401 || response.status === 403) {
     throw new Error('Sign in as an administrator to download the Excel template.');
   }

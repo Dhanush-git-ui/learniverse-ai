@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Question, Topic } from '@/models/Topic';
-import { getAuthHeaders } from '@/utils/apiAuth';
+import { authorizedFetch, hasAuthSession } from '@/utils/apiAuth';
 import ConversationHeader, { tutorLabels, type TutorMode } from './conversation/ConversationHeader';
 import ConversationMessages, { type ConversationMessage } from './conversation/ConversationMessages';
 import MessageInput from './conversation/MessageInput';
@@ -41,8 +41,7 @@ export default function ConversationBox({
 
   const sendMessage = async (content: string) => {
     if (activeRequest.current) return false;
-    const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
-    if (!headers.Authorization) {
+    if (!hasAuthSession()) {
       setError('Sign in with your college account to use chat.');
       return false;
     }
@@ -56,9 +55,9 @@ export default function ConversationBox({
     let errorMessage = unavailable;
     try {
       onSendMessage?.(content);
-      const response = await fetch('/api/chat', {
+      const response = await authorizedFetch('/api/chat', {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
           message: content,

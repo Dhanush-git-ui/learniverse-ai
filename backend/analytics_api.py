@@ -144,174 +144,131 @@ def post_chat_message(request: Request, body: ChatMessageEvent):
 
 @analytics_router.post("/mcq-attempt", status_code=201)
 def post_mcq_attempt(request: Request, body: McqAttemptEvent):
-    from execution_receipts import claim_idempotency_key, release_idempotency_key
-    from analytics_service import log_mcq_attempt
+    from analytics_service import durable_analytics_write, insert_mcq_attempt
+    from execution_receipts import claim_idempotency_key
 
-    payload = _require_student(request)
-    principal_id = payload.get("sub", "")
-    user_id = _analytics_record_key(payload)
-    if not user_id or not principal_id:
-        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user from token.")
-    if body.idempotency_key and not claim_idempotency_key(
-        key=body.idempotency_key, principal_id=principal_id, endpoint="mcq-attempt"
-    ):
-        return {"status": "ok", "deduplicated": True}
+    payload, user_id, principal_id = _require_analytics_student(request)
+    with durable_analytics_write() as cursor:
+        if not claim_idempotency_key(
+            cursor, key=body.idempotency_key, principal_id=principal_id, endpoint="mcq-attempt"
+        ):
+            return {"status": "ok", "deduplicated": True}
 
-    _ensure_user(payload)
-    saved = log_mcq_attempt(
-        user_id, body.topic_slug, body.question_id,
-        body.selected_idx, body.correct_idx, body.is_correct,
-        body.time_taken_s, body.hint_used,
-        body.selected_answer, body.correct_answer,
-        body.question_text, body.explanation,
-    )
-    if not saved:
-        if body.idempotency_key:
-            release_idempotency_key(key=body.idempotency_key, principal_id=principal_id, endpoint="mcq-attempt")
-        raise HTTPException(
-            status_code=503,
-            detail="Could not save MCQ attempt. Please try again.",
-            headers={"Retry-After": "2"},
+        _ensure_user(payload, cursor=cursor)
+        insert_mcq_attempt(
+            cursor, user_id, body.topic_slug, body.question_id,
+            body.selected_idx, body.correct_idx, body.is_correct,
+            body.time_taken_s, body.hint_used, body.selected_answer, body.correct_answer,
+            body.question_text, body.explanation,
         )
     return {"status": "ok"}
 
 
 @analytics_router.post("/code-submit", status_code=201)
 def post_code_submit(request: Request, body: CodeSubmitEvent):
-    from analytics_service import log_coding_submission
-    from execution_receipts import consume_execution_attempt, release_consumed_attempt
+    from analytics_service import durable_analytics_write, insert_coding_submission
+    from execution_receipts import claim_idempotency_key, consume_execution_attempt
 
-    payload = _require_student(request)
-    principal_id = payload.get("sub", "")
-    user_id = _analytics_record_key(payload)
-    if not user_id or not principal_id:
-        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user from token.")
+    payload, user_id, principal_id = _require_analytics_student(request)
+    if not body.execution_attempt_id and not (
+        body.self_reported and body.passed == 0 and body.verdict in ("self_reported", "attempted")
+    ):
+        raise HTTPException(400, "Unverified coding verdicts are rejected. Run your code on the server.")
 
-    if body.execution_attempt_id:
-        receipt = consume_execution_attempt(
-            attempt_id=body.execution_attempt_id,
-            principal_id=principal_id,
-            problem_id=body.problem_id,
-            consumed_for="code_submit",
-        )
-        server_language = receipt["language"]
-        server_action = "submit" if receipt["verification_scope"] == "verified_submit" else "run"
-        server_verdict = receipt["verdict"]
-        server_passed = receipt["passed"]
-        server_total = receipt["total"]
-        server_runtime_ms = receipt["runtime_ms"]
-        server_memory_kb = receipt["memory_kb"]
-        verification_scope = receipt["verification_scope"]
-        executed_at = receipt["executed_at"]
-    else:
-        if not (body.self_reported and body.passed == 0 and body.verdict in ("self_reported", "attempted")):
-            raise HTTPException(
-                status_code=400,
-                detail="Forged or unverified coding verdicts are rejected; submit code through the server runner.",
-            )
-        server_language = body.language
-        server_action = "run"
-        server_verdict = "self_reported"
-        server_passed = 0
-        server_total = 0
-        server_runtime_ms = 0
-        server_memory_kb = 0
-        verification_scope = "self_reported"
-        executed_at = None
-
-    _ensure_user(payload)
-    saved = log_coding_submission(
-        user_id, body.problem_id, body.problem_title,
-        body.topic_slug, server_language, body.code,
-        server_action, server_verdict,
-        server_passed, server_total, server_runtime_ms, server_memory_kb,
-    )
-    if not saved:
+    with durable_analytics_write() as cursor:
         if body.execution_attempt_id:
-            release_consumed_attempt(body.execution_attempt_id)
-        raise HTTPException(
-            status_code=503,
-            detail="Could not persist coding submission. Please try again.",
-            headers={"Retry-After": "2"},
+            receipt = consume_execution_attempt(
+                cursor, attempt_id=body.execution_attempt_id, principal_id=principal_id,
+                problem_id=body.problem_id, code=body.code, consumed_for="code_submit",
+            )
+        else:
+            if not claim_idempotency_key(
+                cursor, key=body.idempotency_key, principal_id=principal_id, endpoint="code-submit"
+            ):
+                return {"status": "ok", "deduplicated": True}
+            receipt = _self_reported_attempt(body.language)
+
+        _ensure_user(payload, cursor=cursor)
+        insert_coding_submission(
+            cursor, user_id, body.problem_id, body.problem_title, body.topic_slug,
+            receipt["language"], body.code, "submit" if body.execution_attempt_id else "run",
+            receipt["verdict"], receipt["passed"], receipt["total"], receipt["runtime_ms"],
+            receipt["memory_kb"], execution_attempt_id=body.execution_attempt_id,
         )
     return {
         "status": "ok",
-        "verdict": server_verdict,
-        "passed": server_passed,
-        "total": server_total,
-        "verification_scope": verification_scope,
-        "executed_at": executed_at,
+        "verdict": receipt["verdict"],
+        "passed": receipt["passed"],
+        "total": receipt["total"],
+        "verification_scope": "practice_examples" if body.execution_attempt_id else "self_reported",
+        "executed_at": receipt["executed_at"],
     }
 
 
 @analytics_router.post("/top100-progress", status_code=201)
 def post_top100_progress(request: Request, body: Top100Event):
-    from analytics_service import upsert_top100_progress
-    from execution_receipts import consume_execution_attempt, release_consumed_attempt
+    from analytics_service import durable_analytics_write, insert_coding_submission, upsert_top100_progress
+    from execution_receipts import claim_idempotency_key, consume_execution_attempt
+    from app import _load_top100_catalog
 
+    payload, user_id, principal_id = _require_analytics_student(request)
+    if not body.execution_attempt_id and not (
+        body.self_reported and body.status == "attempted"
+        and body.best_verdict in ("", "self_reported", "attempted") and body.passed == 0
+    ):
+        raise HTTPException(400, "Unverified completion is rejected. Run the examples on the server.")
+
+    problem = _load_top100_catalog().get(body.problem_id)
+    if problem is None:
+        raise HTTPException(404, "Top 100 question not found.")
+
+    with durable_analytics_write() as cursor:
+        if body.execution_attempt_id:
+            receipt = consume_execution_attempt(
+                cursor, attempt_id=body.execution_attempt_id, principal_id=principal_id,
+                problem_id=body.problem_id, code=body.code, consumed_for="top100_progress",
+            )
+        else:
+            if not claim_idempotency_key(
+                cursor, key=body.idempotency_key, principal_id=principal_id, endpoint="top100-progress"
+            ):
+                return {"status": "ok", "deduplicated": True}
+            receipt = _self_reported_attempt(body.language)
+
+        status = "solved" if receipt["verdict"] == "examples_passed" else "attempted"
+        _ensure_user(payload, cursor=cursor)
+        upsert_top100_progress(
+            cursor, user_id, body.problem_id, problem["title"], problem["difficulty"], status, receipt["verdict"],
+        )
+        if body.code is not None:
+            insert_coding_submission(
+                cursor, user_id, body.problem_id, problem["title"], "top-100-codes",
+                receipt["language"], body.code, "run", receipt["verdict"], receipt["passed"],
+                receipt["total"], receipt["runtime_ms"], receipt["memory_kb"],
+                execution_attempt_id=body.execution_attempt_id,
+            )
+    return {"status": "ok", "best_verdict": receipt["verdict"], "progress_status": status}
+
+
+def _require_analytics_student(request: Request) -> tuple[dict, str, str]:
     payload = _require_student(request)
     principal_id = payload.get("sub", "")
     user_id = _analytics_record_key(payload)
     if not user_id or not principal_id:
-        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user.")
+        raise HTTPException(HTTP_401_UNAUTHORIZED, "Could not identify user from token.")
+    return payload, user_id, principal_id
 
-    if body.execution_attempt_id:
-        receipt = consume_execution_attempt(
-            attempt_id=body.execution_attempt_id,
-            principal_id=principal_id,
-            problem_id=body.problem_id,
-            consumed_for="top100_progress",
-        )
-        server_language = receipt["language"]
-        server_passed = receipt["passed"]
-        server_total = receipt["total"]
-        if receipt["verification_scope"] == "verified_submit" and receipt["verdict"] == "Accepted":
-            server_status = "solved"
-            server_verdict = "accepted"
-        elif receipt["verdict"] == "examples_passed":
-            server_status = "solved"
-            server_verdict = "examples_passed"
-        else:
-            server_status = "attempted"
-            server_verdict = receipt["verdict"]
-    else:
-        if not (
-            body.self_reported
-            and body.status == "attempted"
-            and body.best_verdict in ("", "self_reported", "attempted")
-            and body.passed == 0
-        ):
-            raise HTTPException(
-                status_code=400,
-                detail="Forged or unverified completion rejected; execute against the server runner first.",
-            )
-        server_language = body.language
-        server_passed = 0
-        server_total = 0
-        server_status = "attempted"
-        server_verdict = "self_reported"
 
-    _ensure_user(payload)
-    if not upsert_top100_progress(
-        user_id,
-        body.problem_id,
-        body.problem_title,
-        body.difficulty,
-        server_status,
-        server_verdict,
-        code=body.code,
-        language=server_language,
-        passed=server_passed,
-        total=server_total,
-    ):
-        if body.execution_attempt_id:
-            release_consumed_attempt(body.execution_attempt_id)
-        raise HTTPException(
-            status_code=503,
-            detail="Could not save practice progress. Please try again.",
-            headers={"Retry-After": "2"},
-        )
-    return {"status": "ok", "best_verdict": server_verdict, "progress_status": server_status}
+def _self_reported_attempt(language: str) -> dict:
+    return {
+        "language": language,
+        "verdict": "self_reported",
+        "passed": 0,
+        "total": 0,
+        "runtime_ms": 0,
+        "memory_kb": 0,
+        "executed_at": None,
+    }
 
 
 @analytics_router.get("/top100-progress")
@@ -506,33 +463,53 @@ def admin_student_detail(request: Request, roll: str):
                                     "ts": t_row.get("submitted_at")
                                 })
             except Exception as ex:
-                logger.debug("Failed to parse test submissions for student %s: %s", roll, ex)
+                logger.debug("Failed to parse test submissions for student: %s", type(ex).__name__)
 
-            # Ensure plagiarism score is populated for entries that have code
+            # Batch peer coding similarity lookup instead of per-submission N+1 queries.
             from difflib import SequenceMatcher
+            candidate_pids = sorted({
+                item.get("problem_id")
+                for item in coding_rows
+                if "plagiarism_score" not in item
+                and len((item.get("code") or "").strip()) > 25
+                and item.get("problem_id")
+            })
+            peer_codes_by_problem: dict[str, list[str]] = {}
+            if candidate_pids:
+                try:
+                    cur.execute(
+                        """
+                        SELECT problem_id, code FROM coding_submissions
+                        WHERE problem_id = ANY(%s) AND user_id != %s AND code IS NOT NULL
+                        ORDER BY ts DESC LIMIT 200;
+                        """,
+                        (candidate_pids, uid),
+                    )
+                    for row in cur.fetchall():
+                        pid_val = row.get("problem_id")
+                        code_val = row.get("code")
+                        if pid_val and code_val:
+                            bucket = peer_codes_by_problem.setdefault(pid_val, [])
+                            if len(bucket) < 15:
+                                bucket.append(code_val)
+                except Exception:
+                    peer_codes_by_problem = {}
+
             for item in coding_rows:
                 if "plagiarism_score" not in item:
                     item_code = (item.get("code") or "").strip()
                     pid = item.get("problem_id")
-                    if len(item_code) > 25 and pid:
-                        try:
-                            cur.execute("""
-                                SELECT code FROM coding_submissions 
-                                WHERE problem_id = %s AND user_id != %s AND code IS NOT NULL LIMIT 15;
-                            """, (pid, uid))
-                            peer_codes = [r["code"] for r in cur.fetchall() if r.get("code")]
-                            max_sim = 0.0
-                            for pc in peer_codes:
-                                sim = round(SequenceMatcher(None, item_code, pc).ratio() * 100, 1)
-                                if sim > max_sim:
-                                    max_sim = sim
-                            item["plagiarism_score"] = max_sim
-                            item["plagiarism_flag"] = (max_sim >= 70.0)
-                            if max_sim >= 70.0:
-                                item["plagiarism_warning"] = f"Code similarity: {max_sim}% (possible plagiarism detected)"
-                        except Exception:
-                            item["plagiarism_score"] = 0
-                            item["plagiarism_flag"] = False
+                    peer_codes = peer_codes_by_problem.get(pid or "", [])
+                    if len(item_code) > 25 and pid and peer_codes:
+                        max_sim = 0.0
+                        for pc in peer_codes:
+                            sim = round(SequenceMatcher(None, item_code, pc).ratio() * 100, 1)
+                            if sim > max_sim:
+                                max_sim = sim
+                        item["plagiarism_score"] = max_sim
+                        item["plagiarism_flag"] = (max_sim >= 70.0)
+                        if max_sim >= 70.0:
+                            item["plagiarism_warning"] = f"Code similarity: {max_sim}% (possible plagiarism detected)"
                     else:
                         item["plagiarism_score"] = 0
                         item["plagiarism_flag"] = False
@@ -563,9 +540,9 @@ def admin_student_detail(request: Request, roll: str):
 # ──────────────────────────────────────────────────────────────────────────────
 # Internal helper: ensure user row exists from JWT payload
 # ──────────────────────────────────────────────────────────────────────────────
-def _ensure_user(payload: dict):
+def _ensure_user(payload: dict, *, cursor=None):
     try:
-        from analytics_service import upsert_user
+        from analytics_service import upsert_user, upsert_user_record
         from auth_api import parse_student_credentials
         user_id = _analytics_record_key(payload)
         email = payload.get("email", "")
@@ -577,6 +554,11 @@ def _ensure_user(payload: dict):
         if not name:
             name = (email.split("@")[0] if email else roll)
         college = parsed_demo.get("collegeName", "HITAM Hyderabad")
-        upsert_user(user_id, roll, name, email, role, branch, college)
+        if cursor is None:
+            upsert_user(user_id, roll, name, email, role, branch, college)
+        else:
+            upsert_user_record(cursor, user_id, roll, name, email, role, branch, college)
     except Exception as e:
+        if cursor is not None:
+            raise
         logger.debug("[_ensure_user] %s", e)

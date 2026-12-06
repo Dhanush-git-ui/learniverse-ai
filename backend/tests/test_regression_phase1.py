@@ -90,7 +90,6 @@ class TestRegressionPhase1(unittest.TestCase):
                             "language": "python",
                             "problemId": "free_run"
                         },
-                        headers={"Authorization": "Bearer test"}
                     )
                     self.assertEqual(response.status_code, 429)
         finally:

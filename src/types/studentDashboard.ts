@@ -51,6 +51,7 @@ export type DashboardAnalytics = {
   mcq_by_topic?: TopicPerformance[];
   coding_solved?: number;
   verified_coding_solved?: number;
+  practice_examples_passed_total?: number;
   top100_solved?: number;
   top100_summary?: {
     solved_total: number;
@@ -70,6 +71,8 @@ export type DashboardAnalytics = {
     language?: string;
     code?: string | null;
     verdict: string;
+    completion_type?: string;
+    executed_at?: string;
     passed?: number;
     total?: number;
     ts?: string;

@@ -2,6 +2,7 @@
 
 import logging
 import sqlite3
+import threading
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,10 +18,26 @@ from db_pool import acquire_connection, release_connection
 logger = logging.getLogger("learniverse.identity")
 SCHEMA = Path(__file__).with_name("migrations") / "012_student_principals_and_algorithm_notes.sql"
 DEVELOPMENT_DB = Path(__file__).with_name("local_identity.db")
+_SCHEMA_INIT_LOCK = threading.Lock()
+_INITIALIZED_SQLITE_PATHS: set[Path] = set()
+
+
+def _ensure_sqlite_ready(connection: sqlite3.Connection, db_file: Path) -> None:
+    resolved = db_file.resolve()
+    connection.execute("PRAGMA busy_timeout=5000")
+    if resolved in _INITIALIZED_SQLITE_PATHS and db_file.exists():
+        return
+    with _SCHEMA_INIT_LOCK:
+        if resolved in _INITIALIZED_SQLITE_PATHS and db_file.exists():
+            return
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+        _INITIALIZED_SQLITE_PATHS.add(resolved)
 
 
 @contextmanager
-def _transaction():
+def _transaction(*, read_only: bool = False):
     try:
         if settings.DATABASE_URL:
             connection = acquire_connection(settings.DATABASE_URL)
@@ -30,10 +47,12 @@ def _transaction():
             finally:
                 release_connection(connection)
         elif settings.IS_DEV:
+            DEVELOPMENT_DB.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(DEVELOPMENT_DB, timeout=5)) as connection:
-                connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+                _ensure_sqlite_ready(connection, DEVELOPMENT_DB)
                 with connection, closing(connection.cursor()) as cursor:
-                    cursor.execute("BEGIN IMMEDIATE")
+                    if not read_only:
+                        cursor.execute("BEGIN IMMEDIATE")
                     yield lambda sql, args=(): cursor.execute(sql.replace("%s", "?"), args), cursor.fetchone, True
         else:
             raise HTTPException(503, "The account and notes database is unavailable.")

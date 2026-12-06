@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import json
 import random
@@ -23,6 +24,8 @@ from config import settings
 from placement_assessment_system import coding_grader
 from decimal import Decimal
 from difflib import SequenceMatcher
+
+logger = logging.getLogger("learniverse.assessment")
 
 def check_code_plagiarism(submission_code: str, existing_submissions: List[str]) -> Dict[str, Any]:
     """
@@ -194,7 +197,9 @@ def _existing_submission_result(db, session_id: str):
     }
 
 def _save_submission_file_backup(record: dict):
-    """Fail-proof disk backup for candidate submissions (JSON + CSV + Excel)."""
+    """Fail-proof disk backup for candidate submissions (explicit opt-in / admin recovery only)."""
+    if not getattr(settings, "ENABLE_REQUEST_FILE_BACKUPS", False):
+        return
     try:
         data_dir = os.path.join(os.path.dirname(__file__), "../data")
         os.makedirs(data_dir, exist_ok=True)
@@ -588,6 +593,24 @@ def _init_sqlite_db():
     conn.commit()
     from placement_assessment_system.scheduled_tests import SCHEMA_PATH
     cur.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    cur.executescript("""
+        CREATE TABLE IF NOT EXISTS submission_outbox (
+            outbox_id TEXT PRIMARY KEY,
+            event_type TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            next_attempt_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            completed_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_submission_outbox_unique_event
+            ON submission_outbox (event_type, session_id);
+        CREATE INDEX IF NOT EXISTS idx_submission_outbox_pending
+            ON submission_outbox (status, next_attempt_at);
+    """)
     conn.close()
 
 class SQLiteCursorAdapter:
@@ -1954,6 +1977,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
     detailed_report = []
     response_rows = []
     coding_grades = grading.get("grades", {})
+    peer_coding_submissions = None
 
     for q_id, q_meta in report_questions.items():
         sec = q_meta.get("category", "Aptitude")
@@ -1989,15 +2013,17 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             except Exception:
                 sols = {}
 
-            # Plagiarism check against other candidate submissions
+            # Plagiarism check against other candidate submissions (fetched once per submit, not per coding question)
             other_codes = []
             if is_attempted:
-                db.execute("""
-                    SELECT coding_submissions FROM test_sessions
-                    WHERE session_id <> %s AND coding_submissions IS NOT NULL
-                    LIMIT 50;
-                """, (str(session.get("session_id")),))
-                for prev_sess in (db.fetchall() or []):
+                if peer_coding_submissions is None:
+                    db.execute("""
+                        SELECT coding_submissions FROM test_sessions
+                        WHERE session_id <> %s AND coding_submissions IS NOT NULL
+                        LIMIT 50;
+                    """, (str(session.get("session_id")),))
+                    peer_coding_submissions = list(db.fetchall() or [])
+                for prev_sess in peer_coding_submissions:
                     cs = prev_sess.get("coding_submissions")
                     if isinstance(cs, str):
                         try: cs = json.loads(cs)
@@ -2297,33 +2323,40 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             )
         )
 
-        # Persist the session status, per-question rows, section totals, and
-        # submission record atomically before writing backups or dispatching CDC.
-        db.commit()
-        background_tasks.add_task(_save_submission_file_backup, sub_record)
-        if coding_grades and final_status != "disqualified":
-            from analytics_service import log_coding_submission
+        # Persist the session status, per-question rows, section totals, outbox
+        # records, and submission record in a single ACID commit before reconciling.
+        from outbox_service import enqueue_post_submit_events, reconcile_pending_outbox
 
+        coding_analytics_items = []
+        if coding_grades and final_status != "disqualified":
             for question_id, grade in coding_grades.items():
                 question = report_questions[question_id]
                 passed, total = grade["passed_cases"], grade["total_cases"]
                 title = (question.get("question") or question_id).partition("\n")[0].removeprefix("### ")
-                background_tasks.add_task(
-                    log_coding_submission, session["student_roll_number"], question_id,
-                    title[:300], "placement-assessment",
-                    grade["language"], grade["code"], "submit",
-                    "accepted" if passed == total else "wrong answer", passed, total,
-                )
+                coding_analytics_items.append({
+                    "user_id": session["student_roll_number"],
+                    "problem_id": question_id,
+                    "title": title[:300],
+                    "language": grade["language"],
+                    "code": grade["code"],
+                    "verdict": "accepted" if passed == total else "wrong answer",
+                    "passed": passed,
+                    "total": total,
+                    "assessment_graded": True,
+                })
         try:
-            from cdc_integration import save_to_bulk_test_table
-            background_tasks.add_task(save_to_bulk_test_table, sub_record)
-        except Exception as _bte:
-            print(f"[BULK TEST TABLE WARNING] {_bte}")
-        try:
-            from cdc_integration import dispatch_to_cdc_hitam_sync
-            background_tasks.add_task(dispatch_to_cdc_hitam_sync, sub_record)
-        except Exception as _cdce:
-            print(f"[CDC DISPATCH WARNING] {_cdce}")
+            enqueue_post_submit_events(
+                session_id=str(session["session_id"]),
+                sub_record=sub_record,
+                coding_analytics_items=coding_analytics_items or None,
+                db=db,
+            )
+            background_tasks.add_task(reconcile_pending_outbox, session_id=str(session["session_id"]), limit=10)
+        except Exception as outbox_err:
+            logger.warning("Outbox enqueue warning (%s)", type(outbox_err).__name__)
+        db.commit()
+        if getattr(settings, "ENABLE_REQUEST_FILE_BACKUPS", False):
+            background_tasks.add_task(_save_submission_file_backup, sub_record)
     except Exception as e:
         raise HTTPException(status_code=503, detail="Assessment result record could not be persisted.") from e
 
@@ -2772,5 +2805,22 @@ def bulk_assign_candidates_endpoint(test_id: str, payload: BulkAssignRequest, _a
     return multi_tenant_service.bulk_assign_to_test(
         db, test_id, payload.emails_or_rolls, payload.branch or "CSE", payload.role or "Technology Intern"
     )
+
+
+@router.get("/admin/governance/outbox")
+def get_governance_outbox_status(_admin=Depends(require_admin)):
+    """Return durable submission outbox backlog metrics (LEV-005)."""
+    from outbox_service import get_outbox_summary
+
+    return {"status": "ok", "outbox": get_outbox_summary()}
+
+
+@router.post("/admin/governance/outbox/reconcile")
+def trigger_outbox_reconciliation(_admin=Depends(require_admin)):
+    """Manually reconcile due submission outbox events (LEV-005)."""
+    from outbox_service import get_outbox_summary, reconcile_pending_outbox
+
+    stats = reconcile_pending_outbox(limit=50)
+    return {"status": "ok", "reconciled": stats, "outbox": get_outbox_summary()}
 
 
