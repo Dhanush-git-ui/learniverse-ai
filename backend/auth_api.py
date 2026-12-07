@@ -124,18 +124,29 @@ def _verified_student_for_email(email: str) -> Optional[Dict[str, Any]]:
             records = json.load(roster_file)
     except (OSError, ValueError, TypeError):
         logger.error("Student roster unavailable; refusing student authentication")
-        return None
+        raise HTTPException(
+            status_code=503,
+            detail="Student roster is temporarily unavailable. Please try again later.",
+        )
     if not isinstance(records, list):
-        return None
+        logger.error("Student roster format invalid; refusing student authentication")
+        raise HTTPException(
+            status_code=503,
+            detail="Student roster is temporarily unavailable. Please try again later.",
+        )
     roster = [record for record in records if isinstance(record, dict)]
     matches = [record for record in roster if str(record.get("email") or "").strip().casefold() == normalized]
     if not matches:
         return None
     record = matches[0]
     roll = str(record.get("roll_number") or "").strip().upper()
-    subject = record.get("google_subject")
-    if (len(matches) != 1 or sum(str(other.get("roll_number") or "").strip().upper() == roll for other in roster) != 1
-            or (subject and sum(other.get("google_subject") == subject for other in roster) != 1)):
+    subject = str(record.get("google_subject") or "").strip()
+    if (
+        len(matches) != 1
+        or not roll
+        or sum(str(other.get("roll_number") or "").strip().upper() == roll for other in roster) != 1
+        or (subject and sum(str(other.get("google_subject") or "").strip() == subject for other in roster) != 1)
+    ):
         logger.warning("An ambiguous student roster binding requires review")
         raise HTTPException(409, "Student record ownership requires review by the college administrator.")
     return record
@@ -314,7 +325,7 @@ def admin_login_endpoint(request: Request, response: Response, payload: AdminLog
 
 @auth_router.post("/google-hitam-login")
 @auth_router.post("/google-login")
-@limiter.limit("10/minute", key_func=get_auth_rate_limit_key)
+@limiter.limit(settings.GOOGLE_LOGIN_RATE_LIMIT, key_func=get_auth_rate_limit_key)
 def google_login_endpoint(request: Request, response: Response, payload: GoogleLoginRequest):
     """Universal Google OAuth login endpoint for both HITAM students and Admins."""
     raw_token = payload.token or payload.credential
@@ -340,17 +351,30 @@ def google_login_endpoint(request: Request, response: Response, payload: GoogleL
         roll_number = "ADMIN"
     else:
         subject = idinfo.get("sub")
+        email_domain = email.partition("@")[2]
+        hosted_domain = idinfo.get("hd")
         if (idinfo.get("iss") not in {GOOGLE_ISSUER, "accounts.google.com"}
-                or not isinstance(subject, str) or not subject.strip() or len(subject) > 255):
+                or not isinstance(subject, str) or not subject.strip() or len(subject) > 255
+                or (hosted_domain is not None and str(hosted_domain).strip().lower() != email_domain)):
             raise HTTPException(401, "Invalid Google account identity.")
+        subject = subject.strip()
+        is_institutional = email_domain == "hitam.org"
         student_record = _verified_student_for_email(email)
         roster_roll = None
         if student_record:
             roster_roll = str(student_record.get("roll_number") or "").strip().upper()
-            if not re.fullmatch(r"[A-Z0-9]{8,12}", roster_roll) or student_record.get("google_subject") != subject:
-                logger.warning("A student roster binding is missing or has changed")
+            bound_subject = str(student_record.get("google_subject") or "").strip()
+            if not re.fullmatch(r"[A-Z0-9]{8,12}", roster_roll):
+                logger.warning("A student roster roll number is malformed")
                 raise HTTPException(409, "Student record ownership requires review by the college administrator.")
-        elif email.partition("@")[2] != "hitam.org":
+            if bound_subject:
+                if bound_subject != subject:
+                    logger.warning("A student roster binding has changed")
+                    raise HTTPException(409, "Student record ownership requires review by the college administrator.")
+            elif not is_institutional:
+                logger.warning("Non-institutional roster record requires administrator subject reconciliation")
+                raise HTTPException(409, "Student record ownership requires review by the college administrator.")
+        elif not is_institutional:
             raise HTTPException(status_code=403, detail="This verified Google account is not enrolled.")
         principal = resolve_student_principal(GOOGLE_ISSUER, subject, roster_roll=roster_roll, email=email)
         user_id = principal.id

@@ -82,9 +82,9 @@ def resolve_student_principal(issuer: str, subject: str, *, roster_roll: str | N
                        OR LOWER(TRIM(email)) = %s
                 """, (roster_roll, roster_roll, email))
                 legacy = fetchone()
-                if legacy and (fetchone() or legacy[0].strip().upper() != roster_roll
-                               or legacy[1].strip().upper() != roster_roll or legacy[3] != "student"
-                               or (legacy[2].strip() and legacy[2].strip().lower() != email)):
+                if legacy and (fetchone() or (legacy[0] or "").strip().upper() != roster_roll
+                               or (legacy[1] or "").strip().upper() != roster_roll or legacy[3] != "student"
+                               or ((legacy[2] or "").strip() and (legacy[2] or "").strip().lower() != email)):
                     logger.warning("A student identity binding requires historical record review")
                     raise HTTPException(409, "Student record ownership requires review by the college administrator.")
 

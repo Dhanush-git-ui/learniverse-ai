@@ -18,8 +18,8 @@ from auth import TOKEN_AUDIENCE, TOKEN_ISSUER, create_access_token
 @pytest.fixture()
 def session_client(tmp_path, monkeypatch):
     db_file = tmp_path / "sessions.db"
-    roster = tmp_path / "roster.csv"
-    roster.write_text("roll_number,email,name,branch\n24E51A0501,student1@hitam.org,Student One,CSE\n", encoding="utf-8")
+    roster = tmp_path / "roster.json"
+    roster.write_text('[{"roll_number": "24E51A0501", "email": "student1@hitam.org", "name": "Student One", "branch": "CSE"}]', encoding="utf-8")
 
     monkeypatch.setenv("ENV", "development")
     monkeypatch.setenv("DATABASE_URL", "")

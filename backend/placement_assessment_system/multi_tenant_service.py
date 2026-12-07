@@ -117,6 +117,25 @@ def _load_server_question_template(role_track: str) -> List[Dict[str, Any]]:
     return mcqs + scenarios
 
 
+def _best_effort_execute(db, query: str, params) -> bool:
+    """Run one best-effort seed statement without poisoning the caller transaction.
+
+    PostgreSQL aborts the whole transaction after a statement error. The roster
+    seed intentionally skips bad rows, so each row is isolated with a savepoint;
+    otherwise one bad row would discard the companies/tests seeded above it and
+    make every later statement fail. SQLite does not abort the transaction on a
+    statement error, so no savepoint is used there.
+    """
+    from placement_assessment_system.api import _statement_savepoint
+
+    try:
+        with _statement_savepoint(db, "mt_seed"):
+            db.execute(query, params)
+        return True
+    except Exception:
+        return False
+
+
 def seed_default_multi_tenant_data(db, root_dir: str):
     """Seeds TechHash & Fixly default companies and current drives if not already present."""
     db.execute("SELECT count(*) as cnt FROM startup_companies WHERE slug = %s;", ("techhash",))
@@ -227,13 +246,14 @@ def seed_default_multi_tenant_data(db, root_dir: str):
             print(f"[MULTI-TENANT SEED] Roster read error: {e}")
 
     for r in roster_rows:
-        try:
-            db.execute("""
-                INSERT INTO test_rosters (id, test_id, full_name, roll_number, email, branch, phone)
-                VALUES (%s, %s, %s, %s, %s, %s, %s);
-            """, (r["id"], r["test_id"], r["full_name"], r["roll_number"], r["email"], r["branch"], r["phone"]))
-        except Exception:
-            pass
+        _best_effort_execute(
+            db,
+            """
+            INSERT INTO test_rosters (id, test_id, full_name, roll_number, email, branch, phone)
+            VALUES (%s, %s, %s, %s, %s, %s, %s);
+            """,
+            (r["id"], r["test_id"], r["full_name"], r["roll_number"], r["email"], r["branch"], r["phone"]),
+        )
 
 
 def _drive_timestamp(value: str | datetime) -> datetime:

@@ -33,7 +33,14 @@ class Settings:
         self.DB_POOL_MIN_CONNS = min(requested_pool_min, self.DB_POOL_MAX_CONNS, 5)
         if self.DB_POOL_MAX_CONNS != requested_pool_max or self.DB_POOL_MIN_CONNS != requested_pool_min:
             logger.warning("Database pool sizing capped for each worker (min=%s, max=%s)", self.DB_POOL_MIN_CONNS, self.DB_POOL_MAX_CONNS)
-        self.DB_POOL_ACQUIRE_TIMEOUT = float(os.environ.get("DB_POOL_ACQUIRE_TIMEOUT", "2.0"))
+        self.DB_POOL_ACQUIRE_TIMEOUT = float(os.environ.get("DB_POOL_ACQUIRE_TIMEOUT", "10.0"))
+        # A whole lab can share one campus IP, and every request here must still
+        # carry a valid Google-signed token.
+        self.GOOGLE_LOGIN_RATE_LIMIT = os.environ.get("GOOGLE_LOGIN_RATE_LIMIT", "").strip() or "1500/minute"
+        # Coding questions added to each uploaded (Excel) test when it is created.
+        self.SCHEDULED_TEST_CODING_QUESTIONS = min(3, max(0, int(
+            os.environ.get("SCHEDULED_TEST_CODING_QUESTIONS", "").strip() or "0"
+        )))
         
         # RAG Configuration
         self.SIMILARITY_THRESHOLD = float(os.environ.get("RAG_SIMILARITY_THRESHOLD", "0.8"))

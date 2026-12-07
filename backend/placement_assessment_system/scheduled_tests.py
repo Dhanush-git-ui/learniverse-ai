@@ -163,6 +163,28 @@ def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: Dr
     return {"id": test_id, "title": draft["title"], "question_count": len(questions), "assigned_count": len(members)}
 
 
+def _coding_marks() -> list[int]:
+    """Marks for the coding questions this server adds to a new uploaded test."""
+    # Imported here so scripts that only validate cohorts do not load server settings.
+    import code_runner_policy
+    from config import settings
+    from placement_assessment_system import coding_grader
+
+    count = settings.SCHEDULED_TEST_CODING_QUESTIONS
+    if not count:
+        return []
+    if code_runner_policy.current_env() != "development":
+        # Refuse now rather than let every student find the compiler switched off.
+        runnable, reason = code_runner_policy.validate_runner_configuration(assessment=True)
+        if not runnable:
+            raise HTTPException(422, f"Coding questions are enabled but code execution is not ready. {reason}")
+    marks = {int(question["marks"]) for question in coding_grader.assessment_coding_questions()}
+    if len(marks) != 1:
+        # Students are dealt different questions, so their totals must match.
+        raise HTTPException(422, "Give every coding question the same marks.")
+    return [marks.pop()] * count
+
+
 def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime) -> dict:
     errors = [
         {"row_number": row.row_number, "errors": issues}
@@ -181,7 +203,9 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     start, end = _schedule_window(payload, now, payload.duration_minutes)
     members = _audience_members(db, payload.academic_year, payload.groups)
     count = len(payload.questions)
-    total_marks = payload.marks_per_question * count
+    coding_marks = _coding_marks()
+    coding_count = len(coding_marks)
+    total_marks = payload.marks_per_question * count + sum(coding_marks)
     metadata = {
         **_schedule_metadata(start, end, now),
         "scheduledUpload": True,
@@ -209,16 +233,35 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         }
         for index, row in enumerate(payload.questions, start=1)
     ]
+    mcq_marks = payload.marks_per_question * count
     section_id = f"{test_id}-mcq"
     section_data = {"id": section_id, "name": "Uploaded questions", "type": "MCQ", "questionsCount": count,
-                    "timeLimit": payload.duration_minutes, "score": float(total_marks), "questionBreakdown": []}
+                    "timeLimit": payload.duration_minutes, "score": float(mcq_marks), "questionBreakdown": []}
     db.execute("""
         INSERT INTO trainer_test_sections (section_id, test_id, name, section_type, time_limit, questions_count,
                                            score, position, section_data)
         VALUES (%s,%s,'Uploaded questions','MCQ',%s,%s,%s,0,%s)
-    """, (section_id, test_id, payload.duration_minutes, count, total_marks, json.dumps(section_data)))
+    """, (section_id, test_id, payload.duration_minutes, count, mcq_marks, json.dumps(section_data)))
+    if coding_marks:
+        coding_section_id = f"{test_id}-coding"
+        coding_section = {"id": coding_section_id, "name": "Coding", "type": "Coding", "questionsCount": coding_count,
+                          "timeLimit": payload.duration_minutes, "score": float(sum(coding_marks)),
+                          "questionBreakdown": []}
+        db.execute("""
+            INSERT INTO trainer_test_sections (section_id, test_id, name, section_type, time_limit, questions_count,
+                                               score, position, section_data)
+            VALUES (%s,%s,'Coding','Coding',%s,%s,%s,1,%s)
+        """, (coding_section_id, test_id, payload.duration_minutes, coding_count, sum(coding_marks),
+              json.dumps(coding_section)))
+        # Placeholders only: each student is dealt a question when they start.
+        questions += [
+            {"id": f"{test_id}-code{index}", "category": "Coding", "question_type": "coding",
+             "coding_slot": True, "marks": marks}
+            for index, marks in enumerate(coding_marks, start=1)
+        ]
     _save_schedule(db, test_id, payload, start, end, questions, members)
-    return {"id": test_id, "title": payload.title.strip(), "question_count": count, "assigned_count": len(members)}
+    return {"id": test_id, "title": payload.title.strip(), "question_count": len(questions),
+            "assigned_count": len(members)}
 
 
 def schedule_for(db, test_id: str) -> dict | None:
@@ -246,6 +289,8 @@ def schedule_status(starts_at, ends_at, now: datetime) -> str:
 def candidate_questions(schedule: dict) -> list[dict]:
     saved = schedule["questions"]
     questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
+    coding_slots = sum(1 for question in questions if question.get("coding_slot"))
+    questions = [question for question in questions if not question.get("coding_slot")]
     if schedule["shuffle_questions"]:
         sections = {}
         for question in questions:
@@ -262,6 +307,10 @@ def candidate_questions(schedule: dict) -> list[dict]:
             correct_index = LETTERS.index(question["correct_option"])
             question["options"] = [question["options"][index] for index in order]
             question["correct_option"] = LETTERS[order.index(correct_index)]
+    if coding_slots:
+        from placement_assessment_system import coding_grader
+
+        questions += coding_grader.sample_assessment_coding_questions(coding_slots)
     return questions
 
 

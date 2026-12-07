@@ -11,6 +11,7 @@ REQUIRED_CASES = {
     "test_commit_rollback_and_duplicate_constraint",
     "test_concurrent_writes_and_single_assessment_state_transition",
     "test_concurrent_assessment_submission_route_commits_once",
+    "test_outbox_failure_rolls_back_submission_and_retry_succeeds_once",
     "test_reconnect_after_database_closes_a_checked_out_connection",
     "test_migration_005_is_idempotent_and_rollback_preserves_rows",
     "test_migration_005_refuses_existing_duplicates_without_deleting_data",

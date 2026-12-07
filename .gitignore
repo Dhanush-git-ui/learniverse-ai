@@ -119,3 +119,7 @@ data-engine/**/*.cookie*
 data-engine/**/*.token*
 data-engine/**/*.session
 data-engine/**/*.har
+
+# Student data and audit reports must never be committed
+exam-data/
+audit/

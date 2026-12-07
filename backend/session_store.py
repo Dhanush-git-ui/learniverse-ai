@@ -227,7 +227,9 @@ def is_session_active(session_id: Optional[str], jti: Optional[str] = None) -> b
                 if expires_at is None or now >= expires_at:
                     return False
             return True
-    except HTTPException:
+    except HTTPException as error:
+        if error.status_code >= 500:
+            raise
         return False
 
 
@@ -238,7 +240,9 @@ def is_jti_revoked(jti: Optional[str]) -> bool:
         with _transaction(read_only=True) as (execute, fetchone, _local):
             execute("SELECT 1 FROM revoked_tokens WHERE jti = %s", (jti,))
             return fetchone() is not None
-    except HTTPException:
+    except HTTPException as error:
+        if error.status_code >= 500:
+            raise
         return True
 
 

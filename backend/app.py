@@ -448,13 +448,18 @@ async def websocket_test_monitor(websocket: WebSocket, test_id: str):
     await websocket.accept(subprotocol="learniverse.admin")
     logger.info("[WS MONITOR] Live monitoring connected for test: %s", test_id)
     try:
+        from fastapi.concurrency import run_in_threadpool
         from placement_assessment_system.api import get_db_cursor, get_assessment_drive_monitor
+
+        def read_monitor():
+            for db in get_db_cursor():
+                return get_assessment_drive_monitor(db, test_id)
+
         while True:
             live_data = None
             try:
-                for db in get_db_cursor():
-                    live_data = get_assessment_drive_monitor(db, test_id)
-                    break
+                # Off the event loop: waiting for a connection must not stall other requests.
+                live_data = await run_in_threadpool(read_monitor)
             except Exception as db_err:
                 if isinstance(db_err, HTTPException) and db_err.status_code == 404:
                     await websocket.close(code=1008, reason="Assessment drive not found")

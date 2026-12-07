@@ -44,7 +44,9 @@ def get_rate_limit_key(request: Request) -> str:
 def get_auth_rate_limit_key(request: Request) -> str:
     """Fair key for shared institutional NATs on authentication endpoints."""
     ip = _extract_client_ip(request)
-    if request.url.path.endswith("/auth/google"):
+    # Sign-in requests have no session yet, so any cookie they carry is chosen by
+    # the caller and must not open a fresh rate-limit bucket.
+    if request.url.path.rstrip("/").endswith("-login"):
         return f"auth-ip:{ip}"
     session_cookie = request.cookies.get("learniverse_refresh")
     if session_cookie and "." in session_cookie:

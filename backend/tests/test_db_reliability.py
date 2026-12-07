@@ -77,6 +77,26 @@ class PoolAndCacheUnitTests(unittest.TestCase):
         self.assertEqual(cursor.execute.call_count, 2)
         self.assertIn("FOR UPDATE", cursor.execute.call_args.args[0])
 
+    def test_postgres_cursor_adapter_leaves_rollback_to_transaction_owner(self):
+        """Code-level guard: PostgresCursorAdapter.execute must not roll back.
+
+        This does not exercise transaction semantics; it only pins the contract
+        that the transaction owner (get_db_cursor / explicit block) owns rollback.
+        """
+        from placement_assessment_system import api
+
+        cursor = MagicMock()
+        cursor.execute.side_effect = RuntimeError("synthetic SQL failure")
+        connection = MagicMock()
+        connection.closed = 0
+        db = api.PostgresCursorAdapter(cursor, connection)
+
+        with self.assertRaises(RuntimeError):
+            db.execute("INSERT INTO submission_outbox VALUES (%s)", ("synthetic",))
+
+        cursor.execute.assert_called_once()
+        connection.rollback.assert_not_called()
+
     def test_memory_cache_expires_and_bounds_entry_count(self):
         from utils.cache_manager import MemoryCache
 
@@ -570,6 +590,221 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
             finally:
                 conn.close()
             self._delete_synthetic_assessment(session_id)
+
+    def test_outbox_failure_rolls_back_submission_and_retry_succeeds_once(self):
+        """Regression for defect #2.
+
+        An outbox insertion failure must never produce a successful assessment
+        submission response. Uses a real PostgreSQL transaction and a BEFORE
+        INSERT trigger on submission_outbox; no transaction behavior is mocked.
+        """
+        import psycopg2
+        from unittest.mock import patch
+        from placement_assessment_system import api as assessment_api
+
+        session_id, roll = self._insert_synthetic_assessment()
+        trigger_name = f"codex_fail_outbox_{uuid4().hex}"
+        function_name = f"{trigger_name}_fn"
+
+        def install_failure_trigger():
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        f"""
+                        CREATE OR REPLACE FUNCTION {function_name}() RETURNS trigger
+                        LANGUAGE plpgsql AS $$
+                        BEGIN
+                            IF NEW.session_id = '{session_id}' THEN
+                                RAISE EXCEPTION 'synthetic outbox failure';
+                            END IF;
+                            RETURN NEW;
+                        END;
+                        $$;
+                        """
+                    )
+                    cur.execute(
+                        f"CREATE TRIGGER {trigger_name} BEFORE INSERT ON submission_outbox "
+                        f"FOR EACH ROW EXECUTE FUNCTION {function_name}()"
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+
+        def drop_failure_trigger():
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(f"DROP TRIGGER IF EXISTS {trigger_name} ON submission_outbox")
+                    cur.execute(f"DROP FUNCTION IF EXISTS {function_name}()")
+                conn.commit()
+            finally:
+                conn.close()
+
+        def count_rows(table):
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(f"SELECT COUNT(*) FROM {table} WHERE session_id = %s", (session_id,))
+                    return cur.fetchone()[0]
+            finally:
+                conn.close()
+
+        def session_status():
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT status FROM test_sessions WHERE session_id = %s", (session_id,))
+                    return cur.fetchone()[0]
+            finally:
+                conn.close()
+
+        try:
+            install_failure_trigger()
+
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+                failed = self._submit_synthetic_assessment(session_id, roll)
+
+            # Outbox failure must surface as a retryable error, never success.
+            self.assertEqual(failed, {"status": "http_error", "code": 503})
+            # Assessment writes must roll back atomically with the outbox insert.
+            self.assertEqual(session_status(), "started")
+            for table in ("section_results", "question_responses",
+                          "fixly_test_submissions", "submission_outbox"):
+                self.assertEqual(count_rows(table), 0, table)
+
+            # Clear the transient failure and retry the same submission.
+            drop_failure_trigger()
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+                retried = self._submit_synthetic_assessment(session_id, roll)
+            self.assertEqual(retried["status"], "success")
+            self.assertEqual(session_status(), "completed")
+            self.assertEqual(count_rows("fixly_test_submissions"), 1)
+            self.assertEqual(count_rows("section_results"), 1)
+            self.assertEqual(count_rows("question_responses"), 1)
+            self.assertEqual(count_rows("submission_outbox"), 2)  # bulk_test_table + cdc_sync
+
+            # A further submit replays the saved result; no duplicate rows.
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_api, "_save_submission_file_backup"), \
+                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+                replay = self._submit_synthetic_assessment(session_id, roll)
+            self.assertEqual(replay["status"], "success")
+            self.assertEqual(replay["result"], retried["result"])
+            self.assertEqual(count_rows("fixly_test_submissions"), 1)
+            self.assertEqual(count_rows("submission_outbox"), 2)
+        finally:
+            drop_failure_trigger()
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM submission_outbox WHERE session_id = %s", (session_id,))
+                conn.commit()
+            finally:
+                conn.close()
+            self._delete_synthetic_assessment(session_id)
+
+    def test_post_commit_scheduling_failure_still_reports_success(self):
+        """A failure after the assessment commit must not be reported as a failure.
+
+        The database writes are real; only the post-commit background scheduler is
+        forced to fail, which is the behaviour under test.
+        """
+        import psycopg2
+        from placement_assessment_system import api as assessment_api
+
+        session_id, roll = self._insert_synthetic_assessment()
+
+        class ExplodingTasks:
+            def add_task(self, *args, **kwargs):
+                raise RuntimeError("synthetic post-commit scheduling failure")
+
+        cursor_generator = None
+        try:
+            # DB_URL is consulted when the cursor is acquired, so patch it first.
+            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL):
+                cursor_generator = assessment_api.get_db_cursor()
+                db = next(cursor_generator)
+                session = assessment_api._find_assessment_session(db, attempt_id=session_id)
+                self.assertIsNotNone(session)
+                result = assessment_api._finalize_assessment(
+                    db,
+                    session,
+                    assessment_api.SubmitAttemptRequest(
+                        attempt_id=session_id, answers={"synthetic-q1": "A"},
+                    ),
+                    ExplodingTasks(),
+                    "completed",
+                )
+            with self.assertRaises(StopIteration):
+                next(cursor_generator)
+            self.assertEqual(result["status"], "success")
+
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT status FROM test_sessions WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], "completed")
+                    cur.execute("SELECT COUNT(*) FROM fixly_test_submissions WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 1)
+                    cur.execute("SELECT COUNT(*) FROM submission_outbox WHERE session_id = %s", (session_id,))
+                    self.assertEqual(cur.fetchone()[0], 2)
+                    cur.execute("DELETE FROM submission_outbox WHERE session_id = %s", (session_id,))
+                conn.commit()
+            finally:
+                conn.close()
+        finally:
+            if cursor_generator is not None:
+                cursor_generator.close()
+            conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM submission_outbox WHERE session_id = %s", (session_id,))
+                conn.commit()
+            finally:
+                conn.close()
+            self._delete_synthetic_assessment(session_id)
+
+    def test_best_effort_seed_row_failure_keeps_transaction_usable(self):
+        """A skipped seed row must not poison the caller's PostgreSQL transaction.
+
+        Exercises multi_tenant_service._best_effort_execute against a real
+        PostgreSQL transaction; no transaction behaviour is mocked.
+        """
+        import psycopg2
+        from placement_assessment_system import api, multi_tenant_service
+
+        conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
+        db = None
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "CREATE TEMP TABLE codex_seed_probe "
+                    "(id TEXT PRIMARY KEY, value TEXT NOT NULL)"
+                )
+            conn.commit()
+            db = api.PostgresCursorAdapter(conn.cursor(), conn)
+            self.assertTrue(multi_tenant_service._best_effort_execute(
+                db, "INSERT INTO codex_seed_probe (id, value) VALUES (%s, %s)", ("keep-1", "one"),
+            ))
+            self.assertFalse(multi_tenant_service._best_effort_execute(
+                db, "INSERT INTO codex_seed_probe (id, value) VALUES (%s, %s)", ("keep-1", "duplicate"),
+            ))
+            self.assertTrue(multi_tenant_service._best_effort_execute(
+                db, "INSERT INTO codex_seed_probe (id, value) VALUES (%s, %s)", ("keep-2", "two"),
+            ))
+            db.commit()
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM codex_seed_probe ORDER BY id")
+                self.assertEqual([row[0] for row in cur.fetchall()], ["keep-1", "keep-2"])
+        finally:
+            if db is not None:
+                db.close()
+            conn.close()
 
     def _migration_schema(self, duplicate_rows=False):
         import psycopg2

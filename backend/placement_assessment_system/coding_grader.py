@@ -34,7 +34,7 @@ def _array_case(values, expected):
 def _rise_cases(rng):
     inputs = [
         [rng.randint(-100, 100)],
-        [rng.randint(-100, 100)] * rng.randint(5, 20),
+        [value for value in range(rng.randint(3, 9)) for _ in range(2)],
         sorted(rng.sample(range(-10000, 10000), rng.randint(10, 40))),
         [rng.randint(-1000, 1000) for _ in range(8192)],
         rng.sample(range(1, 1000), 5) + sorted(rng.sample(range(-1000, 0), rng.randint(9, 30))),
@@ -52,7 +52,7 @@ def _rise_cases(rng):
 def _handoff_cases(rng):
     magnitudes = [rng.randint(1, 1000) for _ in range(rng.randint(5, 25))]
     inputs = [
-        [rng.randint(10, 100), rng.randint(-100, -10)],
+        [0, 0, 0],
         [0] * rng.randint(4, 30),
         [value for amount in magnitudes for value in (amount, -amount)],
         [rng.randint(-20, 20) for _ in range(8192)],
@@ -71,7 +71,7 @@ def _overlap_cases(rng):
     starts = [rng.randint(0, 2500) for _ in range(2500)]
     sizes = [
         [(point, point + rng.randint(1, 100))],
-        [(point + i, point + i + 1) for i in range(rng.randint(4, 40))],
+        [(point + 2 * i, point + 2 * i + 3) for i in range(rng.randint(4, 40))],
         [(point, point + rng.randint(1, 100)) for _ in range(rng.randint(5, 25))],
         [(start, start + rng.randint(1, 200)) for start in starts],
         [(point - i, point + i) for i in range(1, 1 + rng.randint(5, 30))],
@@ -86,16 +86,26 @@ def _overlap_cases(rng):
     return cases
 
 
-def sample_assessment_coding_questions():
+def _distinct_cases(generator, rng):
+    for _ in range(50):
+        cases = generator(rng)
+        if len({case["expected"] for case in cases}) == len(cases):
+            break
+    return cases
+
+
+def sample_assessment_coding_questions(count=2):
     generators = {
         "placement-coding-longest-rise": _rise_cases,
         "placement-coding-balanced-handoff": _handoff_cases,
         "placement-coding-busy-minute": _overlap_cases,
     }
     rng = SystemRandom()
+    # A question added to the JSON file can carry its own fixed "test_cases".
     return [
-        {**question, "test_cases": generators[question["id"]](rng)}
-        for question in rng.sample(assessment_coding_questions(), 2)
+        {**question, "test_cases": _distinct_cases(generators[question["id"]], rng)
+         if question["id"] in generators else question["test_cases"]}
+        for question in rng.sample(assessment_coding_questions(), count)
     ]
 
 

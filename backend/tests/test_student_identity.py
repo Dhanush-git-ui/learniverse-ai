@@ -24,7 +24,9 @@ KEY = "synthetic-test-signing-key"
 @pytest.fixture
 def api(monkeypatch, tmp_path):
     monkeypatch.setenv("API_SECRET_KEY", KEY)
-    monkeypatch.setenv("STUDENT_ROSTER_PATH", str(tmp_path / "roster.json"))
+    roster = tmp_path / "roster.json"
+    roster.write_text("[]", encoding="utf-8")
+    monkeypatch.setenv("STUDENT_ROSTER_PATH", str(roster))
     monkeypatch.setattr(identity_store, "DEVELOPMENT_DB", tmp_path / "identity.db")
     monkeypatch.setattr(identity_store.settings, "DATABASE_URL", None)
     monkeypatch.setattr(identity_store.settings, "IS_DEV", True)
@@ -33,10 +35,12 @@ def api(monkeypatch, tmp_path):
     return TestClient(app)
 
 
-def google_login(api, monkeypatch, subject, email, issuer="https://accounts.google.com"):
-    monkeypatch.setattr(auth_api, "verify_google_id_token", lambda _: {
+def google_login(api, monkeypatch, subject, email, issuer="https://accounts.google.com", **extra):
+    payload = {
         "iss": issuer, "sub": subject, "email": email, "email_verified": True,
-    })
+    }
+    payload.update(extra)
+    monkeypatch.setattr(auth_api, "verify_google_id_token", lambda _: payload)
     return api.post("/api/auth/google-login", json={"credential": "synthetic"})
 
 
@@ -130,3 +134,88 @@ def test_detect_ambiguous_identity_mappings_reports_collisions_read_only(monkeyp
     assert report["duplicate_roster_subjects"] == ["sub-1"]
     assert report["missing_roster_subjects"] == ["TEST0003"]
     assert report["ambiguous_db_users"] == 0
+
+
+def test_institutional_rostered_student_first_time_and_repeated_login(api, monkeypatch, tmp_path):
+    roster = tmp_path / "roster.json"
+    email = "24e51a0501@hitam.org"
+    roster.write_text(json.dumps([{
+        "roll_number": "24E51A0501",
+        "name": "Synthetic Institutional Student",
+        "role": "Intern",
+        "branch": "CSE",
+        "email": email,
+        "phone": "9999999999",
+    }]), encoding="utf-8")
+
+    first = google_login(api, monkeypatch, "hitam-sub-1", email, hd="hitam.org")
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    assert first_body["student"]["roll_number"] == "24E51A0501"
+    assert first_body["user"]["id"] != "24E51A0501"
+
+    repeated = google_login(api, monkeypatch, "hitam-sub-1", email, issuer="accounts.google.com", hd="hitam.org")
+    assert repeated.status_code == 200, repeated.text
+    repeated_body = repeated.json()
+    assert repeated_body["user"]["id"] == first_body["user"]["id"]
+    assert repeated_body["student"]["roll_number"] == "24E51A0501"
+
+    with closing(sqlite3.connect(identity_store.DEVELOPMENT_DB)) as db:
+        rows = db.execute("SELECT principal_id, provider_subject, record_key, roster_roll FROM student_principals").fetchall()
+    assert rows == [(first_body["user"]["id"], "hitam-sub-1", "24E51A0501", "24E51A0501")]
+
+
+def test_conflicting_google_identities_and_duplicate_or_malformed_roster_fail_closed(api, monkeypatch, tmp_path):
+    roster = tmp_path / "roster.json"
+    email = "24e51a0502@hitam.org"
+    roster.write_text(json.dumps([{
+        "roll_number": "24E51A0502",
+        "name": "Primary Student",
+        "role": "Intern",
+        "branch": "CSE",
+        "email": email,
+    }]), encoding="utf-8")
+
+    assert google_login(api, monkeypatch, "owner-sub", email, hd="hitam.org").status_code == 200
+    assert google_login(api, monkeypatch, "hijack-sub", email, hd="hitam.org").status_code == 409
+
+    roster.write_text(json.dumps([
+        {"roll_number": "24E51A0502", "name": "Primary Student", "email": email},
+        {"roll_number": "24E51A0503", "name": "Second Student", "email": "24e51a0503@hitam.org"},
+    ]), encoding="utf-8")
+    assert google_login(api, monkeypatch, "owner-sub", "24e51a0503@hitam.org", hd="hitam.org").status_code == 409
+
+    roster.write_text(json.dumps([
+        {"roll_number": "24E51A6628", "name": "Dup A", "email": "24e51a6628@hitam.org"},
+        {"roll_number": "24E51A6699", "name": "Dup B", "email": "24e51a6628@hitam.org"},
+    ]), encoding="utf-8")
+    assert google_login(api, monkeypatch, "dup-sub", "24e51a6628@hitam.org", hd="hitam.org").status_code == 409
+
+    roster.write_text(json.dumps([
+        {"roll_number": "TEMP_053", "name": "Malformed Roll", "email": "badroll@hitam.org"},
+    ]), encoding="utf-8")
+    assert google_login(api, monkeypatch, "badroll-sub", "badroll@hitam.org", hd="hitam.org").status_code == 409
+
+
+def test_non_institutional_unpinned_roster_and_unavailable_roster_and_unauthorized(api, monkeypatch, tmp_path):
+    roster = tmp_path / "roster.json"
+    roster.write_text(json.dumps([{
+        "roll_number": "24E51A0504",
+        "name": "Consumer Email Student",
+        "role": "Intern",
+        "branch": "CSE",
+        "email": "personal.student@gmail.com",
+    }]), encoding="utf-8")
+    assert google_login(api, monkeypatch, "gmail-sub", "personal.student@gmail.com").status_code == 409
+
+    assert google_login(api, monkeypatch, "outsider-sub", "outsider@gmail.com").status_code == 403
+    assert google_login(api, monkeypatch, "unverified-sub", "24e51a0505@hitam.org", email_verified=False).status_code == 401
+    assert google_login(api, monkeypatch, "wrong-hd-sub", "24e51a0505@hitam.org", hd="other.org").status_code == 401
+
+    monkeypatch.setenv("STUDENT_ROSTER_PATH", str(tmp_path / "missing_roster.json"))
+    assert google_login(api, monkeypatch, "hitam-missing", "fresh@hitam.org", hd="hitam.org").status_code == 503
+
+    corrupt = tmp_path / "corrupt.json"
+    corrupt.write_text("{not-json", encoding="utf-8")
+    monkeypatch.setenv("STUDENT_ROSTER_PATH", str(corrupt))
+    assert google_login(api, monkeypatch, "hitam-corrupt", "fresh@hitam.org", hd="hitam.org").status_code == 503

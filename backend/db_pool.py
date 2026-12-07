@@ -5,14 +5,40 @@ import logging
 import threading
 from typing import Optional
 
-from psycopg2.pool import ThreadedConnectionPool
+from psycopg2.pool import PoolError
+from psycopg2.pool import ThreadedConnectionPool as _PsycopgThreadedPool
 
-from config import DB_POOL_MAX_CONNS, DB_POOL_MIN_CONNS
+from config import DB_POOL_MAX_CONNS, DB_POOL_MIN_CONNS, settings
 
 logger = logging.getLogger("learniverse.database")
 _lock = threading.RLock()
 _pool: Optional[ThreadedConnectionPool] = None
 _pool_dsn: Optional[str] = None
+
+
+class ThreadedConnectionPool(_PsycopgThreadedPool):
+    """psycopg2 pool whose callers queue for a connection instead of failing at once.
+
+    The stock pool raises PoolError as soon as every connection is checked out,
+    which rejected students whenever many requests arrived together.
+    """
+
+    def __init__(self, minconn, maxconn, *args, **kwargs):
+        super().__init__(minconn, maxconn, *args, **kwargs)
+        self._slots = threading.BoundedSemaphore(int(maxconn))
+
+    def getconn(self, key=None):
+        if not self._slots.acquire(timeout=settings.DB_POOL_ACQUIRE_TIMEOUT):
+            raise PoolError("connection pool exhausted")
+        try:
+            return super().getconn(key)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def putconn(self, conn=None, key=None, close=False):
+        super().putconn(conn, key, close)
+        self._slots.release()
 
 
 def get_pool(dsn: Optional[str]) -> Optional[ThreadedConnectionPool]:

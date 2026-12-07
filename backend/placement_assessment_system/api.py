@@ -792,15 +792,11 @@ class PostgresCursorAdapter:
                 else:
                     adapted.append(p)
             params = tuple(adapted)
-        try:
-            return self.cur.execute(query, params)
-        except Exception as e:
-            if self.conn and self.conn.closed == 0:
-                try:
-                    self.conn.rollback()
-                except Exception:
-                    pass
-            raise e
+        # Transaction ownership belongs to the caller (get_db_cursor / an explicit
+        # transaction block). Do not roll back here: a premature rollback here
+        # discards writes made earlier in the same transaction and lets callers
+        # that swallow the exception commit an empty transaction.
+        return self.cur.execute(query, params)
 
     def fetchone(self):
         return self.cur.fetchone()
@@ -895,6 +891,33 @@ def get_db_cursor():
                 sqlite_conn.close()
             except Exception:
                 pass
+
+
+@contextmanager
+def _statement_savepoint(db, prefix: str = "best_effort"):
+    """Keep one best-effort statement from poisoning a caller-owned transaction.
+
+    PostgreSQL aborts the whole transaction after a statement error, so a caller
+    that catches an error and continues would otherwise see InFailedSqlTransaction
+    on every later statement. A savepoint scopes the failure. SQLite does not abort
+    the surrounding transaction on a statement error, so this is a no-op there.
+
+    This is only for exploratory reads and default-data seeding. It must never be
+    used to let assessment submission or outbox writes partially commit.
+    """
+    if not isinstance(db, PostgresCursorAdapter):
+        yield
+        return
+    name = f"{prefix}_{uuid.uuid4().hex}"
+    db.execute(f"SAVEPOINT {name}")
+    try:
+        yield
+    except Exception:
+        db.execute(f"ROLLBACK TO SAVEPOINT {name}")
+        db.execute(f"RELEASE SAVEPOINT {name}")
+        raise
+    else:
+        db.execute(f"RELEASE SAVEPOINT {name}")
 
 
 # ------------------------------------------------------------
@@ -1040,8 +1063,12 @@ def _get_all_questions_cached(cur=None) -> List[Dict]:
     if _IN_MEMORY_QUESTIONS is None:
         if cur is not None:
             try:
-                cur.execute("SELECT id, question, options, correct_option, category, topic, subtopic, difficulty, marks, negative_marks, examples, answer, explanation, generator_version FROM questions")
-                rows = cur.fetchall()
+                # The fallback below deliberately swallows a failed read; scope it
+                # with a savepoint so the caller's PostgreSQL transaction is usable
+                # for the attempt insert that follows.
+                with _statement_savepoint(cur, "questions_cache"):
+                    cur.execute("SELECT id, question, options, correct_option, category, topic, subtopic, difficulty, marks, negative_marks, examples, answer, explanation, generator_version FROM questions")
+                    rows = cur.fetchall()
                 if rows:
                     _IN_MEMORY_QUESTIONS = [_make_json_serializable(dict(r)) for r in rows]
             except Exception as e:
@@ -1512,7 +1539,14 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
 
 
 @router.get("/published-tests")
-def list_published_trainer_tests(current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def published_tests_route(current_user: User = Depends(get_current_user)):
+    # Use the cursor inside one worker thread so a connection is never held while
+    # the request waits for another thread.
+    with contextmanager(get_db_cursor)() as db:
+        return list_published_trainer_tests(current_user, db)
+
+
+def list_published_trainer_tests(current_user: User, db):
     from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
     from placement_assessment_system.scheduled_tests import as_utc, schedule_status
 
@@ -1709,7 +1743,12 @@ def resume_attempt(req: ResumeAttemptRequest, background_tasks: BackgroundTasks,
 
 
 @router.post("/log-violation")
-def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def log_violation_route(req: LogViolationRequest, background_tasks: BackgroundTasks, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return log_violation(req, background_tasks, current_user, db)
+
+
+def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, current_user: User, db):
     _lock_sqlite_writes(db)
     session = _find_assessment_session(db, attempt_id=req.attempt_id)
     if not session:
@@ -2344,22 +2383,33 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
                     "total": total,
                     "assessment_graded": True,
                 })
-        try:
-            enqueue_post_submit_events(
-                session_id=str(session["session_id"]),
-                sub_record=sub_record,
-                coding_analytics_items=coding_analytics_items or None,
-                db=db,
-            )
-            background_tasks.add_task(reconcile_pending_outbox, session_id=str(session["session_id"]), limit=10)
-        except Exception as outbox_err:
-            logger.warning("Outbox enqueue warning (%s)", type(outbox_err).__name__)
+        # Durability contract: assessment rows and their outbox events commit
+        # atomically. Never swallow an outbox failure here - let it propagate so
+        # the transaction owner rolls the whole submission back and the caller
+        # receives a retryable 503 instead of a false success.
+        enqueue_post_submit_events(
+            session_id=str(session["session_id"]),
+            sub_record=sub_record,
+            coding_analytics_items=coding_analytics_items or None,
+            db=db,
+        )
         db.commit()
-        if getattr(settings, "ENABLE_REQUEST_FILE_BACKUPS", False):
-            background_tasks.add_task(_save_submission_file_backup, sub_record)
+    except HTTPException:
+        # Preserve deliberate, pre-commit HTTP errors (for example duplicate
+        # submission 409s) instead of mislabelling them as persistence failures.
+        raise
     except Exception as e:
         raise HTTPException(status_code=503, detail="Assessment result record could not be persisted.") from e
 
+    # The transaction is committed above. Scheduling post-commit work is
+    # best-effort and must never turn a persisted submission into a 503 (which
+    # would invite a retry and misrepresent what actually happened).
+    try:
+        background_tasks.add_task(reconcile_pending_outbox, session_id=str(session["session_id"]), limit=10)
+        if getattr(settings, "ENABLE_REQUEST_FILE_BACKUPS", False):
+            background_tasks.add_task(_save_submission_file_backup, sub_record)
+    except Exception as schedule_err:
+        logger.warning("Post-submit scheduling warning (%s)", type(schedule_err).__name__)
     return result
 
 
@@ -2510,7 +2560,12 @@ def export_fixly_excel_endpoint(_admin=Depends(require_admin)):
 
 
 @router.post("/feedback")
-def submit_candidate_feedback(req: CandidateFeedbackRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def feedback_route(req: CandidateFeedbackRequest, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return submit_candidate_feedback(req, current_user, db)
+
+
+def submit_candidate_feedback(req: CandidateFeedbackRequest, current_user: User, db):
     candidate_roll = (req.roll_number or "").strip()
     if req.attempt_id:
         db.execute(
@@ -2563,7 +2618,12 @@ def submit_candidate_feedback(req: CandidateFeedbackRequest, current_user: User 
 # ------------------------------------------------------------
 
 @router.get("/analytics/{session_id}")
-def get_session_analytics(session_id: str, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def session_analytics_route(session_id: str, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return get_session_analytics(session_id, current_user, db)
+
+
+def get_session_analytics(session_id: str, current_user: User, db):
     """Fetch comprehensive post-assessment analytics."""
     db.execute(
         """
@@ -2703,12 +2763,18 @@ def export_admin_sessions_csv(_admin=Depends(require_admin), db=Depends(get_db_c
 from placement_assessment_system import multi_tenant_service
 
 @router.get("/catalog")
-def get_assessment_catalog(db=Depends(get_db_cursor)):
+def get_assessment_catalog():
     """Fetch startup catalog with categorized ongoing, upcoming, and past test drives."""
-    return multi_tenant_service.get_all_tests_catalog(db)
+    with contextmanager(get_db_cursor)() as db:
+        return multi_tenant_service.get_all_tests_catalog(db)
 
 @router.get("/lookup-candidate")
-def lookup_candidate(identifier: str = Query(...), current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def lookup_candidate_route(identifier: str = Query(...), current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return lookup_candidate(identifier, current_user, db)
+
+
+def lookup_candidate(identifier: str, current_user: User, db):
     """Validates candidate eligibility by Roll Number or Email, checking timing and test status."""
     return multi_tenant_service.lookup_candidate_assessment(
         db,
@@ -2769,7 +2835,12 @@ class HeartbeatRequest(ProctoredAttemptRequest):
     violations: int = 0
 
 @router.post("/heartbeat")
-def candidate_heartbeat(req: HeartbeatRequest, current_user: User = Depends(get_current_user), db=Depends(get_db_cursor)):
+def candidate_heartbeat_route(req: HeartbeatRequest, current_user: User = Depends(get_current_user)):
+    with contextmanager(get_db_cursor)() as db:
+        return candidate_heartbeat(req, current_user, db)
+
+
+def candidate_heartbeat(req: HeartbeatRequest, current_user: User, db):
     """Live heartbeat from candidate browser during assessment."""
     _assert_candidate_identity(current_user, req.roll_number)
     test_id = req.test_id or "default"
