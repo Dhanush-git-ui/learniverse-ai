@@ -22,6 +22,8 @@ COMPILE_WALL_TIME_SECONDS = 10.0
 MEMORY_LIMIT_KB = 262_144  # 256 MB
 STACK_LIMIT_KB = 65_536    # 64 MB
 MAX_PROCESSES_AND_THREADS = 20
+# The JVM starts its own compiler and garbage-collector threads; 20 makes it fail.
+JAVA_MAX_PROCESSES_AND_THREADS = 60
 MAX_FILE_SIZE_KB = 128
 
 LOCAL_TIMEOUT_EXIT_CODE = 124
@@ -177,7 +179,9 @@ def build_judge0_submission_payload(
         "wall_time_limit": WALL_TIME_LIMIT_SECONDS,
         "memory_limit": MEMORY_LIMIT_KB,
         "stack_limit": STACK_LIMIT_KB,
-        "max_processes_and_or_threads": MAX_PROCESSES_AND_THREADS,
+        "max_processes_and_or_threads": (
+            JAVA_MAX_PROCESSES_AND_THREADS if lang_id == JUDGE0_LANGUAGE_IDS["java"] else MAX_PROCESSES_AND_THREADS
+        ),
         "max_file_size": MAX_FILE_SIZE_KB,
         "redirect_stderr_to_stdout": False,
     }
