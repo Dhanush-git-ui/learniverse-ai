@@ -392,7 +392,7 @@ RESULT_LABELS = {"COMPLETED": "Submitted", "AUTO_SUBMITTED": "Auto-submitted", "
 RESULT_COLUMNS = ("Rank", "Roll Number", "Student Name", "Email", "Department", "Section", "Year", "Result",
                   "MCQ Marks",
                   "Coding Marks", "Total Marks", "Max Marks", "Percentage", "MCQ Correct", "MCQ Wrong",
-                  "Violations", "Started (IST)", "Submitted (IST)")
+                  "Violations", "Camera", "Started (IST)", "Submitted (IST)")
 
 
 def result_sheet(monitor: dict, names: dict) -> list[list]:
@@ -417,6 +417,7 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
             *(s.get("section_marks", {}).get(name, "") for name in sections),
             s.get("mcq_marks", ""), s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
             s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
+            "No camera" if s.get("no_camera") else "",
             local(s.get("started_at")), local(s.get("submitted_at")),
         ])
     rows.sort(key=lambda row: (row[0] == "", row[0] or 0, row[1]))
@@ -454,6 +455,9 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
     groups = {"completed": [], "in_progress": [], "not_started": []}
     for row in rows:
         roll = row["registered_roll"] or row["roll_number"]
+        events = row.get("suspicious_events") or []
+        violations = [event for event in events if event.get("type") != "no_camera"]
+        camera = {"violations": len(violations), "no_camera": len(violations) < len(events)}
         common = {"roll_number": roll, "branch": row["department"], "section": row["section"],
                   "year": row["academic_year"], "email": row["email"] or "",
                   "full_name": row["registered_name"] or row["student_name"] or roll,
@@ -464,7 +468,7 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
             groups["completed"].append({
                 **common, "status": row["status"].upper(), "total_marks": float(row["total_marks"] or 0),
                 "max_marks": float(row["total_score"]), "percentage": float(row["percentage"] or 0),
-                "submitted_at": str(row["end_time"] or ""), "violations": len(row["suspicious_events"] or []),
+                "submitted_at": str(row["end_time"] or ""), **camera,
                 "started_at": str(row["start_time"] or ""),
                 **marks.get(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
                                                      "mcq_correct": 0, "mcq_wrong": 0}),
@@ -475,7 +479,7 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                 "started_at": str(row["start_time"]), "last_heartbeat": str(row["last_heartbeat"] or row["start_time"]),
                 "deadline_at": as_utc(row["deadline_at"]).isoformat(),
                 "current_question": row["current_question_index"] or 1,
-                "violations": len(row["suspicious_events"] or []),
+                **camera,
             })
     data = test["test_data"]
     data = json.loads(data) if isinstance(data, str) else (data or {})

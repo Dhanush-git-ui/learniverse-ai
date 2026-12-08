@@ -321,6 +321,9 @@ export default function PlacementAssessment() {
   const pausedRef = useRef(false);
   const focusInterruptionRef = useRef(false);
   const cameraInterruptedRef = useRef(false);
+  const noCameraRef = useRef(false);
+  const [noCamera, setNoCamera] = useState(false);
+  const [cameraFailed, setCameraFailed] = useState(false);
   const displayInterruptedRef = useRef(false);
   const proctorTokenRef = useRef('');
   const releaseTabLockRef = useRef<(() => void) | null>(null);
@@ -1897,6 +1900,8 @@ export default function PlacementAssessment() {
   }
 
   function hasLiveCamera() {
+    // A candidate with a broken camera continues without one and is flagged for the invigilator.
+    if (noCameraRef.current) return true;
     return streamRef.current?.getVideoTracks().some(track => track.readyState === 'live' && track.enabled) ?? false;
   }
 
@@ -2004,13 +2009,36 @@ export default function PlacementAssessment() {
     };
   }, [step]);
 
+  // Tell the server, and so the admin, that this candidate has no camera. Retried until it is saved.
+  useEffect(() => {
+    if (step !== 'test' || !noCamera || !attemptId) return;
+    let stopped = false;
+    let retry: number | undefined;
+    const report = async () => {
+      const response = await authorizedFetch('/api/assessment/log-violation', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({
+          violation_type: 'no_camera', details: 'Continued without a camera.',
+          attempt_id: attemptId, proctor_token: proctorTokenRef.current,
+        }),
+      }).catch(() => null);
+      if (!response?.ok && !stopped) retry = window.setTimeout(report, 5000);
+    };
+    void report();
+    return () => {
+      stopped = true;
+      window.clearTimeout(retry);
+    };
+  }, [step, noCamera, attemptId]);
+
   // 5. AI Face Presence Detector Loop
   useEffect(() => {
     if (step !== 'test' || !videoRef.current) return;
 
     let isMounted = true;
     let consecutiveMissingCount = 0;
-    let consecutiveExtraCount = 0;
     let detecting = false;
 
     const detectWebcamFrame = async () => {
@@ -2041,17 +2069,8 @@ export default function PlacementAssessment() {
                 consecutiveMissingCount = 0;
                 recordViolation("face_missing", "Candidate left webcam frame");
               }
-            } else if (predictions.length > 1) {
-              consecutiveMissingCount = 0;
-              consecutiveExtraCount++;
-              if (isMounted) setProctorWarning("⚠️ More than one face in view. Only you may be in the camera.");
-              if (consecutiveExtraCount >= 4) {
-                consecutiveExtraCount = 0;
-                recordViolation("multiple_faces", "More than one person was in the webcam frame");
-              }
             } else {
               consecutiveMissingCount = 0;
-              consecutiveExtraCount = 0;
               if (isMounted) setProctorWarning(null);
             }
           }
@@ -2081,10 +2100,21 @@ export default function PlacementAssessment() {
   const startCamera = async () => {
     try {
       await connectCamera();
+      setCameraFailed(false);
       setStep('camera_check');
-    } catch (e) {
-      alert("Camera permissions are required to start this assessment.");
+    } catch {
+      setCameraFailed(true);
     }
+  };
+
+  const continueWithoutCamera = () => {
+    noCameraRef.current = true;
+    setNoCamera(true);
+    setCameraFailed(false);
+    setErrorMsg(null);
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
   };
 
   const enterFullScreen = async () => {
@@ -2113,6 +2143,7 @@ export default function PlacementAssessment() {
         try {
           await connectCamera();
         } catch {
+          setCameraFailed(true);
           setErrorMsg('Allow access to your camera and try again.');
           return;
         }
@@ -2938,6 +2969,9 @@ export default function PlacementAssessment() {
                                     }`}>
                                       {c.violations || 0}
                                     </span>
+                                    {c.no_camera && (
+                                      <span className="ml-1 rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">NO CAMERA</span>
+                                    )}
                                   </td>
                                   <td className="p-3 text-right">
                                     {c.status === 'IN_PROGRESS' && c.session_id && !activeMonitorTestId.startsWith('scheduled-') && (
@@ -4471,7 +4505,7 @@ export default function PlacementAssessment() {
               </li>
               <li className="flex items-start gap-3.5">
                 <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
-                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked. Your face must stay in view, alone.</span>
+                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked. Your face must stay in view.</span>
               </li>
               {examRuleLines(publishedTest).map(line => <li key={line} className="flex items-start gap-3.5">
                 <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
@@ -4506,6 +4540,14 @@ export default function PlacementAssessment() {
           >
             Activate Proctor Webcam
           </Button>
+          {cameraFailed && (
+            <div role="alert" className="space-y-3 text-sm text-rose-700">
+              <p>The camera did not start. Allow camera access in the browser and try again. If it still fails, tell the invigilator.</p>
+              <Button variant="outline" className="w-full" onClick={() => { continueWithoutCamera(); setStep('fullscreen_gate'); }}>
+                Continue without camera (invigilator is told)
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -4525,6 +4567,9 @@ export default function PlacementAssessment() {
           >
             Verify Camera & Proceed
           </Button>
+          <button type="button" className="text-xs text-slate-500 underline" onClick={() => { continueWithoutCamera(); setStep('fullscreen_gate'); }}>
+            No picture? Continue without camera (invigilator is told)
+          </button>
         </div>
       )}
 
@@ -4551,6 +4596,8 @@ export default function PlacementAssessment() {
               streamRef.current = null;
               if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
               setErrorMsg(null);
+              noCameraRef.current = false;
+              setNoCamera(false);
               setStep('landing');
             }}>Return to setup</Button>
           )}
@@ -4600,6 +4647,11 @@ export default function PlacementAssessment() {
               <Button autoFocus disabled={resumingExam} onClick={enterFullScreen} className="bg-black hover:bg-slate-800 text-white font-bold px-8 py-3 rounded-xl border border-black shadow-sm">
                 {resumingExam ? 'Checking assessment…' : 'Resume in fullscreen'}
               </Button>
+              {cameraFailed && (
+                <button type="button" className="mt-4 text-sm text-slate-300 underline" onClick={continueWithoutCamera}>
+                  Camera still not working? Continue without it (invigilator is told)
+                </button>
+              )}
             </div>
           )}
 
@@ -4990,7 +5042,7 @@ export default function PlacementAssessment() {
             <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg shadow-blue-900/5">
               <div className="absolute top-4 left-4 bg-emerald-500 w-2.5 h-2.5 rounded-full animate-ping" />
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-36 bg-slate-900 rounded-2xl object-cover scale-x-[-1] border border-slate-200" />
-              <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">{model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
+              <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">{noCamera ? 'No camera · invigilator is told' : model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
             </div>
 
             {/* Question Palette grid */}

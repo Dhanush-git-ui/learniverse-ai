@@ -106,6 +106,12 @@ def test_sectioned_paper_with_negative_marking_end_to_end(clients, monkeypatch):
                             json={**base, "question_id": question["id"], "code": source, "language": "python"})
 
     assert grade(code[0], "solved").status_code == 409
+    # A broken camera is noted for the admin and never counts towards the three violations.
+    for _ in range(4):
+        noted = student.post(f"{ASSESSMENT}/log-violation",
+                             json={**base, "violation_type": "no_camera", "details": "no camera"})
+        assert noted.status_code == 200 and noted.json()["violation_count"] == 0, noted.text
+        assert not noted.json()["disqualified"]
     # Quant: two right, one wrong.
     answers = {quant[0]["id"]: pick(quant[0], "a"), quant[1]["id"]: pick(quant[1], "a"),
                quant[2]["id"]: pick(quant[2], "b")}
@@ -126,3 +132,4 @@ def test_sectioned_paper_with_negative_marking_end_to_end(clients, monkeypatch):
     assert float(row["Quant Marks"]) == 1.75 and float(row["Verbal Marks"]) == -0.25
     assert float(row["MCQ Marks"]) == 1.5 and float(row["Coding Marks"]) == 20
     assert float(row["Total Marks"]) == 21.5 and float(row["Max Marks"]) == 45
+    assert row["Camera"] == "No camera" and row["Violations"] == "0" and row["Result"] == "Submitted"

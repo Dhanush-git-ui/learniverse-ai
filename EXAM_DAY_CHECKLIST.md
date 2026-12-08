@@ -102,7 +102,8 @@ On the Judge0 CE pricing page, check the Pro column: "+ $..." means extra runs a
 If anything here fails, use the fallback.
 
 ## What the proctoring does and does not do
-It checks: fullscreen, tab or window switching, reload, camera disconnected, second screen, copy/paste and developer-tool shortcuts, no face in view, more than one face. Three violations disqualify.
+It checks: fullscreen, tab or window switching, reload, camera disconnected, second screen, copy/paste and developer-tool shortcuts, no face in view. Three violations disqualify. Other faces in view are not flagged, so a neighbour in the picture also satisfies the face check.
+A student whose camera does not work can choose **Continue without camera**. They show **NO CAMERA** in the monitor and in the **Camera** column of the export. Anyone can press it, so check each of them in the room.
 It does **not** record video or photos, listen to audio, detect phones, or stop a student using a second device. Keep invigilators in the room.
 
 ## Tell students

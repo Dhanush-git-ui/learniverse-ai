@@ -259,6 +259,12 @@ load_dotenv()
 router = APIRouter(prefix="/api/assessment", dependencies=[Depends(require_api_key)])
 
 MAX_ALLOWED_VIOLATIONS = 3
+# A note for the invigilator, not misconduct: it never counts towards the limit.
+NO_CAMERA_EVENT = "no_camera"
+
+
+def counted_events(events) -> list:
+    return [event for event in events or [] if event.get("type") != NO_CAMERA_EVENT]
 PLACEMENT_TEST_ID = "placement_assessment_v1"
 FINAL_ASSESSMENT_STATUSES = {"completed", "auto_submitted", "disqualified"}
 
@@ -1267,7 +1273,7 @@ def _sanitize_questions_for_candidate(questions: List[Dict]) -> List[Dict]:
 def _calculate_suspicion_score(events: List[Dict], violation_count: int) -> float:
     """Compute a composite suspicion score (0-100) based on cheating event telemetry."""
     score = 0.0
-    for e in events:
+    for e in counted_events(events):
         t = str(e.get("type", "")).lower()
         if "tab" in t:
             score += 15.0
@@ -1580,7 +1586,7 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
         "saved_coding_submissions": session.get("coding_submissions") or {},
         "graded_coding": _candidate_coding_receipts(session.get("coding_grading") or {}),
         "draft_revision": session.get("draft_revision") or 0,
-        "violation_count": len(session.get("suspicious_events") or []),
+        "violation_count": len(counted_events(session.get("suspicious_events"))),
         "sections": [
             {"name": name, "opens_in": (opens - now).total_seconds(), "closes_in": (closes - now).total_seconds()}
             for name, opens, closes in _section_windows(session)
@@ -1831,6 +1837,12 @@ def log_violation(req: LogViolationRequest, background_tasks: BackgroundTasks, c
     events = session.get("suspicious_events") or []
     event_id = str(req.event_id) if req.event_id else None
     if event_id and any(event.get("event_id") == event_id for event in events):
+        return {"status": "logged", "violation_count": count, "disqualified": False}
+    if req.violation_type == NO_CAMERA_EVENT:
+        if not any(event.get("type") == NO_CAMERA_EVENT for event in events):
+            events.append({"type": NO_CAMERA_EVENT, "details": "Took the test without a camera.",
+                           "timestamp": now.isoformat()})
+            db.execute("UPDATE test_sessions SET suspicious_events = %s WHERE session_id = %s", (events, attempt_id))
         return {"status": "logged", "violation_count": count, "disqualified": False}
     focus_events = {"fullscreen_exit", "window_blur", "tab_switch", "tab_switch_attempt"}
     if not event_id and events:
@@ -2942,7 +2954,7 @@ def candidate_heartbeat(req: HeartbeatRequest, current_user: User, db):
         raise HTTPException(404, "Assessment attempt not found.")
     return multi_tenant_service.heartbeat_candidate_session(
         db, test_id, req.roll_number, session["student_name"], session_id, req.current_question,
-        len(session.get("suspicious_events") or []),
+        len(counted_events(session.get("suspicious_events"))),
     )
 
 class BulkAssignRequest(BaseModel):
