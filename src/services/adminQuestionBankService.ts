@@ -38,6 +38,7 @@ export type WorkbookQuestion = {
   question: string;
   options: string[];
   correct_option: string;
+  section?: string;
 };
 
 export type WorkbookPreviewRow = WorkbookQuestion & { errors: string[]; import_errors?: string[] };
@@ -60,14 +61,20 @@ export type DraftSchedule = {
 };
 
 export type ScheduledTestDraft = DraftSchedule & {
+  open_registration?: boolean;
   request_id: string;
   title: string;
   duration_minutes: number;
   marks_per_question: string;
+  negative_marks?: string;
+  coding_marks_per_question?: number;
+  section_minutes?: Record<string, number>;
   questions: WorkbookQuestion[];
 };
 
-export type CreatedScheduledTest = { id: string; title: string; question_count: number; assigned_count: number };
+export type CreatedScheduledTest = {
+  id: string; title: string; question_count: number; assigned_count: number; open_registration?: boolean;
+};
 
 export async function downloadQuestionTemplate(): Promise<void> {
   const response = await authorizedFetch(`${BASE}/custom-tests/template`, { headers: getAuthHeaders() });
@@ -88,7 +95,7 @@ export async function downloadQuestionTemplate(): Promise<void> {
 }
 
 export const previewQuestionWorkbook = (file: File) =>
-  request<{ rows: WorkbookPreviewRow[] }>(`/custom-tests/preview?filename=${encodeURIComponent(file.name)}`, {
+  request<{ rows: WorkbookPreviewRow[]; coding_questions?: number }>(`/custom-tests/preview?filename=${encodeURIComponent(file.name)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: file,

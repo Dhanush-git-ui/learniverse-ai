@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from auth import User, require_admin
+from config import settings
 from placement_assessment_system.api import (
     PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, _sanitize_questions_for_candidate, get_db_cursor,
 )
@@ -109,6 +110,7 @@ def _apply_question_bank_schema(db, target: str) -> None:
         "CREATE TABLE IF NOT EXISTS trainer_test_schedules (test_id TEXT PRIMARY KEY REFERENCES trainer_tests(test_id) ON DELETE CASCADE, starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ NOT NULL, description TEXT NOT NULL DEFAULT '', shuffle_questions INTEGER NOT NULL DEFAULT 0, shuffle_options INTEGER NOT NULL DEFAULT 0, question_count INTEGER NOT NULL CHECK (question_count > 0), questions TEXT NOT NULL, CHECK (starts_at < ends_at))",
         "CREATE TABLE IF NOT EXISTS trainer_test_assignments (test_id TEXT NOT NULL REFERENCES trainer_test_schedules(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, academic_year TEXT NOT NULL, department TEXT NOT NULL, section TEXT NOT NULL, PRIMARY KEY (test_id, roll_number))",
         "CREATE INDEX IF NOT EXISTS idx_trainer_assignments_roll ON trainer_test_assignments (roll_number, test_id)",
+        "CREATE TABLE IF NOT EXISTS test_registrations (test_id TEXT NOT NULL REFERENCES trainer_test_schedules(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, record_key TEXT NOT NULL UNIQUE, principal_id TEXT NOT NULL, full_name TEXT NOT NULL, email TEXT NOT NULL, department TEXT NOT NULL, section TEXT NOT NULL, academic_year TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (test_id, roll_number))",
         "CREATE INDEX IF NOT EXISTS idx_questions_review_category_topic ON questions(review_status, category, topic)",
         "CREATE INDEX IF NOT EXISTS idx_questions_author_review ON questions(author_id, review_status)",
         "CREATE INDEX IF NOT EXISTS idx_questions_type_difficulty ON questions(question_type, difficulty)",
@@ -258,7 +260,8 @@ async def preview_assessment_workbook(request: Request, filename: str = Query(ma
             raise HTTPException(413, "Upload a workbook no larger than 5 MB.")
         contents.extend(chunk)
     rows = await run_in_threadpool(parse_workbook, bytes(contents), filename)
-    return {"rows": rows}
+    # The server adds the coding questions; the form needs to know for its totals and timers.
+    return {"rows": rows, "coding_questions": settings.SCHEDULED_TEST_CODING_QUESTIONS}
 
 
 @router.get("/custom-tests/audiences")

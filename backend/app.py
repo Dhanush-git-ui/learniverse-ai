@@ -394,6 +394,17 @@ async def request_timing_middleware(request: Request, call_next):
 from placement_assessment_system.api import router as assessment_router
 app.include_router(assessment_router)
 
+from placement_assessment_system.open_registration import guest_request_blocked, router as open_registration_router
+app.include_router(open_registration_router)
+
+
+@app.middleware("http")
+async def limit_link_registrations(request: Request, call_next):
+    """Students who registered through a test link may only take that test."""
+    if request.method != "OPTIONS" and guest_request_blocked(request.scope["path"], request.headers.get("authorization")):
+        return JSONResponse({"detail": "This sign-in can only be used to take the test."}, status_code=403)
+    return await call_next(request)
+
 from placement_assessment_system.question_bank_admin import router as admin_question_bank_router
 app.include_router(admin_question_bank_router)
 

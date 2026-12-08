@@ -9,6 +9,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { AdminAssessment } from '../../types/adminAssessment';
 import { trainerTestLink } from '../../utils/trainerTestLink';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { JoinLinkCard } from './JoinLinkCard';
 
 const tabs = [
   { label: 'Active', statuses: ['Published', 'In Progress', 'Live'] },
@@ -41,6 +43,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const [feedback, setFeedback] = useState('');
   const [requesting, setRequesting] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
+  const [shareTarget, setShareTarget] = useState<AdminAssessment | null>(null);
 
   const hasSchedule = assessments.some(test => test.scheduledStartsAt && test.scheduledEndsAt);
   useEffect(() => {
@@ -55,7 +58,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
 
   const copyStudentLink = async (test: AdminAssessment) => {
     try {
-      await navigator.clipboard.writeText(new URL(trainerTestLink(test.id), window.location.origin).href);
+      await navigator.clipboard.writeText(new URL(trainerTestLink(test.id, test.openRegistration), window.location.origin).href);
       setFeedback('Student link copied.');
     } catch {
       setFeedback('Could not copy the link. Open the student link and copy it from the address bar.');
@@ -129,10 +132,12 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                 <td className="px-4 py-3 text-xs">
                   {test.scheduledStartsAt ? <><div>{test.startTime}</div><div className="mt-0.5 text-muted-foreground">{test.endTime}</div></> : '—'}
                 </td>
-                <td className="px-4 py-3 tabular-nums">{test.assignedCount ?? '—'}</td>
+                <td className="px-4 py-3 tabular-nums">{test.openRegistration ? 'By link' : test.assignedCount ?? '—'}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
                     {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>{status === 'Draft' ? 'Continue editing' : 'Edit'}</Button>}
+                    {test.openRegistration && status !== 'Archived' && status !== 'Completed'
+                      && <Button variant="outline" size="sm" onClick={() => setShareTarget(test)}>Link & QR</Button>}
                     {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -142,7 +147,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         {status !== 'Draft' && <>
-                          <DropdownMenuItem asChild><a href={trainerTestLink(test.id)} target="_blank" rel="noreferrer">
+                          <DropdownMenuItem asChild><a href={trainerTestLink(test.id, test.openRegistration)} target="_blank" rel="noreferrer">
                             <ExternalLink className="mr-2 h-4 w-4" />{scheduled ? 'Open student link' : 'Preview as Candidate'}
                           </a></DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => void copyStudentLink(test)}><Copy className="mr-2 h-4 w-4" />Copy student link</DropdownMenuItem>
@@ -162,6 +167,12 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
           </tbody>
         </table>
       </div>
+      <Dialog open={!!shareTarget} onOpenChange={open => { if (!open) setShareTarget(null); }}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader><DialogTitle>{shareTarget?.title}</DialogTitle></DialogHeader>
+          {shareTarget && <JoinLinkCard testId={shareTarget.id} title={shareTarget.title} />}
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Delete this draft?</AlertDialogTitle>

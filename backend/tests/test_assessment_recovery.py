@@ -1,4 +1,5 @@
 """Verify recovery through the public assessment routes with isolated student data."""
+from bisect import insort
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
@@ -266,37 +267,37 @@ def test_grade_requested_before_deadline_survives_expiry(assessment, monkeypatch
     assert result["score"]["coding"] == 2
 
 
-def test_sampled_coding_cases_match_independent_reference():
-    from itertools import groupby
-    from unittest.mock import patch
+def test_coding_cases_match_independent_reference():
+    from itertools import permutations
 
-    catalog = coding_grader.assessment_coding_questions()
-    with patch.object(coding_grader, "assessment_coding_questions", return_value=catalog[:2]):
-        first = coding_grader.sample_assessment_coding_questions()
-        second = coding_grader.sample_assessment_coding_questions()
-    with patch.object(coding_grader, "assessment_coding_questions", return_value=catalog[1:]):
-        third = coding_grader.sample_assessment_coding_questions()
-    assert {q["id"]: q["test_cases"] for q in first} != {q["id"]: q["test_cases"] for q in second}
+    def latest_time(digits):
+        times = [
+            (h, m, s) for a, b, c, d, e, f in set(permutations(digits, 6))
+            for h, m, s in [(10 * a + b, 10 * c + d, 10 * e + f)]
+            if h < 24 and m < 60 and s < 60 and (h, m, s) != (0, 0, 0)
+        ]
+        return "%02d:%02d:%02d" % max(times) if times else "Impossible"
 
-    for question in first + third:
+    def merge_time(boxes):
+        boxes, total = sorted(boxes), 0
+        while len(boxes) > 1:
+            merged = boxes.pop(0) + boxes.pop(0)
+            total += merged
+            insort(boxes, merged)
+        return str(total)
+
+    questions = {q["topic"]: q for q in coding_grader.sample_assessment_coding_questions()}
+    assert set(questions) == {"Digits", "Greedy"}
+    for topic, question in questions.items():
+        assert len(coding_grader.coding_cases(question)) == 5
+        assert len({case["expected"] for case in question["test_cases"]}) == 5
         for case in question["test_cases"] + [
             {"stdin": example["input"], "expected": example["output"]} for example in question["examples"]
         ]:
-            count, *data = map(int, case["stdin"].split())
-            if question["topic"] == "Arrays":
-                assert len(data) == count
-                cuts = [0, *(i for i in range(1, count) if data[i] <= data[i - 1]), count]
-                expected = max(end - start for start, end in zip(cuts, cuts[1:]))
-            elif question["topic"] == "Prefix Sums":
-                assert len(data) == count
-                expected = sum(sum(data[:cut]) == sum(data[cut:]) for cut in range(1, count))
+            if topic == "Digits":
+                expected = latest_time([int(value) for value in case["stdin"].split(",")])
             else:
-                jobs = list(zip(data[::2], data[1::2]))
-                assert len(jobs) == count
-                assert all(0 <= start < end <= 1_000_000_000 for start, end in jobs)
-                events = sorted([(start, 1) for start, _ in jobs] + [(end, -1) for _, end in jobs])
-                active = expected = 0
-                for _, changes in groupby(events, key=lambda event: event[0]):
-                    active += sum(delta for _, delta in changes)
-                    expected = max(expected, active)
-            assert case["expected"] == str(expected)
+                count, *boxes = map(int, case["stdin"].split())
+                assert len(boxes) == count
+                expected = merge_time(boxes)
+            assert case["expected"] == expected

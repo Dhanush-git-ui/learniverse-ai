@@ -11,6 +11,7 @@ import {
   CreatedScheduledTest, StudentCohort, WorkbookPreviewRow,
 } from '@/services/adminQuestionBankService';
 import { trainerTestLink } from '@/utils/trainerTestLink';
+import { JoinLinkCard } from './JoinLinkCard';
 
 const letters = ['A', 'B', 'C', 'D'];
 const columns = ['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Option'];
@@ -29,7 +30,18 @@ const cohortKey = (row: StudentCohort) => JSON.stringify([row.department, row.se
 const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
+const sectionName = (row: WorkbookPreviewRow) => (row.section ?? '').trim();
+
+/** 75 minutes: 25 for coding, the rest shared by question count. The admin can change any of them. */
+function suggestedMinutes(rows: WorkbookPreviewRow[], names: string[], coding: number) {
+  const pool = coding ? 50 : 75;
+  const share = names.map(name => Math.max(1, Math.floor(pool * rows.filter(row => sectionName(row) === name).length / rows.length)));
+  if (share.length) share[0] += Math.max(0, pool - share.reduce((sum, value) => sum + value, 0));
+  return Object.fromEntries([...names.map((name, i) => [name, share[i]]), ...(coding ? [['Coding', 25]] : [])]) as Record<string, number>;
+}
+
 function validateRows(rows: WorkbookPreviewRow[]) {
+  const sectioned = rows.some(sectionName);
   const counts = new Map<string, number>();
   rows.forEach(({ question }) => {
     const key = normalize(question);
@@ -47,6 +59,10 @@ function validateRows(rows: WorkbookPreviewRow[]) {
       errors.add('Questions must be at most 4,000 characters and options at most 1,000.');
     }
     if (!letters.includes(row.correct_option.trim().toUpperCase())) errors.add('Correct Option must be A, B, C or D.');
+    if (sectioned && !sectionName(row)) errors.add('Give every question a Section, or leave the whole column empty.');
+    else if (['coding', 'real-world scenarios'].includes(normalize(sectionName(row)))) {
+      errors.add('This Section name is reserved. Coding questions are added automatically.');
+    }
     return [...errors];
   });
 }
@@ -67,15 +83,21 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-  const [duration, setDuration] = useState('30');
+  const [duration, setDuration] = useState('75');
   const [marks, setMarks] = useState('1');
-  const [shuffleQuestions, setShuffleQuestions] = useState(false);
-  const [shuffleOptions, setShuffleOptions] = useState(false);
+  const [negativeMarks, setNegativeMarks] = useState('0.25');
+  const [codingCount, setCodingCount] = useState(0);
+  const [codingMarks, setCodingMarks] = useState('20');
+  const [sectionTimer, setSectionTimer] = useState(true);
+  const [minutes, setMinutes] = useState<Record<string, string>>({});
+  const [shuffleQuestions, setShuffleQuestions] = useState(true);
+  const [shuffleOptions, setShuffleOptions] = useState(true);
   const [cohorts, setCohorts] = useState<StudentCohort[]>([]);
   const [year, setYear] = useState('');
   const [department, setDepartment] = useState('');
   const [section, setSection] = useState('');
   const [selected, setSelected] = useState<StudentCohort[]>([]);
+  const [openRegistration, setOpenRegistration] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -85,6 +107,13 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const rowErrors = useMemo(() => validateRows(rows), [rows]);
   const invalid = rowErrors.filter(issues => issues.length).length;
   const assigned = selected.reduce((count, group) => count + group.student_count, 0);
+  const sectionNames = [...new Set(rows.map(sectionName).filter(Boolean))];
+  const timedSections = sectionNames.length ? [...sectionNames, ...(codingCount ? ['Coding'] : [])] : [];
+  const timed = sectionTimer && timedSections.length > 0;
+  const suggested = suggestedMinutes(rows, sectionNames, codingCount);
+  const minutesFor = (name: string) => minutes[name] ?? String(suggested[name] ?? 1);
+  const testMinutes = timed ? timedSections.reduce((sum, name) => sum + (Number(minutesFor(name)) || 0), 0) : Number(duration);
+  const totalMarks = rows.length * (Number(marks) || 0) + codingCount * (Number(codingMarks) || 0);
   const years = [...new Set([...academicYears, ...cohorts.map(cohort => cohort.academic_year)])];
   const departments = [...new Set([...branches.keys(), ...cohorts.map(cohort => cohort.department)])];
   const sectionOptions = [...new Set([...sections, ...cohorts.map(cohort => cohort.section)])];
@@ -100,6 +129,8 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
       const preview = await previewQuestionWorkbook(file);
       setFileName(file.name);
       setRows(preview.rows);
+      setCodingCount(preview.coding_questions ?? 0);
+      setMinutes({});
       setEditing(null);
       setStep('preview');
     } catch (failure) {
@@ -151,17 +182,21 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
         request_id: requestId.current,
         title: title.trim(),
         description: description.trim(),
-        academic_year: year,
-        groups: selected.map(group => ({ department: group.department, section: group.section })),
+        academic_year: openRegistration ? '' : year,
+        groups: openRegistration ? [] : selected.map(group => ({ department: group.department, section: group.section })),
+        ...(openRegistration ? { open_registration: true } : {}),
         scheduled_date: date,
         start_time: startTime,
         end_time: endTime,
-        duration_minutes: Number(duration),
+        duration_minutes: testMinutes,
         marks_per_question: marks,
+        negative_marks: negativeMarks || '0',
+        ...(codingCount ? { coding_marks_per_question: Number(codingMarks) } : {}),
+        ...(timed ? { section_minutes: Object.fromEntries(timedSections.map(name => [name, Number(minutesFor(name))])) } : {}),
         shuffle_questions: shuffleQuestions,
         shuffle_options: shuffleOptions,
-        questions: rows.map(({ row_number, question, options, correct_option }) => ({
-          row_number, question, options, correct_option,
+        questions: rows.map(({ row_number, question, options, correct_option, section: name }) => ({
+          row_number, question, options, correct_option, ...(name?.trim() ? { section: name.trim() } : {}),
         })),
       }));
     } catch (failure) {
@@ -177,10 +212,13 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
       <section role="status" className="mx-auto max-w-2xl space-y-4 rounded-2xl border bg-card p-8 text-card-foreground">
         <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden="true" />
         <h2 className="text-2xl font-bold">Assessment scheduled</h2>
-        <p><strong>{created.title}</strong> assigned to {created.assigned_count} students with {created.question_count} questions.</p>
+        {created.open_registration ? <>
+          <p><strong>{created.title}</strong> is ready with {created.question_count} questions. Students register through this link or QR code during the test window.</p>
+          <JoinLinkCard testId={created.id} title={created.title} />
+        </> : <p><strong>{created.title}</strong> assigned to {created.assigned_count} students with {created.question_count} questions.</p>}
         <div className="flex flex-wrap gap-2">
           <Button onClick={onCreated}>Back to assessments</Button>
-          <Button asChild variant="outline"><a href={trainerTestLink(created.id)} target="_blank" rel="noreferrer">Open candidate link</a></Button>
+          {!created.open_registration && <Button asChild variant="outline"><a href={trainerTestLink(created.id)} target="_blank" rel="noreferrer">Open candidate link</a></Button>}
         </div>
       </section>
     );
@@ -219,7 +257,8 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             <p className="max-w-xl text-sm text-muted-foreground">Use one worksheet with these headers in row 1. Enter four distinct options and one correct letter per row. Replace or remove the example rows before uploading.</p>
             <Button variant="outline" onClick={download} disabled={downloading}><Download className="mr-2 h-4 w-4" />{downloading ? 'Downloading…' : 'Download Excel template'}</Button>
           </div>
-          <ul className="flex flex-wrap gap-2 text-xs">{columns.map(column => <li key={column} className="rounded bg-muted px-2 py-1">{column}</li>)}</ul>
+          <ul className="flex flex-wrap gap-2 text-xs">{columns.map(column => <li key={column} className="rounded bg-muted px-2 py-1">{column}</li>)}
+            <li className="rounded border border-dashed px-2 py-1 text-muted-foreground">Section (optional, for a timer on each section)</li></ul>
           <div
             className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-primary/30 bg-card p-6 text-center"
             onDragOver={event => event.preventDefault()}
@@ -261,7 +300,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             {rows.map((row, index) => (
               <li key={row.row_number} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <span className="font-semibold">Excel row {row.row_number}</span>
+                  <span className="font-semibold">Excel row {row.row_number}{sectionName(row) && ` · ${sectionName(row)}`}</span>
                   <div className="flex gap-1">
                     <Button size="sm" variant="ghost" aria-label={`Edit row ${row.row_number}`} onClick={() => setEditing(editing === row.row_number ? null : row.row_number)}>
                       <Pencil className="h-4 w-4" />{editing === row.row_number ? 'Done' : 'Edit'}
@@ -284,6 +323,8 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
                       <option value="">Choose an option</option>
                       {letters.map(letter => <option key={letter}>{letter}</option>)}
                     </select></label>
+                    <label>Section (optional)<Input value={row.section ?? ''} maxLength={40}
+                      onChange={event => updateRow(row.row_number, { section: event.target.value })} /></label>
                   </div>
                 ) : (
                   <div className="space-y-1 break-words">
@@ -307,7 +348,9 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             setError('Enter the test date, start time, and end time.');
           } else if (startTime >= endTime) {
             setError('End time must be after start time.');
-          } else if (assigned > 0 && !invalid && rows.length) {
+          } else if (timed && (Date.parse(`2000-01-01T${endTime}`) - Date.parse(`2000-01-01T${startTime}`)) / 60000 < testMinutes) {
+            setError(`The time between start and end must be at least ${testMinutes} minutes.`);
+          } else if ((openRegistration || assigned > 0) && !invalid && rows.length) {
             setError('');
             setConfirming(true);
           }
@@ -319,14 +362,33 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             <label>Test date <span className="text-muted-foreground">(required)</span><Input required type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
             <label>Start time <span className="text-muted-foreground">(required)</span><Input required type="time" value={startTime} onChange={event => setStartTime(event.target.value)} /></label>
             <label>End time <span className="text-muted-foreground">(required)</span><Input required type="time" value={endTime} onChange={event => setEndTime(event.target.value)} /></label>
-            <label>Duration (minutes)<Input required type="number" min={1} max={480} value={duration} onChange={event => setDuration(event.target.value)} /></label>
+            <label>Duration (minutes)<Input required type="number" min={1} max={480} readOnly={timed} value={timed ? String(testMinutes) : duration} onChange={event => setDuration(event.target.value)} /></label>
             <label>Marks per question<Input required type="number" min={0.01} max={100} step={0.01} value={marks} onChange={event => setMarks(event.target.value)} /></label>
-            <label>Total marks<output className="block px-1 py-2 font-semibold">{(rows.length * (Number(marks) || 0)).toFixed(2)}</output></label>
+            <label>Marks lost per wrong answer<Input required type="number" min={0} max={Number(marks) || 100} step={0.01} value={negativeMarks} onChange={event => setNegativeMarks(event.target.value)} /></label>
+            {codingCount > 0 && <label>Marks per coding question ({codingCount}; all test cases must pass)<Input required type="number" min={1} max={100} step={1} value={codingMarks} onChange={event => setCodingMarks(event.target.value)} /></label>}
+            <label>Total marks<output className="block px-1 py-2 font-semibold">{totalMarks.toFixed(2)}</output></label>
+            {timedSections.length > 0 && <div className="space-y-2 rounded-lg border p-3 sm:col-span-3">
+              <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={sectionTimer} onChange={event => setSectionTimer(event.target.checked)} /> Separate timer for each section</label>
+              {timed && <>
+                <p className="text-muted-foreground">Sections run in this order. Students cannot go back or move ahead early. Set the end time to the latest moment anyone may finish: a late starter loses time from the last section.</p>
+                <div className="grid gap-3 sm:grid-cols-4">
+                  {timedSections.map(name => <label key={name}>{name} (minutes)<Input required type="number" min={1} max={480} value={minutesFor(name)}
+                    onChange={event => setMinutes(current => ({ ...current, [name]: event.target.value }))} /></label>)}
+                </div>
+              </>}
+            </div>}
             <label className="flex items-center gap-2"><input type="checkbox" checked={shuffleQuestions} onChange={event => setShuffleQuestions(event.target.checked)} /> Shuffle questions</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={shuffleOptions} onChange={event => setShuffleOptions(event.target.checked)} /> Shuffle options</label>
           </fieldset>
           <fieldset className="space-y-3 rounded-xl border bg-card p-4 text-sm">
             <legend className="px-2 font-semibold">Select students</legend>
+            <label className="flex items-start gap-2 font-medium">
+              <input type="checkbox" className="mt-1" checked={openRegistration} onChange={event => setOpenRegistration(event.target.checked)} />
+              <span>Students register with a link or QR code (for another college)
+                <span className="block font-normal text-muted-foreground">No student list is needed. Anyone who has the link can register during the test window.</span>
+              </span>
+            </label>
+            {!openRegistration && <>
             {cohorts.length === 0 && <p role="status" className="text-muted-foreground">Import the student roster with year, branch, and section to assign tests.</p>}
             <div className="grid gap-3 sm:grid-cols-3">
               <label>Academic year<select className={fieldClass} value={year} onChange={event => {
@@ -351,15 +413,18 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
               </li>)}
             </ul>}
             <p className="font-semibold" aria-live="polite">{assigned} students selected</p>
+            </>}
           </fieldset>
-          <Button type="submit" disabled={!assigned || !rows.length || invalid > 0 || busy}>Create test</Button>
+          <Button type="submit" disabled={!(openRegistration || assigned) || !rows.length || invalid > 0 || busy}>Create test</Button>
         </form>
       )}
       <AlertDialog open={confirming} onOpenChange={value => { if (!busy) setConfirming(value); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Schedule this assessment?</AlertDialogTitle>
-            <AlertDialogDescription>{rows.length} uploaded questions will be assigned to {assigned} students in the selected groups. Only those students can start during the scheduled window.</AlertDialogDescription>
+            <AlertDialogDescription>{openRegistration
+              ? `${rows.length} uploaded questions. Anyone with the registration link can register and start during the scheduled window.`
+              : `${rows.length} uploaded questions will be assigned to ${assigned} students in the selected groups. Only those students can start during the scheduled window.`}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Review settings</AlertDialogCancel>

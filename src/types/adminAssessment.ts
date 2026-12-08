@@ -44,6 +44,7 @@ export interface AdminAssessment {
   scheduledUpload?: boolean;
   scheduled?: boolean;
   assignedCount?: number;
+  openRegistration?: boolean;
   sourceDraftId?: string;
   scheduledStartsAt?: string;
   scheduledEndsAt?: string;

@@ -1,0 +1,16 @@
+export type ExamRules = {
+  negative_marks?: number;
+  sections?: { name: string; minutes: number }[];
+  all_or_nothing_coding?: boolean;
+};
+
+export function examRuleLines(rules: ExamRules | null | undefined): string[] {
+  if (!rules) return [];
+  const lines: string[] = [];
+  if (rules.sections?.length) {
+    lines.push(`Each section has its own timer: ${rules.sections.map(s => `${s.name} ${s.minutes} min`).join(', ')}. You cannot go back or move ahead early.`);
+  }
+  if (rules.negative_marks) lines.push(`A wrong answer costs ${rules.negative_marks} marks. A blank answer costs nothing.`);
+  if (rules.all_or_nothing_coding) lines.push('A coding question earns marks only if every test case passes. Press Submit code.');
+  return lines;
+}

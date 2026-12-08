@@ -1,5 +1,6 @@
 """Guards for running one exam with many students arriving together."""
 from concurrent.futures import ThreadPoolExecutor
+import csv
 from datetime import datetime, timedelta, timezone
 import sqlite3
 import time
@@ -14,7 +15,7 @@ import code_runner_policy
 import db_pool
 import session_store
 from config import settings
-from placement_assessment_system import coding_grader
+from placement_assessment_system import coding_grader, scheduled_tests
 from rate_limiter import get_auth_rate_limit_key
 from test_scheduled_trainer_tests import (  # noqa: F401 - pytest fixture
     ASSESSMENT, BANK, PROCTOR_TOKEN, as_payload, clients, published, start,
@@ -122,8 +123,40 @@ def test_uploaded_test_with_a_coding_question_is_graded_and_totalled(clients, mo
     assert submitted.status_code == 200, submitted.text
     score = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()["completed"][0]
     assert (score["total_marks"], score["max_marks"], score["percentage"]) == (15, 15, 100)
+    # The results file can be limited to one test, and needs the admin's sign-in.
+    one_test = admin.get(f"{ASSESSMENT}/admin/export", params={"test_id": test_id})
+    assert one_test.status_code == 200, one_test.text
+    row, *others = csv.DictReader(one_test.text.lstrip("\ufeff").splitlines())
+    assert others and {other["Result"] for other in others} == {"Absent"}
+    assert (row["Rank"], row["Result"], row["Section"] != "") == ("1", "Submitted", True)
+    assert [float(row[c]) for c in ("MCQ Marks", "Coding Marks", "Total Marks", "Max Marks")] == [5, 10, 15, 15]
+    assert row["Submitted (IST)"]
+    missing = admin.get(f"{ASSESSMENT}/admin/export", params={"test_id": "scheduled-none"})
+    assert missing.status_code == 404
+    assert (score["mcq_marks"], score["coding_marks"]) == (5, 10)
+    assert student.get(f"{ASSESSMENT}/admin/export").status_code in (401, 403)
     # One attempt only: starting again returns the finished attempt, not a new paper.
     assert start(student, test_id).json().get("attempt_id") == attempt["attempt_id"]
+
+
+def test_result_sheet_ranks_ties_and_lists_everyone():
+    def student(roll, status, total=None):
+        entry = {"roll_number": roll, "full_name": roll, "branch": "CSE", "section": "A", "status": status}
+        return entry if total is None else {**entry, "total_marks": total}
+
+    monitor = {
+        "completed": [student("R3", "COMPLETED", 5), student("R1", "AUTO_SUBMITTED", 9),
+                      student("R2", "COMPLETED", 9), student("R4", "DISQUALIFIED", 20)],
+        "in_progress": [student("R5", "IN_PROGRESS")],
+        "not_started": [student("R0", "NOT_STARTED")],
+    }
+    header, *rows = scheduled_tests.result_sheet(monitor, {"R0": "=cmd"})
+    assert header[0] == "Rank"
+    assert [(row[0], row[1], row[7]) for row in rows] == [
+        (1, "R1", "Auto-submitted"), (1, "R2", "Submitted"), (3, "R3", "Submitted"),
+        ("", "R0", "Absent"), ("", "R4", "Disqualified"), ("", "R5", "In progress"),
+    ]
+    assert rows[3][2] == "'=cmd"
 
 
 def test_creation_is_refused_when_coding_is_wanted_but_cannot_run(clients, monkeypatch):

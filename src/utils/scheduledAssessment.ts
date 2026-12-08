@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
-export type PublishedAssessment = {
+import type { ExamRules } from './examRules';
+
+export type PublishedAssessment = ExamRules & {
   test_id: string;
   title: string;
   role_name: string;

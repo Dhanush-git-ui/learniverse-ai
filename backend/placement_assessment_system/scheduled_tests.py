@@ -9,7 +9,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from placement_assessment_system.assessment_workbooks import LETTERS, MAX_QUESTIONS, WorkbookQuestion, question_errors
 
@@ -40,6 +40,23 @@ class ScheduledTestInput(DraftScheduleInput):
     duration_minutes: int = Field(ge=1, le=480)
     marks_per_question: Decimal = Field(gt=0, le=100, decimal_places=2)
     questions: list[WorkbookQuestion] = Field(min_length=1, max_length=MAX_QUESTIONS)
+    # Open registration: students sign themselves up through a link, so no class is selected.
+    open_registration: bool = False
+    # Marks taken away for a wrong answer; unanswered questions cost nothing.
+    negative_marks: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=2)
+    coding_marks_per_question: int | None = Field(default=None, ge=1, le=100)
+    # Minutes for each section, taken in order. Empty means one timer for the whole test.
+    section_minutes: dict[str, int] = Field(default_factory=dict, max_length=12)
+    academic_year: str = Field(default="", max_length=40)
+    groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
+
+    @model_validator(mode="after")
+    def _require_audience(self):
+        if not self.open_registration and not (self.academic_year.strip() and self.groups):
+            raise ValueError("Select the students, or let them register through a link.")
+        if self.negative_marks > self.marks_per_question:
+            raise ValueError("A wrong answer cannot cost more than a correct answer earns.")
+        return self
 
 
 def normalize_cohort_record(record: dict) -> tuple[str, str, str, str]:
@@ -78,7 +95,7 @@ def _audience_members(db, academic_year: str, groups: list[AudienceGroup]) -> li
 
 def scheduled_receipt(db, test_id: str, admin_id: str) -> dict | None:
     db.execute("""
-        SELECT t.title, t.owner_id, s.question_count,
+        SELECT t.title, t.owner_id, t.test_data, s.question_count,
                (SELECT COUNT(*) FROM trainer_test_assignments a WHERE a.test_id=t.test_id) AS assigned_count
         FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id WHERE t.test_id=%s
     """, (test_id,))
@@ -87,8 +104,11 @@ def scheduled_receipt(db, test_id: str, admin_id: str) -> dict | None:
         return None
     if saved["owner_id"] != admin_id:
         raise HTTPException(409, "This request ID is already in use.")
+    data = saved["test_data"]
+    data = json.loads(data) if isinstance(data, str) else (data or {})
     return {"id": test_id, "title": saved["title"], "question_count": saved["question_count"],
-            "assigned_count": saved["assigned_count"]}
+            "assigned_count": saved["assigned_count"],
+            **({"open_registration": True} if data.get("openRegistration") else {})}
 
 
 def _schedule_window(payload: DraftScheduleInput, now: datetime, duration_minutes: int, *, fit_duration: bool = False):
@@ -200,15 +220,30 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     saved = scheduled_receipt(db, test_id, admin_id)
     if saved:
         return saved
-    start, end = _schedule_window(payload, now, payload.duration_minutes)
-    members = _audience_members(db, payload.academic_year, payload.groups)
+    start, end = _schedule_window(payload, now, payload.duration_minutes,
+                                  fit_duration=bool(payload.section_minutes))
+    members = [] if payload.open_registration else _audience_members(db, payload.academic_year, payload.groups)
     count = len(payload.questions)
     coding_marks = _coding_marks()
+    if payload.coding_marks_per_question:
+        coding_marks = [payload.coding_marks_per_question] * len(coding_marks)
     coding_count = len(coding_marks)
+    # Sections keep the order in which they first appear in the workbook.
+    names = [row.section.strip() or "Aptitude" for row in payload.questions]
+    order = list(dict.fromkeys(names))
+    rows = sorted(zip(names, payload.questions), key=lambda pair: order.index(pair[0]))
+    timers = {name.strip(): minutes for name, minutes in payload.section_minutes.items()}
+    if timers:
+        expected = set(order) | ({"Coding"} if coding_count else set())
+        if set(timers) != expected or min(timers.values()) < 1:
+            raise HTTPException(422, "Give every section at least 1 minute: " + ", ".join(sorted(expected)) + ".")
+        if sum(timers.values()) != payload.duration_minutes:
+            raise HTTPException(422, "The section times must add up to the duration.")
     total_marks = payload.marks_per_question * count + sum(coding_marks)
     metadata = {
         **_schedule_metadata(start, end, now),
         "scheduledUpload": True,
+        "openRegistration": payload.open_registration,
         "assignedCount": len(members),
     }
     db.execute("""
@@ -222,7 +257,7 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     questions = [
         {
             "id": f"{test_id}-q{index}",
-            "category": "Aptitude",
+            "category": name,
             "topic": "Uploaded questions",
             "question_type": "mcq",
             "difficulty": "Medium",
@@ -230,8 +265,10 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
             "options": [option.strip() for option in row.options],
             "correct_option": row.correct_option.strip().upper(),
             "marks": float(payload.marks_per_question),
+            **({"penalty": float(payload.negative_marks)} if payload.negative_marks else {}),
+            **({"section_minutes": timers[name]} if timers else {}),
         }
-        for index, row in enumerate(payload.questions, start=1)
+        for index, (name, row) in enumerate(rows, start=1)
     ]
     mcq_marks = payload.marks_per_question * count
     section_id = f"{test_id}-mcq"
@@ -256,12 +293,14 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         # Placeholders only: each student is dealt a question when they start.
         questions += [
             {"id": f"{test_id}-code{index}", "category": "Coding", "question_type": "coding",
-             "coding_slot": True, "marks": marks}
+             "coding_slot": True, "marks": marks, "all_or_nothing": True,
+             **({"section_minutes": timers["Coding"]} if timers else {})}
             for index, marks in enumerate(coding_marks, start=1)
         ]
     _save_schedule(db, test_id, payload, start, end, questions, members)
     return {"id": test_id, "title": payload.title.strip(), "question_count": len(questions),
-            "assigned_count": len(members)}
+            "assigned_count": len(members),
+            **({"open_registration": True} if payload.open_registration else {})}
 
 
 def schedule_for(db, test_id: str) -> dict | None:
@@ -286,15 +325,24 @@ def schedule_status(starts_at, ends_at, now: datetime) -> str:
     return "Live" if now < as_utc(ends_at) else "Completed"
 
 
+def exam_rules(saved_questions) -> dict:
+    """What a student should know before starting: the cost of a wrong answer and the section timers."""
+    questions = json.loads(saved_questions) if isinstance(saved_questions, str) else (saved_questions or [])
+    timers = {q.get("category"): q["section_minutes"] for q in questions if q.get("section_minutes")}
+    return {"negative_marks": max((q.get("penalty", 0) for q in questions), default=0),
+            "sections": [{"name": name, "minutes": minutes} for name, minutes in timers.items()],
+            "all_or_nothing_coding": any(q.get("all_or_nothing") for q in questions)}
+
+
 def candidate_questions(schedule: dict) -> list[dict]:
     saved = schedule["questions"]
     questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
-    coding_slots = sum(1 for question in questions if question.get("coding_slot"))
+    slots = [question for question in questions if question.get("coding_slot")]
     questions = [question for question in questions if not question.get("coding_slot")]
     if schedule["shuffle_questions"]:
         sections = {}
         for question in questions:
-            sections.setdefault(question.get("section_id"), []).append(question)
+            sections.setdefault(question.get("section_id") or question.get("category"), []).append(question)
         for section in sections.values():
             random.shuffle(section)
         questions = [question for section in sections.values() for question in section]
@@ -307,26 +355,92 @@ def candidate_questions(schedule: dict) -> list[dict]:
             correct_index = LETTERS.index(question["correct_option"])
             question["options"] = [question["options"][index] for index in order]
             question["correct_option"] = LETTERS[order.index(correct_index)]
-    if coding_slots:
+    if slots:
         from placement_assessment_system import coding_grader
 
-        questions += coding_grader.sample_assessment_coding_questions(coding_slots)
+        # The marks and rules saved with the test override the question file.
+        for slot, question in zip(slots, coding_grader.sample_assessment_coding_questions(len(slots))):
+            rules = {key: slot[key] for key in ("marks", "all_or_nothing", "section_minutes") if key in slot}
+            questions.append({**question, **rules})
     return questions
+
+
+def _section_marks(db, test_id: str) -> dict:
+    """MCQ and coding marks of each finished attempt of one test."""
+    db.execute("""
+        SELECT r.session_id, r.section_name, r.marks, r.correct, r.wrong
+        FROM section_results r JOIN test_sessions ts ON ts.session_id::text = r.session_id::text
+        WHERE ts.test_id=%s
+    """, (test_id,))
+    totals = {}
+    for row in db.fetchall():
+        entry = totals.setdefault(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
+                                                           "mcq_correct": 0, "mcq_wrong": 0, "section_marks": {}})
+        if row["section_name"] != "Coding":
+            entry["section_marks"][row["section_name"]] = float(row["marks"] or 0)
+        if row["section_name"] == "Coding":
+            entry["coding_marks"] += float(row["marks"] or 0)
+        else:
+            entry["mcq_marks"] += float(row["marks"] or 0)
+            entry["mcq_correct"] += int(row["correct"] or 0)
+            entry["mcq_wrong"] += int(row["wrong"] or 0)
+    return totals
+
+
+RESULT_LABELS = {"COMPLETED": "Submitted", "AUTO_SUBMITTED": "Auto-submitted", "DISQUALIFIED": "Disqualified",
+                 "IN_PROGRESS": "In progress", "NOT_STARTED": "Absent"}
+RESULT_COLUMNS = ("Rank", "Roll Number", "Student Name", "Email", "Department", "Section", "Year", "Result",
+                  "MCQ Marks",
+                  "Coding Marks", "Total Marks", "Max Marks", "Percentage", "MCQ Correct", "MCQ Wrong",
+                  "Violations", "Started (IST)", "Submitted (IST)")
+
+
+def result_sheet(monitor: dict, names: dict) -> list[list]:
+    """One row per assigned student: ranked scores first, then everyone else by roll number."""
+    def local(value):
+        return as_utc(value).astimezone(KOLKATA).strftime("%d %b %Y %H:%M") if value else ""
+
+    students = monitor["completed"] + monitor["in_progress"] + monitor["not_started"]
+    sections = monitor.get("test", {}).get("sections") or []
+    scores = sorted((s["total_marks"] for s in students if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"}),
+                    reverse=True)
+    rows = []
+    for s in students:
+        rank = scores.index(s["total_marks"]) + 1 if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"} else ""
+        # A typed roll number may match one of our own students; keep the name that was registered.
+        name = s["full_name"] if s.get("registered") else names.get(s["roll_number"]) or s["full_name"]
+        # Spreadsheet programs must not read typed text as a formula.
+        typed = ["'" + value if str(value).startswith(("=", "+", "-", "@")) else value
+                 for value in (s["roll_number"], name, s.get("email", ""), s["branch"], s["section"], s.get("year", ""))]
+        rows.append([
+            rank, *typed, RESULT_LABELS.get(s["status"], s["status"]),
+            *(s.get("section_marks", {}).get(name, "") for name in sections),
+            s.get("mcq_marks", ""), s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
+            s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
+            local(s.get("started_at")), local(s.get("submitted_at")),
+        ])
+    rows.sort(key=lambda row: (row[0] == "", row[0] or 0, row[1]))
+    columns = list(RESULT_COLUMNS)
+    at = columns.index("MCQ Marks")
+    columns[at:at] = [f"{name} Marks" for name in sections]
+    return [columns, *rows]
 
 
 def get_scheduled_monitor(db, test_id: str) -> dict:
     db.execute("""
-        SELECT t.title, t.status, s.starts_at, s.ends_at
+        SELECT t.title, t.status, t.test_data, s.starts_at, s.ends_at, s.questions
         FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id WHERE t.test_id=%s
     """, (test_id,))
     test = db.fetchone()
     if not test:
         raise HTTPException(404, "Assessment drive not found.")
     db.execute("""
-        SELECT a.roll_number, a.department, ts.session_id, ts.student_name, ts.status,
+        SELECT a.roll_number, a.department, a.section, ts.session_id, ts.student_name, ts.status,
                ts.start_time, ts.deadline_at, ts.end_time, ts.total_marks, ts.percentage,
-               ts.suspicious_events, t.total_score, h.current_question_index, h.last_heartbeat
+               ts.suspicious_events, t.total_score, h.current_question_index, h.last_heartbeat,
+               a.academic_year, r.roll_number AS registered_roll, r.full_name AS registered_name, r.email
         FROM trainer_test_assignments a JOIN trainer_tests t ON t.test_id=a.test_id
+        LEFT JOIN test_registrations r ON r.test_id=a.test_id AND r.record_key=a.roll_number
         LEFT JOIN test_sessions ts ON ts.test_id=a.test_id AND ts.student_roll_number=a.roll_number
         LEFT JOIN test_candidate_sessions h ON h.id=(
             SELECT live.id FROM test_candidate_sessions live
@@ -335,10 +449,15 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
         )
         WHERE a.test_id=%s ORDER BY a.roll_number
     """, (test_id,))
+    rows = db.fetchall()
+    marks = _section_marks(db, test_id)
     groups = {"completed": [], "in_progress": [], "not_started": []}
-    for row in db.fetchall():
-        common = {"roll_number": row["roll_number"], "branch": row["department"],
-                  "full_name": row["student_name"] or row["roll_number"]}
+    for row in rows:
+        roll = row["registered_roll"] or row["roll_number"]
+        common = {"roll_number": roll, "branch": row["department"], "section": row["section"],
+                  "year": row["academic_year"], "email": row["email"] or "",
+                  "full_name": row["registered_name"] or row["student_name"] or roll,
+                  "registered": row["registered_roll"] is not None}
         if row["session_id"] is None:
             groups["not_started"].append({**common, "status": "NOT_STARTED"})
         elif row["status"] in {"completed", "auto_submitted", "disqualified"}:
@@ -346,6 +465,9 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                 **common, "status": row["status"].upper(), "total_marks": float(row["total_marks"] or 0),
                 "max_marks": float(row["total_score"]), "percentage": float(row["percentage"] or 0),
                 "submitted_at": str(row["end_time"] or ""), "violations": len(row["suspicious_events"] or []),
+                "started_at": str(row["start_time"] or ""),
+                **marks.get(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
+                                                     "mcq_correct": 0, "mcq_wrong": 0}),
             })
         else:
             groups["in_progress"].append({
@@ -355,10 +477,17 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                 "current_question": row["current_question_index"] or 1,
                 "violations": len(row["suspicious_events"] or []),
             })
+    data = test["test_data"]
+    data = json.loads(data) if isinstance(data, str) else (data or {})
     metrics = {key: len(value) for key, value in groups.items()}
+    saved = test["questions"]
+    saved = json.loads(saved) if isinstance(saved, str) else (saved or [])
+    sections = list(dict.fromkeys(q.get("category") for q in saved if q.get("category") not in (None, "Coding")))
     return {
         "status": "success",
-        "test": {"id": test_id, "test_name": test["title"], "scheduled_upload": True},
+        "test": {"id": test_id, "test_name": test["title"], "scheduled_upload": True,
+                 "sections": [] if sections == ["Aptitude"] else sections,
+                 "open_registration": bool(data.get("openRegistration"))},
         "metrics": {**metrics, "total_registered": sum(metrics.values())},
         **groups,
     }

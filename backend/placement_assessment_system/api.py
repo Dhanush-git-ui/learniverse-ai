@@ -68,13 +68,17 @@ def _make_json_serializable(obj):
     return obj
 
 
-def _score_coding_submission(submission, grade=None, marks=0):
+def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=False):
     code = grade["code"] if grade else submission.get("code", "")
     attempted = bool(isinstance(code, str) and code.strip())
     passed = grade["passed_cases"] if grade else 0
     total = grade["total_cases"] if grade else 0
-    awarded = round(float(marks) * passed / total, 2) if total else 0.0
-    return attempted, passed, total, total > 0 and passed == total, awarded
+    solved = total > 0 and passed == total
+    if all_or_nothing:
+        awarded = float(marks) if solved else 0.0
+    else:
+        awarded = round(float(marks) * passed / total, 2) if total else 0.0
+    return attempted, passed, total, solved, awarded
 
 
 def _score_scenario_submission(answer: Any, question: dict):
@@ -1244,7 +1248,7 @@ def _sanitize_questions_for_candidate(questions: List[Dict]) -> List[Dict]:
     visible_fields = {
         "id", "category", "topic", "difficulty", "question", "options", "marks",
         "negative_marks", "tags", "company_tags", "companyTags", "case_image",
-        "diagram_url", "image_url", "question_type", "section_name",
+        "diagram_url", "image_url", "question_type", "section_name", "penalty", "all_or_nothing",
     }
     sanitized = []
     for q in questions:
@@ -1383,6 +1387,41 @@ def _attempt_deadline(session):
     return start + timedelta(hours=2)
 
 
+# A save sent as a section ends may arrive a little late.
+SECTION_SAVE_GRACE = timedelta(seconds=20)
+
+
+def _section_windows(session):
+    """(section, opens_at, closes_at) in order, for a test with a timer on each section."""
+    windows = []
+    opens = _as_utc(session.get("start_time"))
+    for question in session.get("questions") or []:
+        minutes = question.get("section_minutes")
+        name = question.get("category")
+        if not opens or not minutes or any(window[0] == name for window in windows):
+            continue
+        closes = opens + timedelta(minutes=minutes)
+        windows.append((name, opens, closes))
+        opens = closes
+    return windows
+
+
+def _keep_closed_sections(session, answers, coding):
+    """Outside a section's own time, what was already saved for it stands."""
+    windows = _section_windows(session)
+    if not windows:
+        return answers, coding
+    now = datetime.now(timezone.utc)
+    open_now = {name for name, opens, closes in windows if opens <= now < closes + SECTION_SAVE_GRACE}
+    locked = {str(question.get("id")) for question in session.get("questions") or []
+              if question.get("category") not in open_now}
+    return tuple(
+        {**{key: value for key, value in sent.items() if key not in locked},
+         **{key: value for key, value in (saved or {}).items() if key in locked}}
+        for sent, saved in ((answers, session.get("answers")), (coding, session.get("coding_submissions")))
+    )
+
+
 def _lock_sqlite_writes(db):
     if isinstance(db, SQLiteCursorAdapter) and not db.conn.in_transaction:
         db.execute("BEGIN IMMEDIATE")
@@ -1408,7 +1447,8 @@ def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False
                 return session
         _lock_sqlite_writes(db)
     if attempt_id:
-        fields = "session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash" if draft_only else "*"
+        fields = ("session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash, "
+                  "questions, answers, coding_submissions") if draft_only else "*"
         db.execute(f"SELECT {fields} FROM test_sessions WHERE session_id = %s" + lock, (attempt_id,))
     else:
         statuses = ("(status = 'started' OR (status = 'disqualified' AND proctor_token_hash IS NOT NULL))"
@@ -1435,6 +1475,12 @@ def _check_proctor_token(session, token):
 
 
 def _candidate_result(session, result):
+    if str(session.get("test_id") or "").startswith("scheduled-"):
+        # Marks of a scheduled test are for the placement team only.
+        score = result.get("score") or {}
+        return {"status": result.get("status"), "assessment_status": result.get("assessment_status"),
+                "violation_count": result.get("violation_count"), "scheduled_assessment": True, "report": [],
+                "score": {key: score.get(key) for key in ("attempted", "question_count")}}
     # Protected question pools are reused. Keep per-question grading in the staff records.
     return {**result, "report": []} if session.get("proctor_token_hash") else result
 
@@ -1535,6 +1581,10 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
         "graded_coding": _candidate_coding_receipts(session.get("coding_grading") or {}),
         "draft_revision": session.get("draft_revision") or 0,
         "violation_count": len(session.get("suspicious_events") or []),
+        "sections": [
+            {"name": name, "opens_in": (opens - now).total_seconds(), "closes_in": (closes - now).total_seconds()}
+            for name, opens, closes in _section_windows(session)
+        ],
     }
 
 
@@ -1547,8 +1597,9 @@ def published_tests_route(current_user: User = Depends(get_current_user)):
 
 
 def list_published_trainer_tests(current_user: User, db):
+    from placement_assessment_system.open_registration import GUEST_KEY
     from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
-    from placement_assessment_system.scheduled_tests import as_utc, schedule_status
+    from placement_assessment_system.scheduled_tests import as_utc, exam_rules, schedule_status
 
     if current_user.role == "admin":
         raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
@@ -1557,6 +1608,7 @@ def list_published_trainer_tests(current_user: User, db):
     roll = current_user.record_key.strip().upper()
     db.execute("""
         SELECT t.test_id, t.title, t.role_name, t.total_time, t.total_score, s.starts_at, s.ends_at, s.description,
+               s.questions AS saved_questions,
                COALESCE(s.question_count, (SELECT COUNT(DISTINCT q.question_id) FROM trainer_test_questions q
                                          WHERE q.test_id=t.test_id)) AS question_count,
                EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id AND ts.student_roll_number=%s
@@ -1567,8 +1619,11 @@ def list_published_trainer_tests(current_user: User, db):
         ORDER BY t.updated_at DESC
     """, (roll, roll))
     items = [dict(row) for row in db.fetchall()]
+    if GUEST_KEY.fullmatch(roll):
+        items = [item for item in items if item["starts_at"] is not None]
     for item in items:
         item["submitted"] = bool(item["submitted"])
+        item.update(exam_rules(item.pop("saved_questions")))
         if item["starts_at"] is not None:
             item["status"] = schedule_status(item["starts_at"], item["ends_at"], now)
             item["starts_at"] = as_utc(item["starts_at"]).isoformat()
@@ -1583,11 +1638,11 @@ def start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, c
 
 
 def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, current_user: User, db):
-    from placement_assessment_system import scheduled_tests
+    from placement_assessment_system import open_registration, scheduled_tests
     from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
 
     clean_roll = (req.roll_number or req.user_id or "").strip().upper()
-    if not re.fullmatch(r"(?:[A-Z0-9]{8,12}|LU[0-9A-F]{32})", clean_roll):
+    if not re.fullmatch(r"(?:[A-Z0-9]{8,12}|(?:LU|GU)[0-9A-F]{32})", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _assert_candidate_identity(current_user, clean_roll)
     if not req.proctor_token:
@@ -1614,6 +1669,9 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
             assignment = scheduled_tests.assignment_for(db, assessment_test_id, current_user.record_key.strip().upper())
             if not assignment or assignment["roll_number"] != clean_roll:
                 raise HTTPException(404, "This assessment is unavailable for your account.")
+    if schedule is None and open_registration.GUEST_KEY.fullmatch(current_user.record_key):
+        # A link registration opens its own test, not the placement paper or practice tests.
+        raise HTTPException(404, "This assessment is unavailable for your account.")
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{assessment_test_id}:{clean_roll}",))
 
@@ -1650,7 +1708,8 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
             raise HTTPException(409, detail)
         questions = scheduled_tests.candidate_questions(schedule)
         assessment_duration = int(trainer_test["total_time"]) * 60
-        student_name = registered.get("name") or clean_roll
+        person = open_registration.registration_for(db, assessment_test_id, clean_roll)
+        student_name = person["full_name"] if person else registered.get("name") or clean_roll
         branch = assignment["department"]
         year = assignment["academic_year"]
     elif trainer_test:
@@ -1726,7 +1785,7 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
     return _attempt_response(db, {
         "session_id": session_id, "test_id": assessment_test_id, "status": "started", "student_roll_number": clean_roll,
         "student_name": student_name, "branch": branch, "questions": questions, "deadline_at": deadline,
-        "proctor_token_hash": token_hash,
+        "proctor_token_hash": token_hash, "start_time": now,
     }, background_tasks, req.proctor_token)
 
 
@@ -1837,7 +1896,7 @@ def auto_save(req: AutoSaveRequest, current_user: User, db):
         SET answers = %s, coding_submissions = %s, draft_revision = draft_revision + 1
         WHERE session_id = %s AND status = 'started' AND draft_revision = %s;
         """,
-        (req.answers, req.coding_submissions, str(session["session_id"]), revision),
+        (*_keep_closed_sections(session, req.answers, req.coding_submissions), str(session["session_id"]), revision),
     )
     if db.rowcount != 1:
         raise HTTPException(status_code=409, detail="Assessment draft changed. Reopen the attempt before saving again.")
@@ -1859,6 +1918,10 @@ def _coding_question(db, req, current_user):
                      if str(question.get("id")) == req.question_id and question.get("category") == "Coding"), None)
     if question is None:
         raise HTTPException(404, "Coding question not found in this assessment.")
+    windows = _section_windows(session)
+    now = datetime.now(timezone.utc)
+    if windows and not any(name == "Coding" and opens <= now for name, opens, _ in windows):
+        raise HTTPException(409, "The coding section has not opened yet.")
     return session, question
 
 
@@ -1994,6 +2057,7 @@ def submit_test(req: SubmitTestRequest, background_tasks: BackgroundTasks, curre
         return _candidate_result(session, _finalize_assessment(db, session, _draft_submission(session), background_tasks, "auto_submitted"))
     if req.draft_revision is not None and req.draft_revision != (session.get("draft_revision") or 0):
         raise HTTPException(status_code=409, detail="A newer draft was saved. Reopen the attempt before submitting again.")
+    req.answers, req.coding_submissions = _keep_closed_sections(session, req.answers, req.coding_submissions)
     return _candidate_result(session, _finalize_assessment(db, session, req, background_tasks, "completed"))
 
 
@@ -2044,7 +2108,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             grade = coding_grades.get(q_id)
             user_code = grade["code"] if grade else draft_code
             is_attempted, passed, total, is_correct, marks_awarded = _score_coding_submission(
-                sub_coding, grade, q_meta.get("marks", 1),
+                sub_coding, grade, q_meta.get("marks", 1), bool(q_meta.get("all_or_nothing")),
             )
             
             try:
@@ -2099,7 +2163,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
                 if is_correct:
                     marks_awarded = float(q_meta.get("marks", 1))
                 else:
-                    marks_awarded = 0.0
+                    marks_awarded = -float(q_meta.get("penalty", 0))
 
         if is_attempted:
             section_breakdown[sec]["attempted"] += 1
@@ -2639,6 +2703,8 @@ def get_session_analytics(session_id: str, current_user: User, db):
     if not session:
         raise HTTPException(status_code=404, detail="Session analytics not found")
     _assert_session_owner(current_user, session)
+    if current_user.role != "admin" and str(session.get("test_id") or "").startswith("scheduled-"):
+        raise HTTPException(status_code=403, detail="Results of this test are available to the placement team only.")
 
     db.execute(
         """
@@ -2726,15 +2792,29 @@ def get_admin_session_detail(session_id: str, _admin=Depends(require_admin), db=
 
 
 @router.get("/admin/export")
-def export_admin_sessions_csv(_admin=Depends(require_admin), db=Depends(get_db_cursor)):
-    """Export student assessment results to CSV."""
+def export_admin_sessions_csv(test_id: Optional[str] = None, _admin=Depends(require_admin),
+                              db=Depends(get_db_cursor)):
+    """Export student assessment results to CSV, for one test when test_id is given."""
+    if test_id and test_id.startswith("scheduled-"):
+        from placement_assessment_system.scheduled_tests import result_sheet
+
+        monitor = get_assessment_drive_monitor(db, test_id)
+        names = {str(s.get("roll_number") or "").strip().upper(): s.get("name") for s in _get_roster()}
+        output = io.StringIO()
+        csv.writer(output).writerows(result_sheet(monitor, names))
+        # The marker at the start lets Excel read names with non-English letters.
+        return Response(content="\ufeff" + output.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=test_results.csv"})
+    where = "WHERE test_id = %s" if test_id else ""
     db.execute(
-        """
+        f"""
         SELECT student_roll_number, student_name, branch, year, status,
                total_marks, percentage, attempted, correct, wrong, suspicion_score, start_time
         FROM test_sessions
+        {where}
         ORDER BY start_time DESC;
-        """
+        """,
+        (test_id,) if test_id else (),
     )
     rows = db.fetchall()
 

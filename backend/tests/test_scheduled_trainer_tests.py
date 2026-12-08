@@ -179,7 +179,7 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     assert api.expire_scheduled_attempts() == 0
     result = student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt_id, "answers": {}}).json()
     assert result["assessment_status"] == "auto_submitted"
-    assert result["score"]["total"] == 5 and result["score"]["max_marks"] == 5
+    assert set(result["score"]) == {"attempted", "question_count"}
     assert result["report"] == []
     assert student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt_id}).json() == result
     assert start(student, test_id).json()["result"] == result
@@ -189,7 +189,8 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT COUNT(*) FROM test_sessions").fetchone()[0] == 1
         assert db.execute("SELECT COUNT(*) FROM fixly_test_submissions").fetchone()[0] == 0
-        assert json.loads(db.execute("SELECT result_data FROM trainer_test_results").fetchone()[0]) == result
+        saved_result = json.loads(db.execute("SELECT result_data FROM trainer_test_results").fetchone()[0])
+        assert saved_result["score"]["total"] == 5 and saved_result["score"]["max_marks"] == 5
         db.execute("UPDATE trainer_test_schedules SET ends_at=? WHERE test_id=?",
                    ((datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(), test_id))
     eligible_without_attempt = client("SCHED0005")
@@ -316,7 +317,7 @@ def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, 
     submission = {**identity, "answers": candidate_answers}
     submit = student.post(f"{ASSESSMENT}/submit", json=submission)
     assert submit.status_code == 200, submit.text
-    assert submit.json()["score"]["total"] == 7.5
+    assert "total" not in submit.json()["score"]
     assert submit.json()["report"] == []
     assert student.post(f"{ASSESSMENT}/submit", json=submission).json() == submit.json()
     monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()

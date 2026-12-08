@@ -1,4 +1,6 @@
 import { authorizedFetch, clearAuthSession, getAuthHeaders, getAuthToken, hasAuthSession, logoutAuthSession } from '@/utils/apiAuth';
+import { linkCandidate } from '@/utils/linkCandidate';
+import { examRuleLines } from '@/utils/examRules';
 import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, Sparkles, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
@@ -70,6 +72,7 @@ interface ActiveAttempt {
   graded_coding?: GradedCoding;
   draft_revision: number;
   violation_count: number;
+  sections?: { name: string; opens_in: number; closes_in: number }[];
 }
 
 function readAttemptStorage(key: string): string | null {
@@ -95,6 +98,8 @@ interface Question {
   options?: string[];
   marks: number;
   negative_marks?: number;
+  penalty?: number;
+  all_or_nothing?: boolean;
   tags?: any;
   company_tags?: string[];
   companyTags?: string[];
@@ -302,6 +307,7 @@ const getDefaultCodeTemplate = (q: Question, lang: string): string => {
 export default function PlacementAssessment() {
   const trainerTestId = new URLSearchParams(window.location.search).get('trainerTestId');
   const isUploadedAssessment = Boolean(trainerTestId?.startsWith('scheduled-'));
+  const [guest] = useState(() => linkCandidate(trainerTestId));
   const [publishedTest, setPublishedTest] = useState<PublishedAssessment | null>(null);
   const [publishedClockOffset, setPublishedClockOffset] = useState(0);
   const publishedNow = useAssessmentClock(Boolean(publishedTest?.starts_at), publishedClockOffset);
@@ -335,6 +341,12 @@ export default function PlacementAssessment() {
   const [timeLeft, setTimeLeft] = useState(0);
   const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
   const timeExpired = deadlineMs !== null && timeLeft === 0;
+  // Tests with a timer on each section: only the section whose time is running can be opened.
+  const [sectionClock, setSectionClock] = useState<{ name: string; closesAt: number }[]>([]);
+  const [sectionIndex, setSectionIndex] = useState(0);
+  const [sectionLeft, setSectionLeft] = useState(0);
+  const openSection = sectionClock[sectionIndex]?.name;
+  const beforeLastSection = sectionIndex < sectionClock.length - 1;
   const [draftMessage, setDraftMessage] = useState('Changes will be saved during the exam.');
   const [assessmentStatus, setAssessmentStatus] = useState<AssessmentResult['assessment_status'] | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -426,7 +438,7 @@ export default function PlacementAssessment() {
 
     // Derived state: Extract unique categories dynamically from loaded questions
   const availableCategories = Array.from(new Set(questions.map(q => q.category))).filter(Boolean);
-  const activeCat = availableCategories.includes(activeSection as any) ? activeSection : (availableCategories[0] || 'DevOps');
+  const activeCat = openSection || (availableCategories.includes(activeSection as any) ? activeSection : (availableCategories[0] || 'DevOps'));
   const activeQs = questions.filter(q => q.category === activeCat);
   const currentQuestion = activeQs[currentIdx] || activeQs[0] || questions[0];
   const codingReceipt = currentQuestion ? gradedCoding[currentQuestion.id] : undefined;
@@ -922,6 +934,30 @@ export default function PlacementAssessment() {
     }
   };
 
+  // A plain link cannot carry the sign-in token, so fetch the file and save it.
+  const downloadResults = async (testId?: string) => {
+    const query = testId?.startsWith('scheduled-') ? `?test_id=${encodeURIComponent(testId)}` : '';
+    try {
+      const res = await authorizedFetch(`/api/assessment/admin/export${query}`, { headers: getAuthHeaders() });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(typeof data.detail === 'string' ? data.detail : 'Could not download the results.');
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = query ? 'test_results.csv' : 'placement_assessment_results.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('Results download failed:', e);
+      alert('Could not download the results. Check your connection and try again.');
+    }
+  };
+
   const handleResetCandidate = async (roll: string, sessionId: string) => {
     if (!confirm(`Clear the live monitoring entry for ${roll}? Saved answers and results will be kept.`)) {
       return;
@@ -1236,7 +1272,7 @@ export default function PlacementAssessment() {
 
   const validateRollNumber = (input: string): boolean => {
     const cleaned = input.trim().toUpperCase();
-    const pattern = /^(?:[A-Z0-9]{8,12}|LU[0-9A-F]{32})$/;
+    const pattern = /^(?:[A-Z0-9]{8,12}|(?:LU|GU)[0-9A-F]{32})$/;
     return pattern.test(cleaned);
   };
 
@@ -1430,7 +1466,7 @@ export default function PlacementAssessment() {
   function handleNext() {
     if (currentIdx < activeQs.length - 1) {
       setCurrentIdx(currentIdx + 1);
-    } else {
+    } else if (!openSection) {
       // Transition to next category in availableCategories
       const currentCatIdx = availableCategories.indexOf(activeCat);
       if (currentCatIdx !== -1 && currentCatIdx < availableCategories.length - 1) {
@@ -1444,7 +1480,7 @@ export default function PlacementAssessment() {
   function handlePrev() {
     if (currentIdx > 0) {
       setCurrentIdx(currentIdx - 1);
-    } else {
+    } else if (!openSection) {
       // Transition to previous category in availableCategories
       const currentCatIdx = availableCategories.indexOf(activeCat);
       if (currentCatIdx > 0) {
@@ -1481,6 +1517,11 @@ export default function PlacementAssessment() {
     if (!Number.isFinite(durationMs)) throw new Error('The assessment returned an invalid deadline.');
     setDeadlineMs(performance.now() + durationMs);
     setTimeLeft(Math.max(0, Math.ceil(durationMs / 1000)));
+    const clock = (snapshot.sections || []).map(item => ({ name: item.name, closesAt: performance.now() + item.closes_in * 1000 }));
+    const open = clock.findIndex(item => item.closesAt > performance.now());
+    setSectionClock(clock);
+    setSectionIndex(open < 0 ? Math.max(0, clock.length - 1) : open);
+    setSectionLeft(clock.length ? Math.max(0, Math.ceil((clock[open < 0 ? clock.length - 1 : open].closesAt - performance.now()) / 1000)) : 0);
   }
 
   function applyAttempt(snapshot: ActiveAttempt, allowLocalDraft: boolean) {
@@ -1746,6 +1787,12 @@ export default function PlacementAssessment() {
     const update = () => {
       const remaining = Math.max(0, Math.ceil((deadlineMs - performance.now()) / 1000));
       setTimeLeft(remaining);
+      if (sectionClock.length) {
+        const found = sectionClock.findIndex(item => item.closesAt > performance.now());
+        const index = found < 0 ? sectionClock.length - 1 : found;
+        setSectionIndex(index);
+        setSectionLeft(Math.min(remaining, Math.max(0, Math.ceil((sectionClock[index].closesAt - performance.now()) / 1000))));
+      }
       if (remaining === 0 && autoSubmitAttemptRef.current !== attemptId) {
         autoSubmitAttemptRef.current = attemptId;
         if (navigator.onLine) void submitAssessmentRef.current(true);
@@ -1755,7 +1802,15 @@ export default function PlacementAssessment() {
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, [step, attemptId, deadlineMs]);
+  }, [step, attemptId, deadlineMs, sectionClock]);
+
+  useEffect(() => {
+    if (step !== 'test' || !attemptId || !openSection) return;
+    // Save the section that just ended before the server stops accepting it.
+    setCurrentIdx(0);
+    setShowSubmitModal(false);
+    void saveDraftRef.current(attemptId, rollNumber);
+  }, [openSection]);
 
   useEffect(() => {
     if (step !== 'test' || !attemptId) return;
@@ -1955,6 +2010,7 @@ export default function PlacementAssessment() {
 
     let isMounted = true;
     let consecutiveMissingCount = 0;
+    let consecutiveExtraCount = 0;
     let detecting = false;
 
     const detectWebcamFrame = async () => {
@@ -1985,8 +2041,17 @@ export default function PlacementAssessment() {
                 consecutiveMissingCount = 0;
                 recordViolation("face_missing", "Candidate left webcam frame");
               }
+            } else if (predictions.length > 1) {
+              consecutiveMissingCount = 0;
+              consecutiveExtraCount++;
+              if (isMounted) setProctorWarning("⚠️ More than one face in view. Only you may be in the camera.");
+              if (consecutiveExtraCount >= 4) {
+                consecutiveExtraCount = 0;
+                recordViolation("multiple_faces", "More than one person was in the webcam frame");
+              }
             } else {
               consecutiveMissingCount = 0;
+              consecutiveExtraCount = 0;
               if (isMounted) setProctorWarning(null);
             }
           }
@@ -2463,7 +2528,7 @@ export default function PlacementAssessment() {
                       if (catalogSubTab === 'students') {
                         exportStudentsCsv();
                       } else {
-                        window.open('/api/assessment/admin/export', '_blank');
+                        downloadResults(catalogSubTab === 'live_monitor' ? activeMonitorTestId : undefined);
                       }
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-xs font-bold text-slate-700 transition-all shadow-2xs cursor-pointer"
@@ -2702,9 +2767,9 @@ export default function PlacementAssessment() {
                                 <span>📡 Monitor Live</span>
                               </button>
                               <button
-                                onClick={() => window.open('/api/assessment/admin/export', '_blank')}
+                                onClick={() => downloadResults(t.id)}
                                 className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition-all"
-                                title="Download Roster"
+                                title="Download results"
                               >
                                 📥 CSV
                               </button>
@@ -2855,7 +2920,12 @@ export default function PlacementAssessment() {
                                   </td>
                                   <td className="p-3 font-sans">
                                     {['COMPLETED', 'AUTO_SUBMITTED', 'DISQUALIFIED'].includes(c.status) ? (
-                                      <span className="font-bold text-slate-900">{c.total_marks} / {c.max_marks} ({c.percentage}%)</span>
+                                      <>
+                                        <span className="font-bold text-slate-900">{c.total_marks} / {c.max_marks} ({c.percentage}%)</span>
+                                        {c.mcq_marks !== undefined && (
+                                          <span className="block text-[11px] text-slate-500">MCQ {c.mcq_marks} · Coding {c.coding_marks}</span>
+                                        )}
+                                      </>
                                     ) : c.status === 'IN_PROGRESS' ? (
                                       <span className="text-blue-600 font-medium">Question {c.current_question || 1}</span>
                                     ) : (
@@ -4076,6 +4146,22 @@ export default function PlacementAssessment() {
             
             {/* Offerings list */}
             <div className="space-y-3">
+              {isUploadedAssessment ? <>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">1. YOUR TEST</h2>
+              <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
+                <span className="font-bold text-xs text-blue-600 block">Questions and time</span>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{publishedTest ? `${publishedTest.question_count} questions in ${publishedTest.total_time} minutes.` : 'Loading test details…'}</p>
+                {examRuleLines(publishedTest).map(line => <p key={line} className="text-xs text-slate-600 mt-1 leading-relaxed">{line}</p>)}
+              </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
+                <span className="font-bold text-xs text-blue-600 block">Submitting</span>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Submit before the time ends. Saved answers are submitted automatically when it does.</p>
+              </div>
+              <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
+                <span className="font-bold text-xs text-blue-600 block">Results</span>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Results go to the placement team and are not shown to candidates.</p>
+              </div>
+              </> : <>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">1. PLACEMENT OFFERINGS</h2>
               
               <div className="bg-white border border-slate-200 p-4 rounded-2xl hover:border-blue-400 transition-all shadow-xs">
@@ -4092,6 +4178,7 @@ export default function PlacementAssessment() {
                 <span className="font-bold text-xs text-blue-600 block">Verified PDF Scorecards</span>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">Download official assessment scorecards with integrity records and question explanations.</p>
               </div>
+              </>}
             </div>
 
             {/* Test mechanics list */}
@@ -4110,7 +4197,9 @@ export default function PlacementAssessment() {
 
               <div className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl hover:border-blue-300 transition-all shadow-sm">
                 <span className="font-bold text-xs text-blue-600 block">Auto-Save & Resume Support</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">If disconnected, you can log back in within the exam window to resume your test from the exact same state.</p>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{isUploadedAssessment
+                  ? 'Keep this tab open until you submit. If you close it you cannot get back in, and reloading the page counts as a violation.'
+                  : 'If disconnected, you can log back in within the exam window to resume your test from the exact same state.'}</p>
               </div>
             </div>
 
@@ -4125,6 +4214,13 @@ export default function PlacementAssessment() {
                 studentRedirectTo={`/assessment${window.location.search}`}
               />
             )}
+            {guest ? (
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">3. YOUR DETAILS</h3>
+                <p className="text-sm font-semibold text-slate-900">{guest.name} · {guest.display_roll}{guest.branch ? ` · ${guest.branch}` : ''}{guest.section ? ` · Section ${guest.section}` : ''}</p>
+                <a className="text-xs font-semibold text-blue-700 underline" href={`/join/${encodeURIComponent(guest.guest_test_id)}`}>Wrong details, or signed out? Register again</a>
+              </div>
+            ) : <>
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. CANDIDATE IDENTIFICATION</h3>
               <span className="text-[11px] font-bold text-blue-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
@@ -4206,6 +4302,7 @@ export default function PlacementAssessment() {
                 )}
               </div>
             </div>
+            </>}
 
             {trainerTestId && (
               <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-slate-900">
@@ -4299,7 +4396,7 @@ export default function PlacementAssessment() {
             </div>
 
             {/* Branch / Department selector */}
-            <div className="pt-2">
+            {!guest && <div className="pt-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
                 🏫 Department / Branch
               </label>
@@ -4317,7 +4414,7 @@ export default function PlacementAssessment() {
                 <option value="EEE">Electrical & Electronics (EEE)</option>
                 <option value="MECH">Mechanical Engineering</option>
               </select>
-            </div>
+            </div>}
           </div>
 
           {errorMsg && (
@@ -4374,8 +4471,12 @@ export default function PlacementAssessment() {
               </li>
               <li className="flex items-start gap-3.5">
                 <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
-                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked.</span>
+                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked. Your face must stay in view, alone.</span>
               </li>
+              {examRuleLines(publishedTest).map(line => <li key={line} className="flex items-start gap-3.5">
+                <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
+                <span>{line}</span>
+              </li>)}
             </ul>
           </div>
 
@@ -4513,11 +4614,12 @@ export default function PlacementAssessment() {
                 return (
                   <button
                     key={cat}
+                    disabled={Boolean(openSection) && cat !== openSection}
                     onClick={() => {
                       setActiveSection(cat as any);
                       setCurrentIdx(0);
                     }}
-                    className={`pb-3 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${
+                    className={`disabled:opacity-40 disabled:cursor-not-allowed pb-3 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${
                       isSelected
                         ? 'border-blue-600 text-blue-600 font-bold'
                         : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -4558,7 +4660,9 @@ export default function PlacementAssessment() {
                 </div>
               </div>
               <span className="text-slate-500 font-mono text-xs">
-                Question {currentIdx + 1} of {activeQs.length} ({currentQuestion.marks} Marks • <strong className="text-emerald-600 font-semibold">No Negative Marking</strong>)
+                Question {currentIdx + 1} of {activeQs.length} ({currentQuestion.marks} Marks • {currentQuestion.penalty
+                  ? <strong className="text-rose-600 font-semibold">−{currentQuestion.penalty} if wrong</strong>
+                  : <strong className="text-emerald-600 font-semibold">{currentQuestion.all_or_nothing ? 'All test cases must pass' : 'No Negative Marking'}</strong>})
               </span>
             </div>
             
@@ -4833,7 +4937,7 @@ export default function PlacementAssessment() {
             <div className="flex justify-between items-center pt-4 border-t border-slate-200 mt-auto">
               <Button
                 variant="outline"
-                disabled={currentIdx === 0 && activeCat === availableCategories[0]}
+                disabled={currentIdx === 0 && (Boolean(openSection) || activeCat === availableCategories[0])}
                 onClick={handlePrev}
                 className="border-slate-300 text-slate-700 hover:bg-slate-100 rounded-xl"
               >
@@ -4862,7 +4966,7 @@ export default function PlacementAssessment() {
               </div>
 
               <Button
-                disabled={currentIdx === activeQs.length - 1 && activeCat === availableCategories[availableCategories.length - 1]}
+                disabled={currentIdx === activeQs.length - 1 && (Boolean(openSection) || activeCat === availableCategories[availableCategories.length - 1])}
                 onClick={handleNext}
                 className="bg-black hover:bg-slate-800 text-white font-bold rounded-xl border border-black shadow-sm"
               >
@@ -4876,8 +4980,9 @@ export default function PlacementAssessment() {
             
             {/* Live Timer details */}
             <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg shadow-blue-900/5">
-              <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono font-bold">Time Remaining</span>
-              <p className="text-3xl font-mono font-black text-blue-600 mt-1">{formatTime(timeLeft)}</p>
+              <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono font-bold">{openSection ? `${openSection} · time left` : 'Time Remaining'}</span>
+              <p className="text-3xl font-mono font-black text-blue-600 mt-1">{formatTime(openSection ? sectionLeft : timeLeft)}</p>
+              {openSection && <p className="text-xs text-slate-500">Section {sectionIndex + 1} of {sectionClock.length} · whole test {formatTime(timeLeft)}</p>}
               <p role="status" className="text-xs text-slate-600 mt-1">{draftMessage}</p>
             </div>
 
@@ -4885,7 +4990,7 @@ export default function PlacementAssessment() {
             <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg shadow-blue-900/5">
               <div className="absolute top-4 left-4 bg-emerald-500 w-2.5 h-2.5 rounded-full animate-ping" />
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-36 bg-slate-900 rounded-2xl object-cover scale-x-[-1] border border-slate-200" />
-              <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">AI Proctor Monitoring Active</p>
+              <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">{model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
             </div>
 
             {/* Question Palette grid */}
@@ -4908,11 +5013,12 @@ export default function PlacementAssessment() {
                         <button
                           key={cat}
                           type="button"
+                          disabled={Boolean(openSection) && cat !== openSection}
                           onClick={() => {
                             setActiveSection(cat as any);
                             setCurrentIdx(0);
                           }}
-                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-xs transition-all font-semibold ${
+                          className={`disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-xs transition-all font-semibold ${
                             isSelected
                               ? 'bg-black text-white border-black shadow-sm'
                               : isScenario
@@ -4976,11 +5082,11 @@ export default function PlacementAssessment() {
 
               <Button
                 onClick={() => setShowSubmitModal(true)}
-                disabled={isSubmitting || submittingCode}
+                disabled={isSubmitting || submittingCode || beforeLastSection}
                 className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl mt-4 border border-black shadow-sm transition-all"
               >
                 <Send className="w-4 h-4 mr-2" />
-                {isSubmitting ? 'Submitting Assessment...' : 'Submit Assessment'}
+                {isSubmitting ? 'Submitting Assessment...' : beforeLastSection ? 'Submit in the last section' : 'Submit Assessment'}
               </Button>
             </div>
           </div>
@@ -5090,9 +5196,6 @@ export default function PlacementAssessment() {
                   ? 'Your responses have been recorded for your instructor.'
                   : 'Thank you for completing the Fixly Technical Assessment. Your responses and security telemetry have been recorded securely.'}
               </p>
-              {isUploadedAssessment && resultsData && <p className="font-semibold text-slate-900">
-                Score {resultsData.total} / {resultsData.max_marks}
-              </p>}
             </div>
           )}
 
@@ -5104,7 +5207,7 @@ export default function PlacementAssessment() {
             </div>
             <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
               <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-1">Roll Number</span>
-              <span className="text-sm font-extrabold text-blue-600 block">{rollNumber || '-'}</span>
+              <span className="text-sm font-extrabold text-blue-600 block break-all">{guest?.display_roll || rollNumber || '-'}</span>
             </div>
             <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
               <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-1">Assigned Track</span>

@@ -24,13 +24,17 @@ class WorkbookQuestion(BaseModel):
     question: str = Field(max_length=4000)
     options: list[str] = Field(min_length=4, max_length=4)
     correct_option: str = Field(max_length=50)
+    section: str = Field(default="", max_length=40)
+
+
+RESERVED_SECTIONS = {"coding", "real-world scenarios"}
 
 
 def template_bytes() -> bytes:
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "Questions"
-    sheet.append(HEADERS)
+    sheet.append((*HEADERS, "Section"))
     sheet.append(("Which data structure follows FIFO?", "Stack", "Queue", "Tree", "Graph", "B"))
     sheet.append(("What is the time complexity of binary search?", "O(n)", "O(n²)", "O(log n)", "O(1)", "C"))
     sheet.freeze_panes = "A2"
@@ -44,6 +48,7 @@ def template_bytes() -> bytes:
 def question_errors(rows: list[WorkbookQuestion]) -> list[list[str]]:
     prompts = [" ".join(row.question.casefold().split()) for row in rows]
     duplicates = Counter(prompts)
+    sectioned = any(row.section.strip() for row in rows)
     result = []
     for row, prompt in zip(rows, prompts):
         errors = []
@@ -60,6 +65,10 @@ def question_errors(rows: list[WorkbookQuestion]) -> list[list[str]]:
             errors.append("Each option must be 1,000 characters or fewer.")
         if row.correct_option.strip().upper() not in tuple(LETTERS):
             errors.append("Correct Option must be A, B, C or D.")
+        if sectioned and not row.section.strip():
+            errors.append("Give every question a Section, or leave the whole column empty.")
+        elif row.section.strip().casefold() in RESERVED_SECTIONS:
+            errors.append("This Section name is reserved. Coding questions are added automatically.")
         result.append(errors)
     return result
 
@@ -111,6 +120,7 @@ def parse_workbook(data: bytes, filename: str) -> list[dict]:
         if missing:
             raise HTTPException(422, f"Excel row 1 must contain each column once: {', '.join(missing)}.")
         indexes = [columns.index(name.casefold()) for name in HEADERS]
+        section_index = columns.index("section") if columns.count("section") == 1 else None
         rows = []
         workbook_errors = []
         for number, row in enumerate(cells, start=2):
@@ -120,12 +130,18 @@ def parse_workbook(data: bytes, filename: str) -> list[dict]:
             text = [("" if value is None or flagged else str(value)).strip() for value, flagged in values]
             if not any(text) and not any(flagged for _, flagged in values):
                 continue
+            section_value, section_flagged = (row[section_index] if section_index is not None and section_index < len(row)
+                                              else (None, False))
+            section = "" if section_value is None or section_flagged else " ".join(str(section_value).split())
             if len(rows) == MAX_QUESTIONS:
                 raise HTTPException(422, f"Upload at most {MAX_QUESTIONS} questions per test.")
             errors = ["Replace formulas and Excel errors with plain values."] if any(flag for _, flag in values) else []
             if len(text[0]) > 4000 or len(text[5]) > 50:
                 errors.append("Shorten the question or correct option before continuing.")
-            rows.append(WorkbookQuestion(row_number=number, question=text[0][:4000], options=text[1:5], correct_option=text[5][:50]))
+            if section_flagged or len(section) > 40:
+                errors.append("Use a plain Section name of 40 characters or fewer.")
+            rows.append(WorkbookQuestion(row_number=number, question=text[0][:4000], options=text[1:5],
+                                         correct_option=text[5][:50], section=section[:40]))
             workbook_errors.append(errors)
         if not rows:
             raise HTTPException(422, "The worksheet has no question rows.")

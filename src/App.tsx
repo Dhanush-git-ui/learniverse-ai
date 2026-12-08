@@ -32,6 +32,7 @@ const TopicsPage = lazyWithRetry(() => import("./pages/TopicsPage"));
 const AboutPage = lazyWithRetry(() => import("./pages/AboutPage"));
 const HowItWorksPage = lazyWithRetry(() => import("./pages/HowItWorksPage"));
 const PlacementAssessment = lazyWithRetry(() => import("./pages/PlacementAssessment"));
+const JoinTest = lazyWithRetry(() => import("./pages/JoinTest"));
 const TopicDetailPage = lazyWithRetry(() => import("./pages/TopicDetailPage"));
 const Top100Codes = lazyWithRetry(() => import("./pages/Top100Codes"));
 const StudentDashboard = lazyWithRetry(() => import("./pages/StudentDashboard"));
@@ -76,6 +77,12 @@ const App = () => (
             </Suspense>
           } />
           
+          <Route path="/join/:testId" element={
+            <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+              <JoinTest />
+            </Suspense>
+          } />
+
           <Route path="/admin" element={
             <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">Loading Admin Suite...</div>}>
               <AdminAssessmentHub />
