@@ -1653,7 +1653,10 @@ def execute_code_locally(language: str, code: str, stdin: str = "") -> dict:
             try:
                 import resource
                 resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
-                resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
+                # CPU limit is only a backstop: it must stay above the wall-clock limit so the
+                # wall-clock timeout always wins and reports the deterministic exit code 124.
+                cpu_backstop = int(WALL_TIME_LIMIT_SECONDS) + 3
+                resource.setrlimit(resource.RLIMIT_CPU, (cpu_backstop, cpu_backstop))
                 resource.setrlimit(resource.RLIMIT_NPROC, (20, 20))
                 resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE_SIZE_KB * 1024, MAX_FILE_SIZE_KB * 1024))
             except Exception as limit_err:
