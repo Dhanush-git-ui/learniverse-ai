@@ -392,11 +392,13 @@ def _ping_conn(conn) -> bool:
 
 def _get_pool():
     global _db_pool
-    if not DB_URL:
+    # Read the address when needed, not only once at import, so a changed setting is honoured.
+    db_url = os.environ.get("DATABASE_URL") or DB_URL
+    if not db_url:
         return None
     try:
         from db_pool import get_pool
-        _db_pool = get_pool(DB_URL)
+        _db_pool = get_pool(db_url)
     except Exception as exc:
         print(f"[DB POOL] PostgreSQL pool unavailable ({type(exc).__name__}).")
         _db_pool = None

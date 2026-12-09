@@ -5,6 +5,16 @@ from dotenv import load_dotenv
 
 logger = logging.getLogger("learniverse.config")
 
+def parse_origin_list(value: str) -> list[str]:
+    """Split a comma-separated list of website addresses into clean https/http origins."""
+    origins: list[str] = []
+    for item in (value or "").split(","):
+        origin = item.strip().rstrip("/")
+        if origin and origin != "*" and origin.startswith(("http://", "https://")) and origin not in origins:
+            origins.append(origin)
+    return origins
+
+
 class Settings:
     def __init__(self):
         # Load environment variables
@@ -88,7 +98,11 @@ class Settings:
         self.REDIS_URL = os.environ.get("REDIS_URL", "")
 
         # CORS
-        frontend_url = os.environ.get("FRONTEND_URL", "https://learniverse-ai.vercel.app")
+        # FRONTEND_URL may list several website addresses separated by commas, so the
+        # vercel.app address and a custom domain can both stay valid at the same time.
+        frontend_urls = parse_origin_list(os.environ.get("FRONTEND_URL", "https://learniverse-ai.vercel.app"))
+        if not frontend_urls:
+            frontend_urls = ["https://learniverse-ai.vercel.app"]
         self.ALLOWED_ORIGINS = [
             "http://localhost:8080",
             "http://127.0.0.1:8080",
@@ -100,7 +114,7 @@ class Settings:
             "http://127.0.0.1:5173",
             "https://cdc-hitam.onrender.com",
             "https://cdc-tracks-backend.onrender.com",
-            frontend_url,
+            *frontend_urls,
         ]
 
 # Global singleton settings

@@ -22,6 +22,13 @@ VALID_ROLES = {"student", "admin"}
 STUDENT_IDENTITY_VERSION = 2
 
 
+def _sessionless_tokens_allowed() -> bool:
+    """Only the automated tests may use tokens that have no server session."""
+    flag = os.environ.get("ALLOW_SESSIONLESS_TEST_TOKENS", "").strip().lower() in {"1", "true", "yes"}
+    env = (os.environ.get("ENV") or getattr(settings, "ENV", "") or "").strip().lower()
+    return flag and env == "development"
+
+
 def _decode_access_token(token: str) -> dict:
     active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
     if not active_key:
@@ -50,15 +57,16 @@ def _decode_access_token(token: str) -> dict:
             raise JWTError("Invalid student principal") from error
         if str(principal) != payload["sub"] or key == payload["sub"]:
             raise JWTError("Invalid student principal")
-    if payload.get("typ") == "access":
-        sid = payload.get("sid")
-        if not isinstance(sid, str) or not sid.strip() or not is_session_active(sid, payload.get("jti")):
-            raise JWTError("Session is invalid or revoked")
-    elif payload.get("sid"):
-        if not is_session_active(payload.get("sid"), payload.get("jti")):
-            raise JWTError("Session has been revoked")
-    elif is_jti_revoked(payload.get("jti")):
-        raise JWTError("Token has been revoked")
+    if _sessionless_tokens_allowed() and not payload.get("sid"):
+        # Automated tests only: tokens minted without a login session.
+        if is_jti_revoked(payload.get("jti")):
+            raise JWTError("Token has been revoked")
+        return payload
+    # Every token must belong to a live server session. Without this, anyone who
+    # held the signing key could make a token that logout can never cancel.
+    sid = payload.get("sid")
+    if not isinstance(sid, str) or not sid.strip() or not is_session_active(sid, payload.get("jti")):
+        raise JWTError("Session is invalid or revoked")
     return payload
 
 class User(BaseModel):

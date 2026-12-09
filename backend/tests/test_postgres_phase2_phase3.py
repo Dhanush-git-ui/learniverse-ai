@@ -65,15 +65,22 @@ def test_native_postgres_migrations_rollback_reapply_and_constraints(monkeypatch
                 WHERE indexname IN (
                     'idx_verified_attempts_attempt_owner',
                     'idx_auth_sessions_active',
-                    'idx_submission_outbox_pending',
-                    'idx_submission_outbox_unique_event'
+                    'idx_submission_outbox_pending'
                 )
                 """
             )
             found = {row[0] for row in cur.fetchall()}
             assert "idx_verified_attempts_attempt_owner" in found
             assert "idx_submission_outbox_pending" in found
-            assert "idx_submission_outbox_unique_event" in found
+            # The one-event-per-session rule is a UNIQUE constraint, not a named index.
+            cur.execute(
+                """
+                SELECT 1 FROM pg_constraint
+                WHERE conrelid = 'submission_outbox'::regclass AND contype = 'u'
+                  AND pg_get_constraintdef(oid) LIKE 'UNIQUE (event_type, session_id)%'
+                """
+            )
+            assert cur.fetchone() is not None
 
         # Verify clean rollback + reapplication of 016 using synthetic row
         with conn.cursor() as cur:
@@ -207,7 +214,7 @@ def test_native_postgres_concurrency_sessions_receipts_and_outbox(monkeypatch):
                             "topic": "Math",
                             "difficulty": "easy",
                             "question": "1+1?",
-                            "options": {"A": "2", "B": "3"},
+                            "options": ["2", "3"],
                             "correct_option": "A",
                             "marks": 1,
                             "negative_marks": 0,
