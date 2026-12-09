@@ -213,9 +213,11 @@ def test_non_institutional_unpinned_roster_and_unavailable_roster_and_unauthoriz
     assert google_login(api, monkeypatch, "wrong-hd-sub", "24e51a0505@hitam.org", hd="other.org").status_code == 401
 
     monkeypatch.setenv("STUDENT_ROSTER_PATH", str(tmp_path / "missing_roster.json"))
-    assert google_login(api, monkeypatch, "hitam-missing", "fresh@hitam.org", hd="hitam.org").status_code == 503
+    # Verified @hitam.org accounts need no roster entry, so a missing roster does not block them.
+    assert google_login(api, monkeypatch, "hitam-missing", "fresh@hitam.org", hd="hitam.org").status_code == 200
+    assert google_login(api, monkeypatch, "gmail-missing", "outsider@gmail.com").status_code == 503
 
     corrupt = tmp_path / "corrupt.json"
     corrupt.write_text("{not-json", encoding="utf-8")
     monkeypatch.setenv("STUDENT_ROSTER_PATH", str(corrupt))
-    assert google_login(api, monkeypatch, "hitam-corrupt", "fresh@hitam.org", hd="hitam.org").status_code == 503
+    assert google_login(api, monkeypatch, "hitam-corrupt", "fresh2@hitam.org", hd="hitam.org").status_code == 200

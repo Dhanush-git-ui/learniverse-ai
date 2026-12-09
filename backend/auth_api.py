@@ -359,7 +359,15 @@ def google_login_endpoint(request: Request, response: Response, payload: GoogleL
             raise HTTPException(401, "Invalid Google account identity.")
         subject = subject.strip()
         is_institutional = email_domain == "hitam.org"
-        student_record = _verified_student_for_email(email)
+        try:
+            student_record = _verified_student_for_email(email)
+        except HTTPException as roster_error:
+            # Every verified @hitam.org account may sign in without a roster entry, so a missing
+            # or unreadable roster file must not lock them out. Other domains still need the roster.
+            if roster_error.status_code != 503 or not is_institutional:
+                raise
+            logger.error("Student roster unavailable; continuing for a verified @hitam.org account")
+            student_record = None
         roster_roll = None
         if student_record:
             roster_roll = str(student_record.get("roll_number") or "").strip().upper()
