@@ -13,6 +13,10 @@ import pytest
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
 from modules.assessment import api, coding_grader
+from modules.assessment import candidates as assessment_candidates
+from modules.assessment import db as assessment_db
+from modules.assessment import questions as assessment_questions
+from modules.assessment import results as assessment_results
 
 
 ROLL = "RECOVERY001"
@@ -42,15 +46,15 @@ CODING_QUESTION = {
 @pytest.fixture
 def assessment(tmp_path, monkeypatch):
     path = tmp_path / "assessment.db"
-    monkeypatch.setattr(api, "SQLITE_DB_PATH", str(path))
-    monkeypatch.setattr(api, "_sqlite_schema_initialized", False)
-    monkeypatch.setattr(api, "DB_URL", None)
-    monkeypatch.setattr(api, "_get_roster", lambda: [])
-    monkeypatch.setattr(api, "_get_all_questions_cached", lambda _: [QUESTION, CODING_QUESTION])
+    monkeypatch.setattr(assessment_db, "SQLITE_DB_PATH", str(path))
+    monkeypatch.setattr(assessment_db, "_sqlite_schema_initialized", False)
+    monkeypatch.setattr(assessment_db, "DB_URL", None)
+    monkeypatch.setattr(assessment_candidates, "_get_roster", lambda: [])
+    monkeypatch.setattr(assessment_questions, "_get_all_questions_cached", lambda _: [QUESTION, CODING_QUESTION])
     monkeypatch.setattr(coding_grader, "sample_assessment_coding_questions", lambda: [{**CODING_QUESTION, "test_cases": [
         {"stdin": "hidden one", "expected": "11"}, {"stdin": "hidden two", "expected": "22"},
     ], "examples": [{"input": "public sample", "output": "99"}]}])
-    monkeypatch.setattr(api, "_save_submission_file_backup", lambda _: None)
+    monkeypatch.setattr(assessment_results, "_save_submission_file_backup", lambda _: None)
     monkeypatch.setattr("modules.college_sync.cdc.save_to_bulk_test_table", lambda *args, **kwargs: True)
     monkeypatch.setattr("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync", lambda _: None)
     headers = {"Authorization": f"Bearer {create_access_token(ROLL)}"}

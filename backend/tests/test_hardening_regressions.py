@@ -14,6 +14,7 @@ from modules.assessment.api import _score_scenario_submission
 from rag import rag_pipeline
 from fastapi import HTTPException
 from starlette.requests import Request
+from modules.assessment import results as assessment_results
 
 
 class AuthenticationHardeningTests(unittest.TestCase):
@@ -42,7 +43,7 @@ class AuthenticationHardeningTests(unittest.TestCase):
         database = MagicMock()
         database.execute.side_effect = RuntimeError("isolated persistence failure")
         admin = MagicMock(id="ADMIN-1")
-        with patch("modules.assessment.api._save_submission_file_backup") as backup, \
+        with patch("modules.assessment.results._save_submission_file_backup") as backup, \
                 patch.dict(os.environ, {"ENABLE_DIRECT_SCORE_IMPORT": "true"}):
             with self.assertRaises(HTTPException) as raised:
                 submit_fixly_direct(request, BackgroundTasks(), admin=admin, db=database)

@@ -22,6 +22,7 @@ if BACKEND_DIR not in sys.path:
 from fastapi import HTTPException
 from modules.identity.auth import verify_api_key
 from fastapi.testclient import TestClient
+from modules.assessment import db as assessment_db
 
 
 class TestRegressionPhase1(unittest.TestCase):
@@ -29,18 +30,18 @@ class TestRegressionPhase1(unittest.TestCase):
         """Verifies that _init_sqlite_db is guarded and multiple calls do not re-run DDL."""
         from modules.assessment import api as assessment_api
         
-        original_flag = assessment_api._sqlite_schema_initialized
+        original_flag = assessment_db._sqlite_schema_initialized
         try:
-            assessment_api._sqlite_schema_initialized = True
-            with patch.object(assessment_api, "_init_sqlite_db") as mock_init:
-                with patch.object(assessment_api, "_get_pool", return_value=None), \
+            assessment_db._sqlite_schema_initialized = True
+            with patch.object(assessment_db, "_init_sqlite_db") as mock_init:
+                with patch.object(assessment_db, "_get_pool", return_value=None), \
                      patch.object(assessment_api.settings, "IS_DEV", True):
-                    cursor_gen = assessment_api.get_db_cursor()
+                    cursor_gen = assessment_db.get_db_cursor()
                     cur = next(cursor_gen)
                     cur.close()
                     mock_init.assert_not_called()
         finally:
-            assessment_api._sqlite_schema_initialized = original_flag
+            assessment_db._sqlite_schema_initialized = original_flag
 
     def test_sqlite_concurrent_thread_access_no_programming_error(self):
         """Multiple threads acquiring SQLite cursors concurrently must not raise ProgrammingError."""
@@ -50,7 +51,7 @@ class TestRegressionPhase1(unittest.TestCase):
 
         def worker():
             try:
-                cursor_gen = assessment_api.get_db_cursor()
+                cursor_gen = assessment_db.get_db_cursor()
                 cur = next(cursor_gen)
                 cur.execute("SELECT 1 AS val")
                 row = cur.fetchone()
@@ -63,7 +64,7 @@ class TestRegressionPhase1(unittest.TestCase):
                 errors.append(e)
 
         threads = [threading.Thread(target=worker) for _ in range(10)]
-        with patch.object(assessment_api, "_get_pool", return_value=None), \
+        with patch.object(assessment_db, "_get_pool", return_value=None), \
              patch.object(assessment_api.settings, "IS_DEV", True):
             for t in threads:
                 t.start()
@@ -174,7 +175,7 @@ class TestRegressionPhase1(unittest.TestCase):
         with patch.object(api.settings, "DB_POOL_ACQUIRE_TIMEOUT", 1), \
              patch.object(api._time, "monotonic", side_effect=[0, 0, 0.05, 0.1]), \
              patch.object(api._time, "sleep"):
-            self.assertIs(api._get_live_conn(pool), conn)
+            self.assertIs(assessment_db._get_live_conn(pool), conn)
 
     def test_pg_expected_conflict_returns_healthy_connection(self):
         from contextlib import contextmanager
@@ -182,10 +183,10 @@ class TestRegressionPhase1(unittest.TestCase):
 
         pool = MagicMock()
         conn = MagicMock(closed=0)
-        with patch.object(api, "_get_pool", return_value=pool), \
-             patch.object(api, "_get_live_conn", return_value=conn), \
+        with patch.object(assessment_db, "_get_pool", return_value=pool), \
+             patch.object(assessment_db, "_get_live_conn", return_value=conn), \
              self.assertRaises(HTTPException):
-            with contextmanager(api.get_db_cursor)():
+            with contextmanager(assessment_db.get_db_cursor)():
                 raise HTTPException(409, "A newer draft was saved")
         conn.rollback.assert_called_once()
         pool.putconn.assert_called_once_with(conn, close=False)

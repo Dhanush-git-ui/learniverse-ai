@@ -20,6 +20,10 @@ from app import app
 from modules.practice.code_routes import get_code_execution_semaphore
 from auth_fixtures import create_test_access_token as create_access_token
 from modules.assessment import api, coding_grader
+from modules.assessment import candidates as assessment_candidates
+from modules.assessment import db as assessment_db
+from modules.assessment import questions as assessment_questions
+from modules.assessment import results as assessment_results
 
 API_KEY = os.environ.get("API_SECRET_KEY", "")
 if not API_KEY:
@@ -58,13 +62,13 @@ def _configure_isolated_backend(tmp_dir: str) -> None:
     """Isolate database and external grading side-effects for deterministic load runs."""
     from modules.college_sync import cdc as cdc_integration
 
-    api.DB_URL = None
-    api._get_pool = lambda: None
-    api.SQLITE_DB_PATH = os.path.join(tmp_dir, "verification_load.db")
-    api._sqlite_schema_initialized = False
-    api._get_roster = lambda: []
-    api._get_all_questions_cached = lambda _: SAMPLE_QUESTIONS
-    api._save_submission_file_backup = lambda _: None
+    assessment_db.DB_URL = None
+    assessment_db._get_pool = lambda: None
+    assessment_db.SQLITE_DB_PATH = os.path.join(tmp_dir, "verification_load.db")
+    assessment_db._sqlite_schema_initialized = False
+    assessment_candidates._get_roster = lambda: []
+    assessment_questions._get_all_questions_cached = lambda _: SAMPLE_QUESTIONS
+    assessment_results._save_submission_file_backup = lambda _: None
     coding_grader.sample_assessment_coding_questions = lambda: [
         {
             **SAMPLE_QUESTIONS[1],

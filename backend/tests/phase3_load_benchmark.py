@@ -15,6 +15,10 @@ from uuid import uuid4
 
 import httpx
 import psutil
+from modules.assessment import candidates as assessment_candidates
+from modules.assessment import db as assessment_db
+from modules.assessment import questions as assessment_questions
+from modules.assessment import results as assessment_results
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -58,12 +62,12 @@ def _setup_isolated_env(tmp_dir: Path) -> None:
     roster = tmp_dir / "roster.csv"
     roster.write_text("roll_number,email,name,branch\n", encoding="utf-8")
 
-    api.DB_URL = None
-    api._get_pool = lambda: None
-    api.SQLITE_DB_PATH = str(tmp_dir / "assessment_bench.db")
-    api._sqlite_schema_initialized = False
-    api._get_roster = lambda: []
-    api._get_all_questions_cached = lambda *_: [
+    assessment_db.DB_URL = None
+    assessment_db._get_pool = lambda: None
+    assessment_db.SQLITE_DB_PATH = str(tmp_dir / "assessment_bench.db")
+    assessment_db._sqlite_schema_initialized = False
+    assessment_candidates._get_roster = lambda: []
+    assessment_questions._get_all_questions_cached = lambda *_: [
         {
             "id": "bench-mcq-1",
             "category": "Aptitude",
@@ -75,7 +79,7 @@ def _setup_isolated_env(tmp_dir: Path) -> None:
             "marks": 1,
         }
     ]
-    api._save_submission_file_backup = lambda _: None
+    assessment_results._save_submission_file_backup = lambda _: None
     coding_grader.sample_assessment_coding_questions = lambda: []
     cdc_integration.save_to_bulk_test_table = lambda *args, **kwargs: True
     cdc_integration.dispatch_to_cdc_hitam_sync = lambda _: None
@@ -249,7 +253,7 @@ async def run_stage(client: httpx.AsyncClient, users: int, stage_idx: int, proc:
 
         # Verify zero duplicate fixly_test_submissions rows for created sessions
         import sqlite3
-        with sqlite3.connect(api.SQLITE_DB_PATH) as conn:
+        with sqlite3.connect(assessment_db.SQLITE_DB_PATH) as conn:
             cur = conn.cursor()
             cur.execute("SELECT COUNT(*), COUNT(DISTINCT session_id) FROM fixly_test_submissions")
             total_rows, distinct_sessions = cur.fetchone()

@@ -55,7 +55,7 @@ BACKGROUND_LOCK_ID = 724901
 
 def _run_background_worker_cycle():
     """Expire finished exam windows and deliver queued post-submit events, on one worker at a time."""
-    from modules.assessment.api import expire_scheduled_attempts
+    from modules.assessment.submit import expire_scheduled_attempts
     from modules.college_sync.outbox import reconcile_pending_outbox
 
     if db_pool.DB_URL:

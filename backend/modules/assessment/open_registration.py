@@ -102,10 +102,10 @@ def _open_test(db, test_id: str) -> tuple[dict, str]:
 
 @contextmanager
 def _database():
-    from modules.assessment import api
+    from modules.assessment import db as assessment_db
     from modules.assessment.question_bank_admin import ensure_question_bank_schema
 
-    with contextmanager(api.get_db_cursor)() as db:
+    with contextmanager(assessment_db.get_db_cursor)() as db:
         ensure_question_bank_schema(db)
         yield db
 
@@ -127,11 +127,11 @@ def join_details(request: Request, test_id: str):
 
 def _save_registration(db, test_id: str, form: Registration) -> tuple[str, str]:
     """Create or reuse the candidate for this roll number; returns (principal_id, record_key)."""
-    from modules.assessment import api
+    from modules.assessment import db as assessment_db
 
-    if isinstance(db, api.PostgresCursorAdapter):
+    if isinstance(db, assessment_db.PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"join:{test_id}:{form.roll_number}",))
-    api._lock_sqlite_writes(db)
+    assessment_db._lock_sqlite_writes(db)
     db.execute("SELECT * FROM test_registrations WHERE test_id=%s AND roll_number=%s", (test_id, form.roll_number))
     person = db.fetchone()
     if person:

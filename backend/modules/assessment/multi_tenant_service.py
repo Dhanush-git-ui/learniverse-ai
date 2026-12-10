@@ -126,7 +126,7 @@ def _best_effort_execute(db, query: str, params) -> bool:
     make every later statement fail. SQLite does not abort the transaction on a
     statement error, so no savepoint is used there.
     """
-    from modules.assessment.api import _statement_savepoint
+    from modules.assessment.db import _statement_savepoint
 
     try:
         with _statement_savepoint(db, "mt_seed"):

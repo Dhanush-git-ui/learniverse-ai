@@ -28,6 +28,9 @@ from migrations.run_migration import apply_migrations
 from modules.college_sync import outbox as outbox_service
 from modules.assessment import api as assessment_api
 from modules.identity import sessions as session_store
+from modules.assessment import db as assessment_db
+from modules.assessment import schemas as assessment_schemas
+from modules.assessment import submit as assessment_submit
 
 RUN_PG = os.environ.get("RUN_POSTGRES_INTEGRATION") == "1" and bool(os.environ.get("TEST_POSTGRES_URL"))
 pytestmark = pytest.mark.skipif(
@@ -235,9 +238,9 @@ def test_native_postgres_concurrency_sessions_receipts_and_outbox(monkeypatch):
     def submit_worker():
         sub_barrier.wait()
         try:
-            for db in assessment_api.get_db_cursor():
-                assessment_api.submit_test(
-                    assessment_api.SubmitTestRequest(attempt_id=session_id, answers={"q1": "A"}),
+            for db in assessment_db.get_db_cursor():
+                assessment_submit.submit_test(
+                    assessment_schemas.SubmitTestRequest(attempt_id=session_id, answers={"q1": "A"}),
                     type("BG", (), {"add_task": lambda *a, **kw: None})(),
                     type("UserStub", (), {"id": principal_id, "role": "student", "record_key": "99PG002", "email": "pg2@example.edu"})(),
                     db,

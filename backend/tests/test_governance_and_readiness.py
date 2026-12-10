@@ -13,6 +13,7 @@ from log_redaction import StudentIdentifierRedactionFilter, redact_student_path,
 from modules.college_sync import outbox as outbox_service
 from rate_limiter import get_auth_rate_limit_key
 import readiness_service
+from modules.assessment import results as assessment_results
 
 
 def test_log_redaction_strips_student_roll_numbers_and_emails():
@@ -198,7 +199,7 @@ def test_decoupled_file_backup_and_nat_rate_limit_key(monkeypatch):
     monkeypatch.setattr(settings, "ENABLE_REQUEST_FILE_BACKUPS", False)
     called = {"open": False}
     monkeypatch.setattr("builtins.open", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("disk write skipped")))
-    assessment_api._save_submission_file_backup({"roll_number": "99SYN001"})
+    assessment_results._save_submission_file_backup({"roll_number": "99SYN001"})
     assert called["open"] is False
 
     scope = {

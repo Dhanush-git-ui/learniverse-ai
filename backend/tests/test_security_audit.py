@@ -39,6 +39,8 @@ from modules.assessment.api import (
 from modules.college_sync.cdc import _fetch_submission_from_sources, dispatch_to_cdc_hitam_sync, save_to_bulk_test_table, trigger_manual_cdc_sync
 from modules.assessment import api as assessment_api
 from modules.assessment import multi_tenant_service
+from modules.assessment import candidates as assessment_candidates
+from modules.assessment import db as assessment_db
 
 
 class TestPostgresDeployability(unittest.TestCase):
@@ -53,8 +55,8 @@ class TestPostgresDeployability(unittest.TestCase):
         from test_db_reliability import assert_isolated_postgres_target
         assert_isolated_postgres_target(url, os.environ.get("DATABASE_URL", ""))
         with patch("modules.assessment.api.settings.IS_DEV", False), \
-             patch("modules.assessment.api.DB_URL", url), \
-             patch("modules.assessment.api._db_pool", None):
+             patch("modules.assessment.db.DB_URL", url), \
+             patch("modules.assessment.db._db_pool", None):
             try:
                 ensure_schema()
 
@@ -85,7 +87,7 @@ class TestPostgresDeployability(unittest.TestCase):
                 with self.assertRaises(StopIteration):
                     next(cursor_gen)
             finally:
-                pool = assessment_api._db_pool
+                pool = assessment_db._db_pool
                 if pool:
                     conn = pool.getconn()
                     try:
@@ -96,7 +98,7 @@ class TestPostgresDeployability(unittest.TestCase):
                     finally:
                         pool.putconn(conn)
                         pool.closeall()
-                        assessment_api._db_pool = None
+                        assessment_db._db_pool = None
 
 class TestSecurityAuditRemediation(unittest.TestCase):
     def setUp(self):
@@ -367,7 +369,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         for role, expected_code in (("student", 403), ("admin", 410)):
             with self.subTest(role=role):
                 token = create_access_token(user_id="STUDENT_1", role=role)
-                with patch.object(assessment_api, "_get_pool") as get_pool:
+                with patch.object(assessment_db, "_get_pool") as get_pool:
                     response = self.client.post(
                         "/api/assessment/reset",
                         headers={"Authorization": f"Bearer {token}"},
@@ -495,7 +497,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             conn.execute("INSERT INTO assessment_tests (id, company_id, test_name, role_track, start_time, end_time) VALUES ('drive', 'company', 'Synthetic drive', 'Engineering', '2026-01-01', '2026-12-31')")
             conn.execute("INSERT INTO test_rosters (id, test_id, full_name, roll_number) VALUES ('roster', 'drive', 'Other synthetic candidate', 'TESTE0001')")
             user = User(id="TEST0001", email="student@example.org", role="student")
-            result = assessment_api.lookup_candidate(user.email, user, db)
+            result = assessment_candidates.lookup_candidate(user.email, user, db)
             self.assertFalse(result["found"])
 
     def test_candidate_identity_uses_canonical_token_subject_only(self):
@@ -605,7 +607,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(result, (True, 0, 0, False, 0.0))
 
     def test_student_lookup_does_not_return_contact_details(self):
-        with patch("modules.assessment.api._get_roster", return_value=[{
+        with patch("modules.assessment.candidates._get_roster", return_value=[{
             "roll_number": "STUDENT_1",
             "name": "Student",
             "branch": "CSE",
@@ -623,8 +625,8 @@ class TestSecurityAuditRemediation(unittest.TestCase):
 
     def test_production_database_failure_does_not_fall_back_to_sqlite(self):
         with patch("modules.assessment.api.settings.IS_DEV", False), \
-             patch("modules.assessment.api._get_pool", return_value=None), \
-             patch("modules.assessment.api._init_sqlite_db") as initialize_sqlite:
+             patch("modules.assessment.db._get_pool", return_value=None), \
+             patch("modules.assessment.db._init_sqlite_db") as initialize_sqlite:
             cursor = get_db_cursor()
             with self.assertRaises(HTTPException) as raised:
                 next(cursor)
@@ -633,8 +635,8 @@ class TestSecurityAuditRemediation(unittest.TestCase):
 
     def test_production_schema_initialization_fails_closed_without_postgres(self):
         with patch("modules.assessment.api.settings.IS_DEV", False), \
-             patch("modules.assessment.api._get_pool", return_value=None), \
-             patch("modules.assessment.api._init_sqlite_db") as initialize_sqlite:
+             patch("modules.assessment.db._get_pool", return_value=None), \
+             patch("modules.assessment.db._init_sqlite_db") as initialize_sqlite:
             with self.assertRaisesRegex(RuntimeError, "PostgreSQL database is unavailable"):
                 ensure_schema()
         initialize_sqlite.assert_not_called()

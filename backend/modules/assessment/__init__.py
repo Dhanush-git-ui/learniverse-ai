@@ -10,7 +10,7 @@ cycle and a test that patches the submodule is seen by every caller.
 from importlib import import_module
 
 PUBLIC = {
-    "expire_scheduled_attempts": ("api", "expire_scheduled_attempts"),
+    "expire_scheduled_attempts": ("submit", "expire_scheduled_attempts"),
     "get_coding_question_examples": ("question_lookup", "get_coding_question_examples"),
     "get_coding_question_submit_info": ("question_lookup", "get_coding_question_submit_info"),
 }

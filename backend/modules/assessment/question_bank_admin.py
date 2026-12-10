@@ -17,9 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from modules.identity import User, require_admin
 from config import settings
-from modules.assessment.api import (
-    PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, _sanitize_questions_for_candidate, get_db_cursor,
-)
+from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
+from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
 from modules.assessment import coding_grader, scheduled_tests
 
@@ -37,9 +36,9 @@ _schema_lock = threading.Lock()
 def ensure_question_bank_schema(db) -> None:
     """Apply additive, idempotent schema changes for either supported DB."""
     global _schema_ready, _schema_ready_target
-    from modules.assessment import api as assessment_api
+    from modules.assessment import db as assessment_db
 
-    target = str(assessment_api.SQLITE_DB_PATH) if isinstance(db, SQLiteCursorAdapter) else "postgres"
+    target = str(assessment_db.SQLITE_DB_PATH) if isinstance(db, SQLiteCursorAdapter) else "postgres"
     if _schema_ready and _schema_ready_target == target:
         return
     with _schema_lock:
