@@ -1,0 +1,13 @@
+root = true
+
+# Deliberately minimal: no end_of_line, final-newline or trailing-whitespace rules,
+# because some existing files use Windows line endings and enforcing a style here
+# would rewrite them on the next save.
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_size = 4

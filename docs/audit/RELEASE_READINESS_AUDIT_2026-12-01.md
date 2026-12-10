@@ -47,7 +47,7 @@ Scores reflect what was demonstrated and the remaining release risk.
 
 ## Historical findings reconciliation
 
-Numbers refer to row order in `reports/security_findings.json`. The historical statuses were not edited.
+Numbers refer to row order in `docs/audit/findings/security_findings.json`. The historical statuses were not edited.
 
 | Rows | Status on this tree |
 | --- | --- |

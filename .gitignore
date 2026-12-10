@@ -36,16 +36,10 @@ dist-ssr
 *.sw?
 
 # Learniverse AI specific ignores
-.env
-__pycache__/
 *.pyc
-node_modules/
-dist/
 dist-ssr/
-.env
 .env.local
 .env.*.local
-backend/.env
 backend/.env.local
 
 # Python Virtual Environments
@@ -74,8 +68,6 @@ backend/data/*.json
 
 # Local virtualenvs and build artifacts
 backend/scraper/venv/
-dist/
-node_modules/
 *.sqlite3
 *.db
 backend/local_learniverse.db

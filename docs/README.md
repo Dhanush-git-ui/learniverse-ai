@@ -4,6 +4,7 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 
 ## Architecture
 
+- [Repository structure and where files go](architecture/REPOSITORY_STRUCTURE.md)
 - [System architecture](architecture/SYSTEM_ARCHITECTURE.md)
 - [Engineering baseline](architecture/ENGINEERING_BASELINE.md)
 
@@ -19,6 +20,12 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 - [Remediation progress](audit/REMEDIATION_PROGRESS.md)
 - [Security findings by priority](audit/SECURITY_FIXES_PRIORITY.md)
 - [Security remediation report](audit/SECURITY_REMEDIATION_REPORT.md)
+- Raw finding lists: [`audit/findings/security_findings.csv`](audit/findings/security_findings.csv), [`audit/findings/security_findings.json`](audit/findings/security_findings.json)
+
+## Runbooks
+
+- [Exam day checklist](runbooks/EXAM_DAY_CHECKLIST.md)
+- [Staging pilot load runbook](testing/PILOT_LOAD_RUNBOOK.md)
 
 ## Deployment and operations
 
