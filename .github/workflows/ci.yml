@@ -153,7 +153,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          sudo apt-get update && sudo apt-get install -y postgresql-client-15
+          sudo apt-get update && sudo apt-get install -y postgresql-client
           pg_dump -h localhost -U postgres -Fc -f /tmp/learniverse_ci.dump learniverse_test
           createdb -h localhost -U postgres learniverse_restore_verify
           pg_restore -h localhost -U postgres -d learniverse_restore_verify --no-owner /tmp/learniverse_ci.dump
