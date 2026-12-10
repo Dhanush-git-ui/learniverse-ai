@@ -52,7 +52,7 @@ jobs:
           GEMINI_API_KEY: mock-test-key
           OPENROUTER_API_KEY: mock-test-key
           DATABASE_URL: ''
-        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py tests/test_code_execution_security.py tests/test_session_lifecycle.py tests/test_analytics_integrity_durability.py tests/test_top100_progress.py tests/test_governance_and_readiness.py
+        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py tests/test_code_execution_security.py tests/test_session_lifecycle.py tests/test_analytics_integrity_durability.py tests/test_top100_progress.py tests/test_governance_and_readiness.py tests/test_mcq_scoring.py tests/test_token_sessions.py tests/test_candidate_question_options.py tests/test_attempt_limit.py tests/test_candidate_feedback.py tests/test_outbox_delivery.py tests/test_health_database.py tests/test_coding_partial_credit.py tests/test_rag_index_model.py tests/test_seed_questions.py tests/test_api.py
 
   postgres-integration-tests:
     name: PostgreSQL Reliability & Migration Tests
