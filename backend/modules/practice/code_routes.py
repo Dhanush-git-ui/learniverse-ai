@@ -15,7 +15,7 @@ from modules.assessment import get_coding_question_examples, get_coding_question
 from modules.identity import User, get_current_user, verify_api_key
 from modules.practice.test_cases import get_test_cases_for_problem
 from rate_limiter import limiter
-from services.code_runner import engine
+from services.code_runner import client as runner
 from services.code_runner.compare import format_stdin_adapter, type_aware_compare
 from services.code_runner.harness import _evaluate_harness_results, build_harness, detect_io_mode
 
@@ -31,6 +31,11 @@ def get_code_execution_semaphore():
         from services.code_runner.policy import configured_semaphore_limit
         _code_execution_semaphore = asyncio.Semaphore(configured_semaphore_limit(settings))
     return _code_execution_semaphore
+
+
+def _run_io_cases(language: str, code: str, test_cases: list) -> list:
+    """Run stdin-style test cases through the code runner (in-process or the service)."""
+    return runner.execute_cases(language, code, [format_stdin_adapter(tc) for tc in test_cases])
 
 
 def reset_code_execution_semaphore():
@@ -70,9 +75,9 @@ class RawExecuteRequest(BaseModel):
 @router.post("/api/code/execute-raw", dependencies=[Depends(verify_api_key)])
 @limiter.limit("60/minute")
 async def execute_raw_code(request: Request, req: RawExecuteRequest):
-    from services.code_runner.policy import is_code_execution_allowed, validate_execution_inputs
+    from services.code_runner.policy import validate_execution_inputs
 
-    allowed, reason = is_code_execution_allowed(assessment=False)
+    allowed, reason = runner.execution_allowed(assessment=False)
     if not allowed:
         return JSONResponse(status_code=503, content={"detail": reason, "run": {"stdout": "", "stderr": reason, "code": 1}})
 
@@ -96,7 +101,7 @@ async def execute_raw_code(request: Request, req: RawExecuteRequest):
     try:
         await asyncio.wait_for(sem.acquire(), timeout=30.0)
         acquired = True
-        execution_result = await run_in_threadpool(engine.execute_code_via_piston, req.language, code, req.stdin)
+        execution_result = await run_in_threadpool(runner.execute, req.language, code, req.stdin)
     except asyncio.TimeoutError:
         return JSONResponse(
             status_code=429,
@@ -244,9 +249,9 @@ def _issue_execution_receipt(
 @router.post("/api/code/run", dependencies=[Depends(verify_api_key)])
 @limiter.limit("6/minute")
 async def run_user_code(request: Request, code_req: CodeRunRequest):
-    from services.code_runner.policy import is_code_execution_allowed, validate_execution_inputs
+    from services.code_runner.policy import validate_execution_inputs
 
-    allowed, reason = is_code_execution_allowed(assessment=False)
+    allowed, reason = runner.execution_allowed(assessment=False)
     if not allowed:
         raise HTTPException(status_code=503, detail=reason)
     if code_req.code and len(code_req.code) > 20000:
@@ -275,7 +280,7 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         try:
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
             acquired = True
-            execution_result = await run_in_threadpool(engine.execute_code_via_piston, code_req.language, code_req.code, "")
+            execution_result = await run_in_threadpool(runner.execute, code_req.language, code_req.code, "")
         except asyncio.TimeoutError:
             raise HTTPException(status_code=429, detail="Code execution queue is full. Please retry in 30 seconds.")
         except Exception as exec_err:
@@ -312,7 +317,7 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
         try:
             await asyncio.wait_for(sem.acquire(), timeout=30.0)
             acquired = True
-            execution_results = await run_in_threadpool(engine._execute_io_cases, code_req.language, code_req.code, test_cases)
+            execution_results = await run_in_threadpool(_run_io_cases, code_req.language, code_req.code, test_cases)
             if execution_results and all(res is None for res in execution_results):
                 return {
                     "status": "failed",
@@ -389,7 +394,7 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
     except asyncio.TimeoutError:
         raise HTTPException(status_code=429, detail="Too many concurrent submissions. Please retry in 30 seconds.")
     try:
-        execution_result = await run_in_threadpool(engine.execute_code_via_piston, code_req.language, harness_code)
+        execution_result = await run_in_threadpool(runner.execute, code_req.language, harness_code)
     finally:
         sem.release()
         
@@ -453,9 +458,9 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
 @router.post("/api/code/submit", dependencies=[Depends(verify_api_key)])
 @limiter.limit("3/minute")
 async def submit_user_code(request: Request, code_req: CodeRunRequest):
-    from services.code_runner.policy import is_code_execution_allowed, validate_execution_inputs
+    from services.code_runner.policy import validate_execution_inputs
 
-    allowed, reason = is_code_execution_allowed(assessment=False)
+    allowed, reason = runner.execution_allowed(assessment=False)
     if not allowed:
         raise HTTPException(status_code=503, detail=reason)
     if code_req.code and len(code_req.code) > 20000:
@@ -522,7 +527,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
         except asyncio.TimeoutError:
             raise HTTPException(status_code=429, detail="Too many concurrent submissions. Please retry in 30 seconds.")
         try:
-            execution_results = await run_in_threadpool(engine._execute_io_cases, code_req.language, code_req.code, test_cases)
+            execution_results = await run_in_threadpool(_run_io_cases, code_req.language, code_req.code, test_cases)
             for tc, execution_result in zip(test_cases, execution_results):
                 out_type = tc.get("outputType") or tc.get("output_type") or "auto"
                 run_data = execution_result.get("run", {}) if isinstance(execution_result, dict) else {}
@@ -589,7 +594,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
     except asyncio.TimeoutError:
         raise HTTPException(status_code=429, detail="Too many concurrent submissions. Please retry in 30 seconds.")
     try:
-        execution_result = await run_in_threadpool(engine.execute_code_via_piston, code_req.language, harness_code)
+        execution_result = await run_in_threadpool(runner.execute, code_req.language, harness_code)
     finally:
         sem.release()
         

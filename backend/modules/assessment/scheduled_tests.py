@@ -195,7 +195,9 @@ def _coding_marks() -> list[int]:
         return []
     if code_runner_policy.current_env() != "development":
         # Refuse now rather than let every student find the compiler switched off.
-        runnable, reason = code_runner_policy.validate_runner_configuration(assessment=True)
+        from services.code_runner import client as runner
+
+        runnable, reason = runner.runner_configured(assessment=True)
         if not runnable:
             raise HTTPException(422, f"Coding questions are enabled but code execution is not ready. {reason}")
     marks = {int(question["marks"]) for question in coding_grader.assessment_coding_questions()}

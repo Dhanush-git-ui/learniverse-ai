@@ -120,9 +120,9 @@ def coding_cases(question):
 
 
 def run_case(code, language, stdin):
-    from services.code_runner.engine import execute_code_via_judge0
+    from services.code_runner import client as runner
 
-    result = execute_code_via_judge0(language, code, stdin, assessment=True)
+    result = runner.execute_judge0(language, code, stdin, assessment=True)
     if result is None:
         raise GraderUnavailable
     return result["run"]
@@ -137,9 +137,9 @@ def run_cases_batch(code, language, stdins):
         return []
     if run_case is _DEFAULT_RUN_CASE and len(stdins) > 1:
         try:
-            from services.code_runner.engine import execute_code_batch_via_judge0
+            from services.code_runner import client as runner
 
-            batched = execute_code_batch_via_judge0(language, code, stdins, assessment=True)
+            batched = runner.execute_judge0_batch(language, code, stdins, assessment=True)
             if isinstance(batched, list) and len(batched) == len(stdins):
                 return [item["run"] for item in batched]
         except Exception:

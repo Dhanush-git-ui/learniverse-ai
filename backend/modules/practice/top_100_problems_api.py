@@ -343,8 +343,8 @@ async def execute_test_case(code: str, language: str, test_case: dict, problem: 
 
         if result is None:
             # Fallback to Judge0
-            from services.code_runner.engine import execute_code_via_judge0
-            j0_res = execute_code_via_judge0(language, code, test_case["input"])
+            from services.code_runner import client as runner
+            j0_res = runner.execute_judge0(language, code, test_case["input"])
             if j0_res and "run" in j0_res:
                 result = j0_res["run"]
             elif j0_res:

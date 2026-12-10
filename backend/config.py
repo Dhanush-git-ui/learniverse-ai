@@ -68,6 +68,10 @@ class Settings:
         )
         self.JUDGE0_URL = os.environ.get("JUDGE0_URL", "").strip() or "https://judge0-ce.p.rapidapi.com"
         self.JUDGE0_API_KEY = os.environ.get("JUDGE0_API_KEY", "").strip()
+        # Separate code runner service (Phase 4). Empty URL = run code in this process.
+        self.CODE_RUNNER_URL = os.environ.get("CODE_RUNNER_URL", "").strip().rstrip("/")
+        self.CODE_RUNNER_SERVICE_TOKEN = os.environ.get("CODE_RUNNER_SERVICE_TOKEN", "").strip()
+        self.CODE_RUNNER_TIMEOUT_SECONDS = float(os.environ.get("CODE_RUNNER_TIMEOUT_SECONDS", "30"))
         self.PISTON_FALLBACK_ENABLED = self.IS_DEV and (
             os.environ.get("PISTON_FALLBACK_ENABLED", "false").strip().lower() == "true"
         )

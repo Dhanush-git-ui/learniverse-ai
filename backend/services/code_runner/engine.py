@@ -504,13 +504,12 @@ def execute_code_via_piston(language: str, code: str, stdin: str = "") -> Option
     logger.info("[EXECUTION] No verified code execution backend available in this environment.")
     return None
 
-def _execute_io_cases(language: str, code: str, test_cases: list) -> list[Optional[dict]]:
-    """Run multiple stdin test cases concurrently with first-case compile short-circuit."""
+def execute_stdin_cases(language: str, code: str, stdins: list[str]) -> list[Optional[dict]]:
+    """Run one program against several stdin inputs; stop after the first case on a compile error."""
     from concurrent.futures import ThreadPoolExecutor
 
-    if not test_cases:
+    if not stdins:
         return []
-    stdins = [format_stdin_adapter(tc) for tc in test_cases]
     first_res = execute_code_via_piston(language, code, stdins[0])
     if len(stdins) == 1:
         return [first_res]
@@ -522,3 +521,8 @@ def _execute_io_cases(language: str, code: str, test_cases: list) -> list[Option
     with ThreadPoolExecutor(max_workers=min(4, len(stdins) - 1)) as pool:
         rest = list(pool.map(lambda s: execute_code_via_piston(language, code, s), stdins[1:]))
     return [first_res, *rest]
+
+
+def _execute_io_cases(language: str, code: str, test_cases: list) -> list[Optional[dict]]:
+    """Run multiple stdin test cases concurrently with first-case compile short-circuit."""
+    return execute_stdin_cases(language, code, [format_stdin_adapter(tc) for tc in test_cases])
