@@ -42,9 +42,9 @@ Each module's `__init__.py` lists its public names in `PUBLIC`. Other modules im
   - `admin_routes.py` and `monitor.py` - admin routes and live monitoring.
   - `db.py` - the assessment database connection.
   - `api.py` - a compatibility facade.
-- `practice/` - topic material (`topics.py`), practice code runs (`code_routes.py`, `receipts.py`, `test_cases.py`), tutor routes (`tutor_routes.py`), weakness tracking (`weakness.py`, `prereq_dag.py`). The `top_100_problems*` and `problems_*` files are legacy and not mounted.
+- `practice/` - topic material (`topics.py`), practice code runs (`code_routes.py`, `receipts.py`, `test_cases.py`), tutor routes (`tutor_routes.py`), weakness tracking (`weakness.py`, `prereq_dag.py`). `top_100_problems.py` and `top_100_problems_api.py` are not mounted; they stay because `tests/test_top_100_problems.py` and `scripts/setup-problems.{sh,ps1}` use them.
 - `analytics/` - analytics routes and persistence (`router.py`, `service.py`), portfolio pages (`portfolio.py`).
-- `admin/` - institutional admin (`institutional.py`, not mounted) and governed backup/restore (`backup.py`).
+- `admin/` - governed backup/restore (`backup.py`). Not mounted as routes.
 - `college_sync/` - CDC HITAM integration (`cdc.py`) and the post-submit outbox (`outbox.py`).
 
 ### Services (`backend/services/<name>/`)
@@ -55,7 +55,7 @@ A service never imports `modules/`, `db_pool`, `app` or a database driver. The c
 - `service_auth.py` - the shared service-token check.
 
 ### Other folders
-- `utils/` - shared helpers (cache, data loader, encryption, HTTP client).
+- `utils/` - shared helpers (cache, encryption, HTTP client).
 - `migrations/` - database migrations.
 - `tests/` - backend tests.
 - `scripts/` - operator scripts that are run by hand, never imported by the app: assessment checks and seeding, `check_rag.py`, `convert_exam_data.py`, roster and cohort helpers, and the PostgreSQL CI guard.
@@ -99,4 +99,4 @@ The backend restructuring in `TARGET_ARCHITECTURE.md` is done: modules, services
 
 1. Split the exam page (`src/pages/PlacementAssessment.tsx`, over 5,000 lines) into a student exam view and a separate admin view.
 2. Group `scripts/` into `scripts/ci/`, `scripts/data/` and `scripts/deploy/` once CI and docs references are updated together.
-3. Decide whether to delete the unmounted legacy code: `modules/admin/institutional.py`, `modules/practice/top_100_problems_api.py`, `modules/practice/problems_*`, `modules/assessment/db_schema_integration.py`, `utils/data_loader.py`.
+3. Decide whether to remove `modules/practice/top_100_problems_api.py` together with its test and the `scripts/setup-problems.*` installers. The other unmounted legacy files were deleted.

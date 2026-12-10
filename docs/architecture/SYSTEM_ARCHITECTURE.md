@@ -44,7 +44,7 @@ Rules 2 and 4 are enforced by `backend/tests/test_module_boundaries.py`, which r
 | `assessment` | `/api/assessment`, `/api/admin/question-bank`, open registration, monitor WebSocket | Exam start, autosave, resume, submit, retakes, grading, scheduled tests, question bank, results export |
 | `practice` | `/api/topic*`, `/api/code/*`, `/api/chat`, `/api/debate`, `/api/genealogy` | Topic material, practice code runs and execution receipts, tutor routes, weakness tracking |
 | `analytics` | `/api/analytics`, portfolio pages | Dashboards, submission logs, portfolio |
-| `admin` | not mounted | Institutional admin and governed backup/restore |
+| `admin` | not mounted | Governed backup/restore |
 | `college_sync` | `/api/cdc` | CDC HITAM integration and the durable post-submit outbox |
 
 Exam start and submit live entirely in the core. A service outage cannot block an exam.

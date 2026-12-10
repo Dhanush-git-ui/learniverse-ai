@@ -11,7 +11,7 @@ The backend is the Python/FastAPI service. Application composition starts in `ap
 - `modules/practice/` - topics, practice code runs and submissions, AI tutor routes, Top 100 problems, execution receipts.
 - `modules/analytics/` - analytics endpoints and storage, student portfolio and dashboard.
 - `modules/college_sync/` - CDC HITAM integration and the post-submit outbox.
-- `modules/admin/` - institutional admin (not mounted) and backup/restore checks.
+- `modules/admin/` - backup/restore checks (not mounted).
 - `services/code_runner/` - code execution: Judge0, development runners, harnesses and output comparison. No database access.
 - Shared platform at the top level: `config.py`, `db_pool.py`, `rate_limiter.py`, `log_redaction.py`, `health.py`, `http_middleware.py`, `readiness_service.py`.
 - `services/ai_tutor/` - the AI tutor: chat, debate, genealogy, topic material, code reviews; `rag/` (retrieval and generation) and `scraper/` (textbook ingestion and the vector index). No database access.
