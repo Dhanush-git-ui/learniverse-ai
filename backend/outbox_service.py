@@ -23,6 +23,8 @@ RECEIPTS_SCHEMA = Path(__file__).with_name("migrations") / "014_verified_executi
 DEVELOPMENT_DB = Path(__file__).with_name("local_identity.db")
 
 MAX_OUTBOX_ATTEMPTS = 5
+# A claimed item whose worker died (restart, crash) is retried after this lease.
+PROCESSING_LEASE_SECONDS = int(os.environ.get("OUTBOX_PROCESSING_LEASE_SECONDS", "600"))
 _SCHEMA_LOCK = threading.Lock()
 _INITIALIZED_SQLITE_PATHS: set[str] = set()
 _RECONCILE_LOCK = threading.Lock()
@@ -131,8 +133,7 @@ def _dispatch_outbox_item(event_type: str, payload: dict) -> bool:
         return bool(save_to_bulk_test_table(payload["sub_record"]))
     if event_type == "cdc_sync":
         from cdc_integration import dispatch_to_cdc_hitam_sync
-        dispatch_to_cdc_hitam_sync(payload["sub_record"])
-        return True
+        return bool(dispatch_to_cdc_hitam_sync(payload["sub_record"]))
     if event_type == "assessment_coding_analytics":
         from analytics_service import log_coding_submission
         for item in payload.get("items") or []:
@@ -184,17 +185,18 @@ def reconcile_pending_outbox(*, session_id: Optional[str] = None, limit: int = 2
                     f"""
                     SELECT outbox_id, event_type, payload_json, attempts
                     FROM submission_outbox
-                    WHERE status IN ('pending', 'retry') AND next_attempt_at <= %s{filter_sql}
+                    WHERE status IN ('pending', 'retry', 'processing') AND next_attempt_at <= %s{filter_sql}
                     ORDER BY created_at ASC
                     LIMIT %s{lock_clause}
                     """,
                     tuple(params),
                 )
                 claimed = fetchall() or []
+                lease_until = (now + timedelta(seconds=PROCESSING_LEASE_SECONDS)).isoformat()
                 for outbox_id, _etype, _payload_json, _attempts in claimed:
                     execute(
-                        "UPDATE submission_outbox SET status = 'processing' WHERE outbox_id = %s",
-                        (outbox_id,),
+                        "UPDATE submission_outbox SET status = 'processing', next_attempt_at = %s WHERE outbox_id = %s",
+                        (lease_until, outbox_id),
                     )
         except Exception as err:
             logger.warning("[OUTBOX] Could not claim pending items (%s)", type(err).__name__)

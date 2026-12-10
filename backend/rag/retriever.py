@@ -8,7 +8,11 @@ backend_dir = Path(__file__).resolve().parent.parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
+import logging
+
 from config import settings
+
+logger = logging.getLogger("learniverse.rag")
 
 # Connect to ChromaDB
 RAG_DIR = Path(__file__).resolve().parent
@@ -36,8 +40,17 @@ def get_chroma_collection():
         if not has_collection:
             raise LookupError("ChromaDB collection 'dsa_books' has not been indexed yet")
         import chromadb
-        _chroma_client = chromadb.PersistentClient(path=str(chroma_path))
-        _dsa_collection = _chroma_client.get_collection(name="dsa_books")
+        client = chromadb.PersistentClient(path=str(chroma_path))
+        collection = client.get_collection(name="dsa_books")
+        built_with = (collection.metadata or {}).get("embedding_model")
+        if built_with != settings.EMBEDDING_MODEL:
+            # Vectors from different models cannot be compared: searching would return
+            # unrelated passages presented as sources. Refuse until the index is rebuilt.
+            raise LookupError(
+                f"The textbook index was built with {built_with or 'an unrecorded model'}, "
+                f"not {settings.EMBEDDING_MODEL}; rebuild it before enabling retrieval."
+            )
+        _chroma_client, _dsa_collection = client, collection
     return _chroma_client, _dsa_collection
 
 def get_gemini_embedding(text: str):
@@ -48,9 +61,10 @@ def get_gemini_embedding(text: str):
         genai.configure(api_key=current_key)
     
     response = genai.embed_content(
-        model="models/text-embedding-004",
+        model=settings.EMBEDDING_MODEL,
         content=text,
-        task_type="retrieval_query"
+        task_type="retrieval_query",
+        output_dimensionality=settings.EMBEDDING_DIMENSIONS,
     )
     return response["embedding"]
 
@@ -60,7 +74,7 @@ def retrieve_context(query, category="DSA", top_k=5, num_results=None):
     try:
         _, current_collection = get_chroma_collection()
     except Exception as e:
-        print(f"Error getting collection dsa_books: {e}")
+        logger.warning("Textbook retrieval is unavailable: %s", e)
         return []
     # STEP 1: Convert query into embedding via Gemini API
     query_embedding = get_gemini_embedding(query)

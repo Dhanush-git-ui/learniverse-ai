@@ -56,4 +56,20 @@ def get_auth_rate_limit_key(request: Request) -> str:
     return f"auth-ip:{ip}"
 
 
-limiter = Limiter(key_func=get_rate_limit_key)
+def _storage_uri() -> str:
+    """Share counters across worker processes when Redis is configured (LV2-052).
+
+    Without REDIS_URL each process counts separately, which multiplies every limit by
+    the number of workers.
+    """
+    redis_url = os.environ.get("RATE_LIMIT_STORAGE_URL", "").strip() or os.environ.get("REDIS_URL", "").strip()
+    return redis_url if redis_url.startswith(("redis://", "rediss://")) else "memory://"
+
+
+limiter = Limiter(
+    key_func=get_rate_limit_key,
+    storage_uri=_storage_uri(),
+    # A Redis outage must not take sign-in and exams down with it.
+    in_memory_fallback_enabled=True,
+    swallow_errors=True,
+)

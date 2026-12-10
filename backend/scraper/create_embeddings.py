@@ -9,7 +9,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from config import settings
 
-EMBEDDING_MODEL = "models/text-embedding-004"
+EMBEDDING_MODEL = settings.EMBEDDING_MODEL
 if settings.GEMINI_API_KEY:
     genai.configure(api_key=settings.GEMINI_API_KEY)
 else:
@@ -28,6 +28,7 @@ for item in data:
         model=EMBEDDING_MODEL,
         content=content,
         task_type="retrieval_document",
+        output_dimensionality=settings.EMBEDDING_DIMENSIONS,
     )["embedding"]
 
     embedded_item = {
@@ -37,7 +38,8 @@ for item in data:
         "source": item["source"],
         "content": content,
         "keywords": item["keywords"],
-        "embedding": embedding
+        "embedding": embedding,
+        "embedding_model": EMBEDDING_MODEL,
     }
 
     embedded_data.append(embedded_item)

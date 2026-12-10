@@ -688,10 +688,11 @@ def dispatch_to_cdc_hitam_sync(sub_record: dict):
     """
     Synchronous / Worker helper: pushes student marks, topic mastery, and placement tier
     to CDC HITAM webhook or tracks backend.
-    Called via FastAPI BackgroundTasks to never block or delay candidate submission response.
+    Called from the outbox worker. Returns True when the push succeeded or is turned
+    off on purpose, and False when it must be retried (LV2-015).
     """
     if not settings.CDC_SYNC_ENABLED:
-        return
+        return True
 
     # Guard: skip external HTTP calls when running locally without an explicit
     # CDC webhook URL.  This prevents spurious outbound requests during unit
@@ -701,12 +702,12 @@ def dispatch_to_cdc_hitam_sync(sub_record: dict):
             "[CDC SYNC] Skipping dispatch in dev mode — "
             "set CDC_HITAM_WEBHOOK_URL to enable background pushes."
         )
-        return
+        return True
 
     webhook_url = settings.CDC_HITAM_WEBHOOK_URL or f"{settings.CDC_TRACKS_BACKEND_URL.rstrip('/')}/api/student/assessment-marks"
     if not webhook_url:
         logger.info("[CDC SYNC] No CDC_HITAM_WEBHOOK_URL configured; skipping background push.")
-        return
+        return True
 
     clean_roll = str(sub_record.get("roll_number", "")).strip().upper()
     pct = float(sub_record.get("percentage", 0.0))
@@ -747,12 +748,14 @@ def dispatch_to_cdc_hitam_sync(sub_record: dict):
 
     try:
         resp = requests.post(webhook_url, json=payload, headers=headers, timeout=5)
-        logger.info(
-            "[CDC SYNC] Dispatched marks & tier for %s to %s | Status: %s | Tier: %s", 
-            clean_roll, webhook_url, resp.status_code, tier_info["tier"]
-        )
     except Exception as e:
-        logger.warning("[CDC SYNC] Background push to CDC HITAM failed for %s: %s", clean_roll, e)
+        logger.warning("[CDC SYNC] Background push to CDC HITAM failed (%s)", type(e).__name__)
+        return False
+    if not 200 <= resp.status_code < 300:
+        logger.warning("[CDC SYNC] CDC HITAM rejected the push with status %s", resp.status_code)
+        return False
+    logger.info("[CDC SYNC] Dispatched marks & tier | Status: %s | Tier: %s", resp.status_code, tier_info["tier"])
+    return True
 
 
 @cdc_router.post("/sync/{roll_number}")

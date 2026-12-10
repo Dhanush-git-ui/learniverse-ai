@@ -21,7 +21,26 @@ class TestAPI(unittest.TestCase):
         """Test the root endpoint."""
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"message": "Learniverse Backend Running"})
+        dist_index = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "dist", "index.html")
+        if os.path.isfile(dist_index):
+            # When the backend hosts the built app, the root opens the app (LV2-044).
+            self.assertIn("text/html", response.headers["content-type"])
+        else:
+            self.assertEqual(response.json(), {"message": "Learniverse Backend Running"})
+
+    def test_spa_fallback_never_serves_files_outside_dist(self):
+        for path in ("/..%2Fbackend%2F.env", "/%2e%2e/backend/config.py", "/..%5Cbackend%5Cconfig.py"):
+            response = self.client.get(path)
+            self.assertNotIn("API_SECRET_KEY", response.text)
+            self.assertNotIn("class Settings", response.text)
+
+    def test_security_headers_and_body_limit(self):
+        response = self.client.get("/health/live")
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertIn("default-src 'none'", response.headers["content-security-policy"])
+        too_big = self.client.post("/api/assessment/autosave", content=b"x" * (3 * 1024 * 1024),
+                                   headers={"content-type": "application/json"})
+        self.assertEqual(too_big.status_code, 413)
 
     def test_production_readiness_requires_database_configuration(self):
         with patch("app.DB_URL", None), patch("config.settings.IS_DEV", False):

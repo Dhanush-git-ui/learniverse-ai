@@ -9,6 +9,11 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 with open(BACKEND_ROOT / "data" / "embeddings" / "ods_embeddings.json", "r") as f:
     data = json.load(f)
 
+models = {item.get("embedding_model") for item in data}
+if len(models) != 1 or None in models:
+    raise SystemExit("Embeddings have no single recorded model; rerun create_embeddings.py first.")
+embedding_model = models.pop()
+
 # Create Chroma client
 client = chromadb.PersistentClient(path=str(BACKEND_ROOT / "chroma_db"))
 
@@ -19,8 +24,10 @@ try:
 except Exception:
     pass
 
+# The retriever refuses an index whose recorded model differs from its own.
 collection = client.get_or_create_collection(
-    name="dsa_books"
+    name="dsa_books",
+    metadata={"embedding_model": embedding_model},
 )
 
 # Add embeddings with metadata
