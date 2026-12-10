@@ -129,7 +129,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         """Endpoints accept valid signed Bearer JWT token."""
         token = create_access_token(user_id="22E51A0501", email="student@hitam.org", role="student")
         
-        with patch("rag.rag_pipeline.run_rag_pipeline") as mock_pipeline:
+        with patch("services.ai_tutor.rag.rag_pipeline.run_rag_pipeline") as mock_pipeline:
             mock_pipeline.return_value = {
                 "teacher_answer": "Valid explanation.",
                 "peer_answer": "Peer notes.",

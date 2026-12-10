@@ -7,7 +7,7 @@ import time
 BASE_URL = "https://opendatastructures.org/ods-java/"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-output_dir = SCRIPT_DIR.parent / "data" / "raw"
+output_dir = SCRIPT_DIR.parents[2] / "data" / "raw"
 output_dir.mkdir(parents=True, exist_ok=True)
 
 visited = set()

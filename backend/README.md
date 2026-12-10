@@ -14,7 +14,7 @@ The backend is the Python/FastAPI service. Application composition starts in `ap
 - `modules/admin/` - institutional admin (not mounted) and backup/restore checks.
 - `services/code_runner/` - code execution: Judge0, development runners, harnesses and output comparison. No database access.
 - Shared platform at the top level: `config.py`, `db_pool.py`, `rate_limiter.py`, `log_redaction.py`, `health.py`, `http_middleware.py`, `readiness_service.py`.
-- `rag/` and `scraper/` - textbook ingestion and retrieval-augmented answers.
+- `services/ai_tutor/` - the AI tutor: chat, debate, genealogy, topic material, code reviews; `rag/` (retrieval and generation) and `scraper/` (textbook ingestion and the vector index). No database access.
 - `scripts/` - operator scripts run by hand, never imported by the app.
 - `tests/` - backend API, authorization, and regression tests.
 - `migrations/` - database migrations.

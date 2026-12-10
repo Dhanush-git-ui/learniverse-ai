@@ -222,7 +222,7 @@ def test_duration_caps_deadline_when_scheduled_window_is_longer(clients):
 
 def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, monkeypatch):
     admin, student, path = clients
-    from rag import rag_pipeline, retriever
+    from services.ai_tutor.rag import rag_pipeline, retriever
 
     async def tutor_reply(*, mode, **_):
         assert mode == "socratic"

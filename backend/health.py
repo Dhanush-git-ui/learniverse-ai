@@ -45,18 +45,10 @@ def health():
         checks["database"] = "error"
         logger.warning("Health check: database error (%s)", type(e).__name__)
 
-    try:
-        from rag.retriever import get_chroma_collection
-        _, col = get_chroma_collection()
-        col.count()
-        checks["chromadb"] = "ok"
-    except Exception as e:
-        checks["chromadb"] = "not_configured"
-        logger.debug("Health check: chromadb not available (%s)", type(e).__name__)
+    from services.ai_tutor import client as tutor
 
-    llm_ok = bool(settings.OPENROUTER_API_KEY or settings.GEMINI_API_KEY)
-    checks["llm"] = "ok" if llm_ok else "unconfigured"
-    checks["embeddings"] = "ok" if settings.GEMINI_API_KEY else "unconfigured"
+    # In-process this reads the local index and keys; with AI_TUTOR_URL set it asks the tutor service.
+    checks.update(tutor.readiness())
     checks["assessments"] = probe_assessments(db_pool.DB_URL)["status"] if checks["database"] == "ok" else "unavailable"
     checks["code_execution"] = probe_code_execution()["status"]
     checks["ai_tutor"] = probe_ai_tutor()["status"]

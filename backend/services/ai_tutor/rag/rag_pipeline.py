@@ -8,7 +8,7 @@ import sys
 logger = logging.getLogger("rag_pipeline")
 
 # Force backend_dir to be in sys.path
-backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
@@ -19,12 +19,11 @@ if not settings.GEMINI_API_KEY:
 else:
     print("[SUCCESS] GEMINI_API_KEY found and loaded successfully.")
 
-from rag.generator import generate_tutor_answer
+from services.ai_tutor.rag.generator import generate_tutor_answer
 import asyncio
 
 
-class TutorUnavailable(RuntimeError):
-    """The selected tutor could not generate a usable reply."""
+from services.ai_tutor.errors import TutorUnavailable  # noqa: E402  (re-exported)
 
 def get_topic_questions(topic_name: str) -> list:
     from utils.cache_manager import topic_cache
@@ -35,7 +34,7 @@ def get_topic_questions(topic_name: str) -> list:
 
     try:
         rag_dir = os.path.dirname(os.path.abspath(__file__))
-        backend_dir = os.path.dirname(rag_dir)
+        backend_dir = os.path.abspath(os.path.join(rag_dir, "..", "..", ".."))
         topics_dir = os.path.join(backend_dir, "data", "topics")
         
         # Merge Stack & Queue special case if topic is "Stack & Queue"
@@ -121,7 +120,7 @@ async def run_rag_pipeline(query: str, topic: str, category: str, history: list 
     # 1. Retrieve grounded textbook material off the event loop. Retrieval errors
     # are treated as no evidence and never silently produce textbook citations.
     try:
-        from rag.retriever import retrieve_context
+        from services.ai_tutor.rag.retriever import retrieve_context
         retrieved = await asyncio.to_thread(retrieve_context, query, category, settings.RAG_NUM_RESULTS)
     except Exception:
         logger.exception("Textbook retrieval failed")

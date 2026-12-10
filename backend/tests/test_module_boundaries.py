@@ -2,7 +2,8 @@
 
 1. A module may use another module only through the names that module lists in
    PUBLIC (modules/<name>/__init__.py), never through its submodules.
-2. Services (services/<name>/) never touch the database or the core's modules.
+2. Services (services/<name>/) never touch the core database (PostgreSQL) or the core's
+   modules. A service may keep its own local files, such as the tutor's vector index.
 3. Shared platform files follow rule 1 too. Only app.py, the composition root,
    may import module internals (to mount routers).
 """
@@ -14,7 +15,7 @@ import pytest
 
 BACKEND = Path(__file__).resolve().parents[1]
 MODULE_NAMES = sorted(p.name for p in (BACKEND / "modules").iterdir() if (p / "__init__.py").is_file())
-SERVICE_FORBIDDEN = ("modules", "db_pool", "psycopg2", "sqlite3", "app")
+SERVICE_FORBIDDEN = ("modules", "db_pool", "psycopg2", "app")
 SHARED_FILES = sorted(
     p for p in BACKEND.glob("*.py") if p.name != "app.py"
 ) + sorted((BACKEND / "utils").glob("*.py"))

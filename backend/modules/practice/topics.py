@@ -40,13 +40,8 @@ async def get_topic_overview(request: Request, topic: str = Query(...)):
     if cached:
         return cached
     try:
-        from rag.generator import get_model
-        from rag.dsa_prompts import OVERVIEW_PROMPT
-        model = get_model()
-        prompt = OVERVIEW_PROMPT.format(topic=topic)
-        response = await model.generate_content(prompt)
-        # model.generate_content returns a sanitized string
-        result = {"markdown": response if isinstance(response, str) else str(response)}
+        from services.ai_tutor import client as tutor
+        result = {"markdown": await tutor.topic_material("overview", topic)}
         
         # Cache for 1 hour (3600 seconds)
         topic_cache.set(cache_key, result, 3600)
@@ -67,17 +62,8 @@ async def get_topic_mcqs(request: Request, topic: str = Query(...)):
     if cached:
         return cached
     try:
-        from rag.generator import get_model
-        from rag.dsa_prompts import MCQ_PROMPT
-        model = get_model()
-        prompt = MCQ_PROMPT.format(topic=topic)
-        response = await model.generate_content(prompt)
-        raw_text = (response if isinstance(response, str) else getattr(response, "text", str(response))).strip()
-        if raw_text.startswith("```"):
-            raw_text = raw_text.split("```")[1]
-            if raw_text.startswith("json"):
-                raw_text = raw_text[4:]
-        mcqs = json.loads(raw_text.strip())
+        from services.ai_tutor import client as tutor
+        mcqs = await tutor.topic_material("mcqs", topic)
         result = {"mcqs": mcqs}
         
         topic_cache.set(cache_key, result, 3600)
@@ -92,21 +78,8 @@ async def get_topic_coding(request: Request, topic: str = Query(...)):
     if topic not in VALID_TOPICS:
         raise HTTPException(status_code=400, detail="Invalid topic name.")
     try:
-        from rag.generator import get_model
-        from rag.dsa_prompts import CODING_PROMPT
-
-        model = get_model()
-        prompt = CODING_PROMPT.format(topic=topic)
-        response = await model.generate_content(prompt)
-        
-        # Clean up code blocks
-        raw_text = (response if isinstance(response, str) else getattr(response, "text", str(response))).strip()
-        if raw_text.startswith("```"):
-            raw_text = raw_text.split("```")[1]
-            if raw_text.startswith("json"):
-                raw_text = raw_text[4:]
-                
-        coding_challenges = json.loads(raw_text.strip())
+        from services.ai_tutor import client as tutor
+        coding_challenges = await tutor.topic_material("coding", topic)
         return {"challenges": coding_challenges}
     except Exception as e:
         logger.error("[get_topic_coding]: %s", e)

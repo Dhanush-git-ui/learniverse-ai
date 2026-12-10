@@ -35,7 +35,7 @@ class Settings:
         
         # Embedding model shared by the index builder and the tutor (LV2-013).
         # text-embedding-004 was retired by Google; the index must be rebuilt with
-        # this model (backend/scraper/create_embeddings.py, then store_embeddings.py).
+        # this model (backend/services/ai_tutor/scraper/create_embeddings.py, then store_embeddings.py).
         self.EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "models/gemini-embedding-001").strip()
         self.EMBEDDING_DIMENSIONS = int(os.environ.get("EMBEDDING_DIMENSIONS", "768"))
 
@@ -72,6 +72,10 @@ class Settings:
         self.CODE_RUNNER_URL = os.environ.get("CODE_RUNNER_URL", "").strip().rstrip("/")
         self.CODE_RUNNER_SERVICE_TOKEN = os.environ.get("CODE_RUNNER_SERVICE_TOKEN", "").strip()
         self.CODE_RUNNER_TIMEOUT_SECONDS = float(os.environ.get("CODE_RUNNER_TIMEOUT_SECONDS", "30"))
+        # Separate AI tutor service (Phase 5). Empty URL = run the tutor in this process.
+        self.AI_TUTOR_URL = os.environ.get("AI_TUTOR_URL", "").strip().rstrip("/")
+        self.AI_TUTOR_SERVICE_TOKEN = os.environ.get("AI_TUTOR_SERVICE_TOKEN", "").strip()
+        self.AI_TUTOR_TIMEOUT_SECONDS = float(os.environ.get("AI_TUTOR_TIMEOUT_SECONDS", "60"))
         self.PISTON_FALLBACK_ENABLED = self.IS_DEV and (
             os.environ.get("PISTON_FALLBACK_ENABLED", "false").strip().lower() == "true"
         )

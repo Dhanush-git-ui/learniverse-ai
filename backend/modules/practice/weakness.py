@@ -6,7 +6,7 @@ import sqlite3
 import threading
 from datetime import datetime
 
-_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "weakness.sqlite3")
+_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "weakness.sqlite3")
 os.makedirs(os.path.dirname(_DB_PATH), exist_ok=True)
 _lock = threading.Lock()
 

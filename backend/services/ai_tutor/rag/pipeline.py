@@ -5,8 +5,8 @@ import sys
 if __name__ == "__main__" or not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rag.retriever import collection, embedding_model as model
-from rag.generator import generate_teacher_answer, generate_peer_answer
+from services.ai_tutor.rag.retriever import collection, embedding_model as model
+from services.ai_tutor.rag.generator import generate_teacher_answer, generate_peer_answer
 
 def run_rag_pipeline(query: str):
     """

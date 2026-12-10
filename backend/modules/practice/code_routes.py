@@ -45,24 +45,11 @@ def reset_code_execution_semaphore():
     return get_code_execution_semaphore()
 
 async def generate_code_review(problem_id: str, user_code: str, language: str, passed_count: int, total_count: int) -> str:
-    prompt = f"""
-You are an expert technical interviewer. Review the following student code submission for accuracy, code quality, and efficiency.
-Provide a constructive 2-3 sentence review of their approach.
-
-Problem ID: {problem_id}
-Submitted Code ({language}):
-{user_code}
-
-Test Cases Passed: {passed_count} / {total_count}
-
-Write a direct, encouraging, and brief review.
-"""
+    """Short AI review of a submission; a plain summary when the tutor is unavailable."""
     try:
-        from rag.generator import get_model
+        from services.ai_tutor import client as tutor
 
-        model = get_model()
-        response = await model.generate_content(prompt)
-        return response.strip() if isinstance(response, str) else str(response).strip()
+        return await tutor.code_review(problem_id, user_code, language, passed_count, total_count)
     except Exception:
         return f"Code submitted successfully. Test cases passed: {passed_count}/{total_count}. Excellent work!"
 

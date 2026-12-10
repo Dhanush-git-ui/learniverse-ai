@@ -11,7 +11,7 @@ from jose import jwt
 from modules.identity.auth import TOKEN_AUDIENCE, TOKEN_ISSUER, _decode_access_token, verify_api_key
 from modules.identity.router import get_valid_admin_usernames, parse_student_credentials, verify_admin_password
 from modules.assessment.api import _score_scenario_submission
-from rag import rag_pipeline
+from services.ai_tutor.rag import rag_pipeline
 from fastapi import HTTPException
 from starlette.requests import Request
 from modules.assessment import results as assessment_results

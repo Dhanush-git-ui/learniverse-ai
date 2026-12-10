@@ -4,7 +4,7 @@ from pathlib import Path
 # imported from inside app.py which already set up path, or from terminal directly.
 # Let's ensure backend_dir is in path.
 import sys
-backend_dir = Path(__file__).resolve().parent.parent
+backend_dir = Path(__file__).resolve().parents[3]
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
@@ -16,6 +16,8 @@ logger = logging.getLogger("learniverse.rag")
 
 # Connect to ChromaDB
 RAG_DIR = Path(__file__).resolve().parent
+# The vector index stays at backend/chroma_db (built by services/ai_tutor/scraper).
+CHROMA_DIR = backend_dir / "chroma_db"
 
 # [FIX H-6] Lazy load ChromaDB connection and heavy SDKs on demand
 _chroma_client = None
@@ -25,7 +27,7 @@ def get_chroma_collection():
     # ponytail: ceiling=local Chroma SQLite vector DB scan, upgrade=Qdrant / Pinecone distributed cluster
     global _chroma_client, _dsa_collection
     if _chroma_client is None:
-        chroma_path = RAG_DIR.parent / "chroma_db"
+        chroma_path = CHROMA_DIR
         sqlite_path = chroma_path / "chroma.sqlite3"
         if not sqlite_path.is_file():
             raise FileNotFoundError(f"ChromaDB collection index not found at {chroma_path}")

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import re
 
-BACKEND_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_ROOT = Path(__file__).resolve().parents[3]
 
 # Load parsed data
 with open(BACKEND_ROOT / "data" / "ods_parsed.json", "r", encoding="utf-8") as f:

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from rag import retriever
+from services.ai_tutor.rag import retriever
 
 
 class _Client:
@@ -23,7 +23,7 @@ def fake_index(tmp_path, monkeypatch):
     with sqlite3.connect(chroma / "chroma.sqlite3") as conn:
         conn.execute("CREATE TABLE collections (name TEXT)")
         conn.execute("INSERT INTO collections VALUES ('dsa_books')")
-    monkeypatch.setattr(retriever, "RAG_DIR", tmp_path / "rag")
+    monkeypatch.setattr(retriever, "CHROMA_DIR", tmp_path / "chroma_db")
     monkeypatch.setattr(retriever, "_chroma_client", None)
     monkeypatch.setattr(retriever, "_dsa_collection", None)
 

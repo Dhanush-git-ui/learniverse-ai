@@ -4,7 +4,7 @@ import json
 import re
 
 # Calculate paths relative to backend root (grandparent of this script)
-BACKEND_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_ROOT = Path(__file__).resolve().parents[3]
 input_dir = BACKEND_ROOT / "data" / "raw"
 output_dir = BACKEND_ROOT / "data"
 output_dir.mkdir(parents=True, exist_ok=True)

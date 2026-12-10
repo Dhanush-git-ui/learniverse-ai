@@ -12,7 +12,7 @@ def inspect_chroma() -> int:
     names = [col.name for col in collections]
     print("Collections present:", names)
     if COLLECTION_NAME not in names:
-        print(f"Missing collection '{COLLECTION_NAME}' in {CHROMA_DIR}. Run backend/scraper/store_embeddings.py after indexing.")
+        print(f"Missing collection '{COLLECTION_NAME}' in {CHROMA_DIR}. Run backend/services/ai_tutor/scraper/store_embeddings.py after indexing.")
         return 1
 
     collection = client.get_collection(COLLECTION_NAME)

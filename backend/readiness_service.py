@@ -145,13 +145,12 @@ def probe_code_execution() -> dict[str, Any]:
 
 
 def probe_ai_tutor() -> dict[str, Any]:
-    configured = bool(
-        os.environ.get("OPENROUTER_API_KEY", "").strip()
-        or settings.OPENROUTER_API_KEY
-        or os.environ.get("GEMINI_API_KEY", "").strip()
-        or os.environ.get("GOOGLE_API_KEY", "").strip()
-        or settings.GEMINI_API_KEY
-    )
+    from services.ai_tutor import client as tutor
+
+    if tutor.is_remote():
+        configured = tutor.readiness().get("llm") == "ok"
+    else:
+        configured = _local_llm_configured()
     if configured:
         return {"status": "ok", "available": True, "message": "AI tutor ready."}
     return {
@@ -161,14 +160,24 @@ def probe_ai_tutor() -> dict[str, Any]:
     }
 
 
+def _local_llm_configured() -> bool:
+    return bool(
+        os.environ.get("OPENROUTER_API_KEY", "").strip()
+        or settings.OPENROUTER_API_KEY
+        or os.environ.get("GEMINI_API_KEY", "").strip()
+        or os.environ.get("GOOGLE_API_KEY", "").strip()
+        or settings.GEMINI_API_KEY
+    )
+
+
 def probe_rag() -> dict[str, Any]:
     def _check() -> dict[str, Any]:
-        from rag.retriever import get_chroma_collection
+        from services.ai_tutor import client as tutor
 
-        _, col = get_chroma_collection()
-        count = col.count()
+        if tutor.readiness().get("chromadb") != "ok":
+            raise RuntimeError("vector index unavailable")
         return {
-            "status": "ok" if count >= 0 else "not_configured",
+            "status": "ok",
             "available": True,
             "message": "Document retrieval ready.",
         }

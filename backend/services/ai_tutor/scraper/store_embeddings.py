@@ -3,7 +3,7 @@ import chromadb
 from pathlib import Path
 
 # Calculate paths relative to backend root (grandparent of this script)
-BACKEND_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_ROOT = Path(__file__).resolve().parents[3]
 
 # Load embeddings
 with open(BACKEND_ROOT / "data" / "embeddings" / "ods_embeddings.json", "r") as f:

@@ -2,7 +2,7 @@ import os
 import re
 import json
 import logging
-from rag.prompts import TEACHER_PROMPT, PEER_PROMPT, DISAGREEMENT_PROMPT, GENEALOGY_PROMPT, TUTOR_INSTRUCTIONS
+from services.ai_tutor.rag.prompts import TEACHER_PROMPT, PEER_PROMPT, DISAGREEMENT_PROMPT, GENEALOGY_PROMPT, TUTOR_INSTRUCTIONS
 
 logger = logging.getLogger("rag.generator")
 from config import settings

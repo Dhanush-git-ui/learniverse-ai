@@ -130,7 +130,7 @@ class TestRegressionPhase1(unittest.TestCase):
         import app
         client = TestClient(app.app)
         
-        with patch("rag.retriever.get_chroma_collection", side_effect=Exception("ChromaDB collection missing")):
+        with patch("services.ai_tutor.rag.retriever.get_chroma_collection", side_effect=Exception("ChromaDB collection missing")):
             response = client.get("/health")
             self.assertEqual(response.status_code, 200)
             data = response.json()

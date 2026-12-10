@@ -60,7 +60,8 @@ class ChatResponse(BaseModel):
 @limiter.limit("30/minute")
 async def chat(request: Request, chat_req: ChatRequest):
     # Lazy imports keep the tutor provider off the application's startup path.
-    from rag.rag_pipeline import TutorUnavailable, run_rag_pipeline
+    from services.ai_tutor import client as tutor
+    from services.ai_tutor.errors import TutorUnavailable
 
     sem = get_ai_tutor_semaphore()
     try:
@@ -73,8 +74,8 @@ async def chat(request: Request, chat_req: ChatRequest):
         )
     try:
         # Hand the payload over to our operational RAG orchestrator
-        response_bundle = await run_rag_pipeline(
-            query=chat_req.message,
+        response_bundle = await tutor.chat(
+            message=chat_req.message,
             topic=chat_req.topic,
             category=chat_req.category,
             history=chat_req.history[-12:],
@@ -138,8 +139,8 @@ async def debate(request: Request, debate_req: DebateRequest):
             headers={"Retry-After": "2"},
         )
     try:
-        from rag.generator import generate_disagreement
-        result = await generate_disagreement(
+        from services.ai_tutor import client as tutor
+        result = await tutor.debate(
             debate_req.teacher_answer,
             debate_req.peer_answer,
             debate_req.query,
@@ -173,10 +174,10 @@ class GenealogyResponse(BaseModel):
 @limiter.limit("10/minute")
 async def genealogy(request: Request, req: GenealogyRequest):
     try:
-        from rag.generator import generate_genealogy
-        from rag.prereq_dag import PREREQ_DAG
-        from rag.weakness_tracker import record_failure, get_weakest_concept
-        result = await generate_genealogy(req.topic, req.expected, req.actual)
+        from services.ai_tutor import client as tutor
+        from modules.practice.prereq_dag import PREREQ_DAG
+        from modules.practice.weakness import record_failure, get_weakest_concept
+        result = await tutor.genealogy(req.topic, req.expected, req.actual)
         # Record failure
         concept = result.get("core_concept") or req.topic
         record_failure(req.student_id, concept)

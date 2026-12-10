@@ -63,7 +63,7 @@ class TestAPI(unittest.TestCase):
         for required in ("deadline_at", "draft_revision", "response_payload", "created_at"):
             self.assertIn(required, query)
 
-    @patch("rag.retriever.get_chroma_collection")
+    @patch("services.ai_tutor.rag.retriever.get_chroma_collection")
     def test_health(self, mock_get_chroma):
         """Test the health check endpoint."""
         from unittest.mock import MagicMock
@@ -81,12 +81,12 @@ class TestAPI(unittest.TestCase):
         """Health probe should report not_configured quickly without failing when chroma.sqlite3 is absent."""
         import tempfile
         from pathlib import Path
-        import rag.retriever as retriever
+        from services.ai_tutor.rag import retriever as retriever
 
         with tempfile.TemporaryDirectory() as tmp_dir, \
              patch.object(retriever, "_chroma_client", None), \
              patch.object(retriever, "_dsa_collection", None), \
-             patch.object(retriever, "RAG_DIR", Path(tmp_dir) / "rag"):
+             patch.object(retriever, "CHROMA_DIR", Path(tmp_dir) / "chroma_db"):
             response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         body = response.json()
@@ -322,7 +322,7 @@ class TestAPI(unittest.TestCase):
         result = asyncio.run(verify_api_key("runtime-secret"))
         self.assertEqual(result, "service")
 
-    @patch("rag.rag_pipeline.run_rag_pipeline")
+    @patch("services.ai_tutor.rag.rag_pipeline.run_rag_pipeline")
     def test_chat_success(self, mock_run_pipeline):
         """Test a successful call to the chat endpoint."""
         # Mock the return value of run_rag_pipeline
@@ -359,7 +359,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(data["sources"][0]["book"], "Open Data Structures")
         self.assertEqual(data["sources"][0]["content_type"], "theorem")
 
-    @patch("rag.rag_pipeline.run_rag_pipeline")
+    @patch("services.ai_tutor.rag.rag_pipeline.run_rag_pipeline")
     def test_chat_error_shielding(self, mock_run_pipeline):
         """Test that internal exceptions are shielded from the client."""
         # Force an exception inside the pipeline execution
@@ -385,7 +385,7 @@ class TestAPI(unittest.TestCase):
     def test_all_exposed_and_valid_topics_serve_populated_content_and_mcqs(self):
         """Every exposed and accepted DSA topic must load real lessons and RAG practice MCQs."""
         from modules.practice import topics
-        from rag.rag_pipeline import get_topic_questions
+        from services.ai_tutor.rag.rag_pipeline import get_topic_questions
 
         topics_res = self.client.get("/api/topics")
         self.assertEqual(topics_res.status_code, 200)
