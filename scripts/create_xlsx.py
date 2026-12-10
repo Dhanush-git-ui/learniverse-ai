@@ -2,8 +2,11 @@ import json
 import os
 import openpyxl
 
-input_file = r'C:\Users\dhanu\OneDrive\Desktop\learn\learniverse-ai\questions.json'
-output_file = r'C:\Users\dhanu\OneDrive\Desktop\learn\learniverse-ai\questions.xlsx'
+from question_bank_dir import bank_path, existing_bank_file
+
+# The bank holds answer keys: read and write it in QUESTION_BANK_DIR, never in the repository.
+input_file = existing_bank_file('questions.json')
+output_file = bank_path('questions.xlsx')
 
 try:
     with open(input_file, 'r', encoding='utf-8') as f:

@@ -11,10 +11,12 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from question_bank_dir import bank_path, existing_bank_file
+
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "backend" / "data" / "assessment_question_templates.json"
-MAIN_BUNDLE = ROOT / "backend" / "data" / "admin_question_bank.json"
-OUTPUT = ROOT / "backend" / "data" / "admin_supplemental_question_bank.json"
+SOURCE = existing_bank_file("assessment_question_templates.json")
+MAIN_BUNDLE = bank_path("admin_question_bank.json")
+OUTPUT = bank_path("admin_supplemental_question_bank.json")
 
 
 def extract_arrays(text: str):
@@ -134,7 +136,7 @@ def build() -> dict:
         used_ids.add(record_id)
         used_stems.add(normalized_stem)
 
-    return {"metadata": {"source": str(SOURCE.relative_to(ROOT)), "records_seen": len(rows), "accepted_count": len(accepted), "rejected_count": dict(rejected), "review_status": "Pending Review"}, "questions": accepted}
+    return {"metadata": {"source": SOURCE.name, "records_seen": len(rows), "accepted_count": len(accepted), "rejected_count": dict(rejected), "review_status": "Pending Review"}, "questions": accepted}
 
 
 def source_category_name(name: str) -> str:

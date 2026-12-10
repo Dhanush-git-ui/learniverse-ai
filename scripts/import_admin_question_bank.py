@@ -12,15 +12,18 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from question_bank_dir import bank_path
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 LOCAL_DB = BACKEND / "modules" / "assessment" / "assessment_local.db"
-BUNDLE = ROOT / "backend" / "data" / "admin_question_bank.json"
-CODING_BUNDLE = ROOT / "backend" / "data" / "admin_coding_question_bank.json"
-SUPPLEMENTAL_BUNDLE = ROOT / "backend" / "data" / "admin_supplemental_question_bank.json"
-COMPANY_BUNDLE = ROOT / "backend" / "data" / "admin_company_practice_batch_001.json"
-GENERATED_BUNDLE = ROOT / "backend" / "data" / "admin_generated_batch_001.json"
+# Bundles hold answer keys and live in QUESTION_BANK_DIR, not in git.
+BUNDLE = "admin_question_bank.json"
+CODING_BUNDLE = "admin_coding_question_bank.json"
+SUPPLEMENTAL_BUNDLE = "admin_supplemental_question_bank.json"
+COMPANY_BUNDLE = "admin_company_practice_batch_001.json"
+GENERATED_BUNDLE = "admin_generated_batch_001.json"
 CATEGORIES = [
     "Quantitative Aptitude", "Logical Reasoning", "Verbal Ability", "Computer Fundamentals",
     "Programming and Coding", "Core Computer Science", "Data Structures and Algorithms",
@@ -157,12 +160,18 @@ def main() -> None:
     parser.add_argument("--local-sqlite", action="store_true", help="use the existing local SQLite database")
     parser.add_argument("--local-sqlite-path", type=Path, help="Use an alternate, initialized SQLite database with --local-sqlite")
     parser.add_argument("--only-bundle", action="store_true", help="Import only --bundle and skip the built-in supplemental bundles")
-    parser.add_argument("--bundle", type=Path, default=BUNDLE)
-    parser.add_argument("--coding-bundle", type=Path, default=CODING_BUNDLE)
-    parser.add_argument("--supplemental-bundle", type=Path, default=SUPPLEMENTAL_BUNDLE)
-    parser.add_argument("--company-bundle", type=Path, default=COMPANY_BUNDLE)
-    parser.add_argument("--generated-bundle", type=Path, default=GENERATED_BUNDLE)
+    parser.add_argument("--bundle", type=Path, help=f"default: $QUESTION_BANK_DIR/{BUNDLE}")
+    parser.add_argument("--coding-bundle", type=Path, help=f"default: $QUESTION_BANK_DIR/{CODING_BUNDLE}")
+    parser.add_argument("--supplemental-bundle", type=Path, help=f"default: $QUESTION_BANK_DIR/{SUPPLEMENTAL_BUNDLE}")
+    parser.add_argument("--company-bundle", type=Path, help=f"default: $QUESTION_BANK_DIR/{COMPANY_BUNDLE}")
+    parser.add_argument("--generated-bundle", type=Path, help=f"default: $QUESTION_BANK_DIR/{GENERATED_BUNDLE}")
     args = parser.parse_args()
+    for option, name in (("bundle", BUNDLE), ("coding_bundle", CODING_BUNDLE), ("supplemental_bundle", SUPPLEMENTAL_BUNDLE),
+                         ("company_bundle", COMPANY_BUNDLE), ("generated_bundle", GENERATED_BUNDLE)):
+        if getattr(args, option) is None:
+            setattr(args, option, bank_path(name))
+    if not args.bundle.is_file():
+        parser.error(f"question bundle not found: {args.bundle}")
     if args.local_sqlite_path is not None and not args.local_sqlite:
         parser.error("--local-sqlite-path requires --local-sqlite")
     sqlite_path = args.local_sqlite_path or LOCAL_DB

@@ -1,0 +1,756 @@
+{
+  "REACT_NATIVE_QUESTIONS": [
+    {
+      "id": "synthetic-rn-00",
+      "category": "Mobile App Development",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic rn item 0: what is 2 x 28?",
+      "options": [
+        "56",
+        "63",
+        "44",
+        "48"
+      ],
+      "correct_option": "A",
+      "explanation": "2 x 28 = 56.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "React Native Developer"
+    },
+    {
+      "id": "synthetic-rn-01",
+      "category": "Mobile App Development",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic rn item 1: what is 30 x 11?",
+      "options": [
+        "325",
+        "330",
+        "349",
+        "328"
+      ],
+      "correct_option": "B",
+      "explanation": "30 x 11 = 330.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "React Native Developer"
+    },
+    {
+      "id": "synthetic-rn-02",
+      "category": "Mobile App Development",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic rn item 2: what is 20 x 21?",
+      "options": [
+        "423",
+        "438",
+        "420",
+        "436"
+      ],
+      "correct_option": "C",
+      "explanation": "20 x 21 = 420.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "React Native Developer"
+    },
+    {
+      "id": "synthetic-rn-03",
+      "category": "Mobile App Development",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic rn item 3: what is 8 x 14?",
+      "options": [
+        "103",
+        "112",
+        "92",
+        "100"
+      ],
+      "correct_option": "B",
+      "explanation": "8 x 14 = 112.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "React Native Developer"
+    }
+  ],
+  "DEVOPS_QUESTIONS": [
+    {
+      "id": "synthetic-devops-00",
+      "category": "DevOps",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic devops item 0: what is 6 x 26?",
+      "options": [
+        "141",
+        "144",
+        "156",
+        "167"
+      ],
+      "correct_option": "C",
+      "explanation": "6 x 26 = 156.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-devops-01",
+      "category": "DevOps",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic devops item 1: what is 17 x 15?",
+      "options": [
+        "255",
+        "235",
+        "272",
+        "269"
+      ],
+      "correct_option": "A",
+      "explanation": "17 x 15 = 255.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-devops-02",
+      "category": "DevOps",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic devops item 2: what is 19 x 23?",
+      "options": [
+        "437",
+        "422",
+        "420",
+        "444"
+      ],
+      "correct_option": "A",
+      "explanation": "19 x 23 = 437.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-devops-03",
+      "category": "DevOps",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic devops item 3: what is 30 x 2?",
+      "options": [
+        "63",
+        "58",
+        "60",
+        "45"
+      ],
+      "correct_option": "C",
+      "explanation": "30 x 2 = 60.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    }
+  ],
+  "AI_ENGINEER_QUESTIONS": [
+    {
+      "id": "synthetic-ai-00",
+      "category": "AI Engineering",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic ai item 0: what is 9 x 18?",
+      "options": [
+        "174",
+        "182",
+        "179",
+        "162"
+      ],
+      "correct_option": "D",
+      "explanation": "9 x 18 = 162.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "AI Engineer"
+    },
+    {
+      "id": "synthetic-ai-01",
+      "category": "AI Engineering",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic ai item 1: what is 12 x 28?",
+      "options": [
+        "335",
+        "320",
+        "327",
+        "336"
+      ],
+      "correct_option": "D",
+      "explanation": "12 x 28 = 336.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "AI Engineer"
+    },
+    {
+      "id": "synthetic-ai-02",
+      "category": "AI Engineering",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic ai item 2: what is 11 x 13?",
+      "options": [
+        "156",
+        "148",
+        "143",
+        "146"
+      ],
+      "correct_option": "C",
+      "explanation": "11 x 13 = 143.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "AI Engineer"
+    },
+    {
+      "id": "synthetic-ai-03",
+      "category": "AI Engineering",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic ai item 3: what is 8 x 17?",
+      "options": [
+        "121",
+        "147",
+        "150",
+        "136"
+      ],
+      "correct_option": "D",
+      "explanation": "8 x 17 = 136.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "AI Engineer"
+    },
+    {
+      "id": "synthetic-ai-04",
+      "category": "Real-World Scenarios",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic ai item 4: what is 27 x 3?",
+      "options": [
+        "66",
+        "78",
+        "81",
+        "75"
+      ],
+      "correct_option": "C",
+      "explanation": "27 x 3 = 81.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "AI Engineer"
+    }
+  ],
+  "BACKEND_FULLSTACK_QUESTIONS": [
+    {
+      "id": "synthetic-backend-00",
+      "category": "Backend & Full Stack",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic backend item 0: what is 2 x 13?",
+      "options": [
+        "33",
+        "26",
+        "39",
+        "20"
+      ],
+      "correct_option": "B",
+      "explanation": "2 x 13 = 26.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Backend Developer"
+    },
+    {
+      "id": "synthetic-backend-01",
+      "category": "Backend & Full Stack",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic backend item 1: what is 9 x 27?",
+      "options": [
+        "249",
+        "225",
+        "243",
+        "227"
+      ],
+      "correct_option": "C",
+      "explanation": "9 x 27 = 243.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Backend Developer"
+    },
+    {
+      "id": "synthetic-backend-02",
+      "category": "Backend & Full Stack",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic backend item 2: what is 15 x 25?",
+      "options": [
+        "395",
+        "373",
+        "375",
+        "359"
+      ],
+      "correct_option": "C",
+      "explanation": "15 x 25 = 375.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Backend Developer"
+    },
+    {
+      "id": "synthetic-backend-03",
+      "category": "Backend & Full Stack",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic backend item 3: what is 10 x 2?",
+      "options": [
+        "20",
+        "2",
+        "39",
+        "38"
+      ],
+      "correct_option": "A",
+      "explanation": "10 x 2 = 20.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Backend Developer"
+    },
+    {
+      "id": "synthetic-backend-04",
+      "category": "Real-World Scenarios",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic backend item 4: what is 27 x 25?",
+      "options": [
+        "676",
+        "677",
+        "683",
+        "675"
+      ],
+      "correct_option": "D",
+      "explanation": "27 x 25 = 675.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Backend Developer"
+    }
+  ],
+  "GROWTH_INTERN_QUESTIONS": [
+    {
+      "id": "synthetic-growth-00",
+      "category": "Growth Strategy",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic growth item 0: what is 30 x 16?",
+      "options": [
+        "473",
+        "480",
+        "496",
+        "476"
+      ],
+      "correct_option": "B",
+      "explanation": "30 x 16 = 480.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Growth Intern"
+    },
+    {
+      "id": "synthetic-growth-01",
+      "category": "Growth Strategy",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic growth item 1: what is 6 x 16?",
+      "options": [
+        "105",
+        "90",
+        "96",
+        "81"
+      ],
+      "correct_option": "C",
+      "explanation": "6 x 16 = 96.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Growth Intern"
+    },
+    {
+      "id": "synthetic-growth-02",
+      "category": "Growth Strategy",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic growth item 2: what is 24 x 11?",
+      "options": [
+        "270",
+        "260",
+        "266",
+        "264"
+      ],
+      "correct_option": "D",
+      "explanation": "24 x 11 = 264.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Growth Intern"
+    },
+    {
+      "id": "synthetic-growth-03",
+      "category": "Real-World Scenarios",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic growth item 3: what is 17 x 3?",
+      "options": [
+        "53",
+        "51",
+        "58",
+        "48"
+      ],
+      "correct_option": "B",
+      "explanation": "17 x 3 = 51.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ],
+      "role": "Growth Intern"
+    }
+  ],
+  "PLACEMENT_CODING_QUESTIONS": [
+    {
+      "id": "synthetic-placement-coding-0",
+      "category": "Coding",
+      "topic": "Synthetic Arrays",
+      "difficulty": "Easy",
+      "company_tags": [],
+      "question": "Synthetic coding item 0: print the sum of N integers.",
+      "options": [],
+      "correct_option": null,
+      "marks": 10,
+      "negative_marks": 0.0,
+      "examples": [
+        {
+          "input": "3\n1 2 3",
+          "output": "6"
+        }
+      ],
+      "answer": "print(sum(map(int, open(0).read().split()[1:])))"
+    },
+    {
+      "id": "synthetic-placement-coding-1",
+      "category": "Coding",
+      "topic": "Synthetic Arrays",
+      "difficulty": "Easy",
+      "company_tags": [],
+      "question": "Synthetic coding item 1: print the sum of N integers.",
+      "options": [],
+      "correct_option": null,
+      "marks": 10,
+      "negative_marks": 0.0,
+      "examples": [
+        {
+          "input": "3\n1 2 3",
+          "output": "6"
+        }
+      ],
+      "answer": "print(sum(map(int, open(0).read().split()[1:])))"
+    }
+  ],
+  "NORMAL_APTITUDE_QUESTIONS": [
+    {
+      "id": "synthetic-apt-00",
+      "category": "Aptitude",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic apt item 0: what is 24 x 20?",
+      "options": [
+        "480",
+        "487",
+        "466",
+        "489"
+      ],
+      "correct_option": "A",
+      "explanation": "24 x 20 = 480.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-apt-01",
+      "category": "Aptitude",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic apt item 1: what is 11 x 3?",
+      "options": [
+        "33",
+        "29",
+        "50",
+        "19"
+      ],
+      "correct_option": "A",
+      "explanation": "11 x 3 = 33.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-apt-02",
+      "category": "Aptitude",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic apt item 2: what is 7 x 2?",
+      "options": [
+        "16",
+        "13",
+        "14",
+        "30"
+      ],
+      "correct_option": "C",
+      "explanation": "7 x 2 = 14.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-apt-03",
+      "category": "Aptitude",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic apt item 3: what is 19 x 7?",
+      "options": [
+        "125",
+        "133",
+        "131",
+        "136"
+      ],
+      "correct_option": "B",
+      "explanation": "19 x 7 = 133.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    }
+  ],
+  "NORMAL_VERBAL_QUESTIONS": [
+    {
+      "id": "synthetic-verbal-00",
+      "category": "Verbal",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic verbal item 0: what is 8 x 23?",
+      "options": [
+        "184",
+        "180",
+        "177",
+        "169"
+      ],
+      "correct_option": "A",
+      "explanation": "8 x 23 = 184.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-verbal-01",
+      "category": "Verbal",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic verbal item 1: what is 21 x 29?",
+      "options": [
+        "626",
+        "609",
+        "621",
+        "627"
+      ],
+      "correct_option": "B",
+      "explanation": "21 x 29 = 609.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-verbal-02",
+      "category": "Verbal",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic verbal item 2: what is 12 x 14?",
+      "options": [
+        "163",
+        "168",
+        "165",
+        "180"
+      ],
+      "correct_option": "B",
+      "explanation": "12 x 14 = 168.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-verbal-03",
+      "category": "Verbal",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic verbal item 3: what is 17 x 21?",
+      "options": [
+        "365",
+        "337",
+        "357",
+        "368"
+      ],
+      "correct_option": "C",
+      "explanation": "17 x 21 = 357.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    }
+  ],
+  "NORMAL_COMPUTER_FUNDAMENTALS_QUESTIONS": [
+    {
+      "id": "synthetic-cs-00",
+      "category": "Computer_Fundamentals",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic cs item 0: what is 7 x 26?",
+      "options": [
+        "173",
+        "181",
+        "182",
+        "164"
+      ],
+      "correct_option": "C",
+      "explanation": "7 x 26 = 182.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-cs-01",
+      "category": "Computer_Fundamentals",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic cs item 1: what is 26 x 6?",
+      "options": [
+        "167",
+        "148",
+        "147",
+        "156"
+      ],
+      "correct_option": "D",
+      "explanation": "26 x 6 = 156.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-cs-02",
+      "category": "Computer_Fundamentals",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic cs item 2: what is 14 x 26?",
+      "options": [
+        "381",
+        "357",
+        "347",
+        "364"
+      ],
+      "correct_option": "D",
+      "explanation": "14 x 26 = 364.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    },
+    {
+      "id": "synthetic-cs-03",
+      "category": "Computer_Fundamentals",
+      "topic": "Synthetic",
+      "difficulty": "Easy",
+      "question": "Synthetic cs item 3: what is 29 x 7?",
+      "options": [
+        "208",
+        "222",
+        "203",
+        "188"
+      ],
+      "correct_option": "C",
+      "explanation": "29 x 7 = 203.",
+      "marks": 1,
+      "negative_marks": 0.0,
+      "tags": [
+        "synthetic"
+      ]
+    }
+  ]
+}

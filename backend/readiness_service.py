@@ -126,6 +126,23 @@ def probe_assessments(db_url: str | None, *, conn_provider: Callable[[], Any] | 
     )
 
 
+def probe_question_bank() -> dict[str, Any]:
+    """Check that the private question bank folder holds the files exams need.
+
+    Only file names are reported, never the folder path or any file contents.
+    """
+    from modules.assessment import missing_question_bank_files
+
+    missing = missing_question_bank_files()
+    if missing:
+        return {
+            "status": "missing",
+            "available": False,
+            "message": "Question bank files are missing: " + ", ".join(missing) + ". Set QUESTION_BANK_DIR.",
+        }
+    return {"status": "ok", "available": True, "message": "Question bank available."}
+
+
 def probe_code_execution() -> dict[str, Any]:
     try:
         from services.code_runner.client import runner_configured

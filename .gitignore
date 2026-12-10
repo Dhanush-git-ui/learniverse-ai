@@ -57,14 +57,19 @@ backend/data/raw_calculus/
 backend/data/chunks/
 backend/data/embeddings/
 backend/data/*.json
-!backend/data/placement_coding_questions.json
-!backend/data/assessment_question_templates.json
-!backend/data/admin_question_bank.json
-!backend/data/admin_supplemental_question_bank.json
-!backend/data/admin_company_practice_batch_001.json
-!backend/data/admin_generated_batch_001.json
-!backend/data/admin_coding_question_bank.json
 !backend/data/top100_catalog.json
+
+# Question banks hold answer keys and hidden test cases. They live in private
+# storage and are read from QUESTION_BANK_DIR (docs/deployment/QUESTION_BANKS.md).
+# The synthetic banks in backend/tests/fixtures/question_bank/ are the only ones in git.
+/questions.csv
+/questions.json
+/questions.xlsx
+backend/data/*.xlsx
+backend/data/*.csv
+backend/modules/assessment/assessment_coding_suite.json
+question_bank/
+!backend/tests/fixtures/question_bank/
 
 # Local virtualenvs and build artifacts
 backend/scraper/venv/

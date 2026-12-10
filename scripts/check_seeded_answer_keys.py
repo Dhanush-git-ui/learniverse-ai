@@ -45,8 +45,12 @@ def _rows(args) -> list[tuple[str, str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sqlite", help="Path to a SQLite question bank instead of DATABASE_URL")
-    parser.add_argument("--json", default=str(ROOT / "questions.json"), help="Source questions.json")
+    parser.add_argument("--json", help="Source questions.json (default: $QUESTION_BANK_DIR/questions.json)")
     args = parser.parse_args()
+    if not args.json:
+        from question_bank_dir import existing_bank_file
+
+        args.json = str(existing_bank_file("questions.json"))
 
     source = {str(r["id"]): r for r in json.loads(Path(args.json).read_text(encoding="utf-8"))}
     wrong, unknown, checked = [], [], 0

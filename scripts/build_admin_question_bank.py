@@ -12,10 +12,12 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from question_bank_dir import bank_path, existing_bank_file
+
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "questions.json"
-OUTPUT = ROOT / "backend" / "data" / "admin_question_bank.json"
+SOURCE = existing_bank_file("questions.json")
+OUTPUT = bank_path("admin_question_bank.json")
 
 
 def normalize(value: object) -> str:

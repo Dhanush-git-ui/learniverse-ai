@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from functools import lru_cache
 from itertools import accumulate, pairwise
-from pathlib import Path
 from secrets import SystemRandom
 from threading import BoundedSemaphore
 
@@ -23,8 +22,10 @@ class GraderUnavailable(Exception):
 
 @lru_cache(maxsize=1)
 def assessment_coding_questions():
-    path = Path(__file__).with_name("assessment_coding_suite.json")
-    return json.loads(path.read_text(encoding="utf-8"))
+    # Hidden test cases are answer keys: the suite is read from QUESTION_BANK_DIR.
+    from modules.assessment.bank_files import bank_file
+
+    return json.loads(bank_file("assessment_coding_suite.json").read_text(encoding="utf-8"))
 
 
 def _array_case(values, expected):

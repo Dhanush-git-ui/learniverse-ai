@@ -21,7 +21,7 @@ MODELS = [
 ]
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-QUESTIONS_PATH = os.path.join(BASE_DIR, "questions.json")
+QUESTIONS_PATH = os.path.join(os.environ.get("QUESTION_BANK_DIR") or BASE_DIR, "questions.json")
 RESULTS_PATH = os.path.join(BASE_DIR, "qa_results.json")
 MAX_WORKERS = 3
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,13 +18,19 @@ from typing import Any, Iterator
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Bank files in QUESTION_BANK_DIR (they are not in git). Every one that is present is
+# fingerprinted; at least one must be. CI points QUESTION_BANK_DIR at the synthetic
+# test banks; run it against the private banks before a release.
 PROTECTED_SOURCES = (
-    "backend/data/assessment_question_templates.json",
-    "backend/data/admin_question_bank.json",
-    "backend/data/admin_supplemental_question_bank.json",
-    "backend/data/admin_company_practice_batch_001.json",
-    "backend/data/admin_generated_batch_001.json",
-    "backend/data/admin_coding_question_bank.json",
+    "questions.json",
+    "placement_coding_questions.json",
+    "assessment_question_templates.json",
+    "assessment_coding_suite.json",
+    "admin_question_bank.json",
+    "admin_supplemental_question_bank.json",
+    "admin_company_practice_batch_001.json",
+    "admin_generated_batch_001.json",
+    "admin_coding_question_bank.json",
 )
 TEXT_FIELDS = {
     "question", "prompt", "answer", "correct_answer", "correctanswer",
@@ -69,15 +76,23 @@ def _iter_sensitive_text(value: Any, key: str = "") -> Iterator[str]:
         yield value
 
 
+def _bank_dir() -> Path:
+    raw = os.environ.get("QUESTION_BANK_DIR", "").strip()
+    if not raw or not Path(raw).is_dir():
+        raise RuntimeError("QUESTION_BANK_DIR must name the question bank folder (docs/deployment/QUESTION_BANKS.md)")
+    return Path(raw)
+
+
 def _load_fingerprints() -> dict[str, str]:
     markers: dict[str, str] = {}
-    missing = [relative for relative in PROTECTED_SOURCES if not (ROOT / relative).is_file()]
-    if missing:
-        raise RuntimeError(f"Protected source file missing: {missing[0]}")
+    bank = _bank_dir()
+    present = [relative for relative in PROTECTED_SOURCES if (bank / relative).is_file()]
+    if not present:
+        raise RuntimeError("No protected question bank file found in QUESTION_BANK_DIR")
 
-    for relative in PROTECTED_SOURCES:
+    for relative in present:
         try:
-            payload = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+            payload = json.loads((bank / relative).read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"Could not read protected source: {relative} ({type(exc).__name__})") from exc
 

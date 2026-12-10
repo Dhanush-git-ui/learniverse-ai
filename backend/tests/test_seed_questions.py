@@ -62,6 +62,10 @@ def test_categories_map_to_assessment_sections():
 
 def test_every_bundled_question_has_a_resolvable_key():
     import json
-    rows = json.loads((Path(__file__).resolve().parents[2] / "questions.json").read_text(encoding="utf-8"))
+    from bank_files import bank_file
+
+    # The bank configured by QUESTION_BANK_DIR (the synthetic one in tests, a private one locally).
+    rows = json.loads(bank_file("questions.json").read_text(encoding="utf-8"))
+    assert rows
     unresolved = [r["id"] for r in rows if resolve_correct_option(r.get("answer"), r.get("options"), r.get("correct_option")) is None]
     assert unresolved == []

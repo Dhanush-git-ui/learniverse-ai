@@ -4,6 +4,11 @@ import pandas as pd
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 os.makedirs(DATA_DIR, exist_ok=True)
+# The screening question workbooks hold answer keys: they are read from and written to
+# the private QUESTION_BANK_DIR, never backend/data. See docs/deployment/QUESTION_BANKS.md.
+BANK_DIR = os.environ.get("QUESTION_BANK_DIR", "").strip()
+if not BANK_DIR:
+    print("QUESTION_BANK_DIR is not set: skipping the question workbooks.")
 
 # 1. Convert Student Responses Excel -> students_roster.json
 students_excel = os.path.join(DATA_DIR, "Student_Responses.xlsx")
@@ -32,8 +37,8 @@ if os.path.exists(students_excel):
     print(f"Generated students_roster.json with {len(roster)} candidates.")
 
 # 2. Convert DevOps Questions Excel -> devops_questions.json
-devops_excel = os.path.join(DATA_DIR, "DevOps_Questions.xlsx")
-if os.path.exists(devops_excel):
+devops_excel = os.path.join(BANK_DIR, "DevOps_Questions.xlsx")
+if BANK_DIR and os.path.exists(devops_excel):
     df_dev = pd.read_excel(devops_excel)
     dev_qs = []
     for i, (_, row) in enumerate(df_dev.iterrows(), start=1):
@@ -53,19 +58,18 @@ if os.path.exists(devops_excel):
             "explanation": str(row.get('Answer_Explanation', '')).strip(),
             "marks": 1
         })
-    with open(os.path.join(DATA_DIR, "devops_questions.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(BANK_DIR, "devops_questions.json"), "w", encoding="utf-8") as f:
         json.dump(dev_qs, f, indent=2)
     print(f"Generated devops_questions.json with {len(dev_qs)} questions.")
 
 # 3. Convert Mobile App / React Native Questions Excel -> react_native_questions.json
 rn_candidates = [
-    os.path.join(DATA_DIR, "Fixly_Mobile_App_Architecture_Screening_Questions_Corrected.xlsx"),
-    os.path.join(os.path.dirname(__file__), "..", "..", "..", "Fixly_Mobile_App_Architecture_Screening_Questions_Corrected.xlsx"),
-    os.path.join(DATA_DIR, "ReactNative_Questions.xlsx"),
-    os.path.join(DATA_DIR, "Mobile_App_Development_React_Native_Beginner_Screening_Questions (1).xlsx")
+    os.path.join(BANK_DIR, "Fixly_Mobile_App_Architecture_Screening_Questions_Corrected.xlsx"),
+    os.path.join(BANK_DIR, "ReactNative_Questions.xlsx"),
+    os.path.join(BANK_DIR, "Mobile_App_Development_React_Native_Beginner_Screening_Questions (1).xlsx")
 ]
 
-rn_excel = next((p for p in rn_candidates if os.path.exists(p)), None)
+rn_excel = next((p for p in rn_candidates if BANK_DIR and os.path.exists(p)), None)
 if rn_excel:
     df_rn = pd.read_excel(rn_excel)
     rn_qs = []
@@ -92,7 +96,7 @@ if rn_excel:
             "marks": 1,
             "negative_marks": 0.0
         })
-    with open(os.path.join(DATA_DIR, "react_native_questions.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(BANK_DIR, "react_native_questions.json"), "w", encoding="utf-8") as f:
         json.dump(rn_qs, f, indent=2, ensure_ascii=False)
     print(f"Generated react_native_questions.json with {len(rn_qs)} questions from {os.path.basename(rn_excel)}.")
 

@@ -59,7 +59,8 @@ A service never imports `modules/`, `db_pool`, `app` or a database driver. The c
 - `migrations/` - database migrations.
 - `tests/` - backend tests.
 - `scripts/` - operator scripts that are run by hand, never imported by the app: assessment checks and seeding, `check_rag.py`, `convert_exam_data.py`, roster and cohort helpers, and the PostgreSQL CI guard.
-- `data/` - question banks and local data files. Most `*.json` here is ignored by git on purpose; only the question banks listed in `.gitignore` are tracked.
+- `data/` - topic material (`topics/`), the practice catalog (`top100_catalog.json`) and local data files. Question banks are not here: they are read from `QUESTION_BANK_DIR` (`docs/deployment/QUESTION_BANKS.md`).
+- `tests/fixtures/question_bank/` - small synthetic question banks; the tests point `QUESTION_BANK_DIR` at them.
 
 ## Frontend (`src/`)
 
@@ -90,7 +91,7 @@ A service never imports `modules/`, `db_pool`, `app` or a database driver. The c
 1. Never commit real student data (names, emails, phone numbers, roll numbers, responses, rosters). Use synthetic data in tests.
 2. Never commit secrets, keys, tokens or database passwords. Use environment variables and the hosting provider's secret files.
 3. Never commit local databases (`*.db`, `*.sqlite3`).
-4. Question banks contain answer keys. The ones currently tracked are listed in `.gitignore`; new banks should be loaded from private storage at deploy time and not added to git.
+4. Question banks contain answer keys. They are never committed: the core and the bank scripts read them from `QUESTION_BANK_DIR` (`docs/deployment/QUESTION_BANKS.md`), and `scripts/check_repository_layout.py` fails if one is tracked. Tests use the synthetic banks in `backend/tests/fixtures/question_bank/`.
 
 ## Planned structure (not done yet)
 
@@ -98,5 +99,4 @@ The backend restructuring in `TARGET_ARCHITECTURE.md` is done: modules, services
 
 1. Split the exam page (`src/pages/PlacementAssessment.tsx`, over 5,000 lines) into a student exam view and a separate admin view.
 2. Group `scripts/` into `scripts/ci/`, `scripts/data/` and `scripts/deploy/` once CI and docs references are updated together.
-3. Remove the question files at the repository root (`questions.csv`, `questions.json`, `questions.xlsx`) once `seed_questions.py` reads from private storage.
-4. Decide whether to delete the unmounted legacy code: `modules/admin/institutional.py`, `modules/practice/top_100_problems_api.py`, `modules/practice/problems_*`, `modules/assessment/db_schema_integration.py`, `utils/data_loader.py`.
+3. Decide whether to delete the unmounted legacy code: `modules/admin/institutional.py`, `modules/practice/top_100_problems_api.py`, `modules/practice/problems_*`, `modules/assessment/db_schema_integration.py`, `utils/data_loader.py`.

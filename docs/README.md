@@ -32,6 +32,7 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 - [Deployment guide](deployment/DEPLOYMENT_GUIDE.md)
 - [Production deployment guide](deployment/PRODUCTION_DEPLOYMENT_GUIDE.md)
 - [Environment variables](deployment/ENVIRONMENT_VARIABLES.md)
+- [Question banks (private, QUESTION_BANK_DIR)](deployment/QUESTION_BANKS.md)
 - [Deployment readiness checklist](deployment/DEPLOYMENT_READY.md)
 - [Deployment summary](deployment/FINAL_DEPLOYMENT_SUMMARY.md)
 - [Compiler verification on Vercel](deployment/COMPILER_VERIFICATION_VERCEL_GUIDE.md)

@@ -1,0 +1,60 @@
+# Question banks (private)
+
+The question banks hold answer keys and hidden coding test cases. They are **not in git**. The backend and the bank scripts read them from one folder, named by the `QUESTION_BANK_DIR` environment variable. Each file keeps its usual name inside that folder.
+
+## What goes in the folder
+
+| File | Read by | Needed when |
+|---|---|---|
+| `assessment_coding_suite.json` | `coding_grader.py` (the two coding questions in every standard attempt, with hidden test cases) | **Always.** Exams cannot start without it. |
+| `assessment_question_templates.json` | `multi_tenant_service.py` (role-based company tests) | **Always.** |
+| `questions.json` | `seed_questions.py` (seeds the `questions` table); the fallback pool when the database has no questions | Seeding, and local development without a database |
+| `placement_coding_questions.json` | the fallback pool; `scripts/build_coding_question_bank.py` | Local development; rebuilding the coding bundle |
+| `admin_question_bank.json`, `admin_supplemental_question_bank.json`, `admin_coding_question_bank.json`, `admin_company_practice_batch_001.json`, `admin_generated_batch_001.json` | `scripts/import_admin_question_bank.py` and the `scripts/build_*` scripts | Importing the admin question bank (run by hand) |
+| `questions.csv`, `questions.xlsx` | written by `scripts/convert_to_csv.py`, `scripts/create_xlsx.py` | Optional exports |
+| `*_Questions.xlsx` screening workbooks | `backend/scripts/convert_exam_data.py` | Converting company screening tests (run by hand) |
+
+`/readiness` answers 503 with `{"checks": {"question_bank": "missing"}}` until the two "Always" files are present. Only file names are ever reported, never contents.
+
+## Local development
+
+1. Make a folder **outside the repository**, for example `~/learniverse-private/question_bank`.
+2. Copy the bank files into it. If you have the old working copy, they are still on disk where git used to track them:
+   - `questions.json`, `questions.csv`, `questions.xlsx` at the repository root
+   - `backend/data/*.json` (the bank files listed above) and `backend/data/*.xlsx`
+   - `backend/modules/assessment/assessment_coding_suite.json`
+3. In `backend/.env`, set `QUESTION_BANK_DIR=/absolute/path/to/question_bank`.
+4. Check it: `curl http://localhost:8000/readiness` should return 200.
+
+Once the copies are in the private folder you can delete the old ones from the working tree; git ignores them either way.
+
+## Production (Render)
+
+1. Upload the bank files as **secret files** on the core web service. Render mounts secret files in `/etc/secrets/`, with the file name you choose, so keep the names above.
+2. Set `QUESTION_BANK_DIR=/etc/secrets`.
+3. Deploy, then check `/readiness` returns 200.
+
+The core needs only the two "Always" files at run time (about 200 KB together). The large admin bundles are used only by the import scripts, which you run by hand from a trusted machine with `QUESTION_BANK_DIR` pointing at your private copy, so they do not need to be uploaded. Check Render's current secret-file size limit before uploading anything large.
+
+Alternatives (your decision, see the report): a private object store (S3, R2, GCS) synced into a folder at start-up, or a private git repository cloned at build time with a deploy key.
+
+## Tests and CI
+
+`backend/tests/conftest.py` sets `QUESTION_BANK_DIR` to `backend/tests/fixtures/question_bank/`, which holds small **synthetic** banks. To run the same tests against your private banks locally, set `TEST_QUESTION_BANK_DIR` to that folder.
+
+The CI asset-fingerprint check (`scripts/check_assessment_asset_fingerprints.py`) uses the synthetic banks. Before a release, run it against the private banks too:
+
+```bash
+npm run build
+QUESTION_BANK_DIR=/path/to/question_bank python scripts/check_assessment_asset_fingerprints.py --assets-dir dist
+```
+
+## Guards
+
+- `.gitignore` and `backend/.dockerignore` ignore the bank file names, so they cannot be committed or baked into an image by accident.
+- `scripts/check_repository_layout.py` (run in CI and by `backend/tests/test_repository_layout.py`) fails if any bank file is tracked outside the synthetic fixtures.
+- `backend/tests/test_phase3_p0.py::test_answer_bearing_banks_are_not_tracked_in_git` checks the same from the test suite.
+
+## Git history
+
+Removing the files from git does not remove them from **git history**. Anyone with a clone can still read the old answer keys from earlier commits. Rewriting history (for example with `git filter-repo`) and rotating the affected questions are separate decisions for the project owner.

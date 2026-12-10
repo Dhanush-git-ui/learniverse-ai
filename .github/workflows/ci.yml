@@ -194,6 +194,10 @@ jobs:
       - name: Production Build
         run: npm run build
       - name: Check production assets for protected assessment fingerprints
+        # The real banks are private; CI checks the synthetic ones. Run this against
+        # the private banks before a release (docs/deployment/QUESTION_BANKS.md).
+        env:
+          QUESTION_BANK_DIR: backend/tests/fixtures/question_bank
         run: python3 scripts/check_assessment_asset_fingerprints.py --assets-dir dist
 
   deployment-config:
