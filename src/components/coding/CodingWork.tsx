@@ -67,7 +67,7 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
         <PanelGroup direction="horizontal">
           
           {/* Left Panel: Description */}
-          <Panel defaultSize={35} minSize={25}>
+          <Panel id="coding-problem-panel" order={1} defaultSize={35} minSize={25}>
             <div className="h-full overflow-y-auto p-5 bg-slate-50/30 dark:bg-slate-900/40 border-r border-slate-200 dark:border-slate-800/80">
               <ProblemDescriptionPanel 
                 challenge={props.challenge} 
@@ -84,10 +84,10 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
           <PanelResizeHandle className="w-1.5 bg-slate-100 dark:bg-slate-950 hover:bg-blue-600/30 transition-all cursor-col-resize" />
           
           {/* Middle Panel: Code Editor + Bottom Console */}
-          <Panel defaultSize={45} minSize={30}>
+          <Panel id="coding-editor-column" order={2} defaultSize={45} minSize={30}>
             <PanelGroup direction="vertical">
               {/* Editor */}
-              <Panel defaultSize={60} minSize={40}>
+              <Panel id="coding-editor-panel" order={1} defaultSize={60} minSize={40}>
                 <div className="h-full bg-white dark:bg-slate-950 flex flex-col">
                   <CodeEditorPanel 
                     userCode={props.userCode}
@@ -105,7 +105,7 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
               <PanelResizeHandle className="h-1.5 bg-slate-100 dark:bg-slate-950 hover:bg-blue-600/30 transition-all cursor-row-resize" />
               
               {/* Console */}
-              <Panel defaultSize={40} minSize={20}>
+              <Panel id="coding-output-panel" order={2} defaultSize={40} minSize={20}>
                 <div className="h-full bg-slate-950 p-4 overflow-y-auto border-t border-slate-800">
                   <OutputConsolePanel 
                     result={props.compilationResult}
@@ -123,7 +123,7 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
           {aiPanelOpen && (
             <>
               <PanelResizeHandle className="w-1.5 bg-slate-100 dark:bg-slate-950 hover:bg-blue-600/30 transition-all cursor-col-resize" />
-              <Panel defaultSize={20} minSize={15}>
+              <Panel id="coding-side-panel" order={3} defaultSize={20} minSize={15}>
                 <div className="h-full bg-slate-50/20 dark:bg-slate-900/20 p-5 overflow-y-auto border-l border-slate-200 dark:border-slate-800/80">
                   <AiAssistantPanel 
                     challenge={props.challenge}
