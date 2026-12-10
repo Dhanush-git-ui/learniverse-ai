@@ -52,7 +52,7 @@ Each module's `__init__.py` lists its public names in `PUBLIC`. Other modules im
 A service never imports `modules/`, `db_pool`, `app` or a database driver. The core reaches it through its `client.py`.
 
 - `code_runner/` - `engine.py` (Judge0, Piston, local execution), `policy.py` (production gate), `harness.py` and `compare.py`. `app.py` is the service, `client.py` is the core's client, and the folder has its own `Dockerfile` and `requirements.txt`.
-- `ai_tutor/` - `tutor.py` (chat, debate, genealogy, topic material, code review), `rag/` (retrieval and generation) and `scraper/` (textbook ingestion and the vector index). `app.py` is the service, `client.py` is the core's client, `errors.py` holds `TutorUnavailable`, and the folder has its own `Dockerfile` and `requirements.txt`.
+- `ai_tutor/` - `tutor.py` (chat, debate, genealogy, topic material, code review), `rag/` (retrieval and generation), `scraper/` (textbook ingestion and the vector index; run it with `backend/scripts/build_rag_index.py`) and `eval/` (the quality check: 40 synthetic questions and a runner that needs an API key; never run in CI). `app.py` is the service, `client.py` is the core's client, `errors.py` holds `TutorUnavailable`, and the folder has its own `Dockerfile` and `requirements.txt`.
 - `service_auth.py` - the shared service-token check.
 
 ### Other folders
