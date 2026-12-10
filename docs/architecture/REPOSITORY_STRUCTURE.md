@@ -64,7 +64,9 @@ A service never imports `modules/`, `db_pool`, `app` or a database driver. The c
 
 ## Frontend (`src/`)
 
-- `pages/` - route-level views (home, topics, placement test, student dashboard, admin hub).
+- `pages/` - route-level views (home, topics, placement test, student dashboard, admin hub). `PlacementAssessment.tsx` only chooses the view: `StudentAssessmentPage.tsx` (the exam) or, with `?admin=true`, `AdminAssessmentConsole.tsx`.
+- `components/exam/` - pieces of the student exam: question rendering (`QuestionContent.tsx`), the question palette (`QuestionNavigator.tsx`), the coding workspace (`CodingPanel.tsx`) and the score screen (`ExamResults.tsx`).
+- `hooks/exam/` - exam logic: `useExamTimer` (countdown, section clock, expiry), `useDraftAutosave` (server draft sync and retry), `useSubmitAssessment` (submit once, retry, recover a lost response).
 - `components/` - shared UI; sub-folders `admin/`, `auth/`, `coding/`, `conversation/`, `home/`, `ui/`.
 - `services/`, `utils/`, `hooks/`, `lib/` - API clients and helpers.
 - `data/`, `models/`, `types/` - static content and type definitions.
@@ -97,6 +99,5 @@ A service never imports `modules/`, `db_pool`, `app` or a database driver. The c
 
 The backend restructuring in `TARGET_ARCHITECTURE.md` is done: modules, services and the one-off scripts moved to `backend/scripts/`. These items are still open:
 
-1. Split the exam page (`src/pages/PlacementAssessment.tsx`, over 5,000 lines) into a student exam view and a separate admin view.
-2. Group `scripts/` into `scripts/ci/`, `scripts/data/` and `scripts/deploy/` once CI and docs references are updated together.
-3. Decide whether to remove `modules/practice/top_100_problems_api.py` together with its test and the `scripts/setup-problems.*` installers. The other unmounted legacy files were deleted.
+1. Group `scripts/` into `scripts/ci/`, `scripts/data/` and `scripts/deploy/` once CI and docs references are updated together.
+2. Decide whether to remove `modules/practice/top_100_problems_api.py` together with its test and the `scripts/setup-problems.*` installers. The other unmounted legacy files were deleted.
