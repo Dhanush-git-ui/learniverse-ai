@@ -16,6 +16,12 @@ if BACKEND_DIR not in sys.path:
 from fastapi import HTTPException
 from psycopg2 import IntegrityError
 from psycopg2.pool import PoolError
+from modules.assessment import attempts as assessment_attempts
+from modules.assessment import candidates as assessment_candidates
+from modules.assessment import db as assessment_db
+from modules.assessment import results as assessment_results
+from modules.assessment import schemas as assessment_schemas
+from modules.assessment import submit as assessment_submit
 
 
 class PoolAndCacheUnitTests(unittest.TestCase):
@@ -48,7 +54,7 @@ class PoolAndCacheUnitTests(unittest.TestCase):
             db_pool.close_pool()
 
     def test_pool_exhaustion_does_not_close_shared_pool(self):
-        from placement_assessment_system.api import _get_live_conn
+        from modules.assessment.api import _get_live_conn
 
         pool = MagicMock()
         pool.getconn.side_effect = PoolError("pool exhausted")
@@ -58,22 +64,22 @@ class PoolAndCacheUnitTests(unittest.TestCase):
         pool.closeall.assert_not_called()
 
     def test_completed_attempt_lookup_skips_lock_and_active_lookup_keeps_lock(self):
-        from placement_assessment_system import api
+        from modules.assessment import api
 
         attempt_id = str(uuid4())
         cursor = MagicMock()
-        db = api.PostgresCursorAdapter(cursor, MagicMock())
+        db = assessment_db.PostgresCursorAdapter(cursor, MagicMock())
         completed = {"session_id": attempt_id, "status": "completed"}
         cursor.fetchone.return_value = completed
 
-        self.assertEqual(api._find_assessment_session(db, attempt_id=attempt_id, prefer_saved_result=True), completed)
+        self.assertEqual(assessment_attempts._find_assessment_session(db, attempt_id=attempt_id, prefer_saved_result=True), completed)
         cursor.execute.assert_called_once()
         self.assertNotIn("FOR UPDATE", cursor.execute.call_args.args[0])
 
         cursor.execute.reset_mock()
         active = {"session_id": attempt_id, "status": "started"}
         cursor.fetchone.side_effect = [None, active]
-        self.assertEqual(api._find_assessment_session(db, attempt_id=attempt_id, prefer_saved_result=True), active)
+        self.assertEqual(assessment_attempts._find_assessment_session(db, attempt_id=attempt_id, prefer_saved_result=True), active)
         self.assertEqual(cursor.execute.call_count, 2)
         self.assertIn("FOR UPDATE", cursor.execute.call_args.args[0])
 
@@ -83,13 +89,13 @@ class PoolAndCacheUnitTests(unittest.TestCase):
         This does not exercise transaction semantics; it only pins the contract
         that the transaction owner (get_db_cursor / explicit block) owns rollback.
         """
-        from placement_assessment_system import api
+        from modules.assessment import api
 
         cursor = MagicMock()
         cursor.execute.side_effect = RuntimeError("synthetic SQL failure")
         connection = MagicMock()
         connection.closed = 0
-        db = api.PostgresCursorAdapter(cursor, connection)
+        db = assessment_db.PostgresCursorAdapter(cursor, connection)
 
         with self.assertRaises(RuntimeError):
             db.execute("INSERT INTO submission_outbox VALUES (%s)", ("synthetic",))
@@ -171,9 +177,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
 
         close_pool()
         from config import settings
-        from placement_assessment_system import api as assessment_api
-        with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), patch.object(settings, "IS_DEV", False):
-            assessment_api.ensure_schema()
+        from modules.assessment import api as assessment_api
+        with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), patch.object(settings, "IS_DEV", False):
+            assessment_db.ensure_schema()
         cls.table = f"codex_reliability_{uuid4().hex}"
         import psycopg2
 
@@ -355,7 +361,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from app import app
         from auth_fixtures import create_test_access_token as create_access_token
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         question = {
             "id": "synthetic-coding", "category": "Coding", "question_type": "coding",
@@ -366,11 +372,11 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         session, _ = self._insert_synthetic_assessment(roll=roll, questions=[question])
         client = TestClient(app, headers={"Authorization": f"Bearer {create_access_token(roll)}"})
         try:
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
                  patch.object(assessment_api.coding_grader, "grade_code", return_value=(1, 1)), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
-                 patch("cdc_integration.dispatch_to_cdc_hitam_sync"):
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True), \
+                 patch("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync"):
                 graded = client.post("/api/assessment/grade-code", json={
                     "attempt_id": session, "question_id": question["id"],
                     "code": "print(42)", "language": "python",
@@ -386,14 +392,14 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
 
     def _submit_synthetic_assessment(self, session_id, roll):
         from fastapi import BackgroundTasks, HTTPException
-        from auth import User
-        from placement_assessment_system import api as assessment_api
+        from modules.identity.auth import User
+        from modules.assessment import api as assessment_api
 
-        cursor_generator = assessment_api.get_db_cursor()
+        cursor_generator = assessment_db.get_db_cursor()
         db = next(cursor_generator)
         try:
-            result = assessment_api.submit_test(
-                assessment_api.SubmitAttemptRequest(
+            result = assessment_submit.submit_test(
+                assessment_schemas.SubmitAttemptRequest(
                     attempt_id=session_id,
                     answers={"synthetic-q1": "A"},
                 ),
@@ -432,7 +438,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
     def test_concurrent_assessment_submission_route_commits_once(self):
         from unittest.mock import patch
         from threading import Barrier
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         session_id, roll = self._insert_synthetic_assessment()
 
@@ -443,9 +449,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                 barrier.wait(timeout=5)
                 return self._submit_synthetic_assessment(session_id, roll)
 
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True), \
                  ThreadPoolExecutor(max_workers=2) as executor:
                 results = list(executor.map(submit, range(2)))
             self.assertEqual([result["status"] for result in results], ["success", "success"])
@@ -468,13 +474,13 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
 
     def test_repeated_completed_assessment_submissions_replay_one_result(self):
         from unittest.mock import patch
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         session_id, roll = self._insert_synthetic_assessment()
         try:
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
                 first = self._submit_synthetic_assessment(session_id, roll)
                 retries = [self._submit_synthetic_assessment(session_id, roll) for _ in range(3)]
 
@@ -496,7 +502,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
     def test_concurrent_different_assessment_attempts_are_independent(self):
         from unittest.mock import patch
         from threading import Barrier
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         first_id, first_roll = self._insert_synthetic_assessment()
         second_id, second_roll = self._insert_synthetic_assessment()
@@ -508,9 +514,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                 barrier.wait(timeout=5)
                 return self._submit_synthetic_assessment(session_id, roll)
 
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True), \
                  ThreadPoolExecutor(max_workers=2) as executor:
                 results = list(executor.map(submit, [(first_id, first_roll), (second_id, second_roll)]))
 
@@ -532,7 +538,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
     def test_assessment_persistence_failure_rolls_back_claim_and_partial_rows(self):
         import psycopg2
         from unittest.mock import patch
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         session_id, roll = self._insert_synthetic_assessment()
         trigger_name = f"codex_fail_submission_{uuid4().hex}"
@@ -561,9 +567,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
             conn.close()
 
         try:
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
                 result = self._submit_synthetic_assessment(session_id, roll)
             self.assertEqual(result, {"status": "http_error", "code": 503})
 
@@ -600,7 +606,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         """
         import psycopg2
         from unittest.mock import patch
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         session_id, roll = self._insert_synthetic_assessment()
         trigger_name = f"codex_fail_outbox_{uuid4().hex}"
@@ -662,9 +668,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         try:
             install_failure_trigger()
 
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
                 failed = self._submit_synthetic_assessment(session_id, roll)
 
             # Outbox failure must surface as a retryable error, never success.
@@ -677,9 +683,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
 
             # Clear the transient failure and retry the same submission.
             drop_failure_trigger()
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
                 retried = self._submit_synthetic_assessment(session_id, roll)
             self.assertEqual(retried["status"], "success")
             self.assertEqual(session_status(), "completed")
@@ -689,9 +695,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
             self.assertEqual(count_rows("submission_outbox"), 2)  # bulk_test_table + cdc_sync
 
             # A further submit replays the saved result; no duplicate rows.
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
                 replay = self._submit_synthetic_assessment(session_id, roll)
             self.assertEqual(replay["status"], "success")
             self.assertEqual(replay["result"], retried["result"])
@@ -715,7 +721,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         forced to fail, which is the behaviour under test.
         """
         import psycopg2
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         session_id, roll = self._insert_synthetic_assessment()
 
@@ -726,15 +732,15 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         cursor_generator = None
         try:
             # DB_URL is consulted when the cursor is acquired, so patch it first.
-            with patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL):
-                cursor_generator = assessment_api.get_db_cursor()
+            with patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL):
+                cursor_generator = assessment_db.get_db_cursor()
                 db = next(cursor_generator)
-                session = assessment_api._find_assessment_session(db, attempt_id=session_id)
+                session = assessment_attempts._find_assessment_session(db, attempt_id=session_id)
                 self.assertIsNotNone(session)
-                result = assessment_api._finalize_assessment(
+                result = assessment_submit._finalize_assessment(
                     db,
                     session,
-                    assessment_api.SubmitAttemptRequest(
+                    assessment_schemas.SubmitAttemptRequest(
                         attempt_id=session_id, answers={"synthetic-q1": "A"},
                     ),
                     ExplodingTasks(),
@@ -776,7 +782,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         PostgreSQL transaction; no transaction behaviour is mocked.
         """
         import psycopg2
-        from placement_assessment_system import api, multi_tenant_service
+        from modules.assessment import api, multi_tenant_service
 
         conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
         db = None
@@ -787,7 +793,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                     "(id TEXT PRIMARY KEY, value TEXT NOT NULL)"
                 )
             conn.commit()
-            db = api.PostgresCursorAdapter(conn.cursor(), conn)
+            db = assessment_db.PostgresCursorAdapter(conn.cursor(), conn)
             self.assertTrue(multi_tenant_service._best_effort_execute(
                 db, "INSERT INTO codex_seed_probe (id, value) VALUES (%s, %s)", ("keep-1", "one"),
             ))
@@ -984,19 +990,19 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
         import psycopg2
         from app import app
         from auth_fixtures import create_test_access_token as create_access_token
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         roll = f"REC{uuid4().hex[:9].upper()}"
         session, _ = self._insert_synthetic_assessment(roll=roll)
         student = {"Authorization": f"Bearer {create_access_token(roll)}"}
         admin = {"Authorization": f"Bearer {create_access_token('SYNTHETIC_ADMIN', role='admin')}"}
         try:
-            with patch("app.DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "DB_URL", POSTGRES_TEST_URL), \
-                 patch.object(assessment_api, "_get_roster", return_value=[]), \
-                 patch.object(assessment_api, "_save_submission_file_backup"), \
-                 patch("cdc_integration.save_to_bulk_test_table", return_value=True), \
-                 patch("cdc_integration.dispatch_to_cdc_hitam_sync"):
+            with patch("db_pool.DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_db, "DB_URL", POSTGRES_TEST_URL), \
+                 patch.object(assessment_candidates, "_get_roster", return_value=[]), \
+                 patch.object(assessment_results, "_save_submission_file_backup"), \
+                 patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True), \
+                 patch("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync"):
                 client = TestClient(app)
                 readiness = client.get("/readiness")
                 self.assertEqual(readiness.status_code, 200, readiness.text)

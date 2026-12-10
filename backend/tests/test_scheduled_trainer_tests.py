@@ -13,8 +13,11 @@ import pytest
 
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
-from placement_assessment_system import api, question_bank_admin
-from placement_assessment_system.scheduled_tests import KOLKATA
+from modules.assessment import api, question_bank_admin
+from modules.assessment.scheduled_tests import KOLKATA
+from modules.assessment import candidates as assessment_candidates
+from modules.assessment import db as assessment_db
+from modules.assessment import submit as assessment_submit
 
 
 BANK = "/api/admin/question-bank/custom-tests"
@@ -36,12 +39,12 @@ def client(user_id, role="student"):
 @pytest.fixture
 def clients(tmp_path, monkeypatch):
     path = tmp_path / "assessment.db"
-    monkeypatch.setattr(api, "SQLITE_DB_PATH", str(path))
-    monkeypatch.setattr(api, "DB_URL", None)
-    monkeypatch.setattr(api, "_sqlite_schema_initialized", True)
+    monkeypatch.setattr(assessment_db, "SQLITE_DB_PATH", str(path))
+    monkeypatch.setattr(assessment_db, "DB_URL", None)
+    monkeypatch.setattr(assessment_db, "_sqlite_schema_initialized", True)
     monkeypatch.setattr(question_bank_admin, "_schema_ready", False)
-    monkeypatch.setattr(api, "_get_roster", lambda: [])
-    api._init_sqlite_db()
+    monkeypatch.setattr(assessment_candidates, "_get_roster", lambda: [])
+    assessment_db._init_sqlite_db()
     with sqlite3.connect(path) as db:
         db.executemany("INSERT INTO student_cohort_memberships VALUES (?, ?, ?, ?)", COHORTS)
     return client("test-admin", "admin"), client("SCHED0001"), path
@@ -175,8 +178,8 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     with sqlite3.connect(path) as db:
         db.execute("UPDATE test_sessions SET deadline_at=? WHERE session_id=?",
                    ((datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(), attempt_id))
-    assert api.expire_scheduled_attempts() == 1
-    assert api.expire_scheduled_attempts() == 0
+    assert assessment_submit.expire_scheduled_attempts() == 1
+    assert assessment_submit.expire_scheduled_attempts() == 0
     result = student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt_id, "answers": {}}).json()
     assert result["assessment_status"] == "auto_submitted"
     assert set(result["score"]) == {"attempted", "question_count"}
@@ -219,7 +222,7 @@ def test_duration_caps_deadline_when_scheduled_window_is_longer(clients):
 
 def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, monkeypatch):
     admin, student, path = clients
-    from rag import rag_pipeline, retriever
+    from services.ai_tutor.rag import rag_pipeline, retriever
 
     async def tutor_reply(*, mode, **_):
         assert mode == "socratic"
@@ -234,7 +237,7 @@ def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, 
 
     bank = "/api/admin/question-bank"
     draft_id = str(uuid4())
-    with api.contextmanager(api.get_db_cursor)() as cursor:
+    with api.contextmanager(assessment_db.get_db_cursor)() as cursor:
         question_bank_admin.ensure_question_bank_schema(cursor)
         for qid, kind, prompt, options, correct, cases, status in (
             ("approved-mcq", "mcq", "Which value follows 41?", ["40", "42"], "B", [], "Approved"),
@@ -338,4 +341,4 @@ def test_scheduled_endpoints_initialize_missing_schema(clients, monkeypatch):
     assert audiences.status_code == 200, audiences.text
     assert audiences.json() == {"groups": []}
     assert published(student) == []
-    assert api.expire_scheduled_attempts() == 0
+    assert assessment_submit.expire_scheduled_attempts() == 0

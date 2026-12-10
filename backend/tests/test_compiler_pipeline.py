@@ -6,7 +6,7 @@ import json
 # Add parent dir to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app import type_aware_compare, format_stdin_adapter
+from services.code_runner.compare import type_aware_compare, format_stdin_adapter
 
 def test_type_aware_compare_exact_text():
     # Verify exact_text preserves exact formatting and does NOT strip prefixes from actual

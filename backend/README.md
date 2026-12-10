@@ -4,13 +4,22 @@ The backend is the Python/FastAPI service. Application composition starts in `ap
 
 ## Main areas
 
-- `auth.py`, `auth_service.py`, and `auth_api.py` — identity validation, token handling, and authentication routes.
-- `institutional_api.py` and `cdc_integration.py` — institutional identity and CDC/placement endpoints.
-- `placement_assessment_system/` — assessment routes, persistence, scoring, and session handling.
-- `analytics_api.py` and `analytics_service.py` — protected analytics endpoints and aggregation.
-- `rag/` and `scraper/` — textbook ingestion and retrieval-augmented answer generation.
-- `tests/` — backend API, authorization, and regression tests.
-- `migrations/` — database migration documentation and scripts.
+`app.py` only wires the parts together. Feature code lives in modules (one package per area) and in services that the core calls through a client.
+
+- `modules/identity/` - sign-in, tokens, sessions, student identity (`auth.py`, `router.py`, `sessions.py`, `store.py`).
+- `modules/assessment/` - tests, sessions, grading, scheduled tests, question bank admin, link registration, live monitor.
+- `modules/practice/` - topics, practice code runs and submissions, AI tutor routes, Top 100 problems, execution receipts.
+- `modules/analytics/` - analytics endpoints and storage, student portfolio and dashboard.
+- `modules/college_sync/` - CDC HITAM integration and the post-submit outbox.
+- `modules/admin/` - institutional admin (not mounted) and backup/restore checks.
+- `services/code_runner/` - code execution: Judge0, development runners, harnesses and output comparison. No database access.
+- Shared platform at the top level: `config.py`, `db_pool.py`, `rate_limiter.py`, `log_redaction.py`, `health.py`, `http_middleware.py`, `readiness_service.py`.
+- `services/ai_tutor/` - the AI tutor: chat, debate, genealogy, topic material, code reviews; `rag/` (retrieval and generation) and `scraper/` (textbook ingestion and the vector index). No database access.
+- `scripts/` - operator scripts run by hand, never imported by the app.
+- `tests/` - backend API, authorization, and regression tests.
+- `migrations/` - database migrations.
+
+See [the target architecture](../docs/architecture/TARGET_ARCHITECTURE.md) for the module rules.
 
 ## Local setup
 

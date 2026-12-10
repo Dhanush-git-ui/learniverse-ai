@@ -33,6 +33,12 @@ class Settings:
         self.OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
         self.OPENROUTER_MODEL_NAME = os.environ.get("OPENROUTER_MODEL_NAME", "nvidia/nemotron-3.5-lightning:free")
         
+        # Embedding model shared by the index builder and the tutor (LV2-013).
+        # text-embedding-004 was retired by Google; the index must be rebuilt with
+        # this model (backend/services/ai_tutor/scraper/create_embeddings.py, then store_embeddings.py).
+        self.EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "models/gemini-embedding-001").strip()
+        self.EMBEDDING_DIMENSIONS = int(os.environ.get("EMBEDDING_DIMENSIONS", "768"))
+
         # Database
         self.DATABASE_URL = os.environ.get("DATABASE_URL")
         requested_pool_min = int(os.environ.get("DB_POOL_MIN_CONNS", "1"))
@@ -62,6 +68,14 @@ class Settings:
         )
         self.JUDGE0_URL = os.environ.get("JUDGE0_URL", "").strip() or "https://judge0-ce.p.rapidapi.com"
         self.JUDGE0_API_KEY = os.environ.get("JUDGE0_API_KEY", "").strip()
+        # Separate code runner service (Phase 4). Empty URL = run code in this process.
+        self.CODE_RUNNER_URL = os.environ.get("CODE_RUNNER_URL", "").strip().rstrip("/")
+        self.CODE_RUNNER_SERVICE_TOKEN = os.environ.get("CODE_RUNNER_SERVICE_TOKEN", "").strip()
+        self.CODE_RUNNER_TIMEOUT_SECONDS = float(os.environ.get("CODE_RUNNER_TIMEOUT_SECONDS", "30"))
+        # Separate AI tutor service (Phase 5). Empty URL = run the tutor in this process.
+        self.AI_TUTOR_URL = os.environ.get("AI_TUTOR_URL", "").strip().rstrip("/")
+        self.AI_TUTOR_SERVICE_TOKEN = os.environ.get("AI_TUTOR_SERVICE_TOKEN", "").strip()
+        self.AI_TUTOR_TIMEOUT_SECONDS = float(os.environ.get("AI_TUTOR_TIMEOUT_SECONDS", "60"))
         self.PISTON_FALLBACK_ENABLED = self.IS_DEV and (
             os.environ.get("PISTON_FALLBACK_ENABLED", "false").strip().lower() == "true"
         )
@@ -85,14 +99,23 @@ class Settings:
 
         # Assessment settings
         self.ASSESSMENT_MAX_DURATION_SECONDS = int(os.environ.get("ASSESSMENT_MAX_DURATION_SECONDS", "7200"))
+        # Finished attempts allowed per student per unscheduled test before an
+        # administrator must grant a retake. 0 means unlimited (practice only).
+        self.ASSESSMENT_MAX_ATTEMPTS = max(0, int(os.environ.get("ASSESSMENT_MAX_ATTEMPTS", "1")))
         self.ASSESSMENT_GRACE_PERIOD_SECONDS = int(os.environ.get("ASSESSMENT_GRACE_PERIOD_SECONDS", "300"))
 
         # CDC HITAM Integration Settings
-        self.CDC_SYNC_ENABLED = os.environ.get("CDC_SYNC_ENABLED", "true").strip().lower() == "true"
+        # Off unless an operator turns it on with a shared secret: student results
+        # must not leave the system by default (LV2-024).
+        self.CDC_API_SECRET_KEY = os.environ.get("CDC_API_SECRET_KEY", "").strip()
+        self.CDC_SYNC_ENABLED = (
+            os.environ.get("CDC_SYNC_ENABLED", "false").strip().lower() == "true" and bool(self.CDC_API_SECRET_KEY)
+        )
+        if os.environ.get("CDC_SYNC_ENABLED", "").strip().lower() == "true" and not self.CDC_API_SECRET_KEY:
+            logger.warning("CDC_SYNC_ENABLED is set but CDC_API_SECRET_KEY is empty; result sync stays off.")
         self.CDC_HITAM_URL = os.environ.get("CDC_HITAM_URL", "https://cdc-hitam.onrender.com").strip()
         self.CDC_TRACKS_BACKEND_URL = os.environ.get("CDC_TRACKS_BACKEND_URL", "https://cdc-tracks-backend.onrender.com").strip()
         self.CDC_HITAM_WEBHOOK_URL = os.environ.get("CDC_HITAM_WEBHOOK_URL", "").strip()
-        self.CDC_API_SECRET_KEY = os.environ.get("CDC_API_SECRET_KEY", "").strip()
 
         # Redis
         self.REDIS_URL = os.environ.get("REDIS_URL", "")
@@ -103,15 +126,13 @@ class Settings:
         frontend_urls = parse_origin_list(os.environ.get("FRONTEND_URL", "https://learniverse-ai.vercel.app"))
         if not frontend_urls:
             frontend_urls = ["https://learniverse-ai.vercel.app"]
+        local_origins = [
+            f"http://{host}:{port}"
+            for port in (8080, 8081, 3000, 5173)
+            for host in ("localhost", "127.0.0.1")
+        ] if self.IS_DEV else []
         self.ALLOWED_ORIGINS = [
-            "http://localhost:8080",
-            "http://127.0.0.1:8080",
-            "http://localhost:8081",
-            "http://127.0.0.1:8081",
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
+            *local_origins,
             "https://cdc-hitam.onrender.com",
             "https://cdc-tracks-backend.onrender.com",
             *frontend_urls,

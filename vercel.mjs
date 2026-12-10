@@ -6,6 +6,37 @@ const frontendRewrite = {
   destination: '/index.html',
 };
 
+// LV2-040. The policy is report-only until each page (exam camera models, Monaco
+// editor, Google sign-in) has been checked in a browser with it enforced.
+export const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' https://accounts.google.com https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com https://cdn.jsdelivr.net",
+  "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https:",
+  'frame-src https://accounts.google.com',
+  "worker-src 'self' blob:",
+  "media-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+const securityHeaders = [
+  {
+    source: '/(.*)',
+    headers: [
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+      { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicy },
+    ],
+  },
+];
+
 function stagingOrigin(env) {
   const value = env.LEARNIVERSE_STAGING_API_URL?.trim();
   if (!value) return null;
@@ -51,7 +82,7 @@ export function createVercelConfig(env) {
     if (backend) rewrites.push({ source: apiPath, destination: `${backend}${apiPath}` });
   }
 
-  return { rewrites: [...rewrites, frontendRewrite] };
+  return { rewrites: [...rewrites, frontendRewrite], headers: securityHeaders };
 }
 
 export const config = createVercelConfig(process.env);

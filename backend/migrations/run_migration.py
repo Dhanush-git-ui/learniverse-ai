@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 MIGRATIONS = Path(__file__).resolve().parent
 BACKEND = MIGRATIONS.parent
-BASELINE = BACKEND / "placement_assessment_system" / "db_setup.sql"
+BASELINE = BACKEND / "modules" / "assessment" / "db_setup.sql"
 
 
 def apply_migrations(conn, target_prefix=None):

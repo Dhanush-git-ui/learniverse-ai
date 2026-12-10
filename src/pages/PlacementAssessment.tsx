@@ -4272,7 +4272,7 @@ export default function PlacementAssessment() {
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                   <span>🎓 Roll Number or College Email</span>
-                  <span className="text-rose-500 font-semibold text-[11px]">* Required</span>
+                  <span className="text-rose-700 font-semibold text-[11px]">* Required</span>
                 </label>
                 <div className="relative">
                   <input 
@@ -4317,7 +4317,7 @@ export default function PlacementAssessment() {
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
                   <span>👤 Candidate Full Name</span>
-                  <span className="text-rose-500 font-semibold text-[11px]">* Required</span>
+                  <span className="text-rose-700 font-semibold text-[11px]">* Required</span>
                 </label>
                 <div className="relative">
                   <input 
@@ -4435,6 +4435,7 @@ export default function PlacementAssessment() {
                 🏫 Department / Branch
               </label>
               <select
+                aria-label="Department or branch"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
                 className="w-full bg-white border border-slate-300 p-3 text-xs font-semibold text-slate-800 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-sm"
@@ -4723,7 +4724,7 @@ export default function PlacementAssessment() {
               <div className="flex-1 flex min-h-0 w-full overflow-hidden mt-2">
                 <PanelGroup direction="horizontal">
                   {/* Left: Problem description & Examples */}
-                  <Panel defaultSize={38} minSize={25}>
+                  <Panel id="exam-problem-panel" order={1} defaultSize={38} minSize={25}>
                     <div className="h-full overflow-y-auto pr-4 space-y-4 select-text">
                       {renderCodingProblemStatement(currentQuestion.question)}
                       
@@ -4762,10 +4763,10 @@ export default function PlacementAssessment() {
                   <PanelResizeHandle className="w-1.5 bg-slate-200 hover:bg-blue-500 transition-all cursor-col-resize mx-2 rounded" />
 
                   {/* Right: Monaco Editor + Console */}
-                  <Panel defaultSize={62} minSize={40}>
+                  <Panel id="exam-code-column" order={2} defaultSize={62} minSize={40}>
                     <PanelGroup direction="vertical">
                       {/* Editor Panel */}
-                      <Panel defaultSize={65} minSize={40}>
+                      <Panel id="exam-editor-panel" order={1} defaultSize={65} minSize={40}>
                         <div className="h-full flex flex-col border border-slate-200 rounded-2xl overflow-hidden bg-slate-900">
                           <div className="flex justify-between items-center px-4 py-2 bg-slate-800 border-b border-slate-700 flex-none">
                             <select
@@ -4827,7 +4828,7 @@ export default function PlacementAssessment() {
                       <PanelResizeHandle className="h-1.5 bg-slate-200 hover:bg-blue-500 transition-all cursor-row-resize my-2 rounded" />
 
                       {/* Console Output Panel */}
-                      <Panel defaultSize={35} minSize={20}>
+                      <Panel id="exam-console-panel" order={2} defaultSize={35} minSize={20}>
                         <div className="h-full bg-slate-900 border border-slate-700 p-4 rounded-2xl overflow-y-auto font-mono text-xs flex flex-col text-slate-200">
                           <div className="flex items-center justify-between mb-2 flex-none">
                             <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Execution Output</span>

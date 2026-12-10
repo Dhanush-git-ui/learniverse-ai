@@ -34,29 +34,29 @@ Powered by a **Dual-Persona Retrieval-Augmented Generation (RAG)** pipeline, Lea
 
 ```
 learniverse-ai/
-├── src/                    # Main React/Vite application
-│   ├── components/         # Shared UI, layout, and assessment components
-│   ├── pages/              # Route-level views
-│   ├── services/           # API clients and browser-side services
-│   ├── data/               # Static learning and assessment content
-│   └── test/               # Frontend unit tests and setup
-├── backend/                # FastAPI application and Python services
-│   ├── app.py               # Application composition and shared middleware
-│   ├── auth*.py             # Identity verification and authentication routes
-│   ├── placement_assessment_system/ # Assessment API, persistence, and scoring
-│   ├── rag/                 # Retrieval-augmented generation pipeline
-│   ├── scraper/             # Source ingestion utilities
-│   ├── tests/               # Backend regression and security tests
-│   ├── migrations/          # Database migration notes and scripts
-│   └── requirements.txt     # Backend dependencies
-├── data-engine/astra/       # Astra data integration and synthetic tests
-├── docs/                    # Architecture, audits, deployment, guides, and testing
-├── public/                  # Static assets served by Vite
-├── scripts/                 # Project tooling and verification scripts
-├── .github/workflows/       # CI workflows
-├── package.json              # Frontend scripts and dependencies
-└── vite.config.ts            # Vite development/build configuration
+├── src/                      # React + Vite + TypeScript frontend (Vercel)
+│   ├── pages/                # Route-level views
+│   ├── components/           # Shared UI (admin/, auth/, coding/, conversation/, home/, ui/)
+│   ├── services/ utils/ hooks/ lib/   # API clients and helpers
+│   ├── data/ models/ types/  # Static content and type definitions
+│   └── test/                 # Frontend unit tests
+├── backend/                  # FastAPI application and Python services (Render)
+│   ├── app.py                # Core API entry point (the only one that touches the database)
+│   ├── modules/              # identity, assessment, practice, analytics, admin, college_sync
+│   ├── services/             # code_runner/ and ai_tutor/: separate services, each with a client
+│   ├── scripts/              # Operator scripts run by hand (never imported by the app)
+│   ├── migrations/           # Database migrations
+│   ├── tests/                # Backend regression and security tests
+│   └── requirements.txt
+├── data-engine/astra/        # Astra data integration and synthetic tests
+├── docs/                     # Architecture, audits, deployment, runbooks, guides, testing
+├── scripts/                  # Project tooling used by CI and question-bank builds
+├── public/                   # Static assets served by Vite
+├── .github/workflows/        # CI pipeline
+└── package.json, vite.config.ts, tsconfig*.json, ...   # Tooling config (must stay at the root)
 ```
+
+The full map, a module-by-module guide to the backend, and the rules for where new files go are in [`docs/architecture/REPOSITORY_STRUCTURE.md`](docs/architecture/REPOSITORY_STRUCTURE.md). Contribution rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Documentation
 

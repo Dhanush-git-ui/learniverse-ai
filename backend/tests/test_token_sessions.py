@@ -1,8 +1,8 @@
 """LV2-021: every token must belong to a live server session."""
 import pytest
 
-from auth import create_access_token
-from tests.test_session_lifecycle import _google_login, session_client  # noqa: F401  (fixture)
+from modules.identity.auth import create_access_token
+from test_session_lifecycle import _google_login, session_client  # noqa: F401  (fixture)
 
 ENDPOINT = "/api/code/algorithm?problem_id=p1"
 

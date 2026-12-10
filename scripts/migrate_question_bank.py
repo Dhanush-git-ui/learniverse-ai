@@ -18,13 +18,13 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 SQL_MIGRATION = BACKEND / "migrations" / "004_admin_question_bank.sql"
-LOCAL_DB = BACKEND / "placement_assessment_system" / "assessment_local.db"
+LOCAL_DB = BACKEND / "modules" / "assessment" / "assessment_local.db"
 
 
 def migrate_sqlite(path: Path) -> None:
     sys.path.insert(0, str(BACKEND))
-    from placement_assessment_system.api import SQLiteCursorAdapter
-    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
+    from modules.assessment.api import SQLiteCursorAdapter
+    from modules.assessment.question_bank_admin import ensure_question_bank_schema
 
     conn = sqlite3.connect(path)
     try:

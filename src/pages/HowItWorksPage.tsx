@@ -66,7 +66,7 @@ const HowItWorksPage = () => {
             LearnIverse leverages Retrieval-Augmented Generation (RAG) to ground AI responses in peer-reviewed textbooks, delivering explanations from two distinct virtual mentors.
           </p>
           <div className="flex justify-center space-x-4 pt-4">
-            <Button className="bg-blue-500 hover:bg-blue-600 text-white" asChild>
+            <Button className="bg-blue-700 hover:bg-blue-800 text-white" asChild>
               <Link to="/topics">Start Learning</Link>
             </Button>
             <Button variant="outline" asChild>
@@ -89,7 +89,7 @@ const HowItWorksPage = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Concept Selector Sidebar */}
             <div className="lg:col-span-4 space-y-3">
-              <span className="text-sm font-semibold text-gray-400 uppercase tracking-wider block px-1">Select a Concept</span>
+              <span className="text-sm font-semibold text-gray-600 uppercase tracking-wider block px-1">Select a Concept</span>
               {conceptsData.map((concept) => (
                 <button
                   key={concept.id}
@@ -147,7 +147,7 @@ const HowItWorksPage = () => {
               {/* Persona Content Box */}
               <div className="min-h-[160px] flex flex-col justify-between">
                 <div>
-                  <h4 className="text-sm font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2">
+                  <h4 className="text-sm font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-2">
                     {activeTab === 'teacher' ? 'Structured Academic Explanation' : 'Intuitive & Analogy-based explanation'}
                   </h4>
                   <p className="text-lg text-gray-800 dark:text-gray-200 leading-relaxed font-sans">

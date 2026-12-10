@@ -8,8 +8,9 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app as app_module
-from auth import verify_api_key
-from code_runner_policy import (
+from services.code_runner import engine
+from modules.identity.auth import verify_api_key
+from services.code_runner.policy import (
     CPU_TIME_LIMIT_SECONDS,
     MAX_FILE_SIZE_KB,
     MAX_OUTPUT_CHARS,
@@ -46,7 +47,7 @@ def test_judge0_enforces_sandbox_limits_for_both_practice_and_assessment():
             },
             clear=False,
         ), patch("requests.post", return_value=post_resp) as mock_post:
-            result = app_module.execute_code_via_judge0("python", "print(1)", "", assessment=assessment_mode)
+            result = engine.execute_code_via_judge0("python", "print(1)", "", assessment=assessment_mode)
         assert result is not None
         payload = mock_post.call_args.kwargs["json"]
         assert payload["enable_network"] is False
@@ -73,9 +74,9 @@ def test_production_feature_gate_fails_closed_without_verified_isolation():
             },
             clear=False,
         ):
-            assert app_module.execute_code_via_judge0("python", "print(1)", "") is None
-            assert app_module.execute_code_via_piston("python", "print(1)", "") is None
-            local_res = app_module.execute_code_locally("python", "print(1)", "")
+            assert engine.execute_code_via_judge0("python", "print(1)", "") is None
+            assert engine.execute_code_via_piston("python", "print(1)", "") is None
+            local_res = engine.execute_code_locally("python", "print(1)", "")
             assert local_res["run"]["code"] == 1
             assert "disabled" in local_res["run"]["stderr"].lower()
 
@@ -137,7 +138,7 @@ def test_local_dev_runner_isolates_env_cwd_timeouts_and_output_limits():
             "print('DB=' + str(os.environ.get('DATABASE_URL')))\n"
             "print('J0=' + str(os.environ.get('JUDGE0_API_KEY')))\n"
         )
-        res = app_module.execute_code_locally("python", probe_code, "")
+        res = engine.execute_code_locally("python", probe_code, "")
         assert res["run"]["code"] == 0
         lines = res["run"]["stdout"].strip().splitlines()
         assert lines[0] != backend_dir
@@ -146,12 +147,12 @@ def test_local_dev_runner_isolates_env_cwd_timeouts_and_output_limits():
         assert "J0=None" in lines
 
         # Output bounding
-        big_out = app_module.execute_code_locally("python", f"print('a' * {MAX_OUTPUT_CHARS + 5000})", "")
+        big_out = engine.execute_code_locally("python", f"print('a' * {MAX_OUTPUT_CHARS + 5000})", "")
         assert big_out["run"]["code"] == 0
         assert len(big_out["run"]["stdout"]) < MAX_OUTPUT_CHARS + 100
         assert "truncated" in big_out["run"]["stdout"].lower()
 
         # Timeout enforcement
-        timeout_res = app_module.execute_code_locally("python", "while True:\n    pass", "")
+        timeout_res = engine.execute_code_locally("python", "while True:\n    pass", "")
         assert timeout_res["run"]["code"] == 124
         assert "time limit" in timeout_res["run"]["stderr"].lower()

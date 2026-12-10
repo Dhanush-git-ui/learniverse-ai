@@ -44,6 +44,12 @@ jobs:
           pip install pytest pytest-asyncio httpx
       - name: Compile Backend
         run: python -m compileall -q .
+      - name: Check Module Boundaries
+        env:
+          PYTHON_DOTENV_DISABLED: 'true'
+          ENV: development
+          DATABASE_URL: ''
+        run: pytest -q tests/test_module_boundaries.py tests/test_code_runner_service.py tests/test_ai_tutor_service.py
       - name: Run Focused Unit and Security Regressions
         env:
           PYTHON_DOTENV_DISABLED: 'true'
@@ -52,7 +58,7 @@ jobs:
           GEMINI_API_KEY: mock-test-key
           OPENROUTER_API_KEY: mock-test-key
           DATABASE_URL: ''
-        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py tests/test_code_execution_security.py tests/test_session_lifecycle.py tests/test_analytics_integrity_durability.py tests/test_top100_progress.py tests/test_governance_and_readiness.py
+        run: pytest -q tests/test_db_reliability.py tests/test_hardening_regressions.py tests/test_postgres_junit_guard.py tests/test_security_audit.py tests/test_student_identity.py tests/test_repository_secret_scan.py tests/test_code_execution_security.py tests/test_session_lifecycle.py tests/test_analytics_integrity_durability.py tests/test_top100_progress.py tests/test_governance_and_readiness.py tests/test_mcq_scoring.py tests/test_token_sessions.py tests/test_candidate_question_options.py tests/test_attempt_limit.py tests/test_candidate_feedback.py tests/test_outbox_delivery.py tests/test_health_database.py tests/test_coding_partial_credit.py tests/test_rag_index_model.py tests/test_seed_questions.py tests/test_api.py
 
   postgres-integration-tests:
     name: PostgreSQL Reliability & Migration Tests
@@ -153,7 +159,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          sudo apt-get update && sudo apt-get install -y postgresql-client
+          sudo apt-get update && sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-15
+          export PATH=/usr/lib/postgresql/15/bin:$PATH
+          pg_dump --version
           pg_dump -h localhost -U postgres -Fc -f /tmp/learniverse_ci.dump learniverse_test
           createdb -h localhost -U postgres learniverse_restore_verify
           pg_restore -h localhost -U postgres -d learniverse_restore_verify --no-owner /tmp/learniverse_ci.dump
@@ -199,4 +209,33 @@ jobs:
           SECRET_KEY_BASE: ci-secret-key-base-not-for-deployment
           JUDGE0_AUTH_TOKEN: ci-judge0-token-not-for-deployment
           JUDGE0_ALLOWED_ORIGIN: https://frontend.example.invalid
-        run: docker compose -f docker-compose.prod.yml config --quiet
+        run: |
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.prod.yml --profile services config --quiet
+
+  service-images:
+    name: Service Images (core, code runner, AI tutor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -t learniverse-core backend
+          docker build -f backend/services/code_runner/Dockerfile -t learniverse-code-runner backend
+          docker build -f backend/services/ai_tutor/Dockerfile -t learniverse-ai-tutor backend
+      - name: Each service starts on its own and refuses calls without its token
+        run: |
+          docker run -d --name runner -p 8100:8100 -e CODE_RUNNER_SERVICE_TOKEN=ci-runner-token learniverse-code-runner
+          docker run -d --name tutor -p 8200:8200 -e AI_TUTOR_SERVICE_TOKEN=ci-tutor-token learniverse-ai-tutor
+          for port in 8100 8200; do
+            for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$port/health" && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/health"
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8100/v1/execute -H 'content-type: application/json' -d '{"language":"python","code":"print(1)"}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8200/v1/chat -H 'content-type: application/json' -d '{"message":"hi"}')" = 401
+          curl -fsS -H 'X-Service-Token: ci-runner-token' http://127.0.0.1:8100/v1/ready
+      - name: Service logs
+        if: always()
+        run: docker logs runner; docker logs tutor

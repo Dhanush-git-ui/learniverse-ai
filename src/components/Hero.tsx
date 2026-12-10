@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, BookOpen, Target, Share2, Layers, Link2, Disc,
-  GitBranch, Cpu, BarChart2, Hash, Brain, Code2, Play, Send,
+  ArrowRight, BookOpen, Brain, Code2, Play, Send,
   ChevronRight, Zap, CheckCircle2, Clock, Trophy
 } from "lucide-react";
+import { HOME_TOPIC_TILES } from "@/components/home/topicTiles";
 
 // ── Binary Search Visualizer State ────────────────────────
 const ARRAY = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
@@ -23,16 +23,7 @@ function getBinarySearchSteps() {
   return steps;
 }
 
-const DSA_TOPICS = [
-  { title: "Arrays", icon: Layers, slug: "arrays", color: "blue" },
-  { title: "Linked Lists", icon: Link2, slug: "linked-lists", color: "emerald" },
-  { title: "Stacks & Queues", icon: Disc, slug: "stacks-and-queues", color: "violet" },
-  { title: "Trees", icon: GitBranch, slug: "trees", color: "emerald" },
-  { title: "Graphs", icon: Share2, slug: "graphs", color: "violet" },
-  { title: "Dynamic Prog.", icon: Cpu, slug: "dynamic-programming", color: "rose" },
-  { title: "Sorting", icon: BarChart2, slug: "sorting-algorithms", color: "amber" },
-  { title: "Hashing", icon: Hash, slug: "searching-algorithms", color: "rose" },
-];
+
 
 const TOPIC_COLORS: Record<string, { bg: string; text: string; border: string; hbg: string }> = {
   blue:    { bg: "bg-blue-50",   text: "text-blue-600",   border: "border-blue-100",   hbg: "group-hover:bg-blue-600" },
@@ -186,7 +177,7 @@ const Hero = () => {
                   binary_search.py
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-mono text-slate-400 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-mono text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                     Python 3.12
                   </span>
                 </div>
@@ -197,20 +188,20 @@ const Hero = () => {
                 {/* ── Code snippet ── */}
                 <div className="code-editor rounded-2xl overflow-hidden">
                   <div className="px-4 pt-3 pb-1 flex items-center justify-between border-b border-white/5">
-                    <span className="text-[10px] font-mono text-slate-500 tracking-wider">ALGORITHM</span>
+                    <span className="text-[10px] font-mono text-slate-400 tracking-wider">ALGORITHM</span>
                     <button
                       onClick={handleRun}
                       disabled={running || autoRun}
-                      className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all active:scale-95 cursor-pointer"
+                      className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all active:scale-95 cursor-pointer"
                     >
                       <Play className="w-3 h-3 fill-current" />
                       {autoRun ? "Running…" : running ? "Starting…" : "Run Visualizer"}
                     </button>
                   </div>
-                  <pre className="font-mono text-[11.5px] leading-[1.8] px-4 py-3 overflow-x-auto custom-scrollbar">
+                  <pre tabIndex={0} aria-label="Binary search code" className="font-mono text-[11.5px] leading-[1.8] px-4 py-3 overflow-x-auto custom-scrollbar">
                     {COMPLEXITY_CODE.split("\n").map((line, i) => (
                       <div key={i} className="flex gap-3">
-                        <span className="select-none text-slate-600 w-4 text-right flex-shrink-0">{i + 1}</span>
+                        <span className="select-none text-slate-400 w-4 text-right flex-shrink-0">{i + 1}</span>
                         <span
                           className="text-slate-300"
                           dangerouslySetInnerHTML={{
@@ -331,7 +322,7 @@ const Hero = () => {
                         <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Found
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[10px] font-mono text-slate-600">
                       {comparisons} comparison{comparisons !== 1 ? "s" : ""}
                     </span>
                   </div>
@@ -352,7 +343,7 @@ const Hero = () => {
                       Next Step
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
-                    <div className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
+                    <div className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-600 font-mono">
                       <span>Complexity:</span>
                       <span className="font-bold text-blue-600">O(log {ARRAY.length})</span>
                       <span className="text-slate-300">≈</span>
@@ -384,6 +375,8 @@ const Hero = () => {
                         className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100"
                       />
                       <button
+                        type="button"
+                        aria-label="Send question"
                         onClick={() => chatInput.trim() && setChatSent(true)}
                         className="bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-xl transition-all cursor-pointer shadow-sm shadow-blue-500/30"
                       >
@@ -421,7 +414,7 @@ const Hero = () => {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-            {DSA_TOPICS.map((topic, i) => {
+            {HOME_TOPIC_TILES.map((topic, i) => {
               const Icon = topic.icon;
               const c = TOPIC_COLORS[topic.color];
               return (

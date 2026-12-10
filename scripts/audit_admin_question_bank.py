@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DB = ROOT / "backend" / "placement_assessment_system" / "assessment_local.db"
+DB = ROOT / "backend" / "modules" / "assessment" / "assessment_local.db"
 OUTPUT = ROOT / "src" / "data" / "admin_question_bank_audit.json"
 
 

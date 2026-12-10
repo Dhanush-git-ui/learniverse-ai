@@ -29,6 +29,9 @@ def test_default_frontend_address_stays_when_the_setting_is_missing_or_unusable(
 def _runner_env(monkeypatch, **values):
     for name in ("CODE_EXECUTION_ENABLED", "CODE_RUNNER_ISOLATION_VERIFIED", "JUDGE0_API_KEY", "JUDGE0_URL"):
         monkeypatch.delenv(name, raising=False)
+    # A key in the developer's .env must not leak into these checks.
+    monkeypatch.setattr(config.settings, "JUDGE0_API_KEY", "", raising=False)
+    monkeypatch.setattr(config.settings, "JUDGE0_URL", "", raising=False)
     monkeypatch.setenv("ENV", "production")
     for name, value in values.items():
         monkeypatch.setenv(name, value)

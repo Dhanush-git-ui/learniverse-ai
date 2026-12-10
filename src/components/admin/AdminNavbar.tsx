@@ -32,9 +32,9 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
 
   return (
     <>
-      <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-40 px-6 sm:px-8 py-3 flex items-center justify-between shadow-2xs">
+      <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-40 px-3 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-y-2 shadow-2xs">
         {/* Left: Learniverse Logo & Nav Links */}
-        <div className="flex items-center gap-8">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-8 min-w-0">
           <div 
             onClick={() => {
               onNavChange?.('home');
@@ -56,7 +56,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
             </div>
           </div>
 
-          <nav className="flex items-center gap-8 text-sm font-semibold">
+          <nav className="flex items-center gap-4 sm:gap-8 text-sm font-semibold">
             <button
               onClick={() => onNavChange?.('home')}
               className={`pb-1 transition-colors relative cursor-pointer ${
@@ -81,7 +81,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
         </div>
 
         {/* Right: Credits, Help & Profile */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
           {/* Help icon */}
           <button 
             onClick={() => setIsHelpModalOpen(true)}
@@ -100,7 +100,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
               <div className="w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
                 {(userName.charAt(0) || 'A').toUpperCase()}
               </div>
-              <span className="font-semibold text-xs sm:text-sm">{userName}</span>
+              <span className="hidden sm:inline font-semibold text-xs sm:text-sm">{userName}</span>
               <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform ${isProfileMenuOpen ? 'rotate-180' : ''}`} />
             </div>
 
@@ -111,7 +111,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
               >
                 <div className="px-4 py-2.5 border-b border-slate-100 mb-1">
                   <div className="font-bold text-slate-900 text-sm">{userName}</div>
-                  <div className="text-[11px] text-slate-400">admin@learniverse.ai</div>
+                  <div className="text-[11px] text-slate-600">admin@learniverse.ai</div>
                 </div>
 
                 <Link

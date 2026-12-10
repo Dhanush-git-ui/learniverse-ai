@@ -1,5 +1,5 @@
 from test_analytics_integrity_durability import _db_rows, _student_headers, receipt_env
-from execution_receipts import PRACTICE_EXAMPLES_SCOPE, record_execution_attempt
+from modules.practice.receipts import PRACTICE_EXAMPLES_SCOPE, record_execution_attempt
 
 
 def test_progress_preserves_a_previously_solved_result(receipt_env):

@@ -44,8 +44,8 @@ export default function AlgorithmStepPanel({
           <BookOpen className="w-4 h-4" />
           <span>Step 1: Algorithm & Approach (Recommended)</span>
         </div>
-        <div className="flex items-center space-x-1.5 text-[11px] text-slate-400">
-          <span className={algorithmText.trim() ? "text-emerald-500 font-bold" : "text-slate-400"}>
+        <div className="flex items-center space-x-1.5 text-[11px] text-slate-600">
+          <span className={algorithmText.trim() ? "text-emerald-700 font-bold" : "text-slate-600"}>
             {algorithmText.trim() ? "Algorithm Documented ✓" : "Optional / Recommended"}
           </span>
           <button

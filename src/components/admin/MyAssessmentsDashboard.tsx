@@ -89,6 +89,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
           {tabs.map(tab => {
             const count = tests.filter(row => tab.statuses.some(value => value === row.status)).length;
             return <Button key={tab.label} variant={selected === tab.label ? 'secondary' : 'ghost'} size="sm"
+              className={selected === tab.label ? 'text-blue-800' : undefined}
               aria-pressed={selected === tab.label} onClick={() => { setNow(Date.now()); setSelected(tab.label); }}>
               {tab.label} ({count})
             </Button>;
@@ -106,7 +107,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
       </div>
       {feedback && <p role="status" className="text-sm text-muted-foreground">{feedback}</p>}
       {loading && <p role="status" className="text-sm text-muted-foreground">Loading assessments…</p>}
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div tabIndex={0} role="region" aria-label="Assessments table" className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b bg-muted/60 text-xs text-muted-foreground"><tr>
             <th scope="col" className="px-4 py-3 font-medium">Assessment</th>

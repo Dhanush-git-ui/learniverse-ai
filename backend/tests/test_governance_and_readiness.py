@@ -8,11 +8,12 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from backup_restore import export_sqlite_governance_snapshot, restore_and_verify_sqlite_snapshot
+from modules.admin.backup import export_sqlite_governance_snapshot, restore_and_verify_sqlite_snapshot
 from log_redaction import StudentIdentifierRedactionFilter, redact_student_path, redact_text
-import outbox_service
+from modules.college_sync import outbox as outbox_service
 from rate_limiter import get_auth_rate_limit_key
 import readiness_service
+from modules.assessment import results as assessment_results
 
 
 def test_log_redaction_strips_student_roll_numbers_and_emails():
@@ -136,7 +137,9 @@ def test_backup_export_and_restore_parity(tmp_path):
 def test_readiness_endpoints_isolate_optional_features_from_critical_status(monkeypatch):
     import app as backend_app
 
-    monkeypatch.setattr(backend_app, "DB_URL", "postgresql://user:your_password@your-db-host:5432/prod")
+    import db_pool
+
+    monkeypatch.setattr(db_pool, "DB_URL", "postgresql://user:your_password@your-db-host:5432/prod")
     monkeypatch.setattr(
         readiness_service,
         "probe_database",
@@ -190,13 +193,13 @@ def test_readiness_endpoints_isolate_optional_features_from_critical_status(monk
 
 def test_decoupled_file_backup_and_nat_rate_limit_key(monkeypatch):
     from config import settings
-    from placement_assessment_system import api as assessment_api
+    from modules.assessment import api as assessment_api
     from starlette.requests import Request
 
     monkeypatch.setattr(settings, "ENABLE_REQUEST_FILE_BACKUPS", False)
     called = {"open": False}
     monkeypatch.setattr("builtins.open", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("disk write skipped")))
-    assessment_api._save_submission_file_backup({"roll_number": "99SYN001"})
+    assessment_results._save_submission_file_backup({"roll_number": "99SYN001"})
     assert called["open"] is False
 
     scope = {
@@ -214,7 +217,8 @@ def test_decoupled_file_backup_and_nat_rate_limit_key(monkeypatch):
 
 def test_ai_tutor_semaphore_returns_retryable_429_when_busy(monkeypatch):
     import app as backend_app
-    from auth import verify_api_key
+    from modules.identity.auth import verify_api_key
+    from modules.practice import tutor_routes
 
     busy_sem = asyncio.Semaphore(1)
 
@@ -222,7 +226,7 @@ def test_ai_tutor_semaphore_returns_retryable_429_when_busy(monkeypatch):
         await busy_sem.acquire()
 
     asyncio.run(exercise())
-    monkeypatch.setattr(backend_app, "_ai_tutor_semaphore", busy_sem)
+    monkeypatch.setattr(tutor_routes, "_ai_tutor_semaphore", busy_sem)
     backend_app.app.dependency_overrides[verify_api_key] = lambda: "user-1"
     try:
         client = TestClient(backend_app.app)
@@ -239,4 +243,4 @@ def test_ai_tutor_semaphore_returns_retryable_429_when_busy(monkeypatch):
         assert resp.headers.get("retry-after") == "2"
     finally:
         backend_app.app.dependency_overrides.pop(verify_api_key, None)
-        backend_app._ai_tutor_semaphore = None
+        tutor_routes._ai_tutor_semaphore = None

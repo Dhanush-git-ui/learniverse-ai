@@ -4,9 +4,9 @@ from datetime import datetime, timedelta, timezone
 import sqlite3
 
 from config import settings
-from placement_assessment_system import coding_grader
-from placement_assessment_system.api import _keep_closed_sections, _score_coding_submission, _section_windows
-from placement_assessment_system.assessment_workbooks import WorkbookQuestion, question_errors
+from modules.assessment import coding_grader
+from modules.assessment.api import _keep_closed_sections, _score_coding_submission, _section_windows
+from modules.assessment.assessment_workbooks import WorkbookQuestion, question_errors
 from test_scheduled_trainer_tests import (  # noqa: F401 - pytest fixture
     ASSESSMENT, BANK, PROCTOR_TOKEN, as_payload, clients, published, start,
 )

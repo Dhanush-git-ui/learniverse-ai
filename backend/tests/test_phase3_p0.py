@@ -7,10 +7,14 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from auth import User
+from modules.identity.auth import User
 from fastapi import BackgroundTasks
-from placement_assessment_system import api as assessment_api
-from placement_assessment_system import multi_tenant_service
+from modules.assessment import api as assessment_api
+from modules.assessment import multi_tenant_service
+from modules.assessment import questions as assessment_questions
+from modules.assessment import results as assessment_results
+from modules.assessment import schemas as assessment_schemas
+from modules.assessment import submit as assessment_submit
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +111,7 @@ def test_completed_submission_retry_returns_the_stored_result():
         {"section_name": "Coding", "marks": 0},
     ]
 
-    result = assessment_api._existing_submission_result(db, "synthetic-session")
+    result = assessment_results._existing_submission_result(db, "synthetic-session")
 
     assert result == {
         "status": "success",
@@ -160,8 +164,8 @@ def test_submit_route_replays_completed_owned_attempt_without_rescoring():
     ]
     db.fetchall.return_value = [{"section_name": "Aptitude", "marks": 2}]
 
-    result = assessment_api.submit_test(
-        assessment_api.SubmitAttemptRequest(attempt_id="synthetic-session"),
+    result = assessment_submit.submit_test(
+        assessment_schemas.SubmitAttemptRequest(attempt_id="synthetic-session"),
         BackgroundTasks(),
         User(id="STUDENT_1", email="student1@example.org", role="student"),
         db,
@@ -173,7 +177,7 @@ def test_submit_route_replays_completed_owned_attempt_without_rescoring():
 
 
 def test_candidate_question_payload_is_sanitized_before_response():
-    sanitized = assessment_api._sanitize_questions_for_candidate(
+    sanitized = assessment_questions._sanitize_questions_for_candidate(
         [{
             "id": "synthetic-q",
             "question": "Synthetic question",

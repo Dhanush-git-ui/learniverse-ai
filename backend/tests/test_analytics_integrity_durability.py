@@ -10,12 +10,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import analytics_service
+from modules.analytics import service as analytics_service
 import app as app_module
-import execution_receipts
-import identity_store
-import session_store
-from auth import create_access_token
+from modules.practice import receipts as execution_receipts
+from modules.identity import store as identity_store
+from modules.identity import sessions as session_store
+from modules.identity.auth import create_access_token
 
 
 class AnalyticsCursor:
@@ -138,8 +138,8 @@ def test_cross_account_question_mismatch_and_replay_attribution_denied(receipt_e
         {"run": {"stdout": "Even", "stderr": "", "code": 0, "verdict": "Accepted", "time_ms": 10.0, "memory_kb": 1024}},
         {"run": {"stdout": "Odd", "stderr": "", "code": 0, "verdict": "Accepted", "time_ms": 12.0, "memory_kb": 1024}},
     ]
-    with patch("app.execute_code_via_piston", side_effect=runs), \
-         patch("app.generate_code_review", return_value="good"):
+    with patch("services.code_runner.engine.execute_code_via_piston", side_effect=runs), \
+         patch("modules.practice.code_routes.generate_code_review", return_value="good"):
         submit_res = client.post(
             "/api/code/submit",
             headers=headers_a,

@@ -20,7 +20,7 @@ class TestProblemsAPI(unittest.TestCase):
         """Set up test client"""
         # Mock FastAPI app for testing
         from fastapi import FastAPI
-        from top_100_problems_api import problems_router
+        from modules.practice.top_100_problems_api import problems_router
 
         cls.app = FastAPI()
         cls.app.include_router(problems_router)
@@ -219,7 +219,7 @@ class TestProblemDatabase(unittest.TestCase):
 
     def test_get_problem_caching(self):
         """Test that problems are cached efficiently"""
-        from top_100_problems import get_problem
+        from modules.practice.top_100_problems import get_problem
 
         # First call (should load from cache)
         prob1 = get_problem(1)
@@ -235,14 +235,14 @@ class TestProblemDatabase(unittest.TestCase):
 
     def test_get_nonexistent_problem_returns_none(self):
         """Test that nonexistent problem returns None"""
-        from top_100_problems import get_problem
+        from modules.practice.top_100_problems import get_problem
 
         prob = get_problem(99999)
         self.assertIsNone(prob)
 
     def test_list_problems_filtering(self):
         """Test filtering problems by difficulty"""
-        from top_100_problems import list_all_problems, DifficultyLevel
+        from modules.practice.top_100_problems import list_all_problems, DifficultyLevel
 
         result = list_all_problems(difficulty=DifficultyLevel.EASY)
 
@@ -259,7 +259,7 @@ class TestSubmissionStorage(unittest.TestCase):
 
     def test_store_submission(self):
         """Test storing a submission"""
-        from top_100_problems import store_submission, SubmissionResult
+        from modules.practice.top_100_problems import store_submission, SubmissionResult
         from datetime import datetime, timezone
 
         result = SubmissionResult(
@@ -279,7 +279,7 @@ class TestSubmissionStorage(unittest.TestCase):
         store_submission(result)
 
         # Verify it's stored
-        from top_100_problems import get_user_submissions
+        from modules.practice.top_100_problems import get_user_submissions
         submissions = get_user_submissions("test-user", problem_id=1)
 
         self.assertGreater(len(submissions), 0)
@@ -287,7 +287,7 @@ class TestSubmissionStorage(unittest.TestCase):
 
     def test_get_user_submissions(self):
         """Test retrieving user submissions"""
-        from top_100_problems import get_user_submissions
+        from modules.practice.top_100_problems import get_user_submissions
 
         submissions = get_user_submissions("test-user")
 
@@ -305,7 +305,7 @@ class TestLanguageSupport(unittest.TestCase):
 
     def test_supported_languages(self):
         """Test that required languages are supported"""
-        from top_100_problems import ProgrammingLanguage
+        from modules.practice.top_100_problems import ProgrammingLanguage
 
         required_languages = ["python", "javascript", "java", "cpp"]
 
@@ -317,7 +317,7 @@ class TestLanguageSupport(unittest.TestCase):
 
     def test_language_case_insensitive(self):
         """Test that language names are case-insensitive"""
-        from top_100_problems import ProgrammingLanguage
+        from modules.practice.top_100_problems import ProgrammingLanguage
 
         # Should accept both cases
         lang1 = ProgrammingLanguage("python")
@@ -332,7 +332,7 @@ class TestPerformance(unittest.TestCase):
     def test_list_problems_response_time(self):
         """Test that listing problems is fast"""
         import time
-        from top_100_problems import list_all_problems
+        from modules.practice.top_100_problems import list_all_problems
 
         start = time.time()
         result = list_all_problems()
@@ -344,7 +344,7 @@ class TestPerformance(unittest.TestCase):
     def test_get_problem_response_time(self):
         """Test that getting a problem is fast"""
         import time
-        from top_100_problems import get_problem
+        from modules.practice.top_100_problems import get_problem
 
         start = time.time()
         problem = get_problem(1)
@@ -402,18 +402,18 @@ class TestIntegration(unittest.TestCase):
     def test_full_submission_workflow(self):
         """Test complete workflow: list -> select -> submit"""
         # 1. List problems
-        from top_100_problems import list_all_problems
+        from modules.practice.top_100_problems import list_all_problems
         problems = list_all_problems()
         self.assertGreater(problems["total"], 0)
 
         # 2. Get first problem
         problem_id = problems["problems"][0]["id"]
-        from top_100_problems import get_problem
+        from modules.practice.top_100_problems import get_problem
         problem = get_problem(problem_id)
         self.assertIsNotNone(problem)
 
         # 3. Submit code
-        from top_100_problems import store_submission, SubmissionResult
+        from modules.practice.top_100_problems import store_submission, SubmissionResult
         from datetime import datetime, timezone
 
         submission = SubmissionResult(
@@ -433,7 +433,7 @@ class TestIntegration(unittest.TestCase):
         store_submission(submission)
 
         # 4. Retrieve submission
-        from top_100_problems import get_user_submissions
+        from modules.practice.top_100_problems import get_user_submissions
         submissions = get_user_submissions("integration-test-user")
         self.assertGreater(len(submissions), 0)
 
@@ -445,7 +445,7 @@ class TestBenchmarks(unittest.TestCase):
     def test_benchmark_list_all_problems(self):
         """Benchmark listing all problems"""
         import time
-        from top_100_problems import list_all_problems
+        from modules.practice.top_100_problems import list_all_problems
 
         times = []
         for _ in range(10):
@@ -460,7 +460,7 @@ class TestBenchmarks(unittest.TestCase):
     def test_benchmark_get_problem(self):
         """Benchmark getting a problem"""
         import time
-        from top_100_problems import get_problem
+        from modules.practice.top_100_problems import get_problem
 
         times = []
         for _ in range(100):

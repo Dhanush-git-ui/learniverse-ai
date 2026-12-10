@@ -1,6 +1,6 @@
 """Every verified @hitam.org Google account can sign in even if the roster file is missing."""
-from tests.test_session_lifecycle import session_client  # noqa: F401  (fixture)
-import auth_api
+from test_session_lifecycle import session_client  # noqa: F401  (fixture)
+from modules.identity import router as auth_api
 
 
 def _login(client, monkeypatch, email, sub):

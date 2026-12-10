@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import contextmanager
 from typing import Optional
 
 from psycopg2.pool import PoolError
@@ -106,3 +107,39 @@ def release_connection(conn, *, discard: bool = False) -> None:
         except Exception:
             broken = True
     pool.putconn(conn, close=broken)
+
+
+# Request-level helpers shared by the core API modules. DB_URL is read once at import,
+# after app.py has loaded backend/.env; tests patch db_pool.DB_URL.
+DB_URL = settings.DATABASE_URL
+
+
+def get_db_conn():
+    """Check out a pooled connection, None without DATABASE_URL, or HTTP 503 when unreachable."""
+    if not DB_URL:
+        return None
+    try:
+        return get_pool(DB_URL).getconn()
+    except Exception as exc:
+        from fastapi import HTTPException
+
+        logger.warning("Database connection unavailable (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Database is temporarily unavailable") from exc
+
+
+def release_db_conn(conn, close=False):
+    try:
+        release_connection(conn, discard=close)
+    except Exception:
+        logger.warning("Unable to return a database connection to the worker pool")
+
+
+@contextmanager
+def get_db_connection():
+    """Context manager to reliably check out and return Postgres connections."""
+    conn = get_db_conn()
+    try:
+        yield conn
+    finally:
+        if conn:
+            release_db_conn(conn)

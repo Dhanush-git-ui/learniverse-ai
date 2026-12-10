@@ -41,10 +41,10 @@ const PILLARS = [
 ];
 
 const ACCENT: Record<string, { num: string; icon: string; border: string; bg: string; tag: string }> = {
-  blue:    { num: "text-blue-500",   icon: "text-blue-600 bg-blue-50 border-blue-100",   border: "hover:border-blue-300",   bg: "hover:bg-blue-50/30", tag: "bg-blue-50 text-blue-700 border-blue-200" },
-  emerald: { num: "text-emerald-500",icon: "text-emerald-600 bg-emerald-50 border-emerald-100",border: "hover:border-emerald-300",bg: "hover:bg-emerald-50/30", tag: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  violet:  { num: "text-violet-500", icon: "text-violet-600 bg-violet-50 border-violet-100",  border: "hover:border-violet-300", bg: "hover:bg-violet-50/30",  tag: "bg-violet-50 text-violet-700 border-violet-200" },
-  amber:   { num: "text-amber-500",  icon: "text-amber-600 bg-amber-50 border-amber-100",   border: "hover:border-amber-300",  bg: "hover:bg-amber-50/30",  tag: "bg-amber-50 text-amber-700 border-amber-200" },
+  blue:    { num: "text-blue-700",   icon: "text-blue-600 bg-blue-50 border-blue-100",   border: "hover:border-blue-300",   bg: "hover:bg-blue-50/30", tag: "bg-blue-50 text-blue-700 border-blue-200" },
+  emerald: { num: "text-emerald-700",icon: "text-emerald-600 bg-emerald-50 border-emerald-100",border: "hover:border-emerald-300",bg: "hover:bg-emerald-50/30", tag: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  violet:  { num: "text-violet-700", icon: "text-violet-600 bg-violet-50 border-violet-100",  border: "hover:border-violet-300", bg: "hover:bg-violet-50/30",  tag: "bg-violet-50 text-violet-700 border-violet-200" },
+  amber:   { num: "text-amber-700",  icon: "text-amber-600 bg-amber-50 border-amber-100",   border: "hover:border-amber-300",  bg: "hover:bg-amber-50/30",  tag: "bg-amber-50 text-amber-700 border-amber-200" },
 };
 
 const FeaturesSection = () => {
@@ -103,7 +103,7 @@ const FeaturesSection = () => {
                 </p>
 
                 {/* Metric */}
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 border-t border-slate-100 pt-4 mt-auto">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 border-t border-slate-100 pt-4 mt-auto">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
                   {p.metric}
                 </div>

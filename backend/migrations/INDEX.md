@@ -40,7 +40,7 @@ backend/
 ├── db_schema_integration.py             ← Helper functions (NEW)
 ├── config.py                            ← Add feature flags
 ├── app.py                               ← Update endpoints
-└── placement_assessment_system/api.py   ← Add event tracking
+└── modules/assessment/ (start.py, submit.py)   ← Add event tracking
 \\\
 
 ---
@@ -160,7 +160,7 @@ New indexes for:
 1. Start: BACKEND_INTEGRATION.md (code changes)
 2. Then: db_schema_integration.py (new functions)
 3. Reference: config.py (feature flags)
-4. API changes: placement_assessment_system/api.py
+4. API changes: modules/assessment/ (start.py, submit.py)
 
 **DevOps/SRE**
 1. Start: QUICKSTART.md (reference)

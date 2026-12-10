@@ -4,6 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import React, { Suspense } from "react";
+import { ErrorBoundary } from "@/components/app/ErrorBoundary";
+import { AdminRoute } from "@/components/app/AdminRoute";
 
 // Resilient lazy load helper that handles stale deployment hashes automatically
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -47,6 +49,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}><Index /></Suspense>} />
           <Route path="/topics" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading topics...</div>}><TopicsPage /></Suspense>} />
@@ -73,29 +76,38 @@ const App = () => (
           
           <Route path="/assessment" element={
             <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">Loading Assessment...</div>}>
-              <PlacementAssessment />
+              <ErrorBoundary area="assessment">
+                <PlacementAssessment />
+              </ErrorBoundary>
             </Suspense>
           } />
           
           <Route path="/join/:testId" element={
             <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
-              <JoinTest />
+              <ErrorBoundary area="assessment">
+                <JoinTest />
+              </ErrorBoundary>
             </Suspense>
           } />
 
           <Route path="/admin" element={
             <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">Loading Admin Suite...</div>}>
-              <AdminAssessmentHub />
+              <AdminRoute>
+                <AdminAssessmentHub />
+              </AdminRoute>
             </Suspense>
           } />
           <Route path="/admin/assessments" element={
             <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">Loading Admin Suite...</div>}>
-              <AdminAssessmentHub />
+              <AdminRoute>
+                <AdminAssessmentHub />
+              </AdminRoute>
             </Suspense>
           } />
           {/* Redirect all unmatched or non-existent routes to topics page */}
           <Route path="*" element={<Navigate to="/topics" replace />} />
         </Routes>
+        </ErrorBoundary>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

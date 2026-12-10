@@ -12,10 +12,10 @@ from jose import jwt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import auth_api
-import identity_store
+from modules.identity import router as auth_api
+from modules.identity import store as identity_store
 from app import app
-from auth import TOKEN_AUDIENCE, TOKEN_ISSUER, _decode_access_token
+from modules.identity.auth import TOKEN_AUDIENCE, TOKEN_ISSUER, _decode_access_token
 from auth_fixtures import synthetic_principal
 
 KEY = "synthetic-test-signing-key"

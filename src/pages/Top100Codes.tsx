@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels';
+import { PanelGroup, Panel, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
+import { useIsMobile } from '@/hooks/use-mobile';
 import Editor from '@monaco-editor/react';
 import { 
   BookOpen, 
@@ -91,6 +92,14 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedQuestion, setSelectedQuestion] = useState<Top100Question>(TOP_100_QUESTIONS[0]);
+  // Phones show one pane at a time instead of three squeezed columns (LV2-032).
+  const isMobile = useIsMobile();
+  const [mobilePane, setMobilePane] = useState<0 | 1 | 2>(0);
+  const workspaceRef = useRef<ImperativePanelGroupHandle>(null);
+  useEffect(() => {
+    if (!isMobile) return;
+    workspaceRef.current?.setLayout(mobilePane === 0 ? [100, 0, 0] : mobilePane === 1 ? [0, 100, 0] : [0, 0, 100]);
+  }, [isMobile, mobilePane]);
   const [selectedLang, setSelectedLang] = useState<string>('python');
   
   // Filtering states
@@ -456,11 +465,27 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
       )}
 
       {/* Main Workspace Dashboard */}
+      {isMobile && (
+        <div role="tablist" aria-label="Practice workspace" className="flex border-b border-slate-200 bg-white">
+          {(['Problems', 'Problem', 'Code'] as const).map((label, index) => (
+            <button
+              key={label}
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === index}
+              onClick={() => setMobilePane(index as 0 | 1 | 2)}
+              className={`flex-1 py-2.5 text-sm font-semibold ${mobilePane === index ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-600'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        <PanelGroup direction="horizontal">
+        <PanelGroup ref={workspaceRef} direction="horizontal">
           
           {/* Panel 1: Sidebar List of 100 Questions */}
-          <Panel defaultSize={22} minSize={18} maxSize={32}>
+          <Panel id="practice-list-panel" order={1} defaultSize={22} minSize={isMobile ? 0 : 18} maxSize={isMobile ? 100 : 32}>
             <div className="h-full flex flex-col border-r border-slate-200 bg-slate-50">
               
               {/* Premium Branding Header */}
@@ -491,8 +516,9 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                   {/* Status & Difficulty row */}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Status</label>
+                      <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Status</label>
                       <select
+                        aria-label="Filter by status"
                         value={selectedStatus}
                         onChange={(e) => setSelectedStatus(e.target.value)}
                         className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
@@ -505,8 +531,9 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Difficulty</label>
+                      <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Difficulty</label>
                       <select
+                        aria-label="Filter by difficulty"
                         value={selectedDifficulty}
                         onChange={(e) => setSelectedDifficulty(e.target.value)}
                         className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
@@ -521,8 +548,9 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
 
                   {/* Company Tag Filter */}
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Company Tag</label>
+                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Company Tag</label>
                     <select
+                      aria-label="Filter by company"
                       value={selectedCompany}
                       onChange={(e) => setSelectedCompany(e.target.value)}
                       className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
@@ -577,7 +605,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                           )}
                           <span className="font-bold text-xs uppercase tracking-wider text-slate-700">{cat}</span>
                         </div>
-                        <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-mono font-bold">
+                        <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-mono font-bold">
                           {catQuestions.length}
                         </span>
                       </button>
@@ -593,7 +621,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                             return (
                               <button
                                 key={q.id}
-                                onClick={() => setSelectedQuestion(q)}
+                                onClick={() => { setSelectedQuestion(q); if (isMobile) setMobilePane(1); }}
                                 className={`w-full flex items-center space-x-2.5 px-3 py-2.5 text-left rounded-lg text-sm transition-all relative ${
                                   isSelected 
                                     ? 'bg-emerald-50 border-l-2 border-emerald-500 text-emerald-700 font-semibold shadow-sm shadow-emerald-100' 
@@ -607,7 +635,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                                 ) : (
                                   <span className="w-3.5 h-3.5 shrink-0" />
                                 )}
-                                <span className="font-mono text-xs text-slate-400 w-5">{q.id}.</span>
+                                <span className="font-mono text-xs text-slate-600 w-5">{q.id}.</span>
                                 <span className="truncate flex-1 text-sm">{q.title}</span>
                                 <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase font-mono ${
                                   q.difficulty === 'Easy' 
@@ -631,12 +659,12 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
           </Panel>
           
           {/* Custom Resize Grip */}
-          <PanelResizeHandle className="w-1.5 bg-slate-100 border-x border-slate-200 hover:bg-emerald-200 transition-colors cursor-col-resize flex items-center justify-center">
+          <PanelResizeHandle className="hidden md:flex w-1.5 bg-slate-100 border-x border-slate-200 hover:bg-emerald-200 transition-colors cursor-col-resize items-center justify-center">
             <div className="h-4 w-0.5 bg-slate-300 rounded" />
           </PanelResizeHandle>
           
           {/* Panel 2: Problem Description / Hints / Solutions */}
-          <Panel defaultSize={36} minSize={25}>
+          <Panel id="practice-problem-panel" order={2} defaultSize={36} minSize={isMobile ? 0 : 25}>
             <div className="h-full flex flex-col bg-white border-r border-slate-200">
               
               {/* Premium Navigation Tabs */}
@@ -714,7 +742,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                       </h2>
                       {/* Company Tags */}
                       <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                        <span className="text-[11px] font-bold text-slate-400 mr-1 flex items-center gap-1 uppercase tracking-wider">
+                        <span className="text-[11px] font-bold text-slate-600 mr-1 flex items-center gap-1 uppercase tracking-wider">
                           <Building2 className="w-3.5 h-3.5 text-slate-400" /> Asked in:
                         </span>
                         {getCompanyTags(selectedQuestion.id).map(comp => (
@@ -796,11 +824,11 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     {/* Input / Output Format */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="p-4 bg-white rounded-xl border border-slate-200">
-                        <span className="font-bold text-slate-400 uppercase tracking-widest text-xs block mb-1">Input Format</span>
+                        <span className="font-bold text-slate-600 uppercase tracking-widest text-xs block mb-1">Input Format</span>
                         <span className="font-mono text-sm text-slate-700">{selectedQuestion.inputFormat}</span>
                       </div>
                       <div className="p-4 bg-white rounded-xl border border-slate-200">
-                        <span className="font-bold text-slate-400 uppercase tracking-widest text-xs block mb-1">Output Format</span>
+                        <span className="font-bold text-slate-600 uppercase tracking-widest text-xs block mb-1">Output Format</span>
                         <span className="font-mono text-sm text-slate-700">{selectedQuestion.outputFormat}</span>
                       </div>
                     </div>
@@ -1054,30 +1082,31 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
           </Panel>
           
           {/* Custom Resize Grip */}
-          <PanelResizeHandle className="w-1.5 bg-slate-100 border-x border-slate-200 hover:bg-emerald-200 transition-colors cursor-col-resize flex items-center justify-center">
+          <PanelResizeHandle className="hidden md:flex w-1.5 bg-slate-100 border-x border-slate-200 hover:bg-emerald-200 transition-colors cursor-col-resize items-center justify-center">
             <div className="h-4 w-0.5 bg-slate-300 rounded" />
           </PanelResizeHandle>
           
           {/* Panel 3: Code Editor & Console Drawer */}
-          <Panel defaultSize={42} minSize={30}>
+          <Panel id="practice-code-panel" order={3} defaultSize={42} minSize={isMobile ? 0 : 30}>
             <PanelGroup direction="vertical">
               
               {/* Monaco Code Editor Workspace */}
-              <Panel defaultSize={65} minSize={40}>
+              <Panel id="practice-editor-panel" order={1} defaultSize={65} minSize={40}>
                 <div className="h-full flex flex-col bg-white">
                   
                   {/* Editor Header Tools */}
-                  <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 flex-none text-xs">
-                    <div className="flex items-center space-x-3">
+                  <div className="flex items-center justify-between gap-2 px-2 sm:px-4 py-3 bg-white border-b border-slate-200 flex-none text-xs">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                       <div className="w-6 h-6 rounded-md bg-emerald-50 flex items-center justify-center border border-emerald-200">
                         <Code className="w-3.5 h-3.5 text-emerald-600" />
                       </div>
                       
                       {/* Language Selection */}
                       <select
+                        aria-label="Programming language"
                         value={selectedLang}
                         onChange={(e) => setSelectedLang(e.target.value)}
-                        className="bg-white border border-slate-300 rounded-lg py-1 px-3 focus:outline-none focus:border-emerald-500 text-slate-700 cursor-pointer font-medium hover:bg-slate-50 transition-colors text-sm"
+                        className="min-w-0 max-w-[8.5rem] sm:max-w-none bg-white border border-slate-300 rounded-lg py-1 px-2 sm:px-3 focus:outline-none focus:border-emerald-500 text-slate-700 cursor-pointer font-medium hover:bg-slate-50 transition-colors text-sm"
                       >
                         <option value="python">Python 3</option>
                         <option value="cpp">C++ (GCC)</option>
@@ -1086,22 +1115,23 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                       </select>
                     </div>
                     
-                    <div className="flex items-center space-x-2.5">
+                    <div className="flex items-center gap-1.5 sm:gap-2.5 flex-none">
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={handleResetCode}
-                        className="text-slate-500 hover:text-slate-900 text-xs flex items-center space-x-1.5 hover:bg-slate-100 px-2.5 py-1.5 rounded-lg transition-colors"
+                        aria-label="Reset code"
+                        className="text-slate-600 hover:text-slate-900 text-xs flex items-center space-x-1.5 hover:bg-slate-100 px-2.5 py-1.5 rounded-lg transition-colors"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Reset</span>
+                        <span className="hidden sm:inline">Reset</span>
                       </Button>
                       
                       <Button
                         size="sm"
                         onClick={handleRunCode}
                         disabled={runningCode}
-                        className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold px-4 py-1.5 flex items-center space-x-1.5 transition-transform active:scale-95 shadow-md shadow-emerald-500/10 text-xs rounded-lg hover:shadow-lg hover:shadow-emerald-500/15"
+                        className="bg-gradient-to-r from-emerald-700 to-teal-700 hover:from-emerald-800 hover:to-teal-800 text-white font-bold px-3 sm:px-4 py-1.5 whitespace-nowrap flex items-center space-x-1.5 transition-transform active:scale-95 shadow-md shadow-emerald-500/10 text-xs rounded-lg hover:shadow-lg hover:shadow-emerald-500/15"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>{runningCode ? 'Running…' : 'Run Examples'}</span>
@@ -1136,7 +1166,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
               </PanelResizeHandle>
               
               {/* Bottom: Console Panel */}
-              <Panel defaultSize={35} minSize={20}>
+              <Panel id="practice-console-panel" order={2} defaultSize={35} minSize={20}>
                 <div className="h-full flex flex-col bg-white overflow-hidden border-t border-slate-200">
                   
                   {/* Console Tabs */}
@@ -1186,7 +1216,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                   </div>
                   
                   {/* Console body content */}
-                  <div className="flex-1 overflow-y-auto p-5 font-mono text-sm custom-scrollbar bg-slate-50">
+                  <div tabIndex={0} role="region" aria-label="Run output" className="flex-1 overflow-y-auto p-5 font-mono text-sm custom-scrollbar bg-slate-50">
                     {selectedLang === 'python' && (
                       <div hidden={activeConsoleTab !== 'terminal'}>
                         <PythonTerminal key={selectedQuestion.id} code={currentCode} />
@@ -1194,7 +1224,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     )}
                     {(activeConsoleTab === 'testcases' || (activeConsoleTab === 'terminal' && selectedLang !== 'python')) && (
                       <div className="space-y-4">
-                        <div className="text-slate-400 text-xs uppercase font-bold tracking-wider select-none">Example parameters for validation:</div>
+                        <div className="text-slate-600 text-xs uppercase font-bold tracking-wider select-none">Example parameters for validation:</div>
                         {selectedQuestion.examples.map((ex, idx) => (
                           <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-2">
                             <span className="text-slate-600 font-bold block text-sm">Case {idx + 1}:</span>
@@ -1259,7 +1289,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                             {/* Detailed List of Test Cases */}
                             {compilationResult.results && compilationResult.results.length > 0 && (
                               <div className="space-y-3">
-                                <div className="text-slate-400 text-xs uppercase font-bold tracking-wider">Individual Case Evaluation:</div>
+                                <div className="text-slate-600 text-xs uppercase font-bold tracking-wider">Individual Case Evaluation:</div>
                                 {compilationResult.results.map((c, idx) => (
                                   <div key={idx} className={`p-4 rounded-xl border transition-all ${c.passed ? 'bg-emerald-50/70 border-emerald-200' : 'bg-red-50/70 border-red-200'} space-y-2`}>
                                     <div className="flex items-center justify-between">

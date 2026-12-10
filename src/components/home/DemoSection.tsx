@@ -89,7 +89,7 @@ const DemoSection = () => {
                 <div key={s.label} className="bg-white border border-slate-200 rounded-2xl p-4 text-center">
                   <div className="text-2xl font-black text-slate-900 font-mono">{s.v}</div>
                   <div className="text-[11px] font-bold text-slate-700 mt-0.5">{s.label}</div>
-                  <div className="text-[10px] text-slate-400">{s.sub}</div>
+                  <div className="text-[10px] text-slate-600">{s.sub}</div>
                 </div>
               ))}
             </div>
@@ -119,7 +119,7 @@ const DemoSection = () => {
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-[10px] text-emerald-600 font-semibold">Live</span>
+                  <span className="text-[10px] text-emerald-700 font-semibold">Live</span>
                 </div>
               </div>
 
@@ -179,7 +179,7 @@ const DemoSection = () => {
 
               {/* Input bar mockup */}
               <div className="border-t border-slate-100 px-4 py-3 bg-slate-50/60 flex items-center gap-2">
-                <div className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-400 font-medium">
+                <div className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600 font-medium">
                   Ask about time complexity, edge cases, trade-offs…
                 </div>
                 <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center">

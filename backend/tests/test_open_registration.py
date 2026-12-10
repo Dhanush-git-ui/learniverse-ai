@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app import app
-from placement_assessment_system.open_registration import GUEST_KEY
+from modules.assessment.open_registration import GUEST_KEY
 from test_exam_day import _open_now
 from test_scheduled_trainer_tests import (  # noqa: F401 - pytest fixture
     ASSESSMENT, BANK, PROCTOR_TOKEN, as_payload, clients, published, start,

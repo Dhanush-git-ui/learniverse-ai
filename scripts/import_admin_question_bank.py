@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
-LOCAL_DB = BACKEND / "placement_assessment_system" / "assessment_local.db"
+LOCAL_DB = BACKEND / "modules" / "assessment" / "assessment_local.db"
 BUNDLE = ROOT / "backend" / "data" / "admin_question_bank.json"
 CODING_BUNDLE = ROOT / "backend" / "data" / "admin_coding_question_bank.json"
 SUPPLEMENTAL_BUNDLE = ROOT / "backend" / "data" / "admin_supplemental_question_bank.json"
@@ -43,7 +43,7 @@ def _json_or_none(value):
 def _execute_many(db, sql: str, rows: list[tuple], page_size: int = 100) -> None:
     if not rows:
         return
-    from placement_assessment_system.api import SQLiteCursorAdapter
+    from modules.assessment.api import SQLiteCursorAdapter
 
     if isinstance(db, SQLiteCursorAdapter):
         for row in rows:
@@ -55,7 +55,7 @@ def _execute_many(db, sql: str, rows: list[tuple], page_size: int = 100) -> None
 
 
 def import_bundle(db, bundle: dict, source_batches: list[dict] | None = None) -> tuple[int, int]:
-    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
+    from modules.assessment.question_bank_admin import ensure_question_bank_schema
 
     ensure_question_bank_schema(db)
     for batch in source_batches or []:
@@ -200,7 +200,7 @@ def main() -> None:
     sys.path.insert(0, str(BACKEND))
 
     if args.local_sqlite:
-        from placement_assessment_system.api import SQLiteCursorAdapter
+        from modules.assessment.api import SQLiteCursorAdapter
         connection = sqlite3.connect(sqlite_path)
         try:
             connection.row_factory = sqlite3.Row
@@ -215,7 +215,7 @@ def main() -> None:
     else:
         import psycopg2
         from psycopg2.extras import RealDictCursor
-        from placement_assessment_system.api import PostgresCursorAdapter
+        from modules.assessment.api import PostgresCursorAdapter
 
         load_dotenv(BACKEND / ".env", override=False)
         database_url = os.environ.get("DATABASE_URL")

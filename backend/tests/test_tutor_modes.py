@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from rag import generator, rag_pipeline, retriever
+from services.ai_tutor.rag import generator, rag_pipeline, retriever
 
 
 @pytest.mark.parametrize(("mode", "raw", "instruction"), (

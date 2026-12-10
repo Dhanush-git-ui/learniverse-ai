@@ -7,7 +7,7 @@ backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
-from app import _evaluate_harness_results, build_harness
+from services.code_runner.harness import _evaluate_harness_results, build_harness
 
 class TestHarnessClassSolution(unittest.TestCase):
 
