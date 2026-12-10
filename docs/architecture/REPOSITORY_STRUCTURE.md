@@ -31,7 +31,6 @@ The backend is currently a flat set of modules. The map below groups them by job
 ### Identity and sessions
 - `auth.py` - token creation and validation.
 - `auth_api.py` - sign-in, refresh and logout routes (Google sign-in and the roster check).
-- `auth_service.py` - JWT-based user management.
 - `identity_store.py` - durable student identity bindings and owner-scoped notes.
 - `session_store.py` - server-side sessions and rotating refresh tokens.
 - `institutional_api.py` - institutional admin API (users, problems, analytics).

@@ -4,7 +4,7 @@ The backend is the Python/FastAPI service. Application composition starts in `ap
 
 ## Main areas
 
-- `auth.py`, `auth_service.py`, and `auth_api.py` — identity validation, token handling, and authentication routes.
+- `auth.py` and `auth_api.py` — identity validation, token handling, and authentication routes.
 - `institutional_api.py` and `cdc_integration.py` — institutional identity and CDC/placement endpoints.
 - `placement_assessment_system/` — assessment routes, persistence, scoring, and session handling.
 - `analytics_api.py` and `analytics_service.py` — protected analytics endpoints and aggregation.
