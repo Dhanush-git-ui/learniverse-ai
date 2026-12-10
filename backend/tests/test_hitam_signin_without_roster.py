@@ -1,5 +1,5 @@
 """Every verified @hitam.org Google account can sign in even if the roster file is missing."""
-from tests.test_session_lifecycle import session_client  # noqa: F401  (fixture)
+from test_session_lifecycle import session_client  # noqa: F401  (fixture)
 import auth_api
 
 

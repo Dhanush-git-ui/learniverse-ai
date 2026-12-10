@@ -2,7 +2,7 @@
 import pytest
 
 from auth import create_access_token
-from tests.test_session_lifecycle import _google_login, session_client  # noqa: F401  (fixture)
+from test_session_lifecycle import _google_login, session_client  # noqa: F401  (fixture)
 
 ENDPOINT = "/api/code/algorithm?problem_id=p1"
 
