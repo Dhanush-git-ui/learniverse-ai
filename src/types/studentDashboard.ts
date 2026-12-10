@@ -1,6 +1,7 @@
 export type StudentProfile = {
   name?: string;
   student_name?: string;
+  email?: string;
   roll_number?: string;
   rollNumber?: string;
   branch?: string;

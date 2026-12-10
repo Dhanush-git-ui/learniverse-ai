@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { HitamLoginModal } from './auth/HitamLoginModal';
 import { clearAuthSession, logoutAuthSession } from '@/utils/apiAuth';
 import { HitamStudentDemographics } from '@/utils/hitamParser';
+import { displayStudentId } from '@/utils/studentIdentity';
 
 const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -134,8 +135,8 @@ const Navbar = () => {
       };
     }
 
-    const roll = s.rollNumber || s.roll_number || "Student";
-    const name = s.name || s.student_name || s.fullName || (roll !== "Student" ? roll : "Dhanush");
+    const roll = displayStudentId(s) || "Student";
+    const name = s.name || s.student_name || s.fullName || roll;
     const branchName = s.branchName || s.branch_name || "";
     const branchCode = s.branchCode || s.branch_code || "";
     const currentYear = s.currentStudyYear || s.current_study_year || "";
@@ -160,7 +161,7 @@ const Navbar = () => {
       branch: displayBranch || "HITAM",
       fullBranch: branchName || "HITAM Student",
       year: currentYear,
-      initial: (name.charAt(0) || "D").toUpperCase(),
+      initial: (name.charAt(0) || "S").toUpperCase(),
       isAdmin: false
     };
   };

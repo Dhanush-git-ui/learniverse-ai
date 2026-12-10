@@ -35,6 +35,7 @@ import jsPDF from "jspdf";
 import { authorizedFetch, clearAuthSession, hasAuthSession, logoutAuthSession } from "@/utils/apiAuth";
 import { HitamLoginModal } from "@/components/auth/HitamLoginModal";
 import { StudentPriority } from "@/components/StudentPriority";
+import { displayStudentId } from "@/utils/studentIdentity";
 import type { DashboardAnalytics, LegacyStudentDashboard, StudentProfile } from "@/types/studentDashboard";
 import { assessmentClockOffset, type PublishedAssessment } from "@/utils/scheduledAssessment";
 import { TOP_100_DIFFICULTY_COUNTS, TOP_100_QUESTION_COUNT } from "@/data/top100Data";
@@ -189,6 +190,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
     && dashboardData.max_marks > 0);
   const diagnostic = placement ?? (hasLegacyScore ? dashboardData : null);
   const profileName = student.name || student.student_name || dashboardData?.student_name || "Student";
+  const studentIdLabel = displayStudentId(student);
   const profileBranch = student.branch || student.branch_name || dashboardData?.branch;
 
   // 3. Download PDF Report function
@@ -197,7 +199,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
     setIsGeneratingPdf(true);
     try {
       const doc = new jsPDF();
-      const roll = student?.roll_number || student?.rollNumber || "Student";
+      const roll = studentIdLabel || "Student";
       const name = profileName;
       const branch = profileBranch || "Not available";
       
@@ -430,7 +432,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               </div>
               <div className="text-left hidden sm:block leading-tight">
                 <div className="text-xs font-bold text-slate-900 tracking-tight">
-                  {student?.roll_number || student?.rollNumber || "Student Profile"}
+                  {profileName !== "Student" ? profileName : (studentIdLabel || "Student Profile")}
                 </div>
                 <div className="text-[10px] font-semibold text-slate-400">
                   {profileBranch || "HITAM"} {student?.currentStudyYear ? `• ${student.currentStudyYear}` : ""}
@@ -524,10 +526,10 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
 
               {/* Metadata Badges Row */}
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-semibold text-slate-600">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-2xs">
+                {studentIdLabel && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-2xs">
                   <IdCard className="w-3.5 h-3.5 text-slate-400" />
-                  {student.roll_number}
-                </span>
+                  {studentIdLabel}
+                </span>}
                 {profileBranch && <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
                   <GraduationCap className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
                   {profileBranch}
