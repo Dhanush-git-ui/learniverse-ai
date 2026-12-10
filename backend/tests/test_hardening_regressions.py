@@ -41,11 +41,25 @@ class AuthenticationHardeningTests(unittest.TestCase):
         )
         database = MagicMock()
         database.execute.side_effect = RuntimeError("isolated persistence failure")
-        with patch("placement_assessment_system.api._save_submission_file_backup") as backup:
+        admin = MagicMock(id="ADMIN-1")
+        with patch("placement_assessment_system.api._save_submission_file_backup") as backup, \
+                patch.dict(os.environ, {"ENABLE_DIRECT_SCORE_IMPORT": "true"}):
             with self.assertRaises(HTTPException) as raised:
-                submit_fixly_direct(request, BackgroundTasks(), _admin=None, db=database)
+                submit_fixly_direct(request, BackgroundTasks(), admin=admin, db=database)
         self.assertEqual(raised.exception.status_code, 503)
         backup.assert_not_called()
+
+    def test_direct_score_import_is_off_by_default(self):
+        from fastapi import BackgroundTasks
+        from placement_assessment_system.api import DirectFixlySubmissionRequest, submit_fixly_direct
+
+        request = DirectFixlySubmissionRequest(student_name="S", roll_number="S-1", total_marks=1, percentage=5)
+        database = MagicMock()
+        with patch.dict(os.environ, {"ENABLE_DIRECT_SCORE_IMPORT": ""}):
+            with self.assertRaises(HTTPException) as raised:
+                submit_fixly_direct(request, BackgroundTasks(), admin=MagicMock(id="A"), db=database)
+        self.assertEqual(raised.exception.status_code, 404)
+        database.execute.assert_not_called()
 
     def test_legacy_signing_secrets_are_not_accepted(self):
         with patch.dict(os.environ, {"API_SECRET_KEY": "configured-test-secret"}, clear=False):

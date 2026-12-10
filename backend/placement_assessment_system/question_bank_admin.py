@@ -118,6 +118,9 @@ def _apply_question_bank_schema(db, target: str) -> None:
         "CREATE INDEX IF NOT EXISTS idx_question_role_links_filter ON question_role_links(role_slug, question_id)",
         "CREATE INDEX IF NOT EXISTS idx_question_review_history ON question_review_events(question_id, reviewed_at)",
         "CREATE INDEX IF NOT EXISTS idx_question_collections_owner ON question_collections(owner_id, updated_at)",
+        "CREATE TABLE IF NOT EXISTS assessment_retake_grants (grant_id TEXT PRIMARY KEY, test_id TEXT NOT NULL, roll_number TEXT NOT NULL, granted_by TEXT NOT NULL, reason TEXT NOT NULL, granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, used_by_session_id TEXT, used_at TIMESTAMP)",
+        "CREATE INDEX IF NOT EXISTS idx_retake_grants_open ON assessment_retake_grants (test_id, roll_number, used_at)",
+        "CREATE TABLE IF NOT EXISTS candidate_feedback (feedback_id TEXT PRIMARY KEY, attempt_id TEXT, roll_number TEXT NOT NULL, rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5), tags TEXT NOT NULL DEFAULT '[]', comments TEXT, submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         "CREATE INDEX IF NOT EXISTS idx_trainer_tests_owner ON trainer_tests(owner_id, updated_at)",
     ]
     for statement in ddl:

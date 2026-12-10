@@ -32,3 +32,36 @@ def test_validator_detects_truncated_text():
     assert is_text_truncated("Find the value of x when x is equal to") is True
     assert is_text_truncated("What is 5 + 5?") is False
 
+
+
+# LV2-011: answer keys come from the answer text, never a hard-coded default.
+from question_keys import map_category, resolve_correct_option
+
+
+def test_answer_key_is_derived_from_the_answer_text():
+    assert resolve_correct_option("150", ["100", "150", "200", "250"]) == "B"
+    assert resolve_correct_option("C) 200", ["100", "150", "200", "250"]) == "C"
+    assert resolve_correct_option("D", ["w", "x", "y", "z"]) == "D"
+    assert resolve_correct_option("D) Always more text", ["Sadly", "Very", "Never", "Always"]) == "D"
+    assert resolve_correct_option("x", ["a", "b"], explicit="B") == "B"
+
+
+def test_unmatched_or_ambiguous_answers_are_rejected():
+    assert resolve_correct_option("999", ["100", "150"]) is None
+    assert resolve_correct_option("", ["100", "150"]) is None
+    assert resolve_correct_option("1", ["1", "1", "2"]) is None
+    assert resolve_correct_option("A) 999", ["100", "150"]) is None
+    assert resolve_correct_option("E", ["a", "b", "c", "d"]) is None
+
+
+def test_categories_map_to_assessment_sections():
+    assert map_category("Verbal Ability (English Comprehension)") == "Verbal"
+    assert map_category("Technical Aptitude (Basic Programming and AIML Concepts)") == "Computer_Fundamentals"
+    assert map_category("Computer_Fundamentals") == "Computer_Fundamentals"
+
+
+def test_every_bundled_question_has_a_resolvable_key():
+    import json
+    rows = json.loads((Path(__file__).resolve().parents[2] / "questions.json").read_text(encoding="utf-8"))
+    unresolved = [r["id"] for r in rows if resolve_correct_option(r.get("answer"), r.get("options"), r.get("correct_option")) is None]
+    assert unresolved == []

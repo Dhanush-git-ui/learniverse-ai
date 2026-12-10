@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 # Ensure validator can be imported
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from validator import validate_and_enrich_question
+from question_keys import map_category, resolve_correct_option
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
@@ -54,21 +55,28 @@ def seed_database():
     rows_to_insert = []
     rejected_count = 0
 
+    unresolved_keys = 0
     for raw_q in data:
+        correct = resolve_correct_option(raw_q.get("answer"), raw_q.get("options") or [], raw_q.get("correct_option"))
+        if correct is None:
+            # Never guess a key: a wrong key silently mis-grades every candidate.
+            unresolved_keys += 1
+            rejected_count += 1
+            continue
         q_dict = {
             "id": raw_q.get("id"),
-            "category": raw_q.get("category_label") or raw_q.get("category"),
+            "category": map_category(raw_q.get("category_label") or raw_q.get("category")),
             "question_type": "mcq",
             "topic": raw_q.get("topic") or "General",
             "subtopic": raw_q.get("topic"),
             "difficulty": raw_q.get("difficulty") or "Medium",
             "question": raw_q.get("question"),
             "options": raw_q.get("options"),
-            "correct_option": "A",
+            "correct_option": correct,
             "answer": raw_q.get("answer"),
             "explanation": raw_q.get("solution"),
             "marks": 1,
-            "negative_marks": 0.25,
+            "negative_marks": 0.0,
             "time_limit": 120,
         }
 
@@ -90,7 +98,7 @@ def seed_database():
             enriched.get("answer"),
             enriched.get("explanation"),
             enriched.get("marks", 1),
-            enriched.get("negative_marks", 0.25),
+            enriched.get("negative_marks", 0.0),
             enriched.get("time_limit", 120),
             enriched.get("estimated_time", 90),
             enriched.get("blooms_level", "Understand"),
@@ -126,7 +134,8 @@ def seed_database():
     conn.commit()
     cur.close()
     conn.close()
-    print(f"Database seeding completed successfully! Inserted/Updated: {len(rows_to_insert)}, Rejected: {rejected_count}")
+    print(f"Database seeding completed successfully! Inserted/Updated: {len(rows_to_insert)}, "
+          f"Rejected: {rejected_count} (of which {unresolved_keys} had no matching answer key)")
 
 if __name__ == "__main__":
     seed_database()

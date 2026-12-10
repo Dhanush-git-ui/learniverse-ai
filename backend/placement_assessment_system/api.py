@@ -76,6 +76,10 @@ def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=Fal
     solved = total > 0 and passed == total
     if all_or_nothing:
         awarded = float(marks) if solved else 0.0
+    elif total >= 3 and passed <= 1:
+        # Every hidden case has a different answer, so printing a guessed constant can
+        # match one of them. One match alone is not evidence of a solution (LV2-022).
+        awarded = 0.0
     else:
         awarded = round(float(marks) * passed / total, 2) if total else 0.0
     return attempted, passed, total, solved, awarded
@@ -466,7 +470,7 @@ def _init_sqlite_db():
             answer TEXT,
             explanation TEXT,
             marks INT DEFAULT 1,
-            negative_marks REAL DEFAULT 0.25,
+            negative_marks REAL DEFAULT 0,
             time_limit INT DEFAULT 120,
             estimated_time INT DEFAULT 90,
             blooms_level TEXT DEFAULT 'Understand',
@@ -956,34 +960,15 @@ def _load_local_json_fallback_questions() -> List[Dict]:
         flat_qs = []
         if isinstance(data, list):
             # questions.json format
-            cat_map = {
-                "Quantitative Aptitude (Numerical Ability)": "Aptitude",
-                "Logical Reasoning (Analytical Ability)": "Aptitude",
-                "Abstract Reasoning (Non-Verbal Reasoning)": "Aptitude",
-                "Data Interpretation and Analysis": "Aptitude",
-                "Verbal Ability (English Comprehension)": "Verbal",
-                "Technical Aptitude (Basic Programming and AIML Concepts)": "Computer_Fundamentals",
-            }
+            from placement_assessment_system.question_keys import map_category, resolve_correct_option
+
             for item in data:
-                raw_cat = item.get("category_label") or item.get("category") or ""
-                target_cat = cat_map.get(raw_cat, "Aptitude")
-                
-                # Accurately resolve correct_option from answer & options
-                ans_str = str(item.get("answer") or "").strip()
+                target_cat = map_category(item.get("category_label") or item.get("category"))
                 opts = [str(o).strip() for o in (item.get("options") or [])]
-                c_opt = item.get("correct_option")
-                if not c_opt:
-                    m = re.match(r'^([A-D])[\)\.\:\s]', ans_str, re.IGNORECASE)
-                    if m:
-                        c_opt = m.group(1).upper()
-                    elif ans_str in opts:
-                        c_opt = chr(ord('A') + opts.index(ans_str))
-                    else:
-                        clean_ans = re.sub(r'^[A-D][\)\.\:\s]+', '', ans_str).strip()
-                        if clean_ans in opts:
-                            c_opt = chr(ord('A') + opts.index(clean_ans))
-                        else:
-                            c_opt = "A"
+                c_opt = resolve_correct_option(item.get("answer"), opts, item.get("correct_option"))
+                if c_opt is None:
+                    logger.warning("Skipping question %s: its answer does not match one option", item.get("id"))
+                    continue
 
                 q_dict = {
                     "id": str(item.get("id")),
@@ -997,7 +982,7 @@ def _load_local_json_fallback_questions() -> List[Dict]:
                     "answer": item.get("answer"),
                     "explanation": item.get("solution") or item.get("explanation", ""),
                     "marks": item.get("marks", 1),
-                    "negative_marks": item.get("negative_marks", 0.25)
+                    "negative_marks": item.get("negative_marks", 0.0)
                 }
                 flat_qs.append(q_dict)
         elif isinstance(data, dict):
@@ -1021,7 +1006,7 @@ def _load_local_json_fallback_questions() -> List[Dict]:
                         "answer": item.get("answer"),
                         "explanation": item.get("explanation", ""),
                         "marks": item.get("marks", 1),
-                        "negative_marks": item.get("negativeMarks", 0.25)
+                        "negative_marks": item.get("negativeMarks", 0.0)
                     }
                     flat_qs.append(q_dict)
 
@@ -1139,123 +1124,66 @@ def _sample_questions_by_difficulty(questions_pool: List[Dict], category: str, c
     return result[:count]
 
 
-BANNED_FILLER_PATTERNS = [
-    r"none\s+of\s+these",
-    r"none\s+of\s+the\s+above",
-    r"data\s+inadequate",
-    r"cannot\s+be\s+determined",
-    r"can't\s+say",
-    r"insufficient\s+data",
-    r"all\s+of\s+the\s+above"
+# Options whose meaning depends on the other options ("All of the above") must stay last.
+POSITION_DEPENDENT_OPTION_PATTERNS = [
+    r"\bnone\s+of\s+(these|the\s+above)\b",
+    r"\ball\s+of\s+(these|the\s+above)\b",
+    r"\bboth\s+[a-d]\s+and\s+[a-d]\b",
+    r"\bdata\s+inadequate\b",
+    r"\bcannot\s+be\s+determined\b",
+    r"\bcan't\s+say\b",
+    r"\binsufficient\s+data\b",
 ]
 
-def _is_filler_option(opt_str: str) -> bool:
+
+def _is_position_dependent_option(opt_str: str) -> bool:
     s = opt_str.strip().lower()
-    return any(re.search(pat, s) for pat in BANNED_FILLER_PATTERNS)
+    return any(re.search(pat, s) for pat in POSITION_DEPENDENT_OPTION_PATTERNS)
 
-def _clean_and_generate_tricky_distractors(q: Dict) -> Dict:
-    q = _make_json_serializable(dict(q))
 
-    cat = str(q.get("category", "")).lower()
-    if cat == "coding" or q.get("type") == "coding":
+def _prepare_candidate_question(q_raw: Dict) -> Optional[Dict]:
+    """Shuffle a question's own options and remap its answer key.
+
+    The question bank is the only source of options: nothing is invented here, and
+    the correct answer is never rewritten. A question whose key does not point at
+    one of at least two real options is returned as None so it is never shown.
+    """
+    q = _make_json_serializable(dict(q_raw))
+    if str(q.get("category", "")).lower() == "coding" or q.get("type") == "coding":
         return q
 
     stem = str(q.get("question", "")).strip()
     if stem:
-        q["question"] = re.sub(r'\s*Placement variant\s+[A-Z\-_]+-\d+\.?', '', stem, flags=re.IGNORECASE).strip()
+        q["question"] = re.sub(r"\s*Placement variant\s+[A-Z\-_]+-\d+\.?", "", stem, flags=re.IGNORECASE).strip()
 
-    raw_options = q.get("options") or []
-    if not isinstance(raw_options, list) or not raw_options:
-        return q
+    raw_options = q.get("options")
+    if not isinstance(raw_options, list):
+        return None
+    options = [str(o).strip() for o in raw_options if o is not None and str(o).strip()]
+    letter = str(q.get("correct_option", "")).strip().upper()
+    correct_idx = ord(letter) - ord("A") if len(letter) == 1 and "A" <= letter <= "Z" else -1
+    if len(options) < 2 or len(options) != len(raw_options) or not 0 <= correct_idx < len(options):
+        logger.warning("Skipping question %s: answer key does not match its options", q.get("id"))
+        return None
+    if len(set(o.casefold() for o in options)) != len(options):
+        logger.warning("Skipping question %s: duplicate options", q.get("id"))
+        return None
 
-    options = [str(o).strip() for o in raw_options if o is not None]
-    correct_letter = str(q.get("correct_option", "A")).strip().upper()
-    correct_idx = ord(correct_letter) - ord('A') if len(correct_letter) == 1 and 'A' <= correct_letter <= 'Z' else 0
-
-    if 0 <= correct_idx < len(options):
-        correct_text = options[correct_idx]
-    else:
-        correct_text = str(q.get("answer", "")).strip() or (options[0] if options else "Standard Option")
-
-    if _is_filler_option(correct_text):
-        if "odd one out" in stem.lower():
-            items = re.findall(r'\b[A-Za-z0-9_]+\b', stem)
-            correct_text = items[-1] if items else "Circle"
-        else:
-            correct_text = "Standard Option"
-
-    valid_distractors = [opt for opt in options if opt != correct_text and not _is_filler_option(opt)]
-
-    if "odd one out" in stem.lower():
-        match = re.search(r'odd\s+one\s+out[:\s]+(.*)', stem, re.IGNORECASE)
-        items = []
-        if match:
-            raw_items = re.split(r'[,:]\s*|\s+and\s+', match.group(1).replace("?", ""))
-            items = [it.strip() for it in raw_items if it.strip()]
-        if len(items) >= 4:
-            valid_distractors = [it for it in items if it != correct_text]
-
-    num_match = re.search(r'^([\d,]+(?:\.\d+)?)\s*(.*)$', correct_text)
-    if num_match and len(valid_distractors) < 3:
-        num_str, unit = num_match.group(1).replace(",", ""), num_match.group(2).strip()
-        try:
-            val = float(num_str)
-            is_int = val.is_integer()
-            if is_int:
-                v_int = int(val)
-                diffs = [
-                    round(v_int * 0.9),
-                    round(v_int * 1.1),
-                    round(v_int * 1.25),
-                    v_int - 2, v_int + 2
-                ]
-                synth_opts = [f"{d:,} {unit}".strip() if "," in correct_text else f"{d} {unit}".strip() for d in diffs if d != v_int and d > 0]
-            else:
-                diffs = [round(val * 0.9, 2), round(val * 1.1, 2), round(val * 1.15, 2), round(val - 1.5, 2)]
-                synth_opts = [f"{d} {unit}".strip() for d in diffs if d != val and d > 0]
-
-            for s_opt in synth_opts:
-                if s_opt not in valid_distractors and s_opt != correct_text:
-                    valid_distractors.append(s_opt)
-        except ValueError:
-            pass
-
-    if correct_text.isdigit() and len(valid_distractors) < 3:
-        val = int(correct_text)
-        candidates = [str(val + 1), str(max(0, val - 1)), str(val * 2), "0", "1", "Compilation Error"]
-        for c in candidates:
-            if c != correct_text and c not in valid_distractors:
-                valid_distractors.append(c)
-
-    fallback_words = ["Option A", "Option B", "Option C", "Option D"]
-    while len(valid_distractors) < 3:
-        for f in fallback_words:
-            if f != correct_text and f not in valid_distractors:
-                valid_distractors.append(f)
-                break
-
-    final_4 = [correct_text] + valid_distractors[:3]
-    random.shuffle(final_4)
-    q["options"] = final_4
-    try:
-        new_idx = final_4.index(correct_text)
-        q["correct_option"] = chr(ord('A') + new_idx)
-    except ValueError:
-        q["correct_option"] = "A"
-
+    indexed = list(enumerate(options))
+    movable = [item for item in indexed if not _is_position_dependent_option(item[1])]
+    fixed = [item for item in indexed if _is_position_dependent_option(item[1])]
+    random.shuffle(movable)
+    ordered = movable + fixed
+    q["options"] = [text for _, text in ordered]
+    q["correct_option"] = chr(ord("A") + [i for i, _ in ordered].index(correct_idx))
     return q
-
-
-def _prepare_candidate_question(q_raw: Dict) -> Dict:
-    """Option shuffling, filler distractor elimination, and stem normalization."""
-    return _clean_and_generate_tricky_distractors(q_raw)
 
 
 def _sanitize_questions_for_candidate(questions: List[Dict]) -> List[Dict]:
     """Expose only fields used in the assessment runner."""
     visible_fields = {
         "id", "category", "topic", "difficulty", "question", "options", "marks",
-        "negative_marks", "tags", "company_tags", "companyTags", "case_image",
+        "tags", "company_tags", "companyTags", "case_image",
         "diagram_url", "image_url", "question_type", "section_name", "penalty", "all_or_nothing",
     }
     sanitized = []
@@ -1702,6 +1630,14 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
                                                   include_disqualified=True)
     if active_session:
         return _attempt_response(db, active_session, background_tasks, req.proctor_token, bind_legacy=True)
+    retake_grant_id = None
+    if not schedule:
+        finished = _latest_finished_attempt(db, clean_roll, assessment_test_id)
+        if finished is not None and finished["count"] >= settings.ASSESSMENT_MAX_ATTEMPTS > 0:
+            retake_grant_id = _open_retake_grant(db, assessment_test_id, clean_roll)
+            if retake_grant_id is None:
+                # The attempt limit is reached: show the saved result instead of a new paper.
+                return _attempt_response(db, finished["session"], background_tasks, req.proctor_token)
     if trainer_test and trainer_test["status"] not in {"Published", "In Progress"}:
         raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
 
@@ -1754,11 +1690,12 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
         branch = req.branch or "CSE"
     else:
         pool = _get_all_questions_cached(db)
-        questions = [
+        prepared = (
             _prepare_candidate_question(dict(question))
             for category in ("Aptitude", "Verbal", "Computer_Fundamentals")
             for question in _sample_questions_by_difficulty(pool, category, 20)
-        ]
+        )
+        questions = [question for question in prepared if question is not None]
         if not questions:
             raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
         questions.extend(coding_grader.sample_assessment_coding_questions())
@@ -1789,12 +1726,47 @@ def _start_attempt(req: StartAttemptRequest, background_tasks: BackgroundTasks, 
     )
     if db.rowcount != 1:
         raise HTTPException(status_code=409, detail="Could not reserve this attempt. Please retry.")
+    if retake_grant_id:
+        db.execute(
+            "UPDATE assessment_retake_grants SET used_by_session_id=%s, used_at=%s WHERE grant_id=%s AND used_at IS NULL",
+            (session_id, now, retake_grant_id),
+        )
+        if db.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Could not reserve this attempt. Please retry.")
     db.commit()
     return _attempt_response(db, {
         "session_id": session_id, "test_id": assessment_test_id, "status": "started", "student_roll_number": clean_roll,
         "student_name": student_name, "branch": branch, "questions": questions, "deadline_at": deadline,
         "proctor_token_hash": token_hash, "start_time": now,
     }, background_tasks, req.proctor_token)
+
+
+def _latest_finished_attempt(db, roll: str, test_id: str):
+    placeholders = ", ".join(["%s"] * len(FINAL_ASSESSMENT_STATUSES))
+    db.execute(
+        f"SELECT COUNT(*) AS count FROM test_sessions WHERE student_roll_number=%s AND test_id=%s AND status IN ({placeholders})",
+        (roll, test_id, *FINAL_ASSESSMENT_STATUSES),
+    )
+    count = int((db.fetchone() or {}).get("count") or 0)
+    if not count:
+        return None
+    db.execute(
+        f"SELECT * FROM test_sessions WHERE student_roll_number=%s AND test_id=%s AND status IN ({placeholders}) "
+        "ORDER BY start_time DESC, session_id DESC LIMIT 1",
+        (roll, test_id, *FINAL_ASSESSMENT_STATUSES),
+    )
+    return {"count": count, "session": db.fetchone()}
+
+
+def _open_retake_grant(db, test_id: str, roll: str):
+    lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+    db.execute(
+        "SELECT grant_id FROM assessment_retake_grants WHERE test_id=%s AND roll_number=%s AND used_at IS NULL "
+        "ORDER BY granted_at LIMIT 1" + lock,
+        (test_id, roll),
+    )
+    row = db.fetchone()
+    return row["grant_id"] if row else None
 
 
 @router.post("/resume")
@@ -2532,8 +2504,13 @@ def get_fixly_submission_detail(submission_id: str, _admin=Depends(require_admin
 
 
 @router.post("/fixly/submit-direct")
-def submit_fixly_direct(req: DirectFixlySubmissionRequest, background_tasks: BackgroundTasks, _admin=Depends(require_admin), db=Depends(get_db_cursor)):
+def submit_fixly_direct(req: DirectFixlySubmissionRequest, background_tasks: BackgroundTasks, admin: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    # Writes an admin-supplied score with no graded attempt behind it (LV2-047), so it
+    # is off unless an operator turns it on for a one-off import, and every use is logged.
+    if os.environ.get("ENABLE_DIRECT_SCORE_IMPORT", "false").strip().lower() != "true":
+        raise HTTPException(status_code=404, detail="Not Found")
     sess_id = req.session_id or str(uuid.uuid4())
+    logger.warning("Direct score import by admin %s for session %s", admin.id, sess_id)
     total_q = req.total_questions or len(req.question_answers or []) or 20
     
     sub_record = {
@@ -2658,36 +2635,15 @@ def submit_candidate_feedback(req: CandidateFeedbackRequest, current_user: User,
     if not candidate_roll:
         raise HTTPException(status_code=400, detail="An owned assessment session is required")
     _assert_candidate_identity(current_user, candidate_roll)
-    data_dir = os.path.join(os.path.dirname(__file__), "../data")
-    os.makedirs(data_dir, exist_ok=True)
-    fb_file = os.path.join(data_dir, "candidate_feedback.json")
-    
-    feedbacks = []
-    if os.path.exists(fb_file):
-        try:
-            with open(fb_file, "r", encoding="utf-8") as f:
-                feedbacks = json.load(f)
-        except Exception:
-            feedbacks = []
-            
-    feedback_entry = {
-        "id": str(uuid.uuid4()),
-        "attempt_id": req.attempt_id,
-        "roll_number": req.roll_number,
-        "student_name": req.student_name,
-        "rating": req.rating,
-        "tags": req.tags,
-        "comments": req.comments,
-        "submitted_at": datetime.now(timezone.utc).isoformat()
-    }
-    feedbacks.append(feedback_entry)
-    
-    try:
-        with open(fb_file, "w", encoding="utf-8") as f:
-            json.dump(feedbacks, f, indent=2, ensure_ascii=False)
-    except Exception as e:
-        print(f"[FEEDBACK] Error saving feedback file: {e}")
-        
+    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
+
+    ensure_question_bank_schema(db)
+    tags = [str(tag)[:50] for tag in (req.tags or [])][:20]
+    db.execute(
+        "INSERT INTO candidate_feedback (feedback_id, attempt_id, roll_number, rating, tags, comments) VALUES (%s, %s, %s, %s, %s, %s)",
+        (str(uuid.uuid4()), req.attempt_id, candidate_roll.strip().upper(), req.rating, json.dumps(tags), req.comments),
+    )
+    db.commit()
     return {"status": "success", "message": "Feedback submitted successfully."}
 
 
@@ -2910,6 +2866,32 @@ def create_test_assessment(payload: CreateTestRequest, _admin=Depends(require_ad
     """Creates a new assessment test for a startup, with roster candidates and questions."""
     data = payload.model_dump() if hasattr(payload, "model_dump") else payload.dict()
     return multi_tenant_service.create_assessment_test(db, data)
+
+class RetakeGrantRequest(BaseModel):
+    roll_number: str = Field(..., min_length=1, max_length=50)
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+@router.post("/admin/tests/{test_id}/retake-grants")
+def grant_retake(test_id: str, req: RetakeGrantRequest, admin: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Allow one more attempt for a student who has finished a test (audited)."""
+    from placement_assessment_system.question_bank_admin import ensure_question_bank_schema
+
+    ensure_question_bank_schema(db)
+    roll = req.roll_number.strip().upper()
+    if _latest_finished_attempt(db, roll, test_id) is None:
+        raise HTTPException(409, "This student has no finished attempt on this test.")
+    if _open_retake_grant(db, test_id, roll):
+        raise HTTPException(409, "This student already has an unused retake.")
+    grant_id = str(uuid.uuid4())
+    db.execute(
+        "INSERT INTO assessment_retake_grants (grant_id, test_id, roll_number, granted_by, reason) VALUES (%s, %s, %s, %s, %s)",
+        (grant_id, test_id, roll, admin.id, req.reason.strip()),
+    )
+    db.commit()
+    logger.info("Retake granted on %s by admin %s (grant %s)", test_id, admin.id, grant_id)
+    return {"status": "success", "grant_id": grant_id}
+
 
 class ResetCandidateRequest(BaseModel):
     roll_number: str = Field(..., min_length=1, max_length=100)
