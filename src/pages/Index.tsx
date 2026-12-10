@@ -3,7 +3,6 @@ import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import FeaturesSection from "@/components/home/FeaturesSection";
 import DemoSection from "@/components/home/DemoSection";
-import PopularTopicsSection from "@/components/home/PopularTopicsSection";
 import Footer from "@/components/Footer";
 
 const Index = () => {
@@ -13,7 +12,6 @@ const Index = () => {
       <Hero />
       <FeaturesSection />
       <DemoSection />
-      <PopularTopicsSection />
       <Footer />
     </div>
   );

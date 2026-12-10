@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { Search, Book, BrainCircuit, Sigma, ArrowUpRight, Lightbulb } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -32,10 +32,9 @@ const TopicsPage = () => {
       <main className="pt-28 pb-16">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <header className="mb-12">
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">Explore Learning Topics</h1>
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">Topics</h1>
             <p className="text-lg text-gray-600 dark:text-gray-300 max-w-3xl">
-              Browse our comprehensive collection of Data Structures & Algorithms topics, 
-              each with interactive examples and step-by-step learning.
+              Pick a topic to read the explanation, step through examples and ask the tutor questions.
             </p>
           </header>
           
@@ -50,32 +49,6 @@ const TopicsPage = () => {
                 className="pl-10 py-2 rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-          </div>
-          
-          <div className="mb-8 flex flex-wrap gap-4 justify-center">
-            <Button
-              variant="outline"
-              className="flex items-center space-x-2 border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 rounded-full px-4 py-2"
-            >
-              <Book className="h-4 w-4" />
-              <span>{dsaTopics.length}+ Topics</span>
-            </Button>
-            
-            <Button
-              variant="outline"
-              className="flex items-center space-x-2 border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 rounded-full px-4 py-2"
-            >
-              <Lightbulb className="h-4 w-4" />
-              <span>AI Teachers</span>
-            </Button>
-            
-            <Button
-              variant="outline"
-              className="flex items-center space-x-2 border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 rounded-full px-4 py-2"
-            >
-              <ArrowUpRight className="h-4 w-4" />
-              <span>Step-by-Step</span>
-            </Button>
           </div>
           
           <div className="space-y-16 animate-fade-in mt-8">

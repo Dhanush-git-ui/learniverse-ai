@@ -1,10 +1,28 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight, BookOpen, Brain, Code2, Play, Send,
-  ChevronRight, Zap, CheckCircle2, Clock, Trophy
-} from "lucide-react";
+import { ArrowRight, Code2, Play, ChevronRight, CheckCircle2, Clock } from "lucide-react";
 import { HOME_TOPIC_TILES } from "@/components/home/topicTiles";
+
+// ── Code sample highlighting ──────────────────────────────
+// One pass over the line, so a later rule can never match text inside
+// markup an earlier rule produced (the old chained .replace() calls
+// turned "text-violet-400" into "400\">" on screen).
+const PY_TOKEN = /\b(def|return|while|if|elif|else)\b|\b(binary_search|len)\b|\b(list|int)\b|\b(\d+)\b/g;
+const PY_TOKEN_CLASS = ["text-violet-400", "text-blue-400", "text-emerald-400", "text-amber-400"];
+
+function highlightPython(line: string) {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const match of line.matchAll(PY_TOKEN)) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push(line.slice(last, start));
+    const group = match.slice(1).findIndex((g) => g !== undefined);
+    parts.push(<span key={start} className={PY_TOKEN_CLASS[group]}>{match[0]}</span>);
+    last = start + match[0].length;
+  }
+  if (last < line.length) parts.push(line.slice(last));
+  return parts;
+}
 
 // ── Binary Search Visualizer State ────────────────────────
 const ARRAY = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
@@ -25,14 +43,6 @@ function getBinarySearchSteps() {
 
 
 
-const TOPIC_COLORS: Record<string, { bg: string; text: string; border: string; hbg: string }> = {
-  blue:    { bg: "bg-blue-50",   text: "text-blue-600",   border: "border-blue-100",   hbg: "group-hover:bg-blue-600" },
-  emerald: { bg: "bg-emerald-50",text: "text-emerald-600",border: "border-emerald-100",hbg: "group-hover:bg-emerald-600" },
-  violet:  { bg: "bg-violet-50", text: "text-violet-600", border: "border-violet-100",  hbg: "group-hover:bg-violet-600" },
-  rose:    { bg: "bg-rose-50",   text: "text-rose-600",   border: "border-rose-100",   hbg: "group-hover:bg-rose-600" },
-  amber:   { bg: "bg-amber-50",  text: "text-amber-600",  border: "border-amber-100",  hbg: "group-hover:bg-amber-600" },
-};
-
 const STEPS = getBinarySearchSteps();
 const COMPLEXITY_CODE = `def binary_search(arr: list, target: int) -> int:
     left, right = 0, len(arr) - 1
@@ -46,18 +56,10 @@ const COMPLEXITY_CODE = `def binary_search(arr: list, target: int) -> int:
             right = mid - 1
     return -1`;
 
-const STAT_ITEMS = [
-  { value: "12+", label: "DSA Topics", icon: BookOpen, color: "text-amber-500", bg: "bg-amber-50", border: "border-amber-200" },
-  { value: "607+", label: "Concepts", icon: Brain, color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-200" },
-  { value: "O(log n)", label: "Think Optimal", icon: Zap, color: "text-violet-600", bg: "bg-violet-50", border: "border-violet-200" },
-];
-
 const Hero = () => {
   const [step, setStep] = useState(0);
   const [autoRun, setAutoRun] = useState(false);
   const [running, setRunning] = useState(false);
-  const [chatInput, setChatInput] = useState("");
-  const [chatSent, setChatSent] = useState(false);
 
   useEffect(() => {
     if (!autoRun) return;
@@ -77,87 +79,34 @@ const Hero = () => {
 
   return (
     <section className="relative overflow-hidden bg-white pt-24 pb-0 sm:pt-28 lg:pt-32">
-      {/* ── Subtle dot grid background ── */}
-      <div className="absolute inset-0 dot-pattern pointer-events-none" />
-      {/* ── Atmospheric blue glow ── */}
-      <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-blue-50 rounded-full blur-[120px] opacity-60 pointer-events-none -translate-y-1/4 translate-x-1/4" />
-      <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-indigo-50 rounded-full blur-[80px] opacity-40 pointer-events-none translate-y-1/2 -translate-x-1/4" />
-
       <div className="container relative mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
         {/* ═══════ HERO GRID ════════════════════════════════ */}
         <div className="grid grid-cols-1 lg:grid-cols-11 gap-10 lg:gap-14 items-center">
 
-          {/* ── LEFT: Headline & CTAs ─────────────────────── */}
-          <div className="lg:col-span-5 space-y-7">
+          <div className="lg:col-span-5 space-y-6">
+            <p className="text-sm font-semibold text-blue-700">
+              For HITAM students preparing for placements
+            </p>
 
-            {/* Badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-bold tracking-widest uppercase shadow-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-              AI-First DSA Platform · HITAM
-            </div>
-
-            {/* Headline */}
-            <div className="space-y-2">
-              <h1 className="text-[2.6rem] sm:text-5xl lg:text-[3.4rem] font-extrabold text-slate-900 leading-[1.06] tracking-tight">
-                Stop memorizing.{" "}
-                <br className="hidden sm:block" />
-                <span className="text-gradient-blue">Master DSA</span>{" "}
-                <br className="hidden sm:block" />
-                from first principles.
+            <div className="space-y-4">
+              <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-900 leading-[1.1] tracking-tight">
+                Learn DSA one topic at a time, then take the placement test.
               </h1>
-              <p className="text-base sm:text-lg text-slate-500 leading-relaxed max-w-lg font-medium pt-1">
-                Build the algorithmic intuition that companies actually test — through live visualization, Socratic AI tutoring, and placement-grade challenges.
+              <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-lg">
+                Each topic has a short explanation, a step-by-step visualiser like the one here,
+                and a tutor you can ask when something doesn&apos;t make sense. When you&apos;re ready,
+                take the timed placement test.
               </p>
             </div>
 
-            {/* CTAs */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                to="/topics"
-                className="btn-primary inline-flex items-center gap-2 group"
-              >
-                Start Learning
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to="/topics" className="btn-primary inline-flex items-center gap-2 group">
+                Browse topics
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
-              <Link
-                to="/assessment"
-                className="btn-ghost inline-flex items-center gap-2"
-              >
-                <Trophy className="w-4 h-4 text-blue-600" />
-                Take Placement Test
+              <Link to="/assessment" className="btn-ghost inline-flex items-center gap-2">
+                Take the placement test
               </Link>
-            </div>
-
-            {/* Stats row */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              {STAT_ITEMS.map((s) => {
-                const Icon = s.icon;
-                return (
-                  <div key={s.label} className="flex items-center gap-2.5">
-                    <div className={`w-8 h-8 rounded-xl ${s.bg} border ${s.border} flex items-center justify-center flex-shrink-0`}>
-                      <Icon className={`w-3.5 h-3.5 ${s.color}`} />
-                    </div>
-                    <div>
-                      <div className="text-sm font-extrabold text-slate-800 leading-tight font-mono">{s.value}</div>
-                      <div className="text-[10.5px] font-medium text-slate-500 leading-tight">{s.label}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Social proof */}
-            <div className="flex items-center gap-2 pt-1">
-              <div className="flex -space-x-2">
-                {["#2563eb","#7c3aed","#059669","#dc2626"].map((c, i) => (
-                  <div key={i} className="w-7 h-7 rounded-full border-2 border-white flex items-center justify-center text-white text-[9px] font-bold" style={{ background: c, zIndex: 4 - i }}>
-                    {["D","A","M","R"][i]}
-                  </div>
-                ))}
-              </div>
-              <span className="text-xs text-slate-500 font-medium">
-                <span className="font-bold text-slate-700">240+ HITAM students</span> preparing for placements
-              </span>
             </div>
           </div>
 
@@ -167,11 +116,6 @@ const Hero = () => {
 
               {/* Editor top bar */}
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/80">
-                <div className="flex items-center gap-1.5">
-                  <div className="w-3 h-3 rounded-full bg-rose-400" />
-                  <div className="w-3 h-3 rounded-full bg-amber-400" />
-                  <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                </div>
                 <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
                   <Code2 className="w-3.5 h-3.5" />
                   binary_search.py
@@ -202,19 +146,9 @@ const Hero = () => {
                     {COMPLEXITY_CODE.split("\n").map((line, i) => (
                       <div key={i} className="flex gap-3">
                         <span className="select-none text-slate-400 w-4 text-right flex-shrink-0">{i + 1}</span>
-                        <span
-                          className="text-slate-300"
-                          dangerouslySetInnerHTML={{
-                            __html: line
-                              .replace(/def /g, '<span class="text-violet-400">def </span>')
-                              .replace(/return /g, '<span class="text-violet-400">return </span>')
-                              .replace(/while /g, '<span class="text-violet-400">while </span>')
-                              .replace(/(if |elif |else:)/g, '<span class="text-violet-400">$1</span>')
-                              .replace(/(\d+)/g, '<span class="text-amber-400">$1</span>')
-                              .replace(/(binary_search|len)/g, '<span class="text-blue-400">$1</span>')
-                              .replace(/(list|int)/g, '<span class="text-emerald-400">$1</span>')
-                          }}
-                        />
+                        <span className="text-slate-300 whitespace-pre">
+                          {highlightPython(line)}
+                        </span>
                       </div>
                     ))}
                   </pre>
@@ -352,46 +286,11 @@ const Hero = () => {
                   </div>
                 </div>
 
-                {/* ── AI Chat mini ── */}
-                <div className="border-t border-slate-100 pt-4">
-                  <div className="flex items-center gap-2 mb-2.5">
-                    <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center flex-shrink-0">
-                      <Brain className="w-3.5 h-3.5 text-white" />
-                    </div>
-                    <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed">
-                      {chatSent
-                        ? "Binary search eliminates half the search space each step — that's why it's O(log n). Even for 1 million elements, you'd need at most 20 comparisons."
-                        : "Why is Binary Search faster than Linear Search?"}
-                    </div>
-                  </div>
-                  {!chatSent && (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && chatInput.trim() && setChatSent(true)}
-                        placeholder="Ask the AI tutor anything…"
-                        className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100"
-                      />
-                      <button
-                        type="button"
-                        aria-label="Send question"
-                        onClick={() => chatInput.trim() && setChatSent(true)}
-                        className="bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-xl transition-all cursor-pointer shadow-sm shadow-blue-500/30"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                  {chatSent && (
-                    <button
-                      onClick={() => { setChatSent(false); setChatInput(""); }}
-                      className="text-[11px] text-blue-600 hover:underline cursor-pointer"
-                    >
-                      Ask another question →
-                    </button>
-                  )}
+                <div className="border-t border-slate-100 pt-4 text-sm text-slate-600">
+                  Why is this O(log n) and not O(n)?{" "}
+                  <Link to="/topics/searching-algorithms" className="font-semibold text-blue-700 hover:underline">
+                    Ask the tutor on the Searching topic
+                  </Link>
                 </div>
               </div>
             </div>
@@ -402,7 +301,7 @@ const Hero = () => {
         <div className="mt-14 border-t border-slate-100 pt-8 pb-12">
           <div className="flex items-center justify-between mb-5">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.15em]">
-              Explore Topics
+              Topics
             </span>
             <Link
               to="/topics"
@@ -414,17 +313,15 @@ const Hero = () => {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-            {HOME_TOPIC_TILES.map((topic, i) => {
+            {HOME_TOPIC_TILES.map((topic) => {
               const Icon = topic.icon;
-              const c = TOPIC_COLORS[topic.color];
               return (
                 <Link
                   key={topic.title}
                   to={`/topics/${topic.slug}`}
-                  className="group flex flex-col items-center gap-2 py-4 px-3 rounded-2xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-md hover:shadow-blue-500/8 transition-all duration-200 animate-fade-in-up"
-                  style={{ animationDelay: `${i * 50}ms` }}
+                  className="group flex flex-col items-center gap-2 py-4 px-3 rounded-xl border border-slate-200 bg-white hover:border-blue-400 transition-colors"
                 >
-                  <div className={`w-9 h-9 rounded-xl border ${c.bg} ${c.border} ${c.text} flex items-center justify-center transition-all duration-200 ${c.hbg} group-hover:text-white flex-shrink-0`}>
+                  <div className="w-9 h-9 rounded-lg text-blue-700 flex items-center justify-center flex-shrink-0">
                     <Icon className="w-4 h-4 stroke-2" />
                   </div>
                   <span className="text-[11px] font-bold text-slate-600 group-hover:text-slate-900 transition-colors text-center leading-tight">
