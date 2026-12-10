@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
 from db_pool import get_db_conn, release_db_conn
-from modules.identity.auth import User, get_current_user
+from modules.identity import User, get_current_user
 
 logger = logging.getLogger("learniverse.backend")
 router = APIRouter()
@@ -43,7 +43,7 @@ def get_portfolio(roll_number: str, current_user: User = Depends(get_current_use
         "external_link": "https://cdc-hitam.onrender.com"
     }
     try:
-        from modules.college_sync.cdc import _fetch_submission_from_sources, determine_placement_tier, calculate_topic_mastery
+        from modules.college_sync import fetch_submission as _fetch_submission_from_sources, determine_placement_tier, calculate_topic_mastery
         sub = _fetch_submission_from_sources(roll)
         if sub:
             stats["student_name"] = sub.get("student_name") or stats["student_name"]
@@ -115,7 +115,7 @@ def get_student_dashboard_endpoint(roll_number: str, current_user: User = Depend
     }
     sub = None
     try:
-        from modules.college_sync.cdc import _fetch_submission_from_sources
+        from modules.college_sync import fetch_submission as _fetch_submission_from_sources
         sub = _fetch_submission_from_sources(roll)
         if sub:
             data["total_marks"] = sub.get("total_marks", 0)

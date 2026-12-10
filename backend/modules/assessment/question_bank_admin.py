@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from modules.identity.auth import User, require_admin
+from modules.identity import User, require_admin
 from config import settings
 from modules.assessment.api import (
     PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, _sanitize_questions_for_candidate, get_db_cursor,

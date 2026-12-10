@@ -425,7 +425,7 @@ def google_login_endpoint(request: Request, response: Response, payload: GoogleL
     _set_session_cookies(response, refresh_token=bundle.refresh_token, csrf_token=bundle.csrf_token)
 
     try:
-        from modules.analytics.service import upsert_user
+        from modules.analytics import upsert_user
         upsert_user(
             user_id=roll_number if role == "student" else user_id,
             roll_number=roll_number,

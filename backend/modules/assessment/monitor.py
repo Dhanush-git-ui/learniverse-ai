@@ -12,7 +12,7 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 def _validate_monitor_admin_token(token: str) -> dict:
     """Return verified administrator claims or reject the monitor connection."""
-    from modules.identity.auth import _decode_access_token
+    from modules.identity import decode_access_token as _decode_access_token
 
     claims = _decode_access_token(token)
     if claims.get("role") != "admin":

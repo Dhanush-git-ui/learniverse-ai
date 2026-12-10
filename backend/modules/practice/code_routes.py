@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from config import settings
-from db_pool import get_db_conn, release_db_conn
-from modules.identity.auth import User, get_current_user, verify_api_key
+from modules.assessment import get_coding_question_examples, get_coding_question_submit_info
+from modules.identity import User, get_current_user, verify_api_key
 from modules.practice.test_cases import get_test_cases_for_problem
 from rate_limiter import limiter
 from services.code_runner import engine
@@ -149,7 +149,7 @@ def _check_note_owner_hint(user: User, student_id: str | None) -> None:
 
 @router.post("/api/code/algorithm")
 def save_algorithm(req: AlgorithmPersistRequest, current_user: User = Depends(get_current_user)):
-    from modules.identity.store import save_algorithm_note
+    from modules.identity import save_algorithm_note
 
     _check_note_owner_hint(current_user, req.student_id)
     save_algorithm_note(current_user.role, current_user.id, req.problem_id, req.context_type, req.context_id or "",
@@ -163,7 +163,7 @@ def get_algorithm(problem_id: str = Query(min_length=1, max_length=200),
                   context_id: Optional[str] = Query(None, max_length=200),
                   student_id: Optional[str] = Query(None, max_length=100),
                   current_user: User = Depends(get_current_user)):
-    from modules.identity.store import get_algorithm_note
+    from modules.identity import get_algorithm_note
 
     _check_note_owner_hint(current_user, student_id)
     algo_data = get_algorithm_note(current_user.role, current_user.id, problem_id, context_type, context_id or "")
@@ -191,7 +191,7 @@ def _format_memory_usage(max_memory_kb: Optional[int]) -> str:
 
 
 def _optional_authenticated_user(request: Request) -> Optional[User]:
-    from modules.identity.auth import _decode_access_token
+    from modules.identity import decode_access_token as _decode_access_token
     from jose import JWTError
 
     scheme, _, raw_token = request.headers.get("Authorization", "").partition(" ")
@@ -260,27 +260,7 @@ async def run_user_code(request: Request, code_req: CodeRunRequest):
     
     # 1. First, check if it's a placement assessment question (code_0001, etc.) in the database
     if code_req.problemId.startswith("code_"):
-        def fetch_db_test_cases():
-            import psycopg2
-            from psycopg2.extras import RealDictCursor
-            db_conn = None
-            try:
-                db_conn = get_db_conn()
-                if db_conn:
-                    db_cur = db_conn.cursor(cursor_factory=RealDictCursor)
-                    db_cur.execute("SELECT examples FROM questions WHERE id = %s", (code_req.problemId,))
-                    row = db_cur.fetchone()
-                    db_cur.close()
-                    if row and row["examples"]:
-                        return json.loads(row["examples"]) if isinstance(row["examples"], str) else row["examples"]
-            except Exception as e:
-                print("[ERROR] Database check in run_user_code:", e)
-            finally:
-                if db_conn:
-                    release_db_conn(db_conn)
-            return []
-            
-        test_cases = await run_in_threadpool(fetch_db_test_cases)
+        test_cases = await run_in_threadpool(get_coding_question_examples, code_req.problemId)
             
     # 2. Otherwise fallback to preloaded topic files
     if not test_cases:
@@ -492,44 +472,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
     opt_sol = {}
     
     if code_req.problemId.startswith("code_"):
-        def fetch_db_submit_info():
-            import psycopg2
-            from psycopg2.extras import RealDictCursor
-            db_conn = None
-            try:
-                db_conn = get_db_conn()
-                if db_conn:
-                    db_cur = db_conn.cursor(cursor_factory=RealDictCursor)
-                    db_cur.execute("SELECT examples, answer, explanation FROM questions WHERE id = %s", (code_req.problemId,))
-                    row = db_cur.fetchone()
-                    db_cur.close()
-                    if row:
-                        tc = json.loads(row["examples"]) if isinstance(row["examples"], str) else (row["examples"] or [])
-                        try:
-                            sols = json.loads(row["answer"]) if row["answer"] else {}
-                        except:
-                            sols = {}
-                        rs = {
-                            "approach": "Standard brute force approach.",
-                            "code": sols.get("brute_code", ""),
-                            "time": sols.get("time_complexity", "O(N)"),
-                            "space": sols.get("space_complexity", "O(N)")
-                        }
-                        osol = {
-                            "approach": row["explanation"] or "Optimal approach.",
-                            "code": sols.get("optimal_code", ""),
-                            "time": sols.get("time_complexity", "O(N)"),
-                            "space": sols.get("space_complexity", "O(N)")
-                        }
-                        return tc, rs, osol
-            except Exception as e:
-                print("[ERROR] Database check in submit_user_code:", e)
-            finally:
-                if db_conn:
-                    release_db_conn(db_conn)
-            return [], {}, {}
-        
-        test_cases, reg_sol, opt_sol = await run_in_threadpool(fetch_db_submit_info)
+        test_cases, reg_sol, opt_sol = await run_in_threadpool(get_coding_question_submit_info, code_req.problemId)
             
     if not test_cases:
         test_cases, raw_reg, raw_opt = get_test_cases_for_problem(code_req.problemId)
@@ -551,7 +494,7 @@ async def submit_user_code(request: Request, code_req: CodeRunRequest):
 
     # Persist optional algorithm notes strictly under the verified authenticated principal
     if code_req.algorithm and code_req.algorithm.strip() and current_user and current_user.id != "service":
-        from modules.identity.store import save_algorithm_note
+        from modules.identity import save_algorithm_note
         await run_in_threadpool(
             save_algorithm_note,
             current_user.role,

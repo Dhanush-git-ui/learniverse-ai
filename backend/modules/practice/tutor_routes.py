@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from config import settings
-from modules.identity.auth import verify_api_key
+from modules.identity import verify_api_key
 from rate_limiter import limiter
 
 logger = logging.getLogger("learniverse.backend")

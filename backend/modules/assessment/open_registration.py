@@ -170,9 +170,9 @@ def _save_registration(db, test_id: str, form: Registration) -> tuple[str, str]:
 @router.post("/{test_id}")
 @limiter.limit("900/minute", key_func=_extract_client_ip)  # A whole hall shares one address.
 def register(request: Request, response: Response, test_id: str, form: Registration):
-    from modules.identity.auth import create_access_token
-    from modules.identity.router import _set_session_cookies
-    from modules.identity.sessions import ACCESS_TOKEN_TTL_MINUTES, create_session
+    from modules.identity import create_access_token
+    from modules.identity import set_session_cookies as _set_session_cookies
+    from modules.identity import ACCESS_TOKEN_TTL_MINUTES, create_session
 
     with _database() as db:
         _test, status = _open_test(db, test_id)

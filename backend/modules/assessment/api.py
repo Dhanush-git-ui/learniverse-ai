@@ -255,7 +255,7 @@ def _save_submission_file_backup(record: dict):
         print(f"[FILE BACKUP WARNING] {e}")
 
 
-from modules.identity.auth import User, get_current_user, require_admin, verify_api_key as require_api_key
+from modules.identity import User, get_current_user, require_admin, verify_api_key as require_api_key
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 load_dotenv()
@@ -2414,7 +2414,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
 
         # Persist the session status, per-question rows, section totals, outbox
         # records, and submission record in a single ACID commit before reconciling.
-        from modules.college_sync.outbox import enqueue_post_submit_events, reconcile_pending_outbox
+        from modules.college_sync import enqueue_post_submit_events, reconcile_pending_outbox
 
         coding_analytics_items = []
         if coding_grades and final_status != "disqualified":
@@ -2575,14 +2575,14 @@ def submit_fixly_direct(req: DirectFixlySubmissionRequest, background_tasks: Bac
 
     # 3. Save to dedicated bulk_test_submissions table with date
     try:
-        from modules.college_sync.cdc import save_to_bulk_test_table
+        from modules.college_sync import save_to_bulk_test_table
         save_to_bulk_test_table(sub_record)
     except Exception as _bte:
         print(f"[BULK TEST TABLE WARNING] {_bte}")
 
     # 4. Non-blocking real-time sync to CDC HITAM
     try:
-        from modules.college_sync.cdc import dispatch_to_cdc_hitam_sync
+        from modules.college_sync import dispatch_to_cdc_hitam_sync
         background_tasks.add_task(dispatch_to_cdc_hitam_sync, sub_record)
     except Exception as _cdce:
         print(f"[CDC DISPATCH WARNING] {_cdce}")
@@ -2957,7 +2957,7 @@ def bulk_assign_candidates_endpoint(test_id: str, payload: BulkAssignRequest, _a
 @router.get("/admin/governance/outbox")
 def get_governance_outbox_status(_admin=Depends(require_admin)):
     """Return durable submission outbox backlog metrics (LEV-005)."""
-    from modules.college_sync.outbox import get_outbox_summary
+    from modules.college_sync import get_outbox_summary
 
     return {"status": "ok", "outbox": get_outbox_summary()}
 
@@ -2965,7 +2965,7 @@ def get_governance_outbox_status(_admin=Depends(require_admin)):
 @router.post("/admin/governance/outbox/reconcile")
 def trigger_outbox_reconciliation(_admin=Depends(require_admin)):
     """Manually reconcile due submission outbox events (LEV-005)."""
-    from modules.college_sync.outbox import get_outbox_summary, reconcile_pending_outbox
+    from modules.college_sync import get_outbox_summary, reconcile_pending_outbox
 
     stats = reconcile_pending_outbox(limit=50)
     return {"status": "ok", "reconciled": stats, "outbox": get_outbox_summary()}

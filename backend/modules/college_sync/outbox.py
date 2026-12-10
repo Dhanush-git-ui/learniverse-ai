@@ -135,7 +135,7 @@ def _dispatch_outbox_item(event_type: str, payload: dict) -> bool:
         from modules.college_sync.cdc import dispatch_to_cdc_hitam_sync
         return bool(dispatch_to_cdc_hitam_sync(payload["sub_record"]))
     if event_type == "assessment_coding_analytics":
-        from modules.analytics.service import log_coding_submission
+        from modules.analytics import log_coding_submission
         for item in payload.get("items") or []:
             ok = log_coding_submission(
                 item["user_id"],

@@ -25,7 +25,7 @@ def _get_token_payload(request: Request) -> dict:
     if auth.startswith("Bearer "):
         token = auth.split(" ", 1)[1].strip()
         try:
-            from modules.identity.auth import _decode_access_token
+            from modules.identity import decode_access_token as _decode_access_token
             payload = _decode_access_token(token)
             return payload
         except Exception:
@@ -145,7 +145,7 @@ def post_chat_message(request: Request, body: ChatMessageEvent):
 @analytics_router.post("/mcq-attempt", status_code=201)
 def post_mcq_attempt(request: Request, body: McqAttemptEvent):
     from modules.analytics.service import durable_analytics_write, insert_mcq_attempt
-    from modules.practice.receipts import claim_idempotency_key
+    from modules.practice import claim_idempotency_key
 
     payload, user_id, principal_id = _require_analytics_student(request)
     with durable_analytics_write() as cursor:
@@ -167,7 +167,7 @@ def post_mcq_attempt(request: Request, body: McqAttemptEvent):
 @analytics_router.post("/code-submit", status_code=201)
 def post_code_submit(request: Request, body: CodeSubmitEvent):
     from modules.analytics.service import durable_analytics_write, insert_coding_submission
-    from modules.practice.receipts import claim_idempotency_key, consume_execution_attempt
+    from modules.practice import claim_idempotency_key, consume_execution_attempt
 
     payload, user_id, principal_id = _require_analytics_student(request)
     if not body.execution_attempt_id and not (
@@ -208,8 +208,8 @@ def post_code_submit(request: Request, body: CodeSubmitEvent):
 @analytics_router.post("/top100-progress", status_code=201)
 def post_top100_progress(request: Request, body: Top100Event):
     from modules.analytics.service import durable_analytics_write, insert_coding_submission, upsert_top100_progress
-    from modules.practice.receipts import claim_idempotency_key, consume_execution_attempt
-    from modules.practice.test_cases import _load_top100_catalog
+    from modules.practice import claim_idempotency_key, consume_execution_attempt
+    from modules.practice import load_top100_catalog as _load_top100_catalog
 
     payload, user_id, principal_id = _require_analytics_student(request)
     if not body.execution_attempt_id and not (
@@ -543,7 +543,7 @@ def admin_student_detail(request: Request, roll: str):
 def _ensure_user(payload: dict, *, cursor=None):
     try:
         from modules.analytics.service import upsert_user, upsert_user_record
-        from modules.identity.router import parse_student_credentials
+        from modules.identity import parse_student_credentials
         user_id = _analytics_record_key(payload)
         email = payload.get("email", "")
         name = payload.get("name", "")

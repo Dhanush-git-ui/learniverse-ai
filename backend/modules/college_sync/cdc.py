@@ -19,7 +19,7 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone
 import requests
 from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
-from modules.identity.auth import require_admin
+from modules.identity import require_admin
 from pydantic import BaseModel
 
 from config import settings
