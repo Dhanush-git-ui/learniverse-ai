@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from fastapi.testclient import TestClient
 
 import app as app_module
+import health
 
 
 class _BrokenCursor:
@@ -30,7 +31,7 @@ def test_health_returns_503_when_the_database_query_fails(monkeypatch):
     def broken():
         yield _BrokenConnection()
 
-    monkeypatch.setattr(app_module, "get_db_connection", broken)
+    monkeypatch.setattr(health, "get_db_connection", broken)
     response = TestClient(app_module.app).get("/health")
     assert response.status_code == 503
     assert response.json()["checks"]["database"] == "error"

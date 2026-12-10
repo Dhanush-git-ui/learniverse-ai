@@ -6,7 +6,7 @@ import pytest
 
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
-from placement_assessment_system import api, coding_grader
+from modules.assessment import api, coding_grader
 
 ROLL = "SCORING001"
 PROCTOR_TOKEN = str(uuid4())
@@ -36,8 +36,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "_get_all_questions_cached", lambda _: [dict(q) for q in BANK])
     monkeypatch.setattr(coding_grader, "sample_assessment_coding_questions", lambda: [])
     monkeypatch.setattr(api, "_save_submission_file_backup", lambda _: None)
-    monkeypatch.setattr("cdc_integration.save_to_bulk_test_table", lambda *args, **kwargs: True)
-    monkeypatch.setattr("cdc_integration.dispatch_to_cdc_hitam_sync", lambda _: None)
+    monkeypatch.setattr("modules.college_sync.cdc.save_to_bulk_test_table", lambda *args, **kwargs: True)
+    monkeypatch.setattr("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync", lambda _: None)
     return TestClient(app, headers={"Authorization": f"Bearer {create_access_token(ROLL)}"})
 
 

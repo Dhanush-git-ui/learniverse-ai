@@ -14,9 +14,12 @@ os.environ.setdefault("ENV", "development")
 
 import httpx
 import app as app_module
-from app import app, get_code_execution_semaphore
+from services.code_runner import engine
+from modules.practice import code_routes
+from app import app
+from modules.practice.code_routes import get_code_execution_semaphore
 from auth_fixtures import create_test_access_token as create_access_token
-from placement_assessment_system import api, coding_grader
+from modules.assessment import api, coding_grader
 
 API_KEY = os.environ.get("API_SECRET_KEY", "")
 if not API_KEY:
@@ -53,7 +56,7 @@ CODE_TEST_CASES = [
 
 def _configure_isolated_backend(tmp_dir: str) -> None:
     """Isolate database and external grading side-effects for deterministic load runs."""
-    import cdc_integration
+    from modules.college_sync import cdc as cdc_integration
 
     api.DB_URL = None
     api._get_pool = lambda: None
@@ -72,8 +75,8 @@ def _configure_isolated_backend(tmp_dir: str) -> None:
     cdc_integration.dispatch_to_cdc_hitam_sync = lambda _: None
 
     if not USE_LIVE_JUDGE:
-        app_module.get_test_cases_for_problem = lambda _pid: (CODE_TEST_CASES, {}, {})
-        app_module.execute_code_via_piston = lambda _lang, _code, stdin="": {
+        code_routes.get_test_cases_for_problem = lambda _pid: (CODE_TEST_CASES, {}, {})
+        engine.execute_code_via_piston = lambda _lang, _code, stdin="": {
             "run": {
                 "stdout": "[1, 2]",
                 "stderr": "",

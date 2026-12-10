@@ -1,0 +1,497 @@
+"""Scheduled trainer-test extensions. Attempts still use the assessment runner."""
+from datetime import date, datetime, time, timezone
+from decimal import Decimal
+import json
+from pathlib import Path
+import random
+import re
+import uuid
+from zoneinfo import ZoneInfo
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field, model_validator
+
+from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, WorkbookQuestion, question_errors
+
+
+KOLKATA = ZoneInfo("Asia/Kolkata")
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "migrations" / "008_scheduled_trainer_tests.sql"
+
+
+class AudienceGroup(BaseModel):
+    department: str = Field(min_length=1, max_length=100)
+    section: str = Field(min_length=1, max_length=40)
+
+
+class DraftScheduleInput(BaseModel):
+    description: str = Field(default="", max_length=3000)
+    academic_year: str = Field(min_length=1, max_length=40)
+    groups: list[AudienceGroup] = Field(min_length=1, max_length=60)
+    scheduled_date: date
+    start_time: time
+    end_time: time
+    shuffle_questions: bool = False
+    shuffle_options: bool = False
+
+
+class ScheduledTestInput(DraftScheduleInput):
+    request_id: uuid.UUID
+    title: str = Field(min_length=2, max_length=200)
+    duration_minutes: int = Field(ge=1, le=480)
+    marks_per_question: Decimal = Field(gt=0, le=100, decimal_places=2)
+    questions: list[WorkbookQuestion] = Field(min_length=1, max_length=MAX_QUESTIONS)
+    # Open registration: students sign themselves up through a link, so no class is selected.
+    open_registration: bool = False
+    # Marks taken away for a wrong answer; unanswered questions cost nothing.
+    negative_marks: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=2)
+    coding_marks_per_question: int | None = Field(default=None, ge=1, le=100)
+    # Minutes for each section, taken in order. Empty means one timer for the whole test.
+    section_minutes: dict[str, int] = Field(default_factory=dict, max_length=12)
+    academic_year: str = Field(default="", max_length=40)
+    groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
+
+    @model_validator(mode="after")
+    def _require_audience(self):
+        if not self.open_registration and not (self.academic_year.strip() and self.groups):
+            raise ValueError("Select the students, or let them register through a link.")
+        if self.negative_marks > self.marks_per_question:
+            raise ValueError("A wrong answer cannot cost more than a correct answer earns.")
+        return self
+
+
+def normalize_cohort_record(record: dict) -> tuple[str, str, str, str]:
+    roll = str(record.get("roll_number") or "").strip().upper()
+    year = str(record.get("academic_year") or "").strip()
+    department = str(record.get("department") or "").strip()
+    section = str(record.get("section") or "").strip()
+    if not re.fullmatch(r"[A-Z0-9]{8,12}", roll) or not all((year, department, section)):
+        raise ValueError("Each cohort record needs a valid roll_number, academic_year, department and section.")
+    if len(year) > 40 or len(department) > 100 or len(section) > 40:
+        raise ValueError("A cohort field exceeds its maximum length.")
+    return roll, year, department, section
+
+
+def audience_groups(db) -> list[dict]:
+    db.execute("""
+        SELECT academic_year, department, section, COUNT(*) AS student_count
+        FROM student_cohort_memberships
+        GROUP BY academic_year, department, section
+        ORDER BY academic_year, department, section
+    """)
+    return db.fetchall()
+
+
+def _audience_members(db, academic_year: str, groups: list[AudienceGroup]) -> list[dict]:
+    keys = {(group.department, group.section) for group in groups}
+    db.execute(
+        "SELECT roll_number, academic_year, department, section FROM student_cohort_memberships WHERE academic_year=%s",
+        (academic_year,),
+    )
+    members = [row for row in db.fetchall() if (row["department"], row["section"]) in keys]
+    if {(row["department"], row["section"]) for row in members} != keys:
+        raise HTTPException(422, "One or more selected classes or sections have no students in this academic year.")
+    return members
+
+
+def scheduled_receipt(db, test_id: str, admin_id: str) -> dict | None:
+    db.execute("""
+        SELECT t.title, t.owner_id, t.test_data, s.question_count,
+               (SELECT COUNT(*) FROM trainer_test_assignments a WHERE a.test_id=t.test_id) AS assigned_count
+        FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id WHERE t.test_id=%s
+    """, (test_id,))
+    saved = db.fetchone()
+    if not saved:
+        return None
+    if saved["owner_id"] != admin_id:
+        raise HTTPException(409, "This request ID is already in use.")
+    data = saved["test_data"]
+    data = json.loads(data) if isinstance(data, str) else (data or {})
+    return {"id": test_id, "title": saved["title"], "question_count": saved["question_count"],
+            "assigned_count": saved["assigned_count"],
+            **({"open_registration": True} if data.get("openRegistration") else {})}
+
+
+def _schedule_window(payload: DraftScheduleInput, now: datetime, duration_minutes: int, *, fit_duration: bool = False):
+    if payload.start_time.tzinfo or payload.end_time.tzinfo:
+        raise HTTPException(422, "Enter local start and end times in Asia/Kolkata.")
+    start = datetime.combine(payload.scheduled_date, payload.start_time, KOLKATA).astimezone(timezone.utc)
+    end = datetime.combine(payload.scheduled_date, payload.end_time, KOLKATA).astimezone(timezone.utc)
+    if end <= start or end <= now:
+        raise HTTPException(422, "End time must be after start time and in the future.")
+    if fit_duration and (end - max(start, now)).total_seconds() < duration_minutes * 60:
+        raise HTTPException(422, "Allow at least the full assessment duration in the remaining window.")
+    return start, end
+
+
+def _save_schedule(db, test_id: str, payload: DraftScheduleInput, start, end, questions: list[dict], members: list[dict]):
+    db.execute("""
+        INSERT INTO trainer_test_schedules
+            (test_id, starts_at, ends_at, description, shuffle_questions, shuffle_options, question_count, questions)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (test_id, start, end, payload.description.strip(), int(payload.shuffle_questions),
+          int(payload.shuffle_options), len(questions), json.dumps(questions, ensure_ascii=False)))
+    for offset in range(0, len(members), 150):
+        batch = members[offset:offset + 150]
+        placeholders = ",".join(["(%s,%s,%s,%s,%s)"] * len(batch))
+        params = tuple(
+            value for row in batch
+            for value in (test_id, row["roll_number"], row["academic_year"], row["department"], row["section"])
+        )
+        db.execute(
+            "INSERT INTO trainer_test_assignments (test_id, roll_number, academic_year, department, section) VALUES " + placeholders,
+            params,
+        )
+
+
+def _schedule_metadata(start: datetime, end: datetime, now: datetime) -> dict:
+    return {
+        "scheduledStartsAt": start.isoformat(),
+        "scheduledEndsAt": end.isoformat(),
+        "startTime": start.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+        "endTime": end.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+        "publishedOn": now.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"),
+    }
+
+
+def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: DraftScheduleInput,
+                       sections: list[dict], questions: list[dict], now: datetime) -> dict:
+    duration = sum(section["timeLimit"] for section in sections)
+    if not 1 <= duration <= 480:
+        raise HTTPException(422, "The combined section duration must be between 1 and 480 minutes.")
+    start, end = _schedule_window(payload, now, duration, fit_duration=True)
+    members = _audience_members(db, payload.academic_year, payload.groups)
+    metadata = {
+        **_schedule_metadata(start, end, now),
+        "scheduled": True,
+        "sourceDraftId": draft["test_id"],
+        "assignedCount": len(members),
+    }
+    db.execute("""
+        INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)
+        VALUES (%s,%s,%s,%s,'Published',%s,%s,%s)
+    """, (test_id, admin_id, draft["title"], draft["role_name"], duration,
+          round(sum(q["marks"] for q in questions), 2), json.dumps(metadata)))
+    for position, section in enumerate(sections):
+        db.execute("""
+            INSERT INTO trainer_test_sections
+                (section_id, test_id, name, section_type, time_limit, questions_count, score, position, section_data)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (section["id"], test_id, section["name"], section["type"], section["timeLimit"],
+              section["questionsCount"], section["score"], position, json.dumps(section, ensure_ascii=False)))
+    _save_schedule(db, test_id, payload, start, end, questions, members)
+    db.execute("UPDATE trainer_tests SET status='Archived', updated_at=CURRENT_TIMESTAMP WHERE test_id=%s", (draft["test_id"],))
+    return {"id": test_id, "title": draft["title"], "question_count": len(questions), "assigned_count": len(members)}
+
+
+def _coding_marks() -> list[int]:
+    """Marks for the coding questions this server adds to a new uploaded test."""
+    # Imported here so scripts that only validate cohorts do not load server settings.
+    from services.code_runner import policy as code_runner_policy
+    from config import settings
+    from modules.assessment import coding_grader
+
+    count = settings.SCHEDULED_TEST_CODING_QUESTIONS
+    if not count:
+        return []
+    if code_runner_policy.current_env() != "development":
+        # Refuse now rather than let every student find the compiler switched off.
+        runnable, reason = code_runner_policy.validate_runner_configuration(assessment=True)
+        if not runnable:
+            raise HTTPException(422, f"Coding questions are enabled but code execution is not ready. {reason}")
+    marks = {int(question["marks"]) for question in coding_grader.assessment_coding_questions()}
+    if len(marks) != 1:
+        # Students are dealt different questions, so their totals must match.
+        raise HTTPException(422, "Give every coding question the same marks.")
+    return [marks.pop()] * count
+
+
+def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime) -> dict:
+    errors = [
+        {"row_number": row.row_number, "errors": issues}
+        for row, issues in zip(payload.questions, question_errors(payload.questions)) if issues
+    ]
+    if errors:
+        raise HTTPException(422, {"message": "Resolve the workbook errors before creating the test.", "rows": errors})
+    if len({row.row_number for row in payload.questions}) != len(payload.questions):
+        raise HTTPException(422, "Question row numbers must be distinct.")
+    if len(payload.title.strip()) < 2:
+        raise HTTPException(422, "Enter a test name.")
+    test_id = f"scheduled-{payload.request_id}"
+    saved = scheduled_receipt(db, test_id, admin_id)
+    if saved:
+        return saved
+    start, end = _schedule_window(payload, now, payload.duration_minutes,
+                                  fit_duration=bool(payload.section_minutes))
+    members = [] if payload.open_registration else _audience_members(db, payload.academic_year, payload.groups)
+    count = len(payload.questions)
+    coding_marks = _coding_marks()
+    if payload.coding_marks_per_question:
+        coding_marks = [payload.coding_marks_per_question] * len(coding_marks)
+    coding_count = len(coding_marks)
+    # Sections keep the order in which they first appear in the workbook.
+    names = [row.section.strip() or "Aptitude" for row in payload.questions]
+    order = list(dict.fromkeys(names))
+    rows = sorted(zip(names, payload.questions), key=lambda pair: order.index(pair[0]))
+    timers = {name.strip(): minutes for name, minutes in payload.section_minutes.items()}
+    if timers:
+        expected = set(order) | ({"Coding"} if coding_count else set())
+        if set(timers) != expected or min(timers.values()) < 1:
+            raise HTTPException(422, "Give every section at least 1 minute: " + ", ".join(sorted(expected)) + ".")
+        if sum(timers.values()) != payload.duration_minutes:
+            raise HTTPException(422, "The section times must add up to the duration.")
+    total_marks = payload.marks_per_question * count + sum(coding_marks)
+    metadata = {
+        **_schedule_metadata(start, end, now),
+        "scheduledUpload": True,
+        "openRegistration": payload.open_registration,
+        "assignedCount": len(members),
+    }
+    db.execute("""
+        INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)
+        VALUES (%s,%s,%s,'Uploaded MCQ','Published',%s,%s,%s)
+        ON CONFLICT(test_id) DO NOTHING
+    """, (test_id, admin_id, payload.title.strip(), payload.duration_minutes, total_marks, json.dumps(metadata)))
+    if db.rowcount != 1:
+        raise HTTPException(409, "This test request was already submitted. Retry to retrieve the test.")
+
+    questions = [
+        {
+            "id": f"{test_id}-q{index}",
+            "category": name,
+            "topic": "Uploaded questions",
+            "question_type": "mcq",
+            "difficulty": "Medium",
+            "question": row.question.strip(),
+            "options": [option.strip() for option in row.options],
+            "correct_option": row.correct_option.strip().upper(),
+            "marks": float(payload.marks_per_question),
+            **({"penalty": float(payload.negative_marks)} if payload.negative_marks else {}),
+            **({"section_minutes": timers[name]} if timers else {}),
+        }
+        for index, (name, row) in enumerate(rows, start=1)
+    ]
+    mcq_marks = payload.marks_per_question * count
+    section_id = f"{test_id}-mcq"
+    section_data = {"id": section_id, "name": "Uploaded questions", "type": "MCQ", "questionsCount": count,
+                    "timeLimit": payload.duration_minutes, "score": float(mcq_marks), "questionBreakdown": []}
+    db.execute("""
+        INSERT INTO trainer_test_sections (section_id, test_id, name, section_type, time_limit, questions_count,
+                                           score, position, section_data)
+        VALUES (%s,%s,'Uploaded questions','MCQ',%s,%s,%s,0,%s)
+    """, (section_id, test_id, payload.duration_minutes, count, mcq_marks, json.dumps(section_data)))
+    if coding_marks:
+        coding_section_id = f"{test_id}-coding"
+        coding_section = {"id": coding_section_id, "name": "Coding", "type": "Coding", "questionsCount": coding_count,
+                          "timeLimit": payload.duration_minutes, "score": float(sum(coding_marks)),
+                          "questionBreakdown": []}
+        db.execute("""
+            INSERT INTO trainer_test_sections (section_id, test_id, name, section_type, time_limit, questions_count,
+                                               score, position, section_data)
+            VALUES (%s,%s,'Coding','Coding',%s,%s,%s,1,%s)
+        """, (coding_section_id, test_id, payload.duration_minutes, coding_count, sum(coding_marks),
+              json.dumps(coding_section)))
+        # Placeholders only: each student is dealt a question when they start.
+        questions += [
+            {"id": f"{test_id}-code{index}", "category": "Coding", "question_type": "coding",
+             "coding_slot": True, "marks": marks, "all_or_nothing": True,
+             **({"section_minutes": timers["Coding"]} if timers else {})}
+            for index, marks in enumerate(coding_marks, start=1)
+        ]
+    _save_schedule(db, test_id, payload, start, end, questions, members)
+    return {"id": test_id, "title": payload.title.strip(), "question_count": len(questions),
+            "assigned_count": len(members),
+            **({"open_registration": True} if payload.open_registration else {})}
+
+
+def schedule_for(db, test_id: str) -> dict | None:
+    db.execute("SELECT * FROM trainer_test_schedules WHERE test_id=%s", (test_id,))
+    return db.fetchone()
+
+
+def assignment_for(db, test_id: str, roll_number: str) -> dict | None:
+    db.execute("SELECT * FROM trainer_test_assignments WHERE test_id=%s AND roll_number=%s", (test_id, roll_number))
+    return db.fetchone()
+
+
+def as_utc(value: str | datetime) -> datetime:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value)
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def schedule_status(starts_at, ends_at, now: datetime) -> str:
+    if now < as_utc(starts_at):
+        return "Upcoming"
+    return "Live" if now < as_utc(ends_at) else "Completed"
+
+
+def exam_rules(saved_questions) -> dict:
+    """What a student should know before starting: the cost of a wrong answer and the section timers."""
+    questions = json.loads(saved_questions) if isinstance(saved_questions, str) else (saved_questions or [])
+    timers = {q.get("category"): q["section_minutes"] for q in questions if q.get("section_minutes")}
+    return {"negative_marks": max((q.get("penalty", 0) for q in questions), default=0),
+            "sections": [{"name": name, "minutes": minutes} for name, minutes in timers.items()],
+            "all_or_nothing_coding": any(q.get("all_or_nothing") for q in questions)}
+
+
+def candidate_questions(schedule: dict) -> list[dict]:
+    saved = schedule["questions"]
+    questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
+    slots = [question for question in questions if question.get("coding_slot")]
+    questions = [question for question in questions if not question.get("coding_slot")]
+    if schedule["shuffle_questions"]:
+        sections = {}
+        for question in questions:
+            sections.setdefault(question.get("section_id") or question.get("category"), []).append(question)
+        for section in sections.values():
+            random.shuffle(section)
+        questions = [question for section in sections.values() for question in section]
+    if schedule["shuffle_options"]:
+        for question in questions:
+            if question["question_type"] != "mcq":
+                continue
+            order = list(range(len(question["options"])))
+            random.shuffle(order)
+            correct_index = LETTERS.index(question["correct_option"])
+            question["options"] = [question["options"][index] for index in order]
+            question["correct_option"] = LETTERS[order.index(correct_index)]
+    if slots:
+        from modules.assessment import coding_grader
+
+        # The marks and rules saved with the test override the question file.
+        for slot, question in zip(slots, coding_grader.sample_assessment_coding_questions(len(slots))):
+            rules = {key: slot[key] for key in ("marks", "all_or_nothing", "section_minutes") if key in slot}
+            questions.append({**question, **rules})
+    return questions
+
+
+def _section_marks(db, test_id: str) -> dict:
+    """MCQ and coding marks of each finished attempt of one test."""
+    db.execute("""
+        SELECT r.session_id, r.section_name, r.marks, r.correct, r.wrong
+        FROM section_results r JOIN test_sessions ts ON ts.session_id::text = r.session_id::text
+        WHERE ts.test_id=%s
+    """, (test_id,))
+    totals = {}
+    for row in db.fetchall():
+        entry = totals.setdefault(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
+                                                           "mcq_correct": 0, "mcq_wrong": 0, "section_marks": {}})
+        if row["section_name"] != "Coding":
+            entry["section_marks"][row["section_name"]] = float(row["marks"] or 0)
+        if row["section_name"] == "Coding":
+            entry["coding_marks"] += float(row["marks"] or 0)
+        else:
+            entry["mcq_marks"] += float(row["marks"] or 0)
+            entry["mcq_correct"] += int(row["correct"] or 0)
+            entry["mcq_wrong"] += int(row["wrong"] or 0)
+    return totals
+
+
+RESULT_LABELS = {"COMPLETED": "Submitted", "AUTO_SUBMITTED": "Auto-submitted", "DISQUALIFIED": "Disqualified",
+                 "IN_PROGRESS": "In progress", "NOT_STARTED": "Absent"}
+RESULT_COLUMNS = ("Rank", "Roll Number", "Student Name", "Email", "Department", "Section", "Year", "Result",
+                  "MCQ Marks",
+                  "Coding Marks", "Total Marks", "Max Marks", "Percentage", "MCQ Correct", "MCQ Wrong",
+                  "Violations", "Camera", "Started (IST)", "Submitted (IST)")
+
+
+def result_sheet(monitor: dict, names: dict) -> list[list]:
+    """One row per assigned student: ranked scores first, then everyone else by roll number."""
+    def local(value):
+        return as_utc(value).astimezone(KOLKATA).strftime("%d %b %Y %H:%M") if value else ""
+
+    students = monitor["completed"] + monitor["in_progress"] + monitor["not_started"]
+    sections = monitor.get("test", {}).get("sections") or []
+    scores = sorted((s["total_marks"] for s in students if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"}),
+                    reverse=True)
+    rows = []
+    for s in students:
+        rank = scores.index(s["total_marks"]) + 1 if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"} else ""
+        # A typed roll number may match one of our own students; keep the name that was registered.
+        name = s["full_name"] if s.get("registered") else names.get(s["roll_number"]) or s["full_name"]
+        # Spreadsheet programs must not read typed text as a formula.
+        typed = ["'" + value if str(value).startswith(("=", "+", "-", "@")) else value
+                 for value in (s["roll_number"], name, s.get("email", ""), s["branch"], s["section"], s.get("year", ""))]
+        rows.append([
+            rank, *typed, RESULT_LABELS.get(s["status"], s["status"]),
+            *(s.get("section_marks", {}).get(name, "") for name in sections),
+            s.get("mcq_marks", ""), s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
+            s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
+            "No camera" if s.get("no_camera") else "",
+            local(s.get("started_at")), local(s.get("submitted_at")),
+        ])
+    rows.sort(key=lambda row: (row[0] == "", row[0] or 0, row[1]))
+    columns = list(RESULT_COLUMNS)
+    at = columns.index("MCQ Marks")
+    columns[at:at] = [f"{name} Marks" for name in sections]
+    return [columns, *rows]
+
+
+def get_scheduled_monitor(db, test_id: str) -> dict:
+    db.execute("""
+        SELECT t.title, t.status, t.test_data, s.starts_at, s.ends_at, s.questions
+        FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id WHERE t.test_id=%s
+    """, (test_id,))
+    test = db.fetchone()
+    if not test:
+        raise HTTPException(404, "Assessment drive not found.")
+    db.execute("""
+        SELECT a.roll_number, a.department, a.section, ts.session_id, ts.student_name, ts.status,
+               ts.start_time, ts.deadline_at, ts.end_time, ts.total_marks, ts.percentage,
+               ts.suspicious_events, t.total_score, h.current_question_index, h.last_heartbeat,
+               a.academic_year, r.roll_number AS registered_roll, r.full_name AS registered_name, r.email
+        FROM trainer_test_assignments a JOIN trainer_tests t ON t.test_id=a.test_id
+        LEFT JOIN test_registrations r ON r.test_id=a.test_id AND r.record_key=a.roll_number
+        LEFT JOIN test_sessions ts ON ts.test_id=a.test_id AND ts.student_roll_number=a.roll_number
+        LEFT JOIN test_candidate_sessions h ON h.id=(
+            SELECT live.id FROM test_candidate_sessions live
+            WHERE live.test_id=a.test_id AND live.session_id=ts.session_id::text
+                 AND live.roll_number=a.roll_number ORDER BY live.last_heartbeat DESC, live.id LIMIT 1
+        )
+        WHERE a.test_id=%s ORDER BY a.roll_number
+    """, (test_id,))
+    rows = db.fetchall()
+    marks = _section_marks(db, test_id)
+    groups = {"completed": [], "in_progress": [], "not_started": []}
+    for row in rows:
+        roll = row["registered_roll"] or row["roll_number"]
+        events = row.get("suspicious_events") or []
+        violations = [event for event in events if event.get("type") != "no_camera"]
+        camera = {"violations": len(violations), "no_camera": len(violations) < len(events)}
+        common = {"roll_number": roll, "branch": row["department"], "section": row["section"],
+                  "year": row["academic_year"], "email": row["email"] or "",
+                  "full_name": row["registered_name"] or row["student_name"] or roll,
+                  "registered": row["registered_roll"] is not None}
+        if row["session_id"] is None:
+            groups["not_started"].append({**common, "status": "NOT_STARTED"})
+        elif row["status"] in {"completed", "auto_submitted", "disqualified"}:
+            groups["completed"].append({
+                **common, "status": row["status"].upper(), "total_marks": float(row["total_marks"] or 0),
+                "max_marks": float(row["total_score"]), "percentage": float(row["percentage"] or 0),
+                "submitted_at": str(row["end_time"] or ""), **camera,
+                "started_at": str(row["start_time"] or ""),
+                **marks.get(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
+                                                     "mcq_correct": 0, "mcq_wrong": 0}),
+            })
+        else:
+            groups["in_progress"].append({
+                **common, "status": "IN_PROGRESS", "session_id": str(row["session_id"]),
+                "started_at": str(row["start_time"]), "last_heartbeat": str(row["last_heartbeat"] or row["start_time"]),
+                "deadline_at": as_utc(row["deadline_at"]).isoformat(),
+                "current_question": row["current_question_index"] or 1,
+                **camera,
+            })
+    data = test["test_data"]
+    data = json.loads(data) if isinstance(data, str) else (data or {})
+    metrics = {key: len(value) for key, value in groups.items()}
+    saved = test["questions"]
+    saved = json.loads(saved) if isinstance(saved, str) else (saved or [])
+    sections = list(dict.fromkeys(q.get("category") for q in saved if q.get("category") not in (None, "Coding")))
+    return {
+        "status": "success",
+        "test": {"id": test_id, "test_name": test["title"], "scheduled_upload": True,
+                 "sections": [] if sections == ["Aptitude"] else sections,
+                 "open_registration": bool(data.get("openRegistration"))},
+        "metrics": {**metrics, "total_registered": sum(metrics.values())},
+        **groups,
+    }

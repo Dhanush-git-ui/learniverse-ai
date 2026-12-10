@@ -13,8 +13,8 @@ import pytest
 
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
-from placement_assessment_system import api, question_bank_admin
-from placement_assessment_system.scheduled_tests import KOLKATA
+from modules.assessment import api, question_bank_admin
+from modules.assessment.scheduled_tests import KOLKATA
 
 
 BANK = "/api/admin/question-bank/custom-tests"

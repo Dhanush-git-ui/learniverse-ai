@@ -13,12 +13,14 @@ if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
 from fastapi.testclient import TestClient
-from app import app, get_rate_limit_key, get_db_connection
-from auth import User
+from app import app
+from rate_limiter import get_rate_limit_key
+from db_pool import get_db_connection
+from modules.identity.auth import User
 from auth_fixtures import create_test_access_token as create_access_token, synthetic_principal
-from auth_api import verify_google_id_token, is_admin_email, verify_admin_password
+from modules.identity.router import verify_google_id_token, is_admin_email, verify_admin_password
 from fastapi import HTTPException
-from placement_assessment_system.api import (
+from modules.assessment.api import (
     AutoSaveRequest,
     HeartbeatRequest,
     SQLiteCursorAdapter,
@@ -34,9 +36,9 @@ from placement_assessment_system.api import (
     lookup_student,
     submit_test,
 )
-from cdc_integration import _fetch_submission_from_sources, dispatch_to_cdc_hitam_sync, save_to_bulk_test_table, trigger_manual_cdc_sync
-from placement_assessment_system import api as assessment_api
-from placement_assessment_system import multi_tenant_service
+from modules.college_sync.cdc import _fetch_submission_from_sources, dispatch_to_cdc_hitam_sync, save_to_bulk_test_table, trigger_manual_cdc_sync
+from modules.assessment import api as assessment_api
+from modules.assessment import multi_tenant_service
 
 
 class TestPostgresDeployability(unittest.TestCase):
@@ -50,9 +52,9 @@ class TestPostgresDeployability(unittest.TestCase):
         url = os.environ["TEST_POSTGRES_URL"]
         from test_db_reliability import assert_isolated_postgres_target
         assert_isolated_postgres_target(url, os.environ.get("DATABASE_URL", ""))
-        with patch("placement_assessment_system.api.settings.IS_DEV", False), \
-             patch("placement_assessment_system.api.DB_URL", url), \
-             patch("placement_assessment_system.api._db_pool", None):
+        with patch("modules.assessment.api.settings.IS_DEV", False), \
+             patch("modules.assessment.api.DB_URL", url), \
+             patch("modules.assessment.api._db_pool", None):
             try:
                 ensure_schema()
 
@@ -167,7 +169,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
 
     def test_db_connection_context_manager_leak_free(self):
         """get_db_connection must always release connection even on exceptions."""
-        with patch("app.get_db_conn") as mock_get, patch("app.release_db_conn") as mock_rel:
+        with patch("db_pool.get_db_conn") as mock_get, patch("db_pool.release_db_conn") as mock_rel:
             dummy_conn = MagicMock()
             mock_get.return_value = dummy_conn
 
@@ -215,36 +217,36 @@ class TestSecurityAuditRemediation(unittest.TestCase):
 
     def test_google_login_requires_exact_roster_email(self):
         claims = {"iss": "https://accounts.google.com", "email": "student@example.org", "email_verified": True, "sub": "google-sub-1"}
-        with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
-             patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
-             patch("auth_api._verified_student_for_email", return_value=None):
+        with patch("modules.identity.router.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
+             patch("modules.identity.router.id_token.verify_oauth2_token", return_value=claims), \
+             patch("modules.identity.router._verified_student_for_email", return_value=None):
             response = self.client.post("/api/auth/google-login", json={"credential": "verified-token"})
         self.assertEqual(response.status_code, 403)
 
     def test_enrolled_google_identity_has_separate_principal_and_roster_roll(self):
-        from identity_store import StudentPrincipal
+        from modules.identity.store import StudentPrincipal
 
         claims = {"iss": "https://accounts.google.com", "email": "student@example.org", "email_verified": True, "sub": "google-sub-1"}
         record = {"roll_number": "24E51A0501", "name": "Synthetic Student", "branch": "CSE", "google_subject": "google-sub-1"}
         principal = StudentPrincipal(synthetic_principal("24E51A0501"), "24E51A0501")
-        with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
-             patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
-             patch("auth_api._verified_student_for_email", return_value=record), \
-             patch("auth_api.resolve_student_principal", return_value=principal):
+        with patch("modules.identity.router.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
+             patch("modules.identity.router.id_token.verify_oauth2_token", return_value=claims), \
+             patch("modules.identity.router._verified_student_for_email", return_value=record), \
+             patch("modules.identity.router.resolve_student_principal", return_value=principal):
             response = self.client.post("/api/auth/google-login", json={"credential": "verified-token"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["user"]["id"], principal.id)
         self.assertEqual(response.json()["student"]["roll_number"], principal.record_key)
 
     def test_verified_hitam_domain_google_identity_grants_student_access_without_roster(self):
-        from identity_store import StudentPrincipal
+        from modules.identity.store import StudentPrincipal
 
         claims = {"iss": "https://accounts.google.com", "email": "24e51a0501@hitam.org", "email_verified": True, "sub": "google-sub-hitam-1"}
         principal = StudentPrincipal(synthetic_principal("unrostered"), "LU" + "A" * 32)
-        with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
-             patch("auth_api.id_token.verify_oauth2_token", return_value=claims), \
-             patch("auth_api._verified_student_for_email", return_value=None), \
-             patch("auth_api.resolve_student_principal", return_value=principal) as resolve, \
+        with patch("modules.identity.router.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
+             patch("modules.identity.router.id_token.verify_oauth2_token", return_value=claims), \
+             patch("modules.identity.router._verified_student_for_email", return_value=None), \
+             patch("modules.identity.router.resolve_student_principal", return_value=principal) as resolve, \
              patch.dict(os.environ, {"ADMIN_EMAILS": "admin@example.org"}, clear=False):
             response = self.client.post("/api/auth/google-hitam-login", json={"token": "verified-token"})
         self.assertEqual(response.status_code, 200)
@@ -256,8 +258,8 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertFalse(body["student"]["is_admin"])
 
     def test_forged_google_token_is_rejected(self):
-        with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
-             patch("auth_api.id_token.verify_oauth2_token", side_effect=ValueError("invalid token")):
+        with patch("modules.identity.router.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
+             patch("modules.identity.router.id_token.verify_oauth2_token", side_effect=ValueError("invalid token")):
             with self.assertRaises(HTTPException) as raised:
                 verify_google_id_token("header.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIn0.signature")
         self.assertEqual(raised.exception.status_code, 401)
@@ -268,8 +270,8 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             "email_verified": False,
             "sub": "google-user-1",
         }
-        with patch("auth_api.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
-             patch("auth_api.id_token.verify_oauth2_token", return_value=verified_claims), \
+        with patch("modules.identity.router.GOOGLE_CLIENT_IDS", ["configured-test-client"]), \
+             patch("modules.identity.router.id_token.verify_oauth2_token", return_value=verified_claims), \
              patch.dict(os.environ, {"ADMIN_EMAILS": "admin@example.org"}, clear=False):
             response = self.client.post(
                 "/api/auth/google-login",
@@ -278,7 +280,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_configured_admin_login_succeeds_with_hash(self):
-        with patch("auth_api.verify_admin_password", return_value=True), \
+        with patch("modules.identity.router.verify_admin_password", return_value=True), \
              patch.dict(os.environ, {
                  "ADMIN_EMAILS": "admin@example.org",
                  "ADMIN_USERNAMES": "",
@@ -299,8 +301,8 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         email = "careers@hitam.org"
         claims = {"email": email.upper(), "email_verified": True, "sub": "google-careers-admin"}
         with patch.dict(os.environ, {"ADMIN_EMAILS": "", "ADMIN_GOOGLE_ONLY_EMAILS": email}), \
-             patch("auth_api.verify_google_id_token", return_value=claims), \
-             patch("analytics_service.upsert_user"):
+             patch("modules.identity.router.verify_google_id_token", return_value=claims), \
+             patch("modules.analytics.service.upsert_user"):
             response = self.client.post("/api/auth/google-hitam-login", json={"token": "test-credential"})
 
         self.assertEqual(response.status_code, 200)
@@ -314,7 +316,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             "ADMIN_EMAILS": email,
             "ADMIN_USERNAMES": email,
             "ADMIN_GOOGLE_ONLY_EMAILS": email,
-        }), patch("auth_api.verify_admin_password", return_value=True) as verify_password:
+        }), patch("modules.identity.router.verify_admin_password", return_value=True) as verify_password:
             for endpoint, field in (("admin-login", "username"), ("hitam-login", "identifier")):
                 with self.subTest(endpoint=endpoint):
                     response = self.client.post(
@@ -342,7 +344,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
 
     def test_jwt_requires_issuer_audience_and_role(self):
         from jose import jwt
-        from auth import get_current_user
+        from modules.identity.auth import get_current_user
         import asyncio
         from config import settings
         secret = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
@@ -567,7 +569,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
     def test_heartbeat_rejects_foreign_candidate_before_service_call(self):
         db = MagicMock()
         request = HeartbeatRequest(roll_number="STUDENT_2", session_id="synthetic-session-2")
-        with patch("placement_assessment_system.api.multi_tenant_service.heartbeat_candidate_session") as heartbeat:
+        with patch("modules.assessment.api.multi_tenant_service.heartbeat_candidate_session") as heartbeat:
             with self.assertRaises(HTTPException) as raised:
                 candidate_heartbeat(
                     request,
@@ -603,7 +605,7 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(result, (True, 0, 0, False, 0.0))
 
     def test_student_lookup_does_not_return_contact_details(self):
-        with patch("placement_assessment_system.api._get_roster", return_value=[{
+        with patch("modules.assessment.api._get_roster", return_value=[{
             "roll_number": "STUDENT_1",
             "name": "Student",
             "branch": "CSE",
@@ -620,9 +622,9 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(set(response["student"]), {"roll_number", "name", "branch", "role"})
 
     def test_production_database_failure_does_not_fall_back_to_sqlite(self):
-        with patch("placement_assessment_system.api.settings.IS_DEV", False), \
-             patch("placement_assessment_system.api._get_pool", return_value=None), \
-             patch("placement_assessment_system.api._init_sqlite_db") as initialize_sqlite:
+        with patch("modules.assessment.api.settings.IS_DEV", False), \
+             patch("modules.assessment.api._get_pool", return_value=None), \
+             patch("modules.assessment.api._init_sqlite_db") as initialize_sqlite:
             cursor = get_db_cursor()
             with self.assertRaises(HTTPException) as raised:
                 next(cursor)
@@ -630,16 +632,16 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         initialize_sqlite.assert_not_called()
 
     def test_production_schema_initialization_fails_closed_without_postgres(self):
-        with patch("placement_assessment_system.api.settings.IS_DEV", False), \
-             patch("placement_assessment_system.api._get_pool", return_value=None), \
-             patch("placement_assessment_system.api._init_sqlite_db") as initialize_sqlite:
+        with patch("modules.assessment.api.settings.IS_DEV", False), \
+             patch("modules.assessment.api._get_pool", return_value=None), \
+             patch("modules.assessment.api._init_sqlite_db") as initialize_sqlite:
             with self.assertRaisesRegex(RuntimeError, "PostgreSQL database is unavailable"):
                 ensure_schema()
         initialize_sqlite.assert_not_called()
 
     def test_staging_cannot_dispatch_results_to_the_default_cdc_webhook(self):
-        with patch("cdc_integration.settings.CDC_SYNC_ENABLED", False), \
-             patch("cdc_integration.settings.IS_DEV", False), \
+        with patch("modules.college_sync.cdc.settings.CDC_SYNC_ENABLED", False), \
+             patch("modules.college_sync.cdc.settings.IS_DEV", False), \
              patch("requests.post") as outbound:
             dispatch_to_cdc_hitam_sync({"roll_number": "SYNTHETIC001"})
             with self.assertRaises(HTTPException) as disabled:
@@ -648,9 +650,9 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             outbound.assert_not_called()
 
     def test_cdc_production_read_and_write_do_not_fall_back_to_sqlite(self):
-        with patch("cdc_integration.settings.IS_DEV", False), \
-             patch("cdc_integration.settings.DATABASE_URL", None), \
-             patch("cdc_integration.sqlite3.connect") as sqlite_connect:
+        with patch("modules.college_sync.cdc.settings.IS_DEV", False), \
+             patch("modules.college_sync.cdc.settings.DATABASE_URL", None), \
+             patch("modules.college_sync.cdc.sqlite3.connect") as sqlite_connect:
             with self.assertRaises(HTTPException) as raised:
                 _fetch_submission_from_sources("SYNTHETIC-1")
             self.assertEqual(raised.exception.status_code, 503)

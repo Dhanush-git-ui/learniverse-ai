@@ -12,6 +12,8 @@ os.environ.setdefault("ENV", "development")
 
 import httpx
 import app as app_module
+from services.code_runner import engine
+from modules.practice import code_routes
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
 
@@ -27,7 +29,7 @@ SAMPLE_CASES = [
 
 
 def _configure_compiler_backend() -> None:
-    app_module.get_test_cases_for_problem = lambda _pid: (SAMPLE_CASES, {}, {})
+    code_routes.get_test_cases_for_problem = lambda _pid: (SAMPLE_CASES, {}, {})
     if USE_LIVE_JUDGE:
         return
 
@@ -35,7 +37,7 @@ def _configure_compiler_backend() -> None:
         should_pass = "return [0, 1]" in code
         return {"run": {"stdout": "[0, 1]" if should_pass else "[1, 2]", "stderr": "", "code": 0}}
 
-    app_module.execute_code_via_piston = _simulated_judge
+    engine.execute_code_via_piston = _simulated_judge
 
 
 def _auth_headers(student_id: str) -> dict[str, str]:

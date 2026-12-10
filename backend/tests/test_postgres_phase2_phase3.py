@@ -22,12 +22,12 @@ from fastapi import HTTPException
 
 from config import settings
 from db_pool import close_pool, get_pool
-import execution_receipts
-import identity_store
+from modules.practice import receipts as execution_receipts
+from modules.identity import store as identity_store
 from migrations.run_migration import apply_migrations
-import outbox_service
-from placement_assessment_system import api as assessment_api
-import session_store
+from modules.college_sync import outbox as outbox_service
+from modules.assessment import api as assessment_api
+from modules.identity import sessions as session_store
 
 RUN_PG = os.environ.get("RUN_POSTGRES_INTEGRATION") == "1" and bool(os.environ.get("TEST_POSTGRES_URL"))
 pytestmark = pytest.mark.skipif(

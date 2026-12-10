@@ -15,8 +15,8 @@ Write-Host "[1/6] Checking backend files..." -ForegroundColor $YELLOW
 
 $backendFiles = @(
     "backend/app.py",
-    "backend/top_100_problems.py",
-    "backend/top_100_problems_api.py"
+    "backend/modules/practice/top_100_problems.py",
+    "backend/modules/practice/top_100_problems_api.py"
 )
 
 foreach ($file in $backendFiles) {
@@ -39,8 +39,8 @@ if ($appContent -match "include_router\(problems_router\)") {
     Write-Host "✓ problems_router already included" -ForegroundColor $GREEN
 } else {
     # Add import
-    if ($appContent -notmatch "from top_100_problems_api import") {
-        $appContent = "from top_100_problems_api import problems_router`n" + $appContent
+    if ($appContent -notmatch "from modules.practice.top_100_problems_api import") {
+        $appContent = "from modules.practice.top_100_problems_api import problems_router`n" + $appContent
         Write-Host "✓ Added import for problems_router" -ForegroundColor $GREEN
     }
 

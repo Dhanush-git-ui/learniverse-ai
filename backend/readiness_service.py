@@ -128,7 +128,7 @@ def probe_assessments(db_url: str | None, *, conn_provider: Callable[[], Any] | 
 
 def probe_code_execution() -> dict[str, Any]:
     try:
-        from code_runner_policy import validate_runner_configuration
+        from services.code_runner.policy import validate_runner_configuration
 
         # This only checks the configuration; it never sends code to the runner, so
         # it does not use any of the daily Judge0 runs.

@@ -130,6 +130,7 @@ for idx, m in enumerate(members):
     r_m.font.name = 'Times New Roman'
     r_m.font.size = Pt(12)
 
-out_path = r'c:\Users\dhanu\Downloads\learniverse-ai-main (1)\learniverse-ai-main\backend\placement_assessment_system\Abstract_Learniverse_AI_HITAM.docx'
+import os
+out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'project', 'Abstract_Learniverse_AI_HITAM.docx')
 doc.save(out_path)
 print(f'Saved updated docx successfully to {out_path}')

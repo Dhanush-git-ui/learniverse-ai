@@ -21,7 +21,7 @@ def get_rate_limit_key(request: Request) -> str:
         token = auth_header.split(" ", 1)[1].strip()
         try:
             from config import settings
-            from auth import TOKEN_ISSUER, TOKEN_AUDIENCE
+            from modules.identity.auth import TOKEN_ISSUER, TOKEN_AUDIENCE
 
             active_key = os.environ.get("API_SECRET_KEY") or settings.API_SECRET_KEY
             if active_key:

@@ -21,14 +21,14 @@ if [ ! -f "backend/app.py" ]; then
     exit 1
 fi
 
-if [ ! -f "backend/top_100_problems.py" ]; then
-    echo -e "${RED}❌ backend/top_100_problems.py not found${NC}"
+if [ ! -f "backend/modules/practice/top_100_problems.py" ]; then
+    echo -e "${RED}❌ backend/modules/practice/top_100_problems.py not found${NC}"
     echo "Please copy the file from the provided template"
     exit 1
 fi
 
-if [ ! -f "backend/top_100_problems_api.py" ]; then
-    echo -e "${RED}❌ backend/top_100_problems_api.py not found${NC}"
+if [ ! -f "backend/modules/practice/top_100_problems_api.py" ]; then
+    echo -e "${RED}❌ backend/modules/practice/top_100_problems_api.py not found${NC}"
     echo "Please copy the file from the provided template"
     exit 1
 fi
@@ -52,8 +52,8 @@ else
     fi
 
     # Add import at top
-    if ! grep -q "from top_100_problems_api import" backend/app.py; then
-        sed -i '1a from top_100_problems_api import problems_router' backend/app.py
+    if ! grep -q "from modules.practice.top_100_problems_api import" backend/app.py; then
+        sed -i '1a from modules.practice.top_100_problems_api import problems_router' backend/app.py
         echo -e "${GREEN}✓ Added import for problems_router${NC}"
     fi
 

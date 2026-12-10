@@ -41,7 +41,7 @@ def test_admin_grant_allows_exactly_one_more_attempt(assessment):
     client, path = assessment
     _finish(client)
     admin = _admin()
-    from placement_assessment_system.api import PLACEMENT_TEST_ID
+    from modules.assessment.api import PLACEMENT_TEST_ID
     route = f"/api/assessment/admin/tests/{PLACEMENT_TEST_ID}/retake-grants"
     assert client.post(route, json={"roll_number": ROLL, "reason": "Power cut in lab"}).status_code == 403
     granted = admin.post(route, json={"roll_number": ROLL, "reason": "Power cut in lab"})

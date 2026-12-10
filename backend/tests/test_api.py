@@ -10,8 +10,9 @@ if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
 from fastapi.testclient import TestClient
-from app import app, execute_code_locally, execute_code_via_judge0
-from auth import verify_api_key
+from app import app
+from services.code_runner.engine import execute_code_locally, execute_code_via_judge0
+from modules.identity.auth import verify_api_key
 
 class TestAPI(unittest.TestCase):
     def setUp(self):
@@ -43,17 +44,17 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(too_big.status_code, 413)
 
     def test_production_readiness_requires_database_configuration(self):
-        with patch("app.DB_URL", None), patch("config.settings.IS_DEV", False):
+        with patch("db_pool.DB_URL", None), patch("config.settings.IS_DEV", False):
             response = self.client.get("/readiness")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["checks"]["database"], "unconfigured")
 
     def test_production_readiness_checks_database_connection(self):
         connection = MagicMock()
-        with patch("app.DB_URL", "postgresql://synthetic"), \
+        with patch("db_pool.DB_URL", "postgresql://synthetic"), \
              patch("config.settings.IS_DEV", False), \
-             patch("app.get_db_conn", return_value=connection), \
-             patch("app.release_db_conn"):
+             patch("db_pool.get_db_conn", return_value=connection), \
+             patch("db_pool.release_db_conn"):
             response = self.client.get("/readiness")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["checks"]["database"], "ok")
@@ -93,7 +94,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(body["checks"]["chromadb"], "not_configured")
 
     def test_coding_grader_parallel_cases_and_compile_short_circuit(self):
-        from placement_assessment_system import coding_grader
+        from modules.assessment import coding_grader
 
         cases = [{"stdin": str(i), "expected": str(i * 2)} for i in range(1, 6)]
         calls = []
@@ -121,7 +122,7 @@ class TestAPI(unittest.TestCase):
 
     def test_judge0_batch_execution_and_telemetry(self):
         import base64
-        from app import execute_code_batch_via_judge0
+        from services.code_runner.engine import execute_code_batch_via_judge0
 
         post_resp = MagicMock(status_code=201)
         post_resp.json.return_value = [{"token": "tok-1"}, {"token": "tok-2"}]
@@ -163,7 +164,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(mock_get.call_count, 2)
 
     def test_coding_grader_comparators_verdicts_and_suite_verification(self):
-        from placement_assessment_system import coding_grader
+        from modules.assessment import coding_grader
 
         self.assertTrue(coding_grader.compare_output("1.000000 2.5", "1.0000001 2.4999999", comparator="float_tolerance"))
         self.assertFalse(coding_grader.compare_output("1.0", "1.1", comparator="float_tolerance"))
@@ -202,9 +203,9 @@ class TestAPI(unittest.TestCase):
         ]
         app.dependency_overrides[verify_api_key] = lambda: "test_user"
         try:
-            with patch("app.get_test_cases_for_problem", return_value=(cases, {}, {})), \
-                 patch("app.execute_code_via_piston", side_effect=runs), \
-                 patch("app.generate_code_review", return_value="clean"):
+            with patch("modules.practice.code_routes.get_test_cases_for_problem", return_value=(cases, {}, {})), \
+                 patch("services.code_runner.engine.execute_code_via_piston", side_effect=runs), \
+                 patch("modules.practice.code_routes.generate_code_review", return_value="clean"):
                 res = self.client.post(
                     "/api/code/submit",
                     json={"problemId": "prob_io", "language": "python", "code": "x = int(input()); print(x * 2)"},
@@ -251,13 +252,13 @@ class TestAPI(unittest.TestCase):
                 self.assertTrue(all(problem["examples"] for problem in lesson["coding_problems"]))
 
     def test_admin_student_analytics_returns_retryable_failure_when_db_is_unavailable(self):
-        from analytics_api import admin_list_students
+        from modules.analytics.router import admin_list_students
         from fastapi import HTTPException
 
         for failure in (None, RuntimeError("private connection error")):
             with self.subTest(failure=failure), \
-                 patch("analytics_api._require_admin"), \
-                 patch("app.get_db_conn", return_value=None, side_effect=failure), \
+                 patch("modules.analytics.router._require_admin"), \
+                 patch("db_pool.get_db_conn", return_value=None, side_effect=failure), \
                  self.assertLogs("learniverse.analytics", level="ERROR"), \
                  self.assertRaises(HTTPException) as error:
                 admin_list_students(None)
@@ -383,7 +384,7 @@ class TestAPI(unittest.TestCase):
 
     def test_all_exposed_and_valid_topics_serve_populated_content_and_mcqs(self):
         """Every exposed and accepted DSA topic must load real lessons and RAG practice MCQs."""
-        import app as app_module
+        from modules.practice import topics
         from rag.rag_pipeline import get_topic_questions
 
         topics_res = self.client.get("/api/topics")
@@ -391,7 +392,7 @@ class TestAPI(unittest.TestCase):
         exposed = topics_res.json()["topics"]["DSA"]
         self.assertNotIn("Red-Black Tree", exposed)
 
-        all_topics = sorted(set(exposed) | set(app_module.VALID_TOPICS))
+        all_topics = sorted(set(exposed) | set(topics.VALID_TOPICS))
         prev_limiter_enabled = app.state.limiter.enabled
         app.state.limiter.enabled = False
         try:
@@ -412,7 +413,7 @@ class TestAPI(unittest.TestCase):
 
     def test_code_run_and_submit_fail_closed_on_empty_or_malformed_harness_output(self):
         """Legacy harness endpoints must never pass empty lists, partial counts, or non-JSON stdout."""
-        import app as app_module
+        from services.code_runner import harness
 
         sample_cases = [
             {"input": [1, 2], "expected": [2, 1]},
@@ -429,15 +430,15 @@ class TestAPI(unittest.TestCase):
         ]
         for bad_stdout in bad_outputs:
             with self.subTest(bad_stdout=bad_stdout):
-                _, passed_count, total_count, all_passed = app_module._evaluate_harness_results(bad_stdout, sample_cases)
+                _, passed_count, total_count, all_passed = harness._evaluate_harness_results(bad_stdout, sample_cases)
                 self.assertFalse(all_passed)
                 self.assertEqual(passed_count, 0)
                 self.assertEqual(total_count, 2)
 
         app.dependency_overrides[verify_api_key] = lambda: "test_user"
         try:
-            with patch("app.get_test_cases_for_problem", return_value=(sample_cases, {}, {})), \
-                 patch("app.execute_code_via_piston", return_value={"run": {"stdout": "[]", "stderr": "", "code": 0}}):
+            with patch("modules.practice.code_routes.get_test_cases_for_problem", return_value=(sample_cases, {}, {})), \
+                 patch("services.code_runner.engine.execute_code_via_piston", return_value={"run": {"stdout": "[]", "stderr": "", "code": 0}}):
                 run_res = self.client.post(
                     "/api/code/run",
                     json={"problemId": "prob_sample", "language": "python", "code": "def solve(x): return x"},
@@ -446,9 +447,9 @@ class TestAPI(unittest.TestCase):
                 self.assertEqual(run_res.json()["status"], "failed")
                 self.assertFalse(run_res.json()["passed"])
 
-            with patch("app.get_test_cases_for_problem", return_value=(sample_cases, {}, {})), \
-                 patch("app.execute_code_via_piston", return_value={"run": {"stdout": "invalid-json", "stderr": "", "code": 0}}), \
-                 patch("app.generate_code_review", return_value="ok"):
+            with patch("modules.practice.code_routes.get_test_cases_for_problem", return_value=(sample_cases, {}, {})), \
+                 patch("services.code_runner.engine.execute_code_via_piston", return_value={"run": {"stdout": "invalid-json", "stderr": "", "code": 0}}), \
+                 patch("modules.practice.code_routes.generate_code_review", return_value="ok"):
                 sub_res = self.client.post(
                     "/api/code/submit",
                     json={"problemId": "prob_sample", "language": "python", "code": "def solve(x): return x"},

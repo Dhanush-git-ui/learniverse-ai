@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "backend" / "placement_assessment_system"))
+sys.path.insert(0, str(ROOT / "backend" / "modules" / "assessment"))
 from question_keys import resolve_correct_option  # noqa: E402
 
 

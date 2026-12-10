@@ -15,7 +15,7 @@ os.environ.setdefault("ENV", "development")
 import httpx
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
-from placement_assessment_system import api, coding_grader
+from modules.assessment import api, coding_grader
 
 API_KEY = os.environ.get("API_SECRET_KEY", "")
 if not API_KEY:
@@ -46,7 +46,7 @@ SAMPLE_QUESTIONS = [
 
 def _configure_isolated_backend(tmp_dir: str) -> None:
     """Point assessment persistence at an isolated temporary SQLite database."""
-    import cdc_integration
+    from modules.college_sync import cdc as cdc_integration
 
     api.DB_URL = None
     api._get_pool = lambda: None

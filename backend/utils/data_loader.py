@@ -95,7 +95,7 @@ def load_preloaded_topic(topic_name: str) -> dict:
         return empty_data
 
 def get_test_cases_for_problem(problem_id: str) -> tuple[list, dict, dict]:
-    from app import parse_examples_into_test_cases # Import here to avoid circular dep if needed, or move parse_examples_into_test_cases
+    from modules.practice.test_cases import parse_examples_into_test_cases # Import here to avoid circular dep if needed, or move parse_examples_into_test_cases
     # Wait, let's keep get_test_cases_for_problem inside app.py or move it completely?
     # I'll just keep it here and copy parse_examples_into_test_cases or import it
     pass

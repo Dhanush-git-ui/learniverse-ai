@@ -20,13 +20,14 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from fastapi import HTTPException
+from modules.identity.auth import verify_api_key
 from fastapi.testclient import TestClient
 
 
 class TestRegressionPhase1(unittest.TestCase):
     def test_sqlite_schema_initialized_once_and_thread_safe(self):
         """Verifies that _init_sqlite_db is guarded and multiple calls do not re-run DDL."""
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
         
         original_flag = assessment_api._sqlite_schema_initialized
         try:
@@ -43,7 +44,7 @@ class TestRegressionPhase1(unittest.TestCase):
 
     def test_sqlite_concurrent_thread_access_no_programming_error(self):
         """Multiple threads acquiring SQLite cursors concurrently must not raise ProgrammingError."""
-        from placement_assessment_system import api as assessment_api
+        from modules.assessment import api as assessment_api
 
         errors = []
 
@@ -78,11 +79,11 @@ class TestRegressionPhase1(unittest.TestCase):
         sem = MagicMock()
         sem.release = MagicMock()
 
-        app.app.dependency_overrides[app.verify_api_key] = lambda: "test_user"
+        app.app.dependency_overrides[verify_api_key] = lambda: "test_user"
         try:
-            with patch("app.get_code_execution_semaphore", return_value=sem):
+            with patch("modules.practice.code_routes.get_code_execution_semaphore", return_value=sem):
                 client = TestClient(app.app)
-                with patch("app.asyncio.wait_for", side_effect=asyncio.TimeoutError):
+                with patch("modules.practice.code_routes.asyncio.wait_for", side_effect=asyncio.TimeoutError):
                     response = client.post(
                         "/api/code/run",
                         json={
@@ -105,11 +106,11 @@ class TestRegressionPhase1(unittest.TestCase):
         sem = MagicMock()
         sem.release = MagicMock()
 
-        app.app.dependency_overrides[app.verify_api_key] = lambda: "test_user"
+        app.app.dependency_overrides[verify_api_key] = lambda: "test_user"
         try:
-            with patch("app.get_code_execution_semaphore", return_value=sem):
+            with patch("modules.practice.code_routes.get_code_execution_semaphore", return_value=sem):
                 client = TestClient(app.app)
-                with patch("app.asyncio.wait_for", side_effect=asyncio.TimeoutError):
+                with patch("modules.practice.code_routes.asyncio.wait_for", side_effect=asyncio.TimeoutError):
                     response = client.post(
                         "/api/code/execute-raw",
                         json={"language": "python", "files": [{"name": "main.py", "content": "print(1)"}]},
@@ -137,7 +138,7 @@ class TestRegressionPhase1(unittest.TestCase):
 
     def test_cdc_sync_skipped_in_dev_mode_without_webhook_url(self):
         """Background push to CDC HITAM must skip outbound HTTP requests in dev mode when webhook URL is blank."""
-        from cdc_integration import dispatch_to_cdc_hitam_sync
+        from modules.college_sync.cdc import dispatch_to_cdc_hitam_sync
         from config import settings
 
         with patch.object(settings, "IS_DEV", True), \
@@ -148,14 +149,14 @@ class TestRegressionPhase1(unittest.TestCase):
 
     def test_pg_pool_exhaustion_bounded_retry(self):
         """A busy pool retries until the configured acquisition deadline."""
-        from placement_assessment_system.api import _get_live_conn, settings
+        from modules.assessment.api import _get_live_conn, settings
         from psycopg2.pool import PoolError
 
         pool = MagicMock()
         pool.getconn.side_effect = PoolError("pool exhausted")
         with patch.object(settings, "DB_POOL_ACQUIRE_TIMEOUT", 0.1), \
-             patch("placement_assessment_system.api._time.monotonic", side_effect=[0, 0, 0.05, 0.1]), \
-             patch("placement_assessment_system.api._time.sleep") as mock_sleep:
+             patch("modules.assessment.api._time.monotonic", side_effect=[0, 0, 0.05, 0.1]), \
+             patch("modules.assessment.api._time.sleep") as mock_sleep:
             with self.assertRaises(HTTPException) as raised:
                 _get_live_conn(pool, max_retries=3)
             self.assertEqual(raised.exception.status_code, 503)
@@ -164,7 +165,7 @@ class TestRegressionPhase1(unittest.TestCase):
             self.assertEqual(mock_sleep.call_count, 2)
 
     def test_pg_pool_waits_for_a_connection_after_three_busy_polls(self):
-        from placement_assessment_system import api
+        from modules.assessment import api
         from psycopg2.pool import PoolError
 
         pool = MagicMock()
@@ -177,7 +178,7 @@ class TestRegressionPhase1(unittest.TestCase):
 
     def test_pg_expected_conflict_returns_healthy_connection(self):
         from contextlib import contextmanager
-        from placement_assessment_system import api
+        from modules.assessment import api
 
         pool = MagicMock()
         conn = MagicMock(closed=0)

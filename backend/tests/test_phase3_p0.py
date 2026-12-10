@@ -7,10 +7,10 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from auth import User
+from modules.identity.auth import User
 from fastapi import BackgroundTasks
-from placement_assessment_system import api as assessment_api
-from placement_assessment_system import multi_tenant_service
+from modules.assessment import api as assessment_api
+from modules.assessment import multi_tenant_service
 
 
 ROOT = Path(__file__).resolve().parents[2]

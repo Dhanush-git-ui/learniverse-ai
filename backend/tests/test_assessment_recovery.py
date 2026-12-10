@@ -12,7 +12,7 @@ import pytest
 
 from app import app
 from auth_fixtures import create_test_access_token as create_access_token
-from placement_assessment_system import api, coding_grader
+from modules.assessment import api, coding_grader
 
 
 ROLL = "RECOVERY001"
@@ -51,8 +51,8 @@ def assessment(tmp_path, monkeypatch):
         {"stdin": "hidden one", "expected": "11"}, {"stdin": "hidden two", "expected": "22"},
     ], "examples": [{"input": "public sample", "output": "99"}]}])
     monkeypatch.setattr(api, "_save_submission_file_backup", lambda _: None)
-    monkeypatch.setattr("cdc_integration.save_to_bulk_test_table", lambda *args, **kwargs: True)
-    monkeypatch.setattr("cdc_integration.dispatch_to_cdc_hitam_sync", lambda _: None)
+    monkeypatch.setattr("modules.college_sync.cdc.save_to_bulk_test_table", lambda *args, **kwargs: True)
+    monkeypatch.setattr("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync", lambda _: None)
     headers = {"Authorization": f"Bearer {create_access_token(ROLL)}"}
     return TestClient(app, headers=headers), path
 

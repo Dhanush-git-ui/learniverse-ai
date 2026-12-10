@@ -8,9 +8,9 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from jose import jwt
-from auth import TOKEN_AUDIENCE, TOKEN_ISSUER, _decode_access_token, verify_api_key
-from auth_api import get_valid_admin_usernames, parse_student_credentials, verify_admin_password
-from placement_assessment_system.api import _score_scenario_submission
+from modules.identity.auth import TOKEN_AUDIENCE, TOKEN_ISSUER, _decode_access_token, verify_api_key
+from modules.identity.router import get_valid_admin_usernames, parse_student_credentials, verify_admin_password
+from modules.assessment.api import _score_scenario_submission
 from rag import rag_pipeline
 from fastapi import HTTPException
 from starlette.requests import Request
@@ -18,7 +18,7 @@ from starlette.requests import Request
 
 class AuthenticationHardeningTests(unittest.TestCase):
     def test_live_monitor_requires_a_valid_admin_jwt(self):
-        from app import _validate_monitor_admin_token
+        from modules.assessment.monitor import _validate_monitor_admin_token
         from auth_fixtures import create_test_access_token as create_access_token
 
         with patch.dict(os.environ, {"API_SECRET_KEY": "configured-test-secret"}, clear=False):
@@ -33,7 +33,7 @@ class AuthenticationHardeningTests(unittest.TestCase):
 
     def test_direct_submission_failure_is_not_reported_as_success(self):
         from fastapi import BackgroundTasks
-        from placement_assessment_system.api import DirectFixlySubmissionRequest, submit_fixly_direct
+        from modules.assessment.api import DirectFixlySubmissionRequest, submit_fixly_direct
 
         request = DirectFixlySubmissionRequest(
             student_name="Synthetic Candidate", roll_number="SYNTHETIC-1",
@@ -42,7 +42,7 @@ class AuthenticationHardeningTests(unittest.TestCase):
         database = MagicMock()
         database.execute.side_effect = RuntimeError("isolated persistence failure")
         admin = MagicMock(id="ADMIN-1")
-        with patch("placement_assessment_system.api._save_submission_file_backup") as backup, \
+        with patch("modules.assessment.api._save_submission_file_backup") as backup, \
                 patch.dict(os.environ, {"ENABLE_DIRECT_SCORE_IMPORT": "true"}):
             with self.assertRaises(HTTPException) as raised:
                 submit_fixly_direct(request, BackgroundTasks(), admin=admin, db=database)
@@ -51,7 +51,7 @@ class AuthenticationHardeningTests(unittest.TestCase):
 
     def test_direct_score_import_is_off_by_default(self):
         from fastapi import BackgroundTasks
-        from placement_assessment_system.api import DirectFixlySubmissionRequest, submit_fixly_direct
+        from modules.assessment.api import DirectFixlySubmissionRequest, submit_fixly_direct
 
         request = DirectFixlySubmissionRequest(student_name="S", roll_number="S-1", total_marks=1, percentage=5)
         database = MagicMock()
@@ -98,7 +98,7 @@ class AuthenticationHardeningTests(unittest.TestCase):
         self.assertFalse(parse_student_credentials("invented-user@hitam.org").get("isValid", False))
 
     def test_analytics_ignores_client_roll_number_identity_header(self):
-        from analytics_api import _get_token_payload
+        from modules.analytics.router import _get_token_payload
         request = Request({
             "type": "http", "method": "GET", "path": "/api/analytics/student",
             "headers": [(b"x-roll-number", b"24E51A0501")],
@@ -125,10 +125,10 @@ class AssessmentScenarioScoringTests(unittest.TestCase):
 
 class CompilerFallbackTests(unittest.TestCase):
     def test_remote_outage_does_not_crash_or_run_locally_in_production(self):
-        from app import execute_code_via_piston
+        from services.code_runner.engine import execute_code_via_piston
         with patch.dict(os.environ, {"ALLOW_LOCAL_EXECUTION": "false", "ENV": "production"}, clear=False), \
-             patch("app.execute_code_via_judge0", return_value=None), \
-             patch("app.execute_code_via_piston_api", return_value=None), \
+             patch("services.code_runner.engine.execute_code_via_judge0", return_value=None), \
+             patch("services.code_runner.engine.execute_code_via_piston_api", return_value=None), \
              patch("config.settings.PISTON_FALLBACK_ENABLED", False), \
              patch("config.settings.ALLOW_LOCAL_EXECUTION", False), \
              patch("config.settings.IS_DEV", False):
@@ -137,15 +137,15 @@ class CompilerFallbackTests(unittest.TestCase):
 
 class PortfolioAuthorizationTests(unittest.TestCase):
     def test_dashboard_portfolio_owner_check_rejects_another_student(self):
-        from app import _assert_student_route_owner
-        from auth import User
+        from modules.analytics.portfolio import _assert_student_route_owner
+        from modules.identity.auth import User
         with self.assertRaises(HTTPException):
             _assert_student_route_owner(User(id="24E51A0501"), "24E51A0502")
         _assert_student_route_owner(User(id="24E51A0501"), "24E51A0501")
 
     def test_public_portfolio_html_escapes_profile_values(self):
-        from app import public_portfolio_page
-        from auth import User
+        from modules.analytics.portfolio import public_portfolio_page
+        from modules.identity.auth import User
         profile = {
             "student_name": "<script>alert(1)</script>", "role": "<img src=x>",
             "assessment_score": 10, "max_marks": 20, "percentage": 50,
@@ -153,7 +153,7 @@ class PortfolioAuthorizationTests(unittest.TestCase):
             "assessment_status": "completed", "placement_tier": "<svg>",
             "tier_band": "A", "external_link": "https://cdc-hitam.onrender.com",
         }
-        with patch("app.get_portfolio", return_value=profile):
+        with patch("modules.analytics.portfolio.get_portfolio", return_value=profile):
             response = public_portfolio_page("24E51A0501", User(id="24E51A0501"))
         body = response.body.decode("utf-8")
         self.assertNotIn("<script>alert(1)</script>", body)

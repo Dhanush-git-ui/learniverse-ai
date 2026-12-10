@@ -1,8 +1,8 @@
 """LV2-022: a program that prints a constant earns nothing on coding questions."""
 from secrets import SystemRandom
 
-from placement_assessment_system import coding_grader
-from placement_assessment_system.api import _score_coding_submission
+from modules.assessment import coding_grader
+from modules.assessment.api import _score_coding_submission
 
 
 def _grade(passed, total=5):

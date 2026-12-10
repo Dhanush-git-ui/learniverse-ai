@@ -12,10 +12,10 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from auth import User, require_admin
-from placement_assessment_system.api import SQLiteCursorAdapter
-from placement_assessment_system import question_bank_admin
-from placement_assessment_system.question_bank_admin import (
+from modules.identity.auth import User, require_admin
+from modules.assessment.api import SQLiteCursorAdapter
+from modules.assessment import question_bank_admin
+from modules.assessment.question_bank_admin import (
     TrainerTestRequest, QuestionReviewRequest, CreateQuestionRequest, list_questions, review_question,
     create_question, save_trainer_test, delete_trainer_test, archive_trainer_test,
     get_question_bank_facets, router as question_bank_router,

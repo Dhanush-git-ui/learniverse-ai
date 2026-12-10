@@ -11,11 +11,11 @@ from fastapi import HTTPException
 import pytest
 from starlette.requests import Request
 
-import code_runner_policy
+from services.code_runner import policy as code_runner_policy
 import db_pool
-import session_store
+from modules.identity import sessions as session_store
 from config import settings
-from placement_assessment_system import coding_grader, scheduled_tests
+from modules.assessment import coding_grader, scheduled_tests
 from rate_limiter import get_auth_rate_limit_key
 from test_scheduled_trainer_tests import (  # noqa: F401 - pytest fixture
     ASSESSMENT, BANK, PROCTOR_TOKEN, as_payload, clients, published, start,

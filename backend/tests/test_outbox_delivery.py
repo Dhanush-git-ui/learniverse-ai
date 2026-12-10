@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-import cdc_integration
-import outbox_service
+from modules.college_sync import cdc as cdc_integration
+from modules.college_sync import outbox as outbox_service
 
 
 @pytest.fixture
@@ -36,8 +36,8 @@ def _enable_sync(monkeypatch):
 def test_rejected_sync_is_retried_not_marked_done(outbox, monkeypatch):
     _enable_sync(monkeypatch)
     outbox_service.enqueue_post_submit_events(session_id="s-1", sub_record={"roll_number": "R1", "percentage": 50})
-    with patch("cdc_integration.requests.post", return_value=_Resp(500)), \
-         patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+    with patch("modules.college_sync.cdc.requests.post", return_value=_Resp(500)), \
+         patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
         outbox_service.reconcile_pending_outbox()
     assert _row(outbox)[0] == "retry"
 
@@ -45,8 +45,8 @@ def test_rejected_sync_is_retried_not_marked_done(outbox, monkeypatch):
 def test_successful_sync_is_completed(outbox, monkeypatch):
     _enable_sync(monkeypatch)
     outbox_service.enqueue_post_submit_events(session_id="s-2", sub_record={"roll_number": "R2", "percentage": 50})
-    with patch("cdc_integration.requests.post", return_value=_Resp(200)), \
-         patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+    with patch("modules.college_sync.cdc.requests.post", return_value=_Resp(200)), \
+         patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
         outbox_service.reconcile_pending_outbox()
     assert _row(outbox)[0] == "completed"
 
@@ -67,7 +67,7 @@ def test_item_stranded_in_processing_is_reclaimed_after_its_lease(outbox, monkey
     expired = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
     with sqlite3.connect(outbox) as conn:
         conn.execute("UPDATE submission_outbox SET status='processing', next_attempt_at=?", (expired,))
-    with patch("cdc_integration.save_to_bulk_test_table", return_value=True):
+    with patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True):
         outbox_service.reconcile_pending_outbox()
     assert _row(outbox)[0] == "completed"
 

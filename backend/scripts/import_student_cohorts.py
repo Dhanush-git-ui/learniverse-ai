@@ -12,7 +12,7 @@ from psycopg2.extras import execute_values
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from placement_assessment_system.scheduled_tests import normalize_cohort_record
+from modules.assessment.scheduled_tests import normalize_cohort_record
 
 
 def read_cohorts(path: Path) -> list[tuple[str, str, str, str]]:

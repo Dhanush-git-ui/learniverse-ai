@@ -1,5 +1,5 @@
 """LV2-008: candidates see only the question bank's own options, with a correct key."""
-from placement_assessment_system.api import _prepare_candidate_question
+from modules.assessment.api import _prepare_candidate_question
 
 
 def _q(options, key, **extra):

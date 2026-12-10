@@ -2,7 +2,7 @@
 
 from uuid import NAMESPACE_URL, uuid5
 
-from auth import create_access_token
+from modules.identity.auth import create_access_token
 
 
 def synthetic_principal(record_key: str) -> str:

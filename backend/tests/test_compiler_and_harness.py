@@ -8,8 +8,9 @@ backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
-from app import app, execute_code_locally
-from placement_assessment_system.api import (
+from app import app
+from services.code_runner.engine import execute_code_locally
+from modules.assessment.api import (
     _sample_questions_by_difficulty,
     _prepare_candidate_question
 )

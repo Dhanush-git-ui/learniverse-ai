@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "placement_assessment_system"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "modules" / "assessment"))
 
 from validator import validate_and_enrich_question, contains_weak_distractors, is_text_truncated
 

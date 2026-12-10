@@ -9,10 +9,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app as app_module
-import auth_api
-import identity_store
-import session_store
-from auth import TOKEN_AUDIENCE, TOKEN_ISSUER, create_access_token
+from modules.identity import router as auth_api
+from modules.identity import store as identity_store
+from modules.identity import sessions as session_store
+from modules.identity.auth import TOKEN_AUDIENCE, TOKEN_ISSUER, create_access_token
 
 
 @pytest.fixture()
@@ -126,7 +126,7 @@ def test_expired_student_access_is_not_downgraded_to_anonymous(session_client, m
         student_record_key="24E51A0501",
         expires_minutes=-1,
     )
-    with patch("app.execute_code_via_piston") as runner:
+    with patch("services.code_runner.engine.execute_code_via_piston") as runner:
         response = session_client.post(
             path,
             headers={
