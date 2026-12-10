@@ -182,6 +182,7 @@ from modules.assessment.open_registration import guest_request_blocked, router a
 from modules.assessment.question_bank_admin import router as admin_question_bank_router
 from modules.college_sync.cdc import cdc_router
 from modules.identity.router import auth_router
+from modules.identity.dev_login import dev_login_router
 from modules.analytics.router import analytics_router
 from modules.analytics.portfolio import router as portfolio_router
 from modules.practice.tutor_routes import router as tutor_router
@@ -204,6 +205,8 @@ async def limit_link_registrations(request: Request, call_next):
 app.include_router(admin_question_bank_router)
 app.include_router(cdc_router)
 app.include_router(auth_router)
+# Development-only test sign-in for e2e/; answers 404 unless ENV=development (see dev_login.py).
+app.include_router(dev_login_router)
 app.include_router(analytics_router)
 app.include_router(assessment_monitor_router)
 app.include_router(tutor_router)

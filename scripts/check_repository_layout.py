@@ -13,13 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_ROOT_FILES = {
     ".editorconfig", ".env.example", ".gitignore", "CONTRIBUTING.md", "README.md",
     "components.json", "docker-compose.prod.yml", "eslint.config.js", "index.html", "nginx.conf",
-    "package-lock.json", "package.json", "postcss.config.js", "pyrightconfig.json",
+    "package-lock.json", "package.json", "playwright.config.ts", "postcss.config.js", "pyrightconfig.json",
     "render.staging.yaml", "skills-lock.json", "tailwind.config.ts", "tsconfig.app.json",
     "tsconfig.json", "tsconfig.node.json", "vercel.mjs", "vite.config.ts", "vitest.config.ts",
 }
 # Existing files that should leave the repository root. Remove each entry when its file moves.
 LEGACY_ROOT_FILES: set[str] = set()
-ALLOWED_ROOT_DIRS = {".agents", ".github", "backend", "data-engine", "docs", "public", "scripts", "src"}
+ALLOWED_ROOT_DIRS = {".agents", ".github", "backend", "data-engine", "docs", "e2e", "public", "scripts", "src"}
 
 FORBIDDEN_PATTERNS = [
     ("local database", "*.db"), ("local database", "*.sqlite"), ("local database", "*.sqlite3"),

@@ -56,6 +56,7 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 
 - [Regression test report](testing/REGRESSION_TEST_REPORT.md)
 - [Staging browser journey checklist](testing/STAGING_JOURNEY_CHECKLIST.md)
+- [End-to-end exam test (Playwright)](testing/E2E.md)
 - [Staging pilot load runbook](testing/PILOT_LOAD_RUNBOOK.md)
 - [Assessment test coverage](testing/PHASE3_TEST_COVERAGE.md)
 - [Assessment CI verification](testing/PHASE3_P0_CI_VERIFICATION.md)

@@ -10,11 +10,12 @@ This is the map of the repository: what lives where, what each backend module is
 | `backend/` | FastAPI backend and Python services | Deployed to Render (`rootDir: backend`) |
 | `data-engine/` | Astra data integration and synthetic tests | Isolated from the app; has its own ignore rules |
 | `docs/` | Architecture, audits, deployment, runbooks, guides, testing | Index: `docs/README.md` |
+| `e2e/` | Playwright end-to-end tests (`npm run test:e2e`) | Synthetic data only; see `docs/testing/E2E.md` |
 | `scripts/` | Project tooling used by CI and by question-bank builds | CI calls some of these by path; do not rename them |
 | `public/` | Static assets served by Vite | |
 | `.github/workflows/` | CI pipeline (`ci.yml`) | |
 | `.agents/` | Local AI-assistant skills and rules | Not part of the product |
-| Root config | `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `tailwind.config.ts`, `postcss.config.js`, `vitest.config.ts`, `components.json`, `vercel.mjs`, `nginx.conf`, `docker-compose.prod.yml`, `render.staging.yaml`, `pyrightconfig.json` | Tooling files must stay at the root |
+| Root config | `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `tailwind.config.ts`, `postcss.config.js`, `vitest.config.ts`, `playwright.config.ts`, `components.json`, `vercel.mjs`, `nginx.conf`, `docker-compose.prod.yml`, `render.staging.yaml`, `pyrightconfig.json` | Tooling files must stay at the root |
 
 Things that are intentionally **not** in the repository: student data, secrets, local databases, audit reports from the working folder (`exam-data/`, `audit/`), and anything in `.env*`. The ignore rules for these are in `.gitignore`, and `scripts/check_repository_layout.py` fails CI if one is committed.
 

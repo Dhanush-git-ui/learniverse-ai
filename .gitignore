@@ -77,6 +77,11 @@ backend/scraper/venv/
 *.db
 backend/local_learniverse.db
 
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+
 # Cache & Build logs
 .eslintcache
 .vite/

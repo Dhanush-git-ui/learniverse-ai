@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
 import { setAuthSession } from "@/utils/apiAuth";
+import { DEV_TEST_LOGIN_ENABLED, DevTestLogin } from "@/components/auth/DevTestLogin";
 
 import { 
   CheckCircle2, 
@@ -357,6 +358,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                 </div>
               )}
             </div>
+            {DEV_TEST_LOGIN_ENABLED && !adminOnly && <DevTestLogin onSession={saveSessionAndClose} />}
 
             {/* Divider */}
             {!adminOnly && <div className="relative my-2 w-full">
