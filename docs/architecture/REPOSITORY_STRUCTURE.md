@@ -18,47 +18,47 @@ This is the map of the repository: what lives where, what each backend module is
 
 Things that are intentionally **not** in the repository: student data, secrets, local databases, audit reports from the working folder (`exam-data/`, `audit/`), and anything in `.env*`. The ignore rules for these are in `.gitignore`, and `scripts/check_repository_layout.py` fails CI if one is committed.
 
-## Backend modules (`backend/`)
+## Backend (`backend/`)
 
-The backend is currently a flat set of modules. The map below groups them by job so you can find things. Moving them into packages is a separate, test-guarded refactor (see "Planned structure").
+The backend is a modular monolith plus two services. `docs/architecture/SYSTEM_ARCHITECTURE.md` explains how they fit together, and `backend/tests/test_module_boundaries.py` enforces the import rules.
 
-### Application and configuration
-- `app.py` - application composition, shared middleware, and the main API routes.
+### Core API: entry point and shared infrastructure
+- `app.py` - the only entry point: lifespan, background worker, router registration, SPA fallback.
+- `http_middleware.py` - security headers, request body size limit and request timing.
+- `health.py` - `/health` and `/readiness`; `readiness_service.py` - the probes behind them.
 - `config.py` - settings read from environment variables.
-- `rate_limiter.py` - request rate limiting.
-- `log_redaction.py` - keeps student identifiers out of ordinary logs.
-
-### Identity and sessions
-- `auth.py` - token creation and validation.
-- `auth_api.py` - sign-in, refresh and logout routes (Google sign-in and the roster check).
-- `identity_store.py` - durable student identity bindings and owner-scoped notes.
-- `session_store.py` - server-side sessions and rotating refresh tokens.
-- `institutional_api.py` - institutional admin API (users, problems, analytics).
-
-### Assessments and coding
-- `placement_assessment_system/` - assessment routes, scoring, scheduled tests, the question-bank admin, and database setup. It also holds one-off check and seed scripts (see "Planned structure").
-- `code_runner_policy.py` - execution security policy and the production gate for running code.
-- `execution_receipts.py` - server-owned coding execution receipts and replay protection.
-- `top_100_problems.py`, `top_100_problems_api.py` - the Top 100 problems database and its endpoints.
-- `problems_dashboard_api.py`, `problems_integration.py` - tracking of solved problems and hints.
-
-### Data, reliability and analytics
 - `db_pool.py` - one bounded PostgreSQL pool per worker.
-- `db_schema_integration.py` - database schema integration.
-- `outbox_service.py` - durable post-commit submission outbox and reconciliation worker.
-- `readiness_service.py` - readiness and health checks for core and optional features.
-- `backup_restore.py` - governed backup and restore verification.
-- `analytics_api.py`, `analytics_service.py` - analytics endpoints and persistence.
-- `cdc_integration.py` - two-way integration with the CDC HITAM site.
-- `export_results.py` - results export utility used by the assessment routes.
+- `rate_limiter.py`, `log_redaction.py` - rate limiting; student identifiers kept out of logs.
+- `Dockerfile` - the core image.
 
-### Sub-packages
-- `rag/` - retrieval-augmented tutor pipeline.
-- `scraper/` - textbook ingestion and embedding scripts.
+### Modules (`backend/modules/<name>/`)
+Each module's `__init__.py` lists its public names in `PUBLIC`. Other modules import only those.
+
+- `identity/` - sign-in and roster check (`router.py`), JWTs (`auth.py`), sessions and refresh tokens (`sessions.py`), identity bindings and notes (`store.py`).
+- `assessment/` - exams. `router.py` collects the routes. The exam flow is in `start.py`, `submit.py`, `retake.py`, `attempts.py` and `candidates.py`. The rest is split by job:
+  - `grading.py`, `results.py`, `rules.py` and `coding_grader.py` - scoring and results.
+  - `questions.py`, `question_lookup.py`, `question_keys.py` and `question_bank_admin.py` - questions and the question bank.
+  - `scheduled_tests.py` - scheduled tests.
+  - `admin_routes.py` and `monitor.py` - admin routes and live monitoring.
+  - `db.py` - the assessment database connection.
+  - `api.py` - a compatibility facade.
+- `practice/` - topic material (`topics.py`), practice code runs (`code_routes.py`, `receipts.py`, `test_cases.py`), tutor routes (`tutor_routes.py`), weakness tracking (`weakness.py`, `prereq_dag.py`). The `top_100_problems*` and `problems_*` files are legacy and not mounted.
+- `analytics/` - analytics routes and persistence (`router.py`, `service.py`), portfolio pages (`portfolio.py`).
+- `admin/` - institutional admin (`institutional.py`, not mounted) and governed backup/restore (`backup.py`).
+- `college_sync/` - CDC HITAM integration (`cdc.py`) and the post-submit outbox (`outbox.py`).
+
+### Services (`backend/services/<name>/`)
+A service never imports `modules/`, `db_pool`, `app` or a database driver. The core reaches it through its `client.py`.
+
+- `code_runner/` - `engine.py` (Judge0, Piston, local execution), `policy.py` (production gate), `harness.py` and `compare.py`. `app.py` is the service, `client.py` is the core's client, and the folder has its own `Dockerfile` and `requirements.txt`.
+- `ai_tutor/` - `tutor.py` (chat, debate, genealogy, topic material, code review), `rag/` (retrieval and generation) and `scraper/` (textbook ingestion and the vector index). `app.py` is the service, `client.py` is the core's client, `errors.py` holds `TutorUnavailable`, and the folder has its own `Dockerfile` and `requirements.txt`.
+- `service_auth.py` - the shared service-token check.
+
+### Other folders
 - `utils/` - shared helpers (cache, data loader, encryption, HTTP client).
 - `migrations/` - database migrations.
 - `tests/` - backend tests.
-- `scripts/` - operator scripts that are run by hand, never imported by the app (`check_rag.py`, `convert_exam_data.py`, roster and cohort helpers, PostgreSQL CI guard).
+- `scripts/` - operator scripts that are run by hand, never imported by the app: assessment checks and seeding, `check_rag.py`, `convert_exam_data.py`, roster and cohort helpers, and the PostgreSQL CI guard.
 - `data/` - question banks and local data files. Most `*.json` here is ignored by git on purpose; only the question banks listed in `.gitignore` are tracked.
 
 ## Frontend (`src/`)
@@ -73,7 +73,8 @@ The backend is currently a flat set of modules. The map below groups them by job
 
 | You are adding... | Put it in... |
 |---|---|
-| A backend API route or service | `backend/` next to the module it extends, and register it in `app.py` |
+| A backend API route | `backend/modules/<module>/`; register a new router in `app.py`; export anything other modules need in that module's `PUBLIC` |
+| Code that runs code or calls the LLM | `backend/services/code_runner/` or `backend/services/ai_tutor/`, reached from the core through its `client.py` |
 | A script you run by hand | `backend/scripts/` (backend) or `scripts/` (project-wide or CI) |
 | A backend test | `backend/tests/`, named `test_<topic>.py` |
 | A frontend page | `src/pages/`; wire it in `src/App.tsx` |
@@ -93,10 +94,9 @@ The backend is currently a flat set of modules. The map below groups them by job
 
 ## Planned structure (not done yet)
 
-These changes are deliberately not part of the current tidy-up, because each one changes import paths and needs the test suite as a safety net:
+The backend restructuring in `TARGET_ARCHITECTURE.md` is done: modules, services and the one-off scripts moved to `backend/scripts/`. These items are still open:
 
-1. Group `backend/` modules into packages: `auth/`, `assessment/`, `coding/`, `analytics/`, `platform/` (config, pool, health, backup). Keep `app.py` as the only entry point.
-2. Move the one-off scripts in `placement_assessment_system/` (`check_*.py`, `verify_*.py`, `init_db.py`, `isolate_curated_all.py`, `open_registration.py`) into `backend/scripts/`.
-3. Split the exam page (`src/pages/PlacementAssessment.tsx`, over 5,000 lines) into a student exam view and a separate admin view.
-4. Group `scripts/` into `scripts/ci/`, `scripts/data/` and `scripts/deploy/` once CI and docs references are updated together.
-5. Remove the question files at the repository root (`questions.csv`, `questions.json`, `questions.xlsx`) once `seed_questions.py` reads from private storage.
+1. Split the exam page (`src/pages/PlacementAssessment.tsx`, over 5,000 lines) into a student exam view and a separate admin view.
+2. Group `scripts/` into `scripts/ci/`, `scripts/data/` and `scripts/deploy/` once CI and docs references are updated together.
+3. Remove the question files at the repository root (`questions.csv`, `questions.json`, `questions.xlsx`) once `seed_questions.py` reads from private storage.
+4. Decide whether to delete the unmounted legacy code: `modules/admin/institutional.py`, `modules/practice/top_100_problems_api.py`, `modules/practice/problems_*`, `modules/assessment/db_schema_integration.py`, `utils/data_loader.py`.

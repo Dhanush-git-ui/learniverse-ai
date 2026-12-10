@@ -1,4 +1,4 @@
-# backend/rag/rag_pipeline.py
+# backend/services/ai_tutor/rag/rag_pipeline.py
 import os
 import json
 import logging

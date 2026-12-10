@@ -205,4 +205,33 @@ jobs:
           SECRET_KEY_BASE: ci-secret-key-base-not-for-deployment
           JUDGE0_AUTH_TOKEN: ci-judge0-token-not-for-deployment
           JUDGE0_ALLOWED_ORIGIN: https://frontend.example.invalid
-        run: docker compose -f docker-compose.prod.yml config --quiet
+        run: |
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.prod.yml --profile services config --quiet
+
+  service-images:
+    name: Service Images (core, code runner, AI tutor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -t learniverse-core backend
+          docker build -f backend/services/code_runner/Dockerfile -t learniverse-code-runner backend
+          docker build -f backend/services/ai_tutor/Dockerfile -t learniverse-ai-tutor backend
+      - name: Each service starts on its own and refuses calls without its token
+        run: |
+          docker run -d --name runner -p 8100:8100 -e CODE_RUNNER_SERVICE_TOKEN=ci-runner-token learniverse-code-runner
+          docker run -d --name tutor -p 8200:8200 -e AI_TUTOR_SERVICE_TOKEN=ci-tutor-token learniverse-ai-tutor
+          for port in 8100 8200; do
+            for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$port/health" && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/health"
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8100/v1/execute -H 'content-type: application/json' -d '{"language":"python","code":"print(1)"}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8200/v1/chat -H 'content-type: application/json' -d '{"message":"hi"}')" = 401
+          curl -fsS -H 'X-Service-Token: ci-runner-token' http://127.0.0.1:8100/v1/ready
+      - name: Service logs
+        if: always()
+        run: docker logs runner; docker logs tutor

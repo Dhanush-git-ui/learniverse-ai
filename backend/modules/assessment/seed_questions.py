@@ -1,4 +1,4 @@
-# placement_assessment_system/seed_questions.py
+# backend/modules/assessment/seed_questions.py
 # ============================================================
 # WEBSCRAPED QUESTION SEEDING ENGINE
 # ============================================================

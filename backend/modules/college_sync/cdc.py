@@ -1,4 +1,4 @@
-# backend/cdc_integration.py
+# backend/modules/college_sync/cdc.py
 """
 CDC HITAM Integration API Router
 Enables seamless two-way integration between Learniverse AI Assessment System

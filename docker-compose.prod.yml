@@ -106,6 +106,43 @@ services:
     networks: [judge0_network]
     restart: unless-stopped
 
+  # The two services from docs/architecture/TARGET_ARCHITECTURE.md. They start only with
+  #   docker compose -f docker-compose.prod.yml --profile services up -d
+  # and are reachable only from this host. Point the core at them with CODE_RUNNER_URL
+  # and AI_TUTOR_URL, and give the core the same two tokens. An empty token makes a
+  # service refuse every call.
+  code_runner:
+    profiles: [services]
+    build:
+      context: ./backend
+      dockerfile: services/code_runner/Dockerfile
+    environment:
+      ENV: production
+      CODE_RUNNER_SERVICE_TOKEN: "${CODE_RUNNER_SERVICE_TOKEN:-}"
+      JUDGE0_URL: http://judge0_server:2358
+      JUDGE0_API_KEY: "${JUDGE0_AUTH_TOKEN:-}"
+    ports:
+      - "127.0.0.1:8100:8100"
+    networks: [judge0_network]
+    restart: unless-stopped
+
+  ai_tutor:
+    profiles: [services]
+    build:
+      context: ./backend
+      dockerfile: services/ai_tutor/Dockerfile
+    environment:
+      ENV: production
+      AI_TUTOR_SERVICE_TOKEN: "${AI_TUTOR_SERVICE_TOKEN:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    volumes:
+      - ./backend/chroma_db:/app/chroma_db:ro
+    ports:
+      - "127.0.0.1:8200:8200"
+    networks: [judge0_network]
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:

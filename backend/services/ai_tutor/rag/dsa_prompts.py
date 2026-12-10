@@ -1,4 +1,4 @@
-# backend/rag/dsa_prompts.py
+# backend/services/ai_tutor/rag/dsa_prompts.py
 
 OVERVIEW_PROMPT = """
 You are Learniverse DSA Expert AI. Generate a comprehensive learning guide for the topic "{topic}".

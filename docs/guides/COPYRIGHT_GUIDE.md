@@ -16,9 +16,9 @@
 |-----------|----------------|----------------|-----|
 | Original React frontend code | `src/` (App.tsx, pages/, components/, services/) | ✅ YES | You wrote/modified the TypeScript/React code |
 | FastAPI backend (original logic) | `backend/app.py`, `backend/auth.py`, `backend/config.py` | ✅ YES (partial) | Your routing, auth, rate limiting, data models |
-| RAG orchestrator & pipeline | `backend/rag/rag_pipeline.py`, `retriever.py` | ⚠️ MIXED | Your integration logic = YES; prompts may have third-party origins |
-| AI prompt templates | `backend/rag/prompts.py` | ⚠️ MIXED | If YOU wrote the prompts = YES; if copied = NO |
-| Dual-persona generator | `backend/rag/generator.py` (custom methods) | ✅ YES | Your `generate_disagreement`, `_strip_code_fences`, debate logic |
+| RAG orchestrator & pipeline | `backend/services/ai_tutor/rag/rag_pipeline.py`, `retriever.py` | ⚠️ MIXED | Your integration logic = YES; prompts may have third-party origins |
+| AI prompt templates | `backend/services/ai_tutor/rag/prompts.py` | ⚠️ MIXED | If YOU wrote the prompts = YES; if copied = NO |
+| Dual-persona generator | `backend/services/ai_tutor/rag/generator.py` (custom methods) | ✅ YES | Your `generate_disagreement`, `_strip_code_fences`, debate logic |
 | Database schema & migrations | `backend/migrations/`, `db_schema_integration.py` | ✅ YES | Your schema design |
 | UI design / glassmorphism theme | `tailwind.config.ts`, `components/ui/` | ⚠️ PARTIAL | Custom CSS configurations = YES; base Shadcn components = NO |
 | Custom scripts | `parse.py`, `qa_pipeline.py`, `generate_abstract_docx.py` | ✅ YES | Your Python scripts |
@@ -111,7 +111,7 @@ Per US Copyright Office Circular 61 (Computer Programs):
 Your codebase is well over 50 pages combined (`app.py` alone is ~80KB). You should submit:
 - `README.md` (as identifying material / description)
 - Key original files: `App.tsx`, `TopicDetailPage.tsx`, `ConversationBox.tsx`
-- Key backend: `app.py` (selected original sections), `rag/rag_pipeline.py`, `rag/generator.py`
+- Key backend: `app.py` (selected original sections), `services/ai_tutor/rag/rag_pipeline.py`, `services/ai_tutor/rag/generator.py`
 - A `DESCRIPTION.md` file explaining the original architecture: dual-persona RAG, debate feature, coding workspace
 
 ---
@@ -196,7 +196,7 @@ Step 18: If you update significantly, file a new registration for the new versio
 
 ### Already Strong in Your Project:
 - ✅ Clear original code structure (`App.tsx`, `TopicDetailPage.tsx`, `ConversationBox.tsx`)
-- ✅ Custom backend logic (`rag/generator.py`, `auth.py`, `app.py` routing)
+- ✅ Custom backend logic (`services/ai_tutor/rag/generator.py`, `auth.py`, `app.py` routing)
 - ✅ Original documentation (`README.md`, `diy_guide.md`)
 - ✅ Distinctive UI design (glassmorphism, dark mode, dual-persona layout)
 - ✅ Original feature concepts (AI debate, dual-persona RAG, coding workspace)
@@ -247,7 +247,7 @@ learniverse-ai/
 │   │   └── services/
 │   ├── backend/             [Selected original .py files]
 │   │   ├── app.py (selected sections)
-│   │   ├── rag/
+│   │   ├── services/ai_tutor/rag/
 │   │   ├── auth.py
 │   │   └── config.py
 │   └── README.md            [As documentation]

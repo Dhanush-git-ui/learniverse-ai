@@ -23,6 +23,42 @@ services:
           name: learniverse-staging-db
           property: connectionString
 
+  # Optional: the two services from docs/architecture/TARGET_ARCHITECTURE.md.
+  # Left commented out on purpose. Uncommenting them creates two more Render
+  # services on the next Blueprint sync; check their cost before you do.
+  # Then set on learniverse-ai-staging:
+  #   CODE_RUNNER_URL / AI_TUTOR_URL = the services' private URLs
+  #   CODE_RUNNER_SERVICE_TOKEN / AI_TUTOR_SERVICE_TOKEN = the same values as below
+  # Leaving the URLs empty keeps both running inside the core, as today.
+  #
+  # - type: pserv
+  #   name: learniverse-code-runner-staging
+  #   runtime: docker
+  #   region: singapore
+  #   rootDir: backend
+  #   dockerfilePath: ./services/code_runner/Dockerfile
+  #   envVars:
+  #     - key: CODE_RUNNER_SERVICE_TOKEN
+  #       sync: false
+  #     - key: JUDGE0_URL
+  #       sync: false
+  #     - key: JUDGE0_API_KEY
+  #       sync: false
+  #
+  # - type: pserv
+  #   name: learniverse-ai-tutor-staging
+  #   runtime: docker
+  #   region: singapore
+  #   rootDir: backend
+  #   dockerfilePath: ./services/ai_tutor/Dockerfile
+  #   envVars:
+  #     - key: AI_TUTOR_SERVICE_TOKEN
+  #       sync: false
+  #     - key: OPENROUTER_API_KEY
+  #       sync: false
+  #     - key: GEMINI_API_KEY
+  #       sync: false
+
 databases:
   - name: learniverse-staging-db
     plan: free

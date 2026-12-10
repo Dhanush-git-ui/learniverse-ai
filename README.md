@@ -41,10 +41,9 @@ learniverse-ai/
 │   ├── data/ models/ types/  # Static content and type definitions
 │   └── test/                 # Frontend unit tests
 ├── backend/                  # FastAPI application and Python services (Render)
-│   ├── app.py                # Application composition and shared middleware
-│   ├── auth*.py, session_store.py, identity_store.py   # Identity and sessions
-│   ├── placement_assessment_system/   # Assessment routes, scoring, scheduling
-│   ├── rag/  scraper/        # Tutor retrieval pipeline and textbook ingestion
+│   ├── app.py                # Core API entry point (the only one that touches the database)
+│   ├── modules/              # identity, assessment, practice, analytics, admin, college_sync
+│   ├── services/             # code_runner/ and ai_tutor/: separate services, each with a client
 │   ├── scripts/              # Operator scripts run by hand (never imported by the app)
 │   ├── migrations/           # Database migrations
 │   ├── tests/                # Backend regression and security tests

@@ -1,6 +1,6 @@
 # Target architecture: modular core plus two services
 
-Status: proposal for review. No code has been changed.
+Status: done (2026-12-10). Phases 0–6 are complete, each on its own local branch (`arch/phase-0-baseline` … `arch/phase-6-ci-docs`). The current shape is described in `SYSTEM_ARCHITECTURE.md`; the "Starting point" section below is the starting point, kept for the record. Still open: the secret rotation from phase 0, and the decision on paid Render services before the two services are deployed separately.
 
 ## Why not full microservices
 
@@ -8,7 +8,7 @@ Learniverse is one FastAPI app, one Render service and one Neon database, built 
 
 So the plan is a modular monolith, then extract only the two parts with a real reason to be separate.
 
-## Current state (measured from the repository)
+## Starting point (measured from the repository before phase 0)
 
 - `backend/app.py`, 2,811 lines. Mixes the app setup with topic content, AI chat, code execution routes (`/api/code/*`), dashboards, health and the portfolio pages.
 - `backend/placement_assessment_system/api.py`, 2,991 lines. Tests, sessions, grading, admin, all in one file.
@@ -42,15 +42,15 @@ Rules:
 
 Each phase is its own branch, merges on its own, and leaves the site working.
 
-| Phase | Work | Risk | Done when |
-|---|---|---|---|
-| 0 | Commit the current fixes in groups. Remove the duplicate auth router. Finish the secret rotation. | Low | CI green, one auth router |
-| 1 | Create `backend/modules/<name>/` packages (router, service, schemas) and move code in without changing behaviour. Order: practice, analytics, admin, identity, college sync, assessment last. | Medium, mostly mechanical | Every existing test passes unchanged; `app.py` under about 300 lines |
-| 2 | Add an import-boundary test that fails if a module imports another module's internals. | Low | Test in CI |
-| 3 | Split `placement_assessment_system/api.py` into start, submit, grading, admin and retake files inside the assessment module. | Medium | Tests pass; exam start and submit unchanged |
-| 4 | Extract the code runner: own FastAPI app, own Render service, core calls it over HTTP with a timeout and a service token. Keep a feature flag to run it in-process. | Medium | Run and submit work through the service; flag rollback tested |
-| 5 | Extract the AI tutor the same way (chat, debate, genealogy, RAG index). | Low to medium | Tutor works; core still starts if the tutor is down |
-| 6 | Update CI (one job per service), docker-compose, render yaml, and the architecture docs. | Low | Fresh clone builds and tests all parts |
+| Phase | Work | Risk | Done when | Status |
+|---|---|---|---|---|
+| 0 | Commit the current fixes in groups. Remove the duplicate auth router. Finish the secret rotation. | Low | CI green, one auth router | Done; secret rotation still open (owner action) |
+| 1 | Create `backend/modules/<name>/` packages (router, service, schemas) and move code in without changing behaviour. Order: practice, analytics, admin, identity, college sync, assessment last. | Medium, mostly mechanical | Every existing test passes unchanged; `app.py` under about 300 lines | Done; `app.py` is 253 lines |
+| 2 | Add an import-boundary test that fails if a module imports another module's internals. | Low | Test in CI | Done: `tests/test_module_boundaries.py` |
+| 3 | Split `placement_assessment_system/api.py` into start, submit, grading, admin and retake files inside the assessment module. | Medium | Tests pass; exam start and submit unchanged | Done |
+| 4 | Extract the code runner: own FastAPI app, own Render service, core calls it over HTTP with a timeout and a service token. Keep a feature flag to run it in-process. | Medium | Run and submit work through the service; flag rollback tested | Done: `CODE_RUNNER_URL` |
+| 5 | Extract the AI tutor the same way (chat, debate, genealogy, RAG index). | Low to medium | Tutor works; core still starts if the tutor is down | Done: `AI_TUTOR_URL` |
+| 6 | Update CI (one job per service), docker-compose, render yaml, and the architecture docs. | Low | Fresh clone builds and tests all parts | Done; Render services left commented out pending the cost decision |
 
 ## Things to decide before Phase 4
 

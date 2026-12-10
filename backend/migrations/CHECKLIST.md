@@ -59,7 +59,7 @@
 ### Step 4: Deploy Backend Code (30 min)
 - [ ] Copy db_schema_integration.py to backend/
 - [ ] Update config.py with feature flags (disabled by default)
-- [ ] Update placement_assessment_system/api.py with new endpoints
+- [ ] Update modules/assessment/ (start.py, submit.py) with new endpoints
 - [ ] Update app.py with integration code
 - [ ] Restart backend service
 - [ ] Verify backend starts without errors

@@ -336,7 +336,7 @@ self.ENABLE_BROWSER_INFO = os.environ.get("ENABLE_BROWSER_INFO", "true").lower()
 self.TRACK_SESSION_UPDATES = os.environ.get("TRACK_SESSION_UPDATES", "true").lower() == "true"
 \\\
 
-### File 2: backend/placement_assessment_system/api.py (Use New Tables)
+### File 2: backend/modules/assessment/ (start.py, submit.py) (Use New Tables)
 
 Add function to track integrity events:
 \\\python

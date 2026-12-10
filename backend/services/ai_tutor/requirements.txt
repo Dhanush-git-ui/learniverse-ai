@@ -1,0 +1,12 @@
+# AI tutor service only: no database driver.
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.28.0,<1.0.0
+pydantic>=2.6.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+requests>=2.31.0,<3.0.0
+httpx>=0.27.0,<1.0.0
+google-generativeai>=0.4.1,<1.0.0
+chromadb>=0.4.22,<1.0.0
+redis>=5.0.1,<6.0.0
+# Only for rebuilding the vector index with services/ai_tutor/scraper:
+beautifulsoup4>=4.12.3,<5.0.0

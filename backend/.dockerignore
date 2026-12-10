@@ -1,0 +1,14 @@
+# Build context for backend/Dockerfile and the service Dockerfiles (context: backend/)
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+.pytest_cache
+tests
+chroma_db
+data/*.sqlite3
+data/topin
+modules/assessment/*.db
+*.db
+*.log
