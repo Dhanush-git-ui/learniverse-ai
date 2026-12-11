@@ -39,6 +39,8 @@ const TopicDetailPage = lazyWithRetry(() => import("./pages/TopicDetailPage"));
 const Top100Codes = lazyWithRetry(() => import("./pages/Top100Codes"));
 const StudentDashboard = lazyWithRetry(() => import("./pages/StudentDashboard"));
 const AdminAssessmentHub = lazyWithRetry(() => import("./pages/AdminAssessmentHub"));
+const InterviewPage = lazyWithRetry(() => import("./pages/InterviewPage"));
+const AdminInterviews = lazyWithRetry(() => import("./pages/AdminInterviews"));
 
 
 const queryClient = new QueryClient();
@@ -102,6 +104,21 @@ const App = () => (
               <AdminRoute>
                 <AdminAssessmentHub />
               </AdminRoute>
+            </Suspense>
+          } />
+          <Route path="/interview" element={
+            <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+              <ErrorBoundary area="interview"><InterviewPage /></ErrorBoundary>
+            </Suspense>
+          } />
+          <Route path="/interview/round/:roundId" element={
+            <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+              <ErrorBoundary area="interview"><InterviewPage /></ErrorBoundary>
+            </Suspense>
+          } />
+          <Route path="/admin/interviews" element={
+            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">Loading...</div>}>
+              <AdminRoute><AdminInterviews /></AdminRoute>
             </Suspense>
           } />
           {/* Redirect all unmatched or non-existent routes to topics page */}

@@ -13,7 +13,7 @@ from typing import List, Literal
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from services.ai_tutor import tutor
+from services.ai_tutor import interviewer, tutor
 from services.ai_tutor.errors import TutorUnavailable
 from services.service_auth import service_token_dependency
 
@@ -106,3 +106,18 @@ async def topic_material(kind: Literal["overview", "mcqs", "coding"], req: Topic
 @app.post("/v1/code-review", dependencies=[Depends(require_token)])
 async def code_review(req: ReviewRequest):
     return await _answer(tutor.code_review(req.problem_id, req.code, req.language, req.passed, req.total))
+
+
+class InterviewRequest(BaseModel):
+    config: dict
+    transcript: List[dict] = Field(default_factory=list, max_length=120)
+
+
+@app.post("/v1/interview/turn", dependencies=[Depends(require_token)])
+async def interview_turn(req: InterviewRequest):
+    return await _answer(interviewer.next_turn(req.config, req.transcript))
+
+
+@app.post("/v1/interview/report", dependencies=[Depends(require_token)])
+async def interview_report(req: InterviewRequest):
+    return await _answer(interviewer.final_report(req.config, req.transcript))

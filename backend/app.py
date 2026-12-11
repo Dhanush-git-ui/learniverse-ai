@@ -187,6 +187,7 @@ from modules.analytics.portfolio import router as portfolio_router
 from modules.practice.tutor_routes import router as tutor_router
 from modules.practice.topics import router as topics_router
 from modules.practice.code_routes import router as code_router
+from modules.interview.routes import router as interview_router
 import health
 
 app.include_router(assessment_router)
@@ -211,6 +212,7 @@ app.include_router(portfolio_router)
 app.include_router(health.router)
 app.include_router(topics_router)
 app.include_router(code_router)
+app.include_router(interview_router)
 
 
 @app.get("/")

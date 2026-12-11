@@ -17,7 +17,8 @@ from services.service_auth import SERVICE_TOKEN_HEADER
 
 logger = logging.getLogger("learniverse.ai_tutor.client")
 
-__all__ = ["TutorUnavailable", "chat", "debate", "genealogy", "topic_material", "code_review", "readiness", "is_remote"]
+__all__ = ["TutorUnavailable", "chat", "debate", "genealogy", "topic_material", "code_review", "readiness", "is_remote",
+           "interview_turn", "interview_report"]
 
 
 def remote_url() -> str:
@@ -101,3 +102,21 @@ def readiness() -> dict:
     except (requests.RequestException, ValueError):
         pass
     return {"chromadb": "not_configured", "llm": "unconfigured", "embeddings": "unconfigured"}
+
+
+async def interview_turn(config: dict, transcript: list) -> dict:
+    """The AI interviewer's next message."""
+    if not is_remote():
+        from services.ai_tutor import interviewer
+        return await interviewer.next_turn(config, transcript)
+    from services.ai_tutor import interviewer
+    return interviewer.clean_turn(await _post("/v1/interview/turn", {"config": config, "transcript": transcript}))
+
+
+async def interview_report(config: dict, transcript: list) -> dict:
+    """The feedback report for a finished interview."""
+    if not is_remote():
+        from services.ai_tutor import interviewer
+        return await interviewer.final_report(config, transcript)
+    from services.ai_tutor import interviewer
+    return interviewer.clean_report(await _post("/v1/interview/report", {"config": config, "transcript": transcript}))

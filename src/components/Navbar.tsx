@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
+  Mic,
   Lightbulb, 
   ExternalLink, 
   Menu, 
@@ -243,6 +244,15 @@ const Navbar = () => {
                 </Link>
 
                 <Link 
+                  to="/interview" 
+                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
+                    isActive('/interview') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  }`}
+                >
+                  Interview
+                </Link>
+
+                <Link 
                   to="/dashboard" 
                   className="px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors text-slate-600 hover:text-black hover:bg-slate-50"
                 >
@@ -333,6 +343,15 @@ const Navbar = () => {
                   }`}
                 >
                   Top 100
+                </Link>
+
+                <Link
+                  to={isAdmin ? "/admin/interviews" : "/interview"}
+                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
+                    isActive('/interview') || isActive('/admin/interviews') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  }`}
+                >
+                  {isAdmin ? 'AI Interviews' : 'AI Interview'}
                 </Link>
 
                 <Link 
@@ -513,6 +532,17 @@ const Navbar = () => {
                 </Link>
 
                 <Link
+                  to={isAdmin ? "/admin/interviews" : "/interview"}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
+                    isActive('/interview') || isActive('/admin/interviews') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Mic className="w-5 h-5 text-slate-500" />
+                  <span>{isAdmin ? 'AI Interviews' : 'AI Interview'}</span>
+                </Link>
+
+                <Link
                   to="/assessment"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold transition-all ${
@@ -623,6 +653,17 @@ const Navbar = () => {
                 >
                   <Code2 className="w-5 h-5 text-slate-500" />
                   <span>Top 100 Codes</span>
+                </Link>
+
+                <Link
+                  to={isAdmin ? "/admin/interviews" : "/interview"}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
+                    isActive('/interview') || isActive('/admin/interviews') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Mic className="w-5 h-5 text-slate-500" />
+                  <span>{isAdmin ? 'AI Interviews' : 'AI Interview'}</span>
                 </Link>
 
                 <Link

@@ -77,6 +77,9 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
             >
               My Questions
             </button>
+            <Link to="/admin/interviews" className="pb-1 text-slate-600 hover:text-slate-900">
+              AI Interviews
+            </Link>
           </nav>
         </div>
 
