@@ -275,6 +275,7 @@ def _init_sqlite_db():
             "draft_revision": "INTEGER NOT NULL DEFAULT 0",
             "proctor_token_hash": "TEXT",
             "coding_grading": "TEXT NOT NULL DEFAULT '{}'",
+            "section_finished": "TEXT NOT NULL DEFAULT '{}'",
         }),
         ("fixly_test_submissions", {"response_payload": "TEXT"}),
     ):

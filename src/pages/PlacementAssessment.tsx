@@ -355,6 +355,10 @@ export default function PlacementAssessment() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
+  // Finishing a timed section early (only when every question in it is answered).
+  const [showFinishSection, setShowFinishSection] = useState(false);
+  const [finishingSection, setFinishingSection] = useState(false);
+  const [finishSectionError, setFinishSectionError] = useState('');
   const [timeSpent, setTimeSpent] = useState<Record<string, number>>({});
   
   // Coding Editor state
@@ -1603,6 +1607,41 @@ export default function PlacementAssessment() {
 
   function currentDraft(): AssessmentDraft {
     return { answers: answersRef.current, coding_submissions: codingRef.current };
+  }
+
+  async function finishSectionEarly() {
+    const id = attemptIdRef.current;
+    if (!id || !openSection || finishingSection) return;
+    setFinishingSection(true);
+    setFinishSectionError('');
+    try {
+      // Let an autosave already on its way finish first, so the revision matches.
+      if (savingDraftRef.current) await savingDraftRef.current.catch(() => undefined);
+      const draft = currentDraft();
+      const response = await authorizedFetch('/api/assessment/finish-section', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({
+          ...draft, attempt_id: id, section: openSection,
+          draft_revision: draftRevisionRef.current, proctor_token: proctorTokenRef.current,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not move to the next section. Try again.');
+      }
+      draftRevisionRef.current = data.draft_revision;
+      savedDraftRef.current = JSON.stringify(draft);
+      updateDeadline(data);
+      setShowFinishSection(false);
+    } catch (error) {
+      setFinishSectionError(error instanceof Error && error.name !== 'TimeoutError'
+        ? error.message
+        : 'The server did not answer. Check your connection and try again.');
+    } finally {
+      setFinishingSection(false);
+    }
   }
 
   function rememberDraft(id: string) {
@@ -5121,18 +5160,64 @@ export default function PlacementAssessment() {
                 })}
               </div>
 
-              <Button
-                onClick={() => setShowSubmitModal(true)}
-                disabled={isSubmitting || submittingCode || beforeLastSection}
-                className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl mt-4 border border-black shadow-sm transition-all"
-              >
-                <Send className="w-4 h-4 mr-2" />
-                {isSubmitting ? 'Submitting Assessment...' : beforeLastSection ? 'Submit in the last section' : 'Submit Assessment'}
-              </Button>
+              {openSection && beforeLastSection ? (() => {
+                const left = questions.filter(q => q.category === openSection
+                  && !((answers[q.id] !== undefined && answers[q.id] !== '') || Boolean(codingSubmissions[q.id]?.code))).length;
+                return (
+                  <div className="mt-4 space-y-2">
+                    <Button
+                      onClick={() => { setFinishSectionError(''); setShowFinishSection(true); }}
+                      disabled={left > 0 || finishingSection || isSubmitting || submittingCode}
+                      className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl border border-black shadow-sm transition-all"
+                    >
+                      <ArrowRight className="w-4 h-4 mr-2" />
+                      {finishingSection ? 'Moving on...' : `Finish ${openSection} and continue`}
+                    </Button>
+                    <p role="status" className="text-xs text-slate-600 leading-relaxed">
+                      {left > 0
+                        ? `Answer all questions in this section to move on early (${left} left). Otherwise the next section opens when this one's time ends.`
+                        : 'All questions answered. You can move on now; the next section starts with its full time.'}
+                    </p>
+                  </div>
+                );
+              })() : (
+                <Button
+                  onClick={() => setShowSubmitModal(true)}
+                  disabled={isSubmitting || submittingCode || beforeLastSection}
+                  className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl mt-4 border border-black shadow-sm transition-all"
+                >
+                  <Send className="w-4 h-4 mr-2" />
+                  {isSubmitting ? 'Submitting Assessment...' : beforeLastSection ? 'Submit in the last section' : 'Submit Assessment'}
+                </Button>
+              )}
             </div>
           </div>
           </div>
         </div>
+
+        {/* ── Finish-section confirmation (in the page: a browser dialog would count as leaving it) ── */}
+        {showFinishSection && openSection && !isPaused && !timeExpired && (
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+            <div role="dialog" aria-modal="true" aria-labelledby="finish-section-title"
+                 className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md p-7 space-y-4 text-slate-800">
+              <h3 id="finish-section-title" className="text-lg font-extrabold text-slate-900">Finish {openSection}?</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                You won&apos;t be able to come back to {openSection} or change its answers.
+                {' '}{sectionClock[sectionIndex + 1]?.name} starts right away with its full time.
+              </p>
+              {finishSectionError && <p role="alert" className="text-sm text-rose-700">{finishSectionError}</p>}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setShowFinishSection(false)} disabled={finishingSection}>
+                  Stay in {openSection}
+                </Button>
+                <Button onClick={() => void finishSectionEarly()} disabled={finishingSection}
+                        className="bg-black hover:bg-slate-800 text-white">
+                  {finishingSection ? 'Moving on...' : 'Finish and continue'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ── Custom Submit Confirmation Modal ───────────────────────────── */}
         {showSubmitModal && !isPaused && !timeExpired && (

@@ -64,10 +64,7 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
         "graded_coding": _grading._candidate_coding_receipts(session.get("coding_grading") or {}),
         "draft_revision": session.get("draft_revision") or 0,
         "violation_count": len(_rules.counted_events(session.get("suspicious_events"))),
-        "sections": [
-            {"name": name, "opens_in": (opens - now).total_seconds(), "closes_in": (closes - now).total_seconds()}
-            for name, opens, closes in _attempts._section_windows(session)
-        ],
+        "sections": _attempts._sections_for_client(session, now),
     }
 
 

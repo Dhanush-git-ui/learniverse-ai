@@ -158,6 +158,76 @@ def auto_save(req: _schemas.AutoSaveRequest, current_user: User, db):
     return {"status": "saved", "draft_revision": revision + 1}
 
 
+@router.post("/finish-section", name="finish_section")
+def finish_section_route(req: _schemas.FinishSectionRequest, current_user: User = Depends(get_current_user)):
+    with contextmanager(_db.get_db_cursor)() as db:
+        return finish_section(req, current_user, db)
+
+
+def finish_section(req: _schemas.FinishSectionRequest, current_user: User, db):
+    """Save the draft, close the open section and open the next one with its full time.
+
+    Allowed only for the section that is open now, only when every question in it is
+    answered, and never for the last section (that one ends with Submit).
+    """
+    _db._lock_sqlite_writes(db)
+    session = _attempts._find_assessment_session(db, attempt_id=req.attempt_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Assessment session not found")
+    _candidates._assert_session_owner(current_user, session)
+    _attempts._check_proctor_token(session, req.proctor_token)
+    if session["status"] != "started":
+        raise HTTPException(status_code=409, detail="Assessment session is closed.")
+    now = datetime.now(timezone.utc)
+    deadline = _attempts._attempt_deadline(session)
+    if now >= deadline:
+        raise HTTPException(status_code=409, detail="The assessment deadline has passed.")
+    revision = session.get("draft_revision") or 0
+    if req.draft_revision is not None and req.draft_revision != revision:
+        raise HTTPException(status_code=409, detail="A newer draft was saved. Reopen the attempt before saving again.")
+
+    windows = _attempts._section_windows(session)
+    current = next((window for window in windows if window[1] <= now < window[2]), None)
+    if current is None or current[0] != req.section:
+        raise HTTPException(status_code=409, detail="That section is not the one open now.")
+    if current == windows[-1]:
+        raise HTTPException(status_code=409, detail="This is the last section. Submit the test to finish.")
+
+    answers, coding = _attempts._keep_closed_sections(session, req.answers, req.coding_submissions)
+    in_section = [question for question in session.get("questions") or [] if question.get("category") == req.section]
+    left = sum(not _attempts._question_answered(question, answers, coding) for question in in_section)
+    if left:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Answer all questions in {req.section} before moving on. {left} left.",
+        )
+
+    finished = {name: value.isoformat() for name, value in _attempts._finished_sections(session).items()}
+    finished[req.section] = now.isoformat()
+    updated = {**session, "section_finished": finished}
+    # The whole test now ends when the last section's (shifted) time runs out.
+    new_deadline = min(deadline, _attempts._section_windows(updated)[-1][2])
+    db.execute(
+        """
+        UPDATE test_sessions
+        SET answers = %s, coding_submissions = %s, section_finished = %s, deadline_at = %s,
+            draft_revision = draft_revision + 1
+        WHERE session_id = %s AND status = 'started' AND draft_revision = %s;
+        """,
+        (answers, coding, finished, new_deadline, str(session["session_id"]), revision),
+    )
+    if db.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Assessment draft changed. Reopen the attempt before saving again.")
+    db.commit()
+    return {
+        "status": "section_finished",
+        "draft_revision": revision + 1,
+        "deadline_at": new_deadline.isoformat(),
+        "server_time": now.isoformat(),
+        "sections": _attempts._sections_for_client(updated, now),
+    }
+
+
 def _coding_question(db, req, current_user):
     if not req.code.strip():
         raise HTTPException(422, "Enter code before submitting.")
