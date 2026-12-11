@@ -14,7 +14,8 @@ import { InterviewSetup } from '@/components/interview/InterviewSetup';
 import { useSpeech } from '@/hooks/interview/useSpeech';
 import { hasAuthSession } from '@/utils/apiAuth';
 import { InterviewApiError, interviewApi, type StartOptions } from '@/utils/interviewApi';
-import type { InterviewRound, InterviewSession, SessionSummary } from '@/types/interview';
+import { INTERVIEW_TYPES } from '@/types/interview';
+import type { InterviewRound, InterviewSession, InterviewType, SessionSummary } from '@/types/interview';
 
 function candidateProfile(): { candidate_name: string; roll_number: string } {
   try {
@@ -69,6 +70,8 @@ function InterviewApp() {
   const navigate = useNavigate();
   const speech = useSpeech();
   const openId = params.get('session');
+  const typeParam = params.get('type');
+  const linkType = INTERVIEW_TYPES.some(t => t.id === typeParam) ? (typeParam as InterviewType) : null;
 
   const [loading, setLoading] = useState(true);
   const [round, setRound] = useState<InterviewRound | null>(null);
@@ -199,6 +202,7 @@ function InterviewApp() {
         <Navbar />
         <div className="h-16" aria-hidden="true" />
         <InterviewSetup
+          key={linkType || 'default'} initialType={linkType}
           round={round} history={history} dailyLimit={dailyLimit} starting={busy} error={error}
           canListen={speech.canListen} onStart={start} onOpen={id => setParams({ session: id })}
         />

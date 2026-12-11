@@ -110,3 +110,33 @@ describe('interview report', () => {
     expect(screen.getByText('Practise two-pointer problems')).toBeInTheDocument();
   });
 });
+
+describe('interview navbar section', () => {
+  it('opens a dropdown with every interview type and past reports', async () => {
+    const { MemoryRouter } = await import('react-router-dom');
+    const { InterviewNavMenu } = await import('@/components/interview/InterviewNavMenu');
+    render(<MemoryRouter><InterviewNavMenu isAdmin={false} /></MemoryRouter>);
+    const toggle = screen.getByRole('button', { name: /ai interview/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('link', { name: /technical round/i })).toHaveAttribute('href', '/interview?type=technical');
+    expect(screen.getByRole('link', { name: /company specific/i })).toHaveAttribute('href', '/interview?type=company');
+    expect(screen.getByRole('link', { name: /my interview reports/i })).toHaveAttribute('href', '/interview#past');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('link', { name: /technical round/i })).toBeNull();
+  });
+
+  it('gives admins the round scheduler first', async () => {
+    const { MemoryRouter } = await import('react-router-dom');
+    const { InterviewNavMenu } = await import('@/components/interview/InterviewNavMenu');
+    render(<MemoryRouter><InterviewNavMenu isAdmin /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /ai interview/i }));
+    expect(screen.getAllByRole('link')[0]).toHaveAttribute('href', '/admin/interviews');
+  });
+
+  it('starts the setup on the type chosen in the menu', () => {
+    render(<InterviewSetup round={null} history={[]} dailyLimit={5} starting={false} error="" canListen
+                           onStart={vi.fn()} onOpen={vi.fn()} initialType="hr" />);
+    expect(screen.getByRole('radio', { name: /hr and behavioural/i })).toBeChecked();
+  });
+});

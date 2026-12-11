@@ -1,5 +1,5 @@
 /** Choose the kind of interview (or join a scheduled round), add a resume, and start. */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileText, Loader2, Mic, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { interviewApi, type StartOptions } from '@/utils/interviewApi';
@@ -17,6 +17,8 @@ interface Props {
   canListen: boolean;
   onStart: (options: StartOptions) => void;
   onOpen: (sessionId: string) => void;
+  /** Interview type to show first, e.g. from a navbar link. */
+  initialType?: InterviewType | null;
 }
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -25,8 +27,12 @@ function when(iso: string) {
   return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
-export function InterviewSetup({ round, history, dailyLimit, starting, error, canListen, onStart, onOpen }: Props) {
-  const [type, setType] = useState<InterviewType>(round?.type || 'technical');
+export function InterviewSetup({ round, history, dailyLimit, starting, error, canListen, onStart, onOpen, initialType }: Props) {
+  const [type, setType] = useState<InterviewType>(round?.type || initialType || 'technical');
+  const pastRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!round && history.length > 0 && window.location.hash === '#past') pastRef.current?.scrollIntoView({ block: 'start' });
+  }, [round, history.length]);
   const [company, setCompany] = useState(round?.company || '');
   const [role, setRole] = useState(round?.role || 'Software Engineer');
   const [difficulty, setDifficulty] = useState<Difficulty>(round?.difficulty || 'medium');
@@ -186,8 +192,8 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
       {error && <p role="alert" className="text-sm text-rose-700 -mt-6">{error}</p>}
 
       {!round && history.length > 0 && (
-        <section aria-labelledby="past" className="space-y-3">
-          <h2 id="past" className="text-sm font-semibold uppercase tracking-wide text-slate-500">Your interviews</h2>
+        <section ref={pastRef} id="past" aria-labelledby="past-title" className="space-y-3 scroll-mt-24">
+          <h2 id="past-title" className="text-sm font-semibold uppercase tracking-wide text-slate-500">Your interviews</h2>
           <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
             {history.map(item => (
               <li key={item.session_id}>
