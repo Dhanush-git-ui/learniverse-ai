@@ -1,20 +1,15 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
-import { Button } from '@/components/ui/button';
-import { 
-  Search, 
-  Cpu, 
-  BookOpen, 
-  GraduationCap, 
-  ArrowRight, 
-  Code, 
-  Sparkles, 
-  Database,
-  ArrowLeft,
+import {
+  BookMarked,
   ChevronRight,
-  BookMarked
+  Code,
+  Cpu,
+  Database,
+  GraduationCap,
+  MessageSquare,
 } from 'lucide-react';
 
 interface ConceptDemo {
@@ -30,16 +25,65 @@ const conceptsData: ConceptDemo[] = [
     id: 'recursion',
     name: 'Recursion',
     category: 'DSA',
-    teacher: 'Recursion is a fundamental programming technique where a function references itself to solve subproblems. A valid recursive implementation requires a base case to terminate execution and a recurrence relation that reduces the problem size. Formally, for a function f(n), recursion decomposes n until n reaches the base case, preventing stack overflow.',
-    peer: "Think of recursion like Russian nesting dolls (Matryoshka dolls). You open the biggest doll, only to find a slightly smaller version of the same doll inside. You keep opening them (recursive calls) until you reach the absolute smallest doll (the base case) which has a tiny prize inside. Then you close them all back up one by one!"
+    teacher:
+      'Recursion is a fundamental programming technique where a function references itself to solve subproblems. A valid recursive implementation requires a base case to terminate execution and a recurrence relation that reduces the problem size. Formally, for a function f(n), recursion decomposes n until n reaches the base case, preventing stack overflow.',
+    peer:
+      "Think of recursion like Russian nesting dolls (Matryoshka dolls). You open the biggest doll, only to find a slightly smaller version of the same doll inside. You keep opening them (recursive calls) until you reach the absolute smallest doll (the base case) which has a tiny prize inside. Then you close them all back up one by one.",
   },
   {
     id: 'binary_search',
     name: 'Binary Search',
     category: 'DSA',
-    teacher: 'Binary search is an optimal O(log n) search algorithm applicable to sorted contiguous structures. In each step, the algorithm compares the target value against the median element. If unequal, the half containing the target is kept while the other half is discarded. This reduces search space logarithmically: T(n) = T(n/2) + O(1).',
-    peer: "It's like looking up a word in a real, physical dictionary. You don't flip through page by page from the start. You open it right in the middle. If your word starts with 'P' and you opened it at 'M', you throw away the first half of the book and repeat the middle-split on the remaining pages!"
-  }
+    teacher:
+      'Binary search is an optimal O(log n) search algorithm applicable to sorted contiguous structures. In each step, the algorithm compares the target value against the median element. If unequal, the half containing the target is kept while the other half is discarded. This reduces search space logarithmically: T(n) = T(n/2) + O(1).',
+    peer:
+      "It is like looking up a word in a real physical dictionary. You do not flip page by page from the start. You open it right in the middle. If your word starts with 'P' and you opened it at 'M', you throw away the first half of the book and repeat the middle-split on the remaining pages.",
+  },
+];
+
+const PIPELINE_STEPS = [
+  {
+    step: '01',
+    title: 'Question submitted',
+    summary: 'Your prompt and current topic context are validated and sent to the tutor service.',
+    detail: 'POST /api/chat',
+  },
+  {
+    step: '02',
+    title: 'Textbook retrieval',
+    summary: 'Embeddings query ChromaDB to fetch matching passages from vetted DSA references.',
+    detail: 'Chroma vector search',
+  },
+  {
+    step: '03',
+    title: 'Mode-aware prompting',
+    summary: 'Retrieved context and session history are framed for Teacher, Peer, or Socratic rules.',
+    detail: 'Grounded context window',
+  },
+  {
+    step: '04',
+    title: 'Verified response',
+    summary: 'The tutor answers with explanations or guiding questions tied back to cited sections.',
+    detail: 'Sources & citations',
+  },
+];
+
+const ARCHITECTURE = [
+  {
+    icon: Cpu,
+    title: 'OpenRouter & Gemini models',
+    text: 'Retrieves indexed textbook passages and generates structured tutor guidance and interview feedback.',
+  },
+  {
+    icon: Database,
+    title: 'Chroma Vector Index',
+    text: 'Maintains persistent embeddings of curated DSA and computer science textbook material.',
+  },
+  {
+    icon: Code,
+    title: 'FastAPI & Python',
+    text: 'Coordinates retrieval, session history, code sandbox execution receipts, and server-side grading.',
+  },
 ];
 
 const HowItWorksPage = () => {
@@ -49,109 +93,114 @@ const HowItWorksPage = () => {
   const currentConcept = conceptsData.find(c => c.id === selectedConcept) || conceptsData[0];
 
   return (
-    <div className="min-h-screen bg-paper">
+    <div className="min-h-screen bg-white text-ink-900">
       <Navbar />
 
-      <main className="mx-auto max-w-[1100px] px-5 sm:px-8 pt-28 sm:pt-32 pb-24 space-y-24">
-        <header className="border-b-2 border-ink-900 pb-6">
-          <p className="label-mono">How it works</p>
-          <h1 className="mt-2 text-5xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950 max-w-3xl">
+      <main className="mx-auto max-w-[1140px] px-5 sm:px-8 pt-28 sm:pt-32 pb-24 space-y-20">
+        <header className="border-b-2 border-blue-700 pb-6">
+          <p className="font-sans text-sm font-semibold text-blue-700">How Learniverse works</p>
+          <h1 className="mt-2 font-display text-4xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950 max-w-3xl">
             The tutor reads the textbook before it answers.
           </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-ink-600">
+          <p className="mt-5 max-w-2xl font-sans text-lg leading-relaxed text-ink-600">
             When you ask a question, Learniverse first finds the relevant passages in standard DSA textbooks,
-            then answers from them. Below, compare how the two tutor voices explain the same idea.
+            then answers from them. Compare how the two tutor voices explain the same concept below.
           </p>
-          <div className="mt-8 flex flex-wrap gap-4">
+          <div className="mt-8 flex flex-wrap gap-3.5">
             <Link to="/topics" className="btn-primary">Start learning</Link>
             <Link to="/" className="btn-ghost">Back to home</Link>
           </div>
         </header>
 
-        {/* Interactive Comparison Simulator */}
-        <section className="space-y-8">
-          <div className="text-center space-y-3">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white">Dual-Persona Simulator</h2>
-            <p className="text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-              Choose a concept below to compare how our two AI personas explain the exact same academic topics in real-time.
+        <section aria-labelledby="dual-persona-heading" className="space-y-6">
+          <div>
+            <h2 id="dual-persona-heading" className="font-heading text-3xl font-semibold text-ink-950">
+              Dual-persona simulator
+            </h2>
+            <p className="mt-2 font-sans text-ink-600 max-w-2xl">
+              Choose a topic and switch between formal academic framing and intuitive analogy.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Concept Selector Sidebar */}
-            <div className="lg:col-span-4 space-y-3">
-              <span className="text-sm font-semibold text-gray-600 uppercase tracking-wider block px-1">Select a Concept</span>
-              {conceptsData.map((concept) => (
-                <button
-                  key={concept.id}
-                  onClick={() => setSelectedConcept(concept.id)}
-                  className={`w-full text-left p-4 rounded-xl border transition-all duration-200 flex items-center justify-between ${
-                    selectedConcept === concept.id
-                      ? 'border-blue-500 bg-blue-50 text-blue-600 shadow-sm font-semibold'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center space-x-3">
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-blue-100 text-blue-700">
-                      {concept.category}
+            <div className="lg:col-span-4 space-y-2.5">
+              <p className="font-sans text-xs font-semibold text-ink-600 px-1">Select a concept</p>
+              {conceptsData.map(concept => {
+                const selected = selectedConcept === concept.id;
+                return (
+                  <button
+                    key={concept.id}
+                    type="button"
+                    onClick={() => setSelectedConcept(concept.id)}
+                    aria-pressed={selected}
+                    className={`w-full text-left p-4 rounded-xl border transition-[border-color,background-color,color] duration-150 ease-out flex items-center justify-between ${
+                      selected
+                        ? 'border-blue-600 bg-blue-50 text-blue-800 font-semibold'
+                        : 'border-ink-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 text-ink-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className={`font-mono text-xs px-2 py-0.5 rounded font-semibold ${
+                        selected ? 'bg-blue-700 text-white' : 'bg-paper-deep text-ink-600'
+                      }`}>
+                        {concept.category}
+                      </span>
+                      <span>{concept.name}</span>
                     </span>
-                    <span>{concept.name}</span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
-                </button>
-              ))}
+                    <ChevronRight className={`w-4 h-4 ${selected ? 'text-blue-700' : 'text-ink-400'}`} aria-hidden="true" />
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Persona Switcher & Visual Display */}
-            <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm">
-              <div className="flex border-b border-slate-200 pb-4">
+            <div className="lg:col-span-8 rounded-xl border border-ink-200 bg-white p-6 sm:p-8 space-y-6 shadow-xs">
+              <div role="tablist" aria-label="Tutor persona" className="flex border-b border-ink-200 gap-2">
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'teacher'}
                   onClick={() => setActiveTab('teacher')}
-                  className={`flex-1 pb-3 text-center font-semibold transition-all relative ${
+                  className={`flex-1 pb-3 pt-1 px-3 font-sans text-sm font-semibold border-b-2 transition-colors flex items-center justify-center gap-2 ${
                     activeTab === 'teacher'
-                      ? 'text-blue-600 font-bold'
-                      : 'text-slate-500 hover:text-slate-700'
+                      ? 'border-blue-700 text-blue-800'
+                      : 'border-transparent text-ink-500 hover:text-ink-900'
                   }`}
                 >
-                  <div className="flex items-center justify-center space-x-2">
-                    <GraduationCap className="w-5 h-5" />
-                    <span>Teacher AI</span>
-                  </div>
-                  {activeTab === 'teacher' && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 rounded-full"></span>}
+                  <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                  <span>Teacher AI</span>
                 </button>
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'peer'}
                   onClick={() => setActiveTab('peer')}
-                  className={`flex-1 pb-3 text-center font-semibold transition-all relative ${
+                  className={`flex-1 pb-3 pt-1 px-3 font-sans text-sm font-semibold border-b-2 transition-colors flex items-center justify-center gap-2 ${
                     activeTab === 'peer'
-                      ? 'text-sky-600 font-bold'
-                      : 'text-slate-500 hover:text-slate-700'
+                      ? 'border-blue-700 text-blue-800'
+                      : 'border-transparent text-ink-500 hover:text-ink-900'
                   }`}
                 >
-                  <div className="flex items-center justify-center space-x-2">
-                    <Sparkles className="w-5 h-5" />
-                    <span>Peer AI</span>
-                  </div>
-                  {activeTab === 'peer' && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-sky-500 rounded-full"></span>}
+                  <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                  <span>Peer AI</span>
                 </button>
               </div>
 
-              {/* Persona Content Box */}
-              <div className="min-h-[160px] flex flex-col justify-between">
+              <div role="tabpanel" className="min-h-[160px] flex flex-col justify-between gap-6">
                 <div>
-                  <h4 className="text-sm font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-2">
-                    {activeTab === 'teacher' ? 'Structured Academic Explanation' : 'Intuitive & Analogy-based explanation'}
-                  </h4>
-                  <p className="text-lg text-gray-800 dark:text-gray-200 leading-relaxed font-sans">
+                  <h3 className="font-heading text-sm font-semibold text-blue-700 mb-2">
+                    {activeTab === 'teacher' ? 'Structured academic explanation' : 'Intuitive analogy explanation'}
+                  </h3>
+                  <p className="font-sans text-lg text-ink-900 leading-relaxed">
                     {activeTab === 'teacher' ? currentConcept.teacher : currentConcept.peer}
                   </p>
                 </div>
 
-                <div className="mt-8 p-4 rounded-lg bg-white dark:bg-gray-800 border border-gray-150 dark:border-gray-700 flex items-center space-x-3 text-sm text-gray-500 dark:text-gray-400">
-                  <BookMarked className="w-5 h-5 text-blue-500 flex-shrink-0" />
+                <div className="p-4 rounded-lg bg-paper-deep border border-ink-200 flex items-center gap-3 text-sm text-ink-600">
+                  <BookMarked className="w-5 h-5 text-blue-700 flex-shrink-0" aria-hidden="true" />
                   <span>
-                    {activeTab === 'teacher' 
-                      ? `Grounded response with precise definitions, formulas, and asymptotic bounds.` 
-                      : `Conceptual comparison designed to build intuition before writing code or proofs.`}
+                    {activeTab === 'teacher'
+                      ? 'Grounded response with precise definitions, formulas, and asymptotic bounds.'
+                      : 'Conceptual comparison designed to build intuition before writing code or proofs.'}
                   </span>
                 </div>
               </div>
@@ -159,122 +208,51 @@ const HowItWorksPage = () => {
           </div>
         </section>
 
-        {/* Visual Pipeline Flow */}
-        <section className="space-y-12">
-          <div className="text-center space-y-3">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white">Our 4-Step RAG Architecture</h2>
-            <p className="text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-              How queries travel from your keyboard, ground themselves in vetted textbooks, and translate into structured answers.
+        <section aria-labelledby="pipeline-heading" className="border-t border-ink-200 pt-14 space-y-6">
+          <div>
+            <h2 id="pipeline-heading" className="font-heading text-3xl font-semibold text-ink-950">
+              Retrieval-grounded pipeline
+            </h2>
+            <p className="mt-2 font-sans text-ink-600 max-w-2xl">
+              How every question travels from your browser through textbook retrieval before generating an answer.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 relative">
-            {/* Step 1 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">
-                  1
-                </div>
-                <h3 className="text-xl font-bold text-slate-900">User Submits Query</h3>
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  You ask a question about DSA inside the dashboard.
-                </p>
-              </div>
-              <div className="text-xs font-mono text-slate-500 bg-slate-50 border border-slate-200/60 p-2 rounded-lg">
-                POST /api/chat
-              </div>
-            </div>
-
-            {/* Step 2 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-lg">
-                  2
-                </div>
-                <h3 className="text-xl font-bold text-slate-900">Textbook Retrieval</h3>
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  SentenceTransformers embeds the query, searching ChromaDB for matching textbook passages.
-                </p>
-              </div>
-              <div className="text-xs font-mono text-slate-500 bg-slate-50 border border-slate-200/60 p-2 rounded-lg">
-                ChromaDB Vector Match
-              </div>
-            </div>
-
-            {/* Step 3 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 font-bold text-lg">
-                  3
-                </div>
-                <h3 className="text-xl font-bold text-slate-900">Dual Prompt Injection</h3>
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  Textbook context and history are injected into custom prompt templates for the two roles.
-                </p>
-              </div>
-              <div className="text-xs font-mono text-slate-500 bg-slate-50 border border-slate-200/60 p-2 rounded-lg">
-                Gemini 3.5 Flash LLM
-              </div>
-            </div>
-
-            {/* Step 4 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">
-                  4
-                </div>
-                <h3 className="text-xl font-bold text-slate-900">Grounded Explanation</h3>
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  The frontend displays both replies along with the textbook chapters referenced as citations.
-                </p>
-              </div>
-              <div className="text-xs font-mono text-slate-500 bg-slate-50 border border-slate-200/60 p-2 rounded-lg">
-                Citations & Sources
-              </div>
-            </div>
-          </div>
+          <ol className="divide-y divide-ink-200 border-y border-ink-200">
+            {PIPELINE_STEPS.map(item => (
+              <li key={item.step} className="grid gap-3 py-5 sm:grid-cols-[4rem_14rem_1fr_auto] sm:items-baseline">
+                <span className="font-display text-2xl font-semibold text-blue-700 tabular">{item.step}</span>
+                <h3 className="font-heading text-lg font-semibold text-ink-950">{item.title}</h3>
+                <p className="font-sans text-sm text-ink-600 leading-relaxed">{item.summary}</p>
+                <span className="font-mono text-xs text-ink-600 bg-paper-deep border border-ink-200 px-2.5 py-1 rounded">
+                  {item.detail}
+                </span>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* Tech Stack Section */}
-        <section className="bg-slate-50/70 border border-slate-200/80 rounded-3xl p-8 sm:p-12 space-y-8">
-          <div className="text-center space-y-3">
-            <h2 className="text-3xl font-bold text-slate-900">Under the Hood</h2>
-            <p className="text-slate-600 max-w-xl mx-auto">
-              Learniverse is powered by modern tools, ensuring speed, security, and accuracy.
+        <section aria-labelledby="stack-heading" className="rounded-xl border border-ink-200 bg-paper-deep p-6 sm:p-10 space-y-8">
+          <div>
+            <h2 id="stack-heading" className="font-heading text-2xl sm:text-3xl font-semibold text-ink-950">
+              Under the hood
+            </h2>
+            <p className="mt-2 font-sans text-ink-600 max-w-xl">
+              Built for grounded academic responses, verifiable code grading, and low-latency delivery.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="p-3.5 bg-blue-50 border border-blue-100 rounded-2xl mb-4">
-                <Cpu className="w-8 h-8 text-blue-600" />
+          <dl className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {ARCHITECTURE.map(item => (
+              <div key={item.title} className="bg-white rounded-xl border border-ink-200 p-6 space-y-3">
+                <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center">
+                  <item.icon className="w-5 h-5 text-blue-700" aria-hidden="true" />
+                </div>
+                <dt className="font-heading text-lg font-semibold text-ink-950">{item.title}</dt>
+                <dd className="font-sans text-sm text-ink-600 leading-relaxed">{item.text}</dd>
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">OpenRouter AI + Gemini Embeddings</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Retrieves indexed textbook passages and generates tutor responses through the configured OpenRouter model.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="p-3.5 bg-indigo-50 border border-indigo-100 rounded-2xl mb-4">
-                <Database className="w-8 h-8 text-indigo-600" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Chroma Vector DB</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                A persistent local vector database indexing high-fidelity textbook passages for DSA.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg transition-all">
-              <div className="p-3.5 bg-sky-50 border border-sky-100 rounded-2xl mb-4">
-                <Code className="w-8 h-8 text-sky-600" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">FastAPI & Python</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Powers the core RAG orchestration pipeline, tokenization, embeddings, and query services.
-              </p>
-            </div>
-          </div>
+            ))}
+          </dl>
         </section>
       </main>
 

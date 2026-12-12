@@ -17,10 +17,10 @@ const filters = [
 ] as const;
 
 const statusStyles = {
-  Live: 'bg-emerald-100 text-emerald-800',
-  Ready: 'bg-emerald-100 text-emerald-800',
-  Upcoming: 'bg-blue-100 text-blue-800',
-  Completed: 'bg-slate-200 text-slate-700',
+  Live: 'border border-tick-200 bg-tick-50 text-tick-800',
+  Ready: 'border border-tick-200 bg-tick-50 text-tick-800',
+  Upcoming: 'border border-blue-200 bg-blue-50 text-blue-800',
+  Completed: 'border border-ink-200 bg-ink-100 text-ink-700',
 };
 
 type Filter = typeof filters[number]['key'];
@@ -44,32 +44,44 @@ export function StudentAssessments({ tests, state, clockOffset, onRefresh }: {
   const groups = { all: [...open, ...upcoming, ...past], open, upcoming, past };
 
   return (
-    <section id="my-assessments" tabIndex={-1} aria-labelledby="my-assessments-heading" aria-busy={state === 'loading'}
-      className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+    <section
+      id="my-assessments"
+      tabIndex={-1}
+      aria-labelledby="my-assessments-heading"
+      aria-busy={state === 'loading'}
+      className="scroll-mt-20 rounded-xl border border-ink-200 bg-white p-5 sm:p-6 shadow-2xs"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700">
             <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h2 id="my-assessments-heading" className="text-xl font-extrabold tracking-tight text-slate-950">My assessments</h2>
+          <h2 id="my-assessments-heading" className="font-heading text-xl font-semibold text-ink-950">
+            My assessments
+          </h2>
         </div>
         {(state === 'ready' || state === 'loading') && (
           <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={state === 'loading'}>
-            <RefreshCw aria-hidden="true" /> Refresh
+            <RefreshCw aria-hidden="true" />
+            <span>Refresh</span>
           </Button>
         )}
       </div>
 
-      {state === 'idle' && <p className="mt-4 text-sm text-slate-600">Sign in with your student account to see your assessments.</p>}
-      {state === 'loading' && <p role="status" className="mt-4 text-sm text-slate-600">Loading assessments…</p>}
+      {state === 'idle' && (
+        <p className="mt-4 text-sm text-ink-600">Sign in with your student account to see your assessments.</p>
+      )}
+      {state === 'loading' && (
+        <p role="status" className="mt-4 text-sm text-ink-600">Loading assessments…</p>
+      )}
       {state === 'error' && (
-        <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <p>Couldn’t load your assessments.</p>
+        <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-mark-200 bg-mark-100 px-4 py-3 text-sm text-mark-800">
+          <p className="font-medium">Couldn’t load your assessments.</p>
           <Button type="button" variant="outline" size="sm" onClick={onRefresh}>Retry</Button>
         </div>
       )}
       {state === 'ready' && tests.length === 0 && (
-        <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-5 text-sm text-slate-600">
+        <p className="mt-4 rounded-lg border border-dashed border-ink-300 bg-paper-deep px-4 py-5 text-sm text-ink-600">
           You have no assessments yet. New tests will appear here when they’re published for you.
         </p>
       )}
@@ -77,50 +89,72 @@ export function StudentAssessments({ tests, state, clockOffset, onRefresh }: {
         <>
           <div role="group" aria-label="Filter assessments" className="mt-5 flex flex-wrap gap-2">
             {filters.map(({ key, label }) => (
-              <Button key={key} type="button" variant="outline" size="sm" aria-pressed={filter === key} onClick={() => setFilter(key)}
-                className={cn('rounded-lg', filter === key && 'border-blue-200 bg-blue-50 font-semibold text-blue-800 hover:bg-blue-100 hover:text-blue-800')}>
-                {label} <span className="tabular-nums">{groups[key].length}</span>
+              <Button
+                key={key}
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  'rounded-md',
+                  filter === key && 'border-blue-600 bg-blue-50 font-semibold text-blue-800 hover:bg-blue-100 hover:text-blue-800'
+                )}
+              >
+                {label} <span className="tabular">{groups[key].length}</span>
               </Button>
             ))}
           </div>
           {groups[filter].length === 0 ? (
-            <p className="mt-4 text-sm text-slate-600">No {filter} assessments.</p>
+            <p className="mt-4 text-sm text-ink-600">No {filter} assessments.</p>
           ) : (
-            <div className="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="mt-4 grid gap-3.5 md:grid-cols-2 2xl:grid-cols-3">
               {groups[filter].map(({ test, status }) => {
                 const canStart = status === 'Live' || status === 'Ready';
                 const badge = status === 'Completed' ? (test.submitted ? 'Submitted' : 'Closed') : status;
                 const deadline = status === 'Upcoming' ? test.starts_at : status === 'Live' ? test.ends_at : null;
                 const description = test.description || test.role_name;
                 return (
-                  <article key={test.test_id} className={cn('flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 p-4',
-                    status === 'Live' ? 'border-emerald-200 bg-emerald-50/40' : 'bg-slate-50/50')}>
+                  <article
+                    key={test.test_id}
+                    className={cn(
+                      'flex min-w-0 flex-col gap-3 rounded-lg border p-4 transition-colors',
+                      status === 'Live'
+                        ? 'border-blue-300 bg-blue-50/45'
+                        : 'border-ink-200 bg-paper-deep'
+                    )}
+                  >
                     <div className="flex items-start justify-between gap-3">
-                      <h3 className="min-w-0 break-words font-bold leading-snug text-slate-950">{test.title}</h3>
-                      <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold', statusStyles[status])}>{badge}</span>
+                      <h3 className="font-heading min-w-0 break-words text-base font-semibold leading-snug text-ink-950">
+                        {test.title}
+                      </h3>
+                      <span className={cn('shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold', statusStyles[status])}>
+                        {badge}
+                      </span>
                     </div>
-                    {description && <p className="break-words text-sm text-slate-600">{description}</p>}
-                    <p className="text-xs font-medium text-slate-600">
+                    {description && <p className="break-words text-sm text-ink-600">{description}</p>}
+                    <p className="text-xs font-medium text-ink-600 tabular">
                       {test.question_count} questions · {test.total_score ?? 0} marks · {test.total_time} min
                     </p>
                     {test.starts_at && test.ends_at && (
-                      <div className="space-y-1.5 border-t border-slate-200 pt-3 text-sm text-slate-700">
+                      <div className="space-y-1.5 border-t border-ink-200 pt-3 text-sm text-ink-700">
                         <p className="flex items-start gap-2">
-                          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                          {formatAssessmentSchedule(test.starts_at, test.ends_at)}
+                          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden="true" />
+                          <span>{formatAssessmentSchedule(test.starts_at, test.ends_at)}</span>
                         </p>
                         {deadline && (
-                          <p className="flex items-center gap-2 font-semibold tabular-nums text-blue-800">
-                            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            {status === 'Upcoming' ? 'Starts in' : 'Closes in'} {assessmentCountdown(deadline, now)}
+                          <p className="flex items-center gap-2 font-semibold tabular text-blue-800">
+                            <Clock className="h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
+                            <span>{status === 'Upcoming' ? 'Starts in' : 'Closes in'} {assessmentCountdown(deadline, now)}</span>
                           </p>
                         )}
                       </div>
                     )}
                     {canStart && (
-                      <Button asChild className="mt-auto w-full rounded-lg bg-blue-700 text-white hover:bg-blue-800">
+                      <Button asChild className="mt-auto w-full">
                         <Link to={trainerTestLink(test.test_id)} aria-label={`Start test: ${test.title}`}>
-                          Start test <ArrowRight aria-hidden="true" />
+                          <span>Start test</span>
+                          <ArrowRight aria-hidden="true" />
                         </Link>
                       </Button>
                     )}

@@ -49,16 +49,17 @@ export default function InterviewPage() {
 
   if (!signedIn) {
     return (
-      <>
-      <Navbar />
+      <div className="min-h-screen bg-white text-ink-950">
+        <Navbar />
         <div className="h-16" aria-hidden="true" />
-      <main className="mx-auto max-w-md px-5 py-20">
-        <h1 className="text-2xl font-bold">AI mock interview</h1>
-        <p className="mt-2 text-sm text-slate-600">Sign in with your student account to take an interview and keep your reports.</p>
-        <Button type="button" className="mt-5 bg-slate-900 text-white" onClick={() => setShowLogin(true)}>Sign in</Button>
-        <HitamLoginModal isOpen={showLogin} onClose={() => { setShowLogin(false); setSignedIn(hasAuthSession()); }} />
-      </main>
-      </>
+        <main className="mx-auto max-w-md px-5 py-20">
+          <p className="font-mono text-xs font-medium text-blue-700">Placement rehearsal</p>
+          <h1 className="mt-2 font-display text-4xl font-semibold tracking-[-0.02em] text-ink-950">AI mock interview</h1>
+          <p className="mt-3 text-sm leading-relaxed text-ink-600">Sign in with your student account to take an interview and keep your reports.</p>
+          <Button type="button" className="mt-6" onClick={() => setShowLogin(true)}>Sign in</Button>
+          <HitamLoginModal isOpen={showLogin} onClose={() => { setShowLogin(false); setSignedIn(hasAuthSession()); }} />
+        </main>
+      </div>
     );
   }
   return <InterviewApp />;
@@ -190,15 +191,15 @@ function InterviewApp() {
   }
 
   if (loading) {
-    return <div className="min-h-[60vh] grid place-items-center text-slate-500"><Loader2 className="w-6 h-6 animate-spin" /></div>;
+    return <div className="min-h-[60vh] bg-white grid place-items-center text-blue-700"><Loader2 className="w-6 h-6 animate-spin" /></div>;
   }
 
   if (!session) {
     if (roundId && !round) {
-      return <main className="mx-auto max-w-md px-5 py-20"><p role="alert" className="text-rose-700">{error || 'This interview link is not valid.'}</p></main>;
+      return <main className="min-h-screen bg-white mx-auto max-w-md px-5 py-20"><p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 p-4 text-sm text-redpen-800">{error || 'This interview link is not valid.'}</p></main>;
     }
     return (
-      <>
+      <div className="min-h-screen bg-white text-ink-950">
         <Navbar />
         <div className="h-16" aria-hidden="true" />
         <InterviewSetup
@@ -206,50 +207,54 @@ function InterviewApp() {
           round={round} history={history} dailyLimit={dailyLimit} starting={busy} error={error}
           canListen={speech.canListen} onStart={start} onOpen={id => setParams({ session: id })}
         />
-      </>
+      </div>
     );
   }
 
   if (session.status === 'reported') {
     return (
-      <>
+      <div className="min-h-screen bg-white text-ink-950">
         <Navbar />
         <div className="h-16" aria-hidden="true" />
         <InterviewReport session={session} onAgain={session.round_id ? undefined : practiseAgain} />
-      </>
+      </div>
     );
   }
 
   if (session.status === 'ended') {
     return (
-      <main className="mx-auto max-w-md px-5 py-24 text-center space-y-4">
-        {reportError ? (
-          <>
-            <p role="alert" className="text-rose-700">{reportError}</p>
-            <Button type="button" onClick={() => void makeReport(session.session_id)} disabled={busy}>Try again</Button>
-          </>
-        ) : (
-          <>
-            <Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-500" />
-            <p className="text-lg font-medium text-slate-900">Preparing your report</p>
-            <p className="text-sm text-slate-600">The interviewer is reviewing every answer. This takes about half a minute.</p>
-          </>
-        )}
-      </main>
+      <div className="min-h-screen bg-white text-ink-950">
+        <main className="mx-auto max-w-md px-5 py-24 text-center space-y-4">
+          {reportError ? (
+            <>
+              <p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 p-4 text-sm text-redpen-800">{reportError}</p>
+              <Button type="button" onClick={() => void makeReport(session.session_id)} disabled={busy}>Try again</Button>
+            </>
+          ) : (
+            <>
+              <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-700" />
+              <p className="font-heading text-xl font-semibold text-ink-950">Preparing your report</p>
+              <p className="text-sm text-ink-600">The interviewer is reviewing every answer. This takes about half a minute.</p>
+            </>
+          )}
+        </main>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="min-h-screen bg-white text-ink-950">
       {focusWarnings > 0 && (
-        <p role="alert" className="mx-auto max-w-6xl px-4 pt-4 text-sm text-amber-800">
-          You left the interview page {focusWarnings} {focusWarnings === 1 ? 'time' : 'times'}. The placement cell can see this.
-        </p>
+        <div className="mx-auto max-w-6xl px-4 pt-4">
+          <p role="alert" className="rounded-md border border-mark-300 bg-mark-50 px-4 py-2.5 text-sm text-ink-900">
+            You left the interview page {focusWarnings} {focusWarnings === 1 ? 'time' : 'times'}. The placement cell can see this.
+          </p>
+        </div>
       )}
       <InterviewRoom
         session={session} speech={speech} busy={busy} error={error}
         onAnswer={answer} onEnd={() => void makeReport(session.session_id)}
       />
-    </>
+    </div>
   );
 }

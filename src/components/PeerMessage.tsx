@@ -8,13 +8,13 @@ interface PeerMessageProps {
 
 const PeerMessage = ({ content, className = '' }: PeerMessageProps) => {
   return (
-    <div className={`flex items-start space-x-2 max-w-[90%] ${className}`}>
-      <div className="flex-shrink-0 bg-sky-100 p-1.5 rounded-full border border-sky-200">
-        <HelpCircle className="h-4 w-4 text-sky-600" />
+    <div className={`flex items-start gap-2.5 max-w-[90%] ${className}`}>
+      <div className="flex-shrink-0 rounded-full border border-ink-200 bg-paper-card p-1.5">
+        <HelpCircle className="h-4 w-4 text-blue-700" aria-hidden="true" />
       </div>
-      <div className="flex flex-col">
-        <div className="text-xs font-semibold text-sky-600 mb-1">Peer tutor</div>
-        <div className="py-2 px-3 text-sm bg-sky-50/80 border border-sky-100 rounded-r-2xl rounded-bl-2xl text-slate-800 shadow-sm">
+      <div className="flex flex-col min-w-0">
+        <div className="text-xs font-semibold text-ink-700 mb-1">Peer tutor</div>
+        <div className="rounded-lg border border-ink-200 bg-paper-card px-3.5 py-2.5 text-sm text-ink-900">
           {renderMarkdown(content)}
         </div>
       </div>

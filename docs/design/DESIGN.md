@@ -1,77 +1,41 @@
-# Learniverse design system: the study notebook
+# Learniverse Design System: Editorial-Academic White & Blue
 
-Learniverse should feel like a good engineering notebook: paper, graphite, one
-pen, a highlighter and a red pen for corrections. Not a SaaS template. Every rule
-below exists to keep it that way.
+Learniverse pairs the calm authority of an academic monograph with crisp technical software ergonomics. Every view stands on pure white space, navy-slate ink, and cobalt blue primary accents.
 
 ## Colour
 
-Five inks on paper. Stock Tailwind names still work: `tailwind.config.ts` maps
-each old family onto one of the inks, so `slate-600` renders as `ink-600` and
-`blue-700` as `pen-700`.
+White surfaces and cool navy-slate inks anchored by cobalt blue (`#1D4ED8`). All body text pairings exceed WCAG AA (4.5:1 normal, 3.0:1 large).
 
-| Ink | Tailwind names | Use it for | Never for |
+| Role | Token / Value | Use | Contrast vs `#FFFFFF` |
 |---|---|---|---|
-| `paper` `#F3F0E7`, `paper-card` `#FFFDF8` | `white` is `paper-card` | Page and card backgrounds | |
-| `ink` (graphite) | `slate`, `gray`, `zinc`, `neutral`, `stone`, `black` | Text, rules, primary buttons | |
-| `pen` (fountain-pen blue) | `blue`, `indigo`, `sky`, `violet`, `purple` | Links, focus ring, selected states | Decoration |
-| `mark` (highlighter) | `amber`, `yellow`, `orange` | "You are here": active nav item, current step, selection | Body text (too light) |
-| `tick` (pencil green) | `emerald`, `green`, `teal`, `lime` | Correct, passed, done | |
-| `redpen` | `rose`, `red`, `pink` | Mistakes, destructive actions, margin notes | Links |
+| Primary Canvas | `paper` / `white` `#FFFFFF` | Primary page background, cards, modals | — |
+| Subtle Surface | `paper-deep` `#F6F9FC` | Recessed bands, table headers, secondary wells | — |
+| Active Wash | `blue-50` `#EFF6FF`, `blue-100` `#DBEAFE` | Active nav pill, focus fills, selected states | — |
+| Primary Ink | `ink-950` `#0A1628`, `ink-900` `#0F1F38` | Headings, primary labels | 18.1:1 / 16.5:1 |
+| Body Ink | `ink-700` `#2C3E55`, `ink-600` `#445870` | Paragraphs, descriptions, table cells | 10.9:1 / 7.3:1 |
+| Muted Ink | `ink-500` `#5A6D84` | Secondary captions, timestamps, icons | 5.3:1 |
+| Hairline Rules | `ink-200` `#E2E8F0`, `ink-300` `#CBD5E1` | Structural dividers, input & card borders | — |
+| Cobalt Blue | `blue-700` `#1D4ED8`, `blue-800` `#16387A` | Primary actions, links, active borders, focus rings | 6.7:1 / 11.2:1 |
+| Midnight Navy | `blue-950` `#0B1736` | Footer, dark contrast blocks, code surfaces | 17.4:1 |
+| Semantic Status | `tick-700` `#166534`, `mark-700` `#92400E`, `redpen-700` `#991B1B` | Pass/correct, streak/warning, errors (paired with text/icon) | >= 6.3:1 |
 
-Contrast, measured against `paper-card` (AA needs 4.5 for body text):
+Rules:
+- Avoid purple/pink gradients, ambient hero glows, stacked blur layers, and multi-color badge noise.
+- Elevate only popovers, dialogs, and featured interactive surfaces with soft offset shadows; resting cards use a crisp 1px `#E2E8F0` border.
 
-| Shade | ink | pen | tick | mark | redpen |
-|---|---|---|---|---|---|
-| 500 | 5.4 | 6.2 | 5.2 | 3.1 | 4.5 |
-| 600 | 7.6 | 8.5 | 7.1 | 5.1 | 6.1 |
-| 700 | 10.8 | 10.7 | 9.4 | 6.4 | 8.1 |
+## Typography
 
-Body text uses 600 or darker. `ink-400` and `mark-500` and lighter are for
-icons, borders and fills only.
+Strictly three Google Webfont families plus system monospace for code:
 
-No gradients and no coloured glows. A gradient is a sign nobody chose a colour.
+- **Fraunces** (`font-display`): Hero `h1` and prominent display titles. Tight tracking (`-0.025em`), balanced wrapping, optical sizing.
+- **Bricolage Grotesque** (`font-heading`): Section headings (`h2`, `h3`), card/dialog titles, and module headers (`-0.015em`).
+- **Figtree** (`font-sans`): Body prose (16px+, 65–75ch measure), navigation links, labels, controls, forms, and dashboards.
+- **System Monospace** (`font-mono`): Code editors, complexity notation, roll numbers, tabular timers, and numeric telemetry.
 
-## Type
+Labels and captions stay in `Figtree` at sentence case without wide uppercase tracking.
 
-- **IBM Plex Sans Condensed** (`font-display`): every `h1` to `h3`. Big, tight
-  (`tracking-[-0.025em]`), `font-semibold`.
-- **IBM Plex Sans** (`font-sans`): everything else.
-- **IBM Plex Mono** (`font-mono`, `.label-mono`): code, numbers that line up,
-  and drafting labels such as `FIG. 01`, `§ 02`, `TOPIC 03 · DSA`.
-- **Caveat** (`font-hand`): margin notes in red pen, at most one per screen.
+## Shape, Motion & Accessibility
 
-Page headers follow one pattern: a `.label-mono` kicker, a display heading, a
-short lead paragraph, and a 2px ink rule underneath.
-
-## Shape and depth
-
-- Corners: `rounded-md` (5px) for controls, `rounded-xl` (8px) for cards and
-  figures. Nothing rounder than 14px except avatars and dots.
-- Cards are paper on paper: a 1px `ink-300` border and almost no shadow.
-- Primary actions are ink "keys" (`.btn-primary`, `.btn-ghost`) with a hard
-  offset shadow that collapses when pressed. Use one primary per view.
-- Figures and visualisers sit on graph paper (`.paper-grid`).
-
-## Motion
-
-- Easing: `ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)`) for things entering or
-  responding to input. Durations: 60 to 200ms for interaction, up to 650ms for
-  one-off drawing (edges of the syllabus graph, the highlighter under the hero).
-- Pressable things scale to 0.97 (`.press`, every `<Button>`).
-- Menus grow from the trigger (`origin-top-left`), never from the centre.
-- Hover styles only apply on devices that can hover (`hoverOnlyWhenSupported`).
-- `prefers-reduced-motion` removes movement and loops; state still changes.
-
-## Accessibility
-
-- One focus style everywhere: a 2px `pen-600` outline, keyboard only.
-- Inputs are at least 16px on phones, so iOS does not zoom.
-- Tap targets are at least 40px; primary buttons are 44px.
-- The syllabus graph is keyboard-operable: every node is a focusable link, and
-  the caption announces what it builds on (`aria-live`).
-
-## Copy
-
-Plain, specific, and true. No numbers that are not measured, no "revolutionise",
-no slogans. Say what the thing does: "Ten numbers, at most four looks."
+- Radii: `6px` for inputs/controls (`rounded-md`), `10px` (`rounded-lg` / `rounded-xl`) for cards and panels, `rounded-full` only for avatars and status indicators.
+- Motion: `cubic-bezier(0.23, 1, 0.32, 1)` (`--ease-out`) over `120ms–200ms` for state transitions and anchored popovers (`origin-top-left`). No keyboard-trigger animations, no `transition: all`, and full `prefers-reduced-motion: reduce` fallback.
+- Focus & Targets: One `2px solid #1D4ED8` `:focus-visible` outline everywhere, `overflow-x: clip` on `html` and `body`, `44px` minimum height on primary touch targets, and `>= 16px` mobile form inputs.

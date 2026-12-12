@@ -5,24 +5,24 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold ring-offset-background transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-out active:scale-[0.97] active:duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-sans text-sm font-semibold ring-offset-background transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-out active:scale-[0.98] active:duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-ink-800",
+        default: "bg-blue-700 text-white border border-blue-700 shadow-xs hover:bg-blue-800 hover:border-blue-800",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground border border-destructive hover:bg-redpen-800",
         outline:
-          "border border-ink-300 bg-paper-card text-ink-900 hover:border-ink-900 hover:bg-paper-card",
+          "border border-ink-300 bg-white text-ink-900 hover:border-blue-600 hover:bg-blue-50/60 hover:text-blue-800",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-ink-100 hover:text-ink-900",
-        link: "text-pen-700 underline-offset-4 hover:underline",
+          "border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100",
+        ghost: "text-ink-700 hover:bg-blue-50 hover:text-blue-800",
+        link: "text-blue-700 underline-offset-4 hover:underline hover:text-blue-800",
       },
       size: {
         default: "h-10 px-4 py-2",
         sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
+        lg: "h-11 rounded-md px-6",
         icon: "h-10 w-10",
       },
     },

@@ -6,7 +6,7 @@ import Footer from "@/components/Footer";
 
 const Index = () => {
   return (
-    <div className="min-h-screen bg-paper text-ink-900">
+    <div className="min-h-screen bg-white text-ink-900">
       <Navbar />
       <main>
         <Hero />

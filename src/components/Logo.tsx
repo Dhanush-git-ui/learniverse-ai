@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lightbulb } from 'lucide-react';
+import { Glyph } from '@/components/brand/Wordmark';
 
 interface LogoProps {
   className?: string;
@@ -13,14 +13,11 @@ export const Logo: React.FC<LogoProps> = ({
   textSize = 'text-xl sm:text-[22px]',
 }) => {
   return (
-    <div className={`inline-flex items-center gap-2 select-none ${className}`}>
-      {/* Lightbulb icon in vibrant royal blue matching reference image */}
-      <Lightbulb className={`${iconSize} text-[#2F3CB4] stroke-[2.3] flex-shrink-0`} />
-      
-      {/* Brand typography: "Learn" in black, "iverse" in vibrant blue */}
-      <span className={`${textSize} font-black tracking-tight leading-none`}>
-        <span className="text-slate-950 dark:text-white">Learn</span>
-        <span className="text-[#2F3CB4]">iverse</span>
+    <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+      <Glyph className={`${iconSize} flex-shrink-0`} />
+      <span className={`font-display ${textSize} font-semibold tracking-[-0.025em] leading-none`}>
+        <span className="text-ink-950">Learn</span>
+        <span className="text-blue-700">iverse</span>
       </span>
     </div>
   );

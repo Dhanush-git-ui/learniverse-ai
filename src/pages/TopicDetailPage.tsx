@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Book, Code, Award, Sparkles, Lightbulb } from 'lucide-react';
+import { ArrowLeft, Book, Code, Award, MessageSquare, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
 import Navbar from '@/components/Navbar';
@@ -358,14 +358,10 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
   if (!topic) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-white dark:bg-gray-900 text-center p-4">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">Topic Not Found</h1>
-        <p className="text-gray-600 dark:text-gray-350 mb-6">The topic you're looking for doesn't exist or has been moved.</p>
-        <Button
-          variant="default"
-          onClick={() => navigate('/topics')}
-          className="bg-blue-500 hover:bg-blue-600"
-        >
+      <div className="min-h-screen flex flex-col items-center justify-center bg-white text-center p-6">
+        <h1 className="font-display text-3xl font-semibold text-ink-950 mb-3">Topic not found</h1>
+        <p className="text-ink-600 mb-6">The topic you're looking for doesn't exist or has been moved.</p>
+        <Button onClick={() => navigate('/topics')}>
           Browse All Topics
         </Button>
       </div>
@@ -551,85 +547,97 @@ const TopicLesson = ({ slug }: { slug: string }) => {
   const isCodingTab = activeTab === 'coding';
 
   return (
-    <div className={`bg-[#F6F4EE] dark:bg-gray-950 text-gray-900 dark:text-gray-100 ${
+    <div className={`bg-white text-ink-950 ${
       isCodingTab ? 'h-screen flex flex-col overflow-hidden' : 'min-h-screen'
     }`}>
       <Navbar />
-      <main className={`transition-all duration-300 ${isCodingTab ? 'pt-16 pb-0 flex-1 flex flex-col min-h-0 overflow-hidden' : 'pt-24 pb-16'}`}>
-        <div className={`mx-auto h-full ${isCodingTab ? 'w-full max-w-full px-6 flex-1 flex flex-col min-h-0 overflow-hidden' : 'container px-4 sm:px-6 lg:px-8'}`}>
+      <main className={`transition-all duration-300 ${isCodingTab ? 'pt-16 pb-0 flex-1 flex flex-col min-h-0 overflow-hidden' : 'pt-28 sm:pt-32 pb-20'}`}>
+        <div className={`mx-auto h-full ${isCodingTab ? 'w-full max-w-full px-4 sm:px-6 flex-1 flex flex-col min-h-0 overflow-hidden' : 'max-w-[1100px] px-5 sm:px-8'}`}>
 
           {/* Topic header, hidden on the coding tab to give the editor room. */}
           {!isCodingTab && (
-            <header className="mb-8 border-b-2 border-ink-900 pb-6">
+            <header className="mb-8 border-b-2 border-blue-700 pb-6">
               <button
                 type="button"
                 onClick={() => navigate('/topics')}
-                className="press group inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-ink-950"
+                className="press group inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-blue-700"
               >
                 <ArrowLeft className="h-4 w-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />
                 Contents
               </button>
-              <p className="mt-6 label-mono">
+              <p className="mt-5 font-mono text-xs font-medium text-blue-700">
                 Topic {String(Math.max(SYLLABUS_ORDER.indexOf(topic.slug), 0) + 1).padStart(2, '0')} · {topic.category}
                 {(BUILDS_ON[topic.slug] || []).length > 0 && <> · builds on {(BUILDS_ON[topic.slug] || []).map(s => s.replace(/-/g, ' ')).join(', ')}</>}
               </p>
-              <h1 className="mt-2 text-4xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950">{topic.title}</h1>
+              <h1 className="mt-2 font-display text-4xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950">{topic.title}</h1>
               <p className="mt-4 max-w-3xl text-lg leading-relaxed text-ink-600">{topic.description}</p>
             </header>
           )}
 
           {/* Feature availability degradation notices (LEV-006) */}
           {activeTab === 'coding' && featureReadiness?.features?.code_execution?.available === false && (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+            <div className="mb-3 rounded-md border border-mark-300 bg-mark-50 px-4 py-2 text-xs text-ink-900">
               {featureReadiness.features.code_execution.message}
             </div>
           )}
           {(activeTab === 'socratic' || activeTab === 'overview') && featureReadiness?.features?.ai_tutor?.available === false && (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+            <div className="mb-3 rounded-md border border-mark-300 bg-mark-50 px-4 py-2 text-xs text-ink-900">
               {featureReadiness.features.ai_tutor.message}
             </div>
           )}
 
           {/* Navigation Tabs bar */}
-          <div className={`flex flex-col md:flex-row md:items-center md:justify-between border-b border-gray-200 dark:border-gray-800 overflow-x-auto flex-none ${
-            isCodingTab ? 'mb-4 pb-2' : 'mb-8'
+          <div className={`flex flex-col md:flex-row md:items-center md:justify-between border-b border-ink-200 overflow-x-auto flex-none ${
+            isCodingTab ? 'mb-3 pt-2' : 'mb-8'
           }`}>
-            <div className="flex space-x-1 sm:space-x-4">
+            <div role="tablist" aria-label="Topic sections" className="flex space-x-1 sm:space-x-3">
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'overview'}
                 onClick={() => setActiveTab('overview')}
-                className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'overview'
-                    ? 'border-ink-900 text-ink-950'
-                    : 'border-transparent text-ink-500 hover:text-ink-900'
+                className={`flex items-center space-x-2 min-h-[44px] pb-3.5 px-3 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${activeTab === 'overview'
+                    ? 'border-blue-700 text-blue-700'
+                    : 'border-transparent text-ink-600 hover:text-ink-950'
                   }`}
               >
                 <Book className="w-4 h-4" />
                 <span>1. Quick Overview</span>
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'socratic'}
                 onClick={() => setActiveTab('socratic')}
-                className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'socratic'
-                    ? 'border-ink-900 text-ink-950'
-                    : 'border-transparent text-ink-500 hover:text-ink-900'
+                className={`flex items-center space-x-2 min-h-[44px] pb-3.5 px-3 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${activeTab === 'socratic'
+                    ? 'border-blue-700 text-blue-700'
+                    : 'border-transparent text-ink-600 hover:text-ink-950'
                   }`}
               >
-                <Sparkles className="w-4 h-4" />
+                <MessageSquare className="w-4 h-4" />
                 <span>2. AI Chat</span>
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'mcq'}
                 onClick={() => setActiveTab('mcq')}
-                className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'mcq'
-                    ? 'border-ink-900 text-ink-950'
-                    : 'border-transparent text-ink-500 hover:text-ink-900'
+                className={`flex items-center space-x-2 min-h-[44px] pb-3.5 px-3 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${activeTab === 'mcq'
+                    ? 'border-blue-700 text-blue-700'
+                    : 'border-transparent text-ink-600 hover:text-ink-950'
                   }`}
               >
                 <Award className="w-4 h-4" />
                 <span>3. Socratic Practice</span>
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'coding'}
                 onClick={() => setActiveTab('coding')}
-                className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'coding'
-                    ? 'border-ink-900 text-ink-950'
-                    : 'border-transparent text-ink-500 hover:text-ink-900'
+                className={`flex items-center space-x-2 min-h-[44px] pb-3.5 px-3 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${activeTab === 'coding'
+                    ? 'border-blue-700 text-blue-700'
+                    : 'border-transparent text-ink-600 hover:text-ink-950'
                   }`}
               >
                 <Code className="w-4 h-4" />
@@ -641,10 +649,10 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-gray-650 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white mb-2 md:mb-0 md:mr-2 self-start md:self-auto"
+                className="text-ink-600 hover:text-blue-700 mb-2 md:mb-0 md:mr-2 self-start md:self-auto"
                 onClick={() => navigate('/topics')}
               >
-                <ArrowLeft className="h-4 w-4 mr-2" />
+                <ArrowLeft className="h-4 w-4 mr-1.5" />
                 Back to Topics
               </Button>
             )}
@@ -652,90 +660,94 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
           {loadingContent ? (
             <div className="flex flex-col items-center justify-center py-24 space-y-4">
-              <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-gray-500 font-medium">Loading Preloaded content...</p>
+              <div className="w-10 h-10 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" />
+              <p className="text-ink-600 font-medium">Loading topic content…</p>
             </div>
           ) : (
             <div className={isCodingTab ? 'flex-1 flex flex-col min-h-0 overflow-hidden' : ''}>
               {contentLoadError && (
-                <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div role="alert" className="mb-4 rounded-md border border-mark-300 bg-mark-50 px-4 py-3 text-sm text-ink-900">
                   Topic content could not be loaded. Refresh this page to retry; your locally saved code drafts remain available.
                 </div>
               )}
               {/* Tab 1: Quick Overview */}
               {activeTab === 'overview' && topicContentUnavailable && (
-                <div role="status" className="mx-auto max-w-4xl rounded-2xl border border-amber-300 bg-amber-50 p-6 text-slate-900 shadow-sm">
-                  <h3 className="text-lg font-bold text-amber-950">Learning material is not available yet</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-amber-900">There is no overview or worked example published for {topic?.title || 'this topic'} yet. Try the practice tabs when questions are available, or return to Topics and choose another lesson.</p>
+                <div role="status" className="mx-auto max-w-4xl rounded-lg border border-mark-300 bg-mark-50 p-6 text-ink-950">
+                  <h3 className="font-heading text-lg font-semibold text-ink-950">Learning material is not available yet</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-700">There is no overview or worked example published for {topic?.title || 'this topic'} yet. Try the practice tabs when questions are available, or return to Topics and choose another lesson.</p>
                 </div>
               )}
               {activeTab === 'overview' && topicData && topicData.overview && !topicContentUnavailable && (
                 <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
 
                   {/* 60s Summary Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white dark:bg-gray-900 border p-6 rounded-xl shadow-sm">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white border border-ink-200 p-6 rounded-lg">
                     <div className="space-y-4">
-                      <h3 className="text-lg font-bold text-blue-600 dark:text-blue-400">Quick Summary (60s Read)</h3>
-                      <ul className="space-y-2.5 text-sm leading-relaxed">
-                        <li><strong>What is it?</strong> {topicData.overview.what_is_it}</li>
-                        <li><strong>Why does it matter?</strong> {topicData.overview.why_it_matters}</li>
-                        <li><strong>Core Idea:</strong> {topicData.overview.core_idea}</li>
-                        <li className="flex items-center space-x-4">
-                          <span><strong>Time:</strong> <code className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono font-bold text-xs">{topicData.overview.time_complexity}</code></span>
-                          <span><strong>Space:</strong> <code className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono font-bold text-xs">{topicData.overview.space_complexity}</code></span>
+                      <h3 className="font-heading text-lg font-semibold text-blue-700">Quick Summary (60s Read)</h3>
+                      <ul className="space-y-2.5 text-sm leading-relaxed text-ink-800">
+                        <li><strong className="text-ink-950">What is it?</strong> {topicData.overview.what_is_it}</li>
+                        <li><strong className="text-ink-950">Why does it matter?</strong> {topicData.overview.why_it_matters}</li>
+                        <li><strong className="text-ink-950">Core idea:</strong> {topicData.overview.core_idea}</li>
+                        <li className="flex flex-wrap items-center gap-4 pt-1">
+                          <span><strong className="text-ink-950">Time:</strong> <code className="px-2 py-0.5 bg-paper-card border border-ink-200 rounded font-mono font-semibold text-xs text-blue-700">{topicData.overview.time_complexity}</code></span>
+                          <span><strong className="text-ink-950">Space:</strong> <code className="px-2 py-0.5 bg-paper-card border border-ink-200 rounded font-mono font-semibold text-xs text-blue-700">{topicData.overview.space_complexity}</code></span>
                         </li>
                       </ul>
                     </div>
-                    <div className="space-y-4">
-                      <h4 className="font-bold text-xs uppercase tracking-wider text-slate-400">When to Use</h4>
-                      <ul className="list-disc pl-5 text-xs text-slate-600 space-y-1">
-                        {topicData.overview.when_to_use.map((item: string, idx: number) => <li key={idx}>{item}</li>)}
-                      </ul>
-                      <h4 className="font-bold text-xs uppercase tracking-wider text-red-400">Common Mistakes</h4>
-                      <ul className="list-disc pl-5 text-xs text-red-600/80 dark:text-red-400/80 space-y-1">
-                        {topicData.overview.common_mistakes.map((item: string, idx: number) => <li key={idx}>{item}</li>)}
-                      </ul>
+                    <div className="space-y-4 md:border-l md:border-ink-200 md:pl-6">
+                      <div>
+                        <h4 className="font-heading text-sm font-semibold text-ink-900">When to use</h4>
+                        <ul className="mt-2 list-disc pl-5 text-sm text-ink-700 space-y-1">
+                          {topicData.overview.when_to_use.map((item: string, idx: number) => <li key={idx}>{item}</li>)}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-heading text-sm font-semibold text-redpen-700">Common mistakes</h4>
+                        <ul className="mt-2 list-disc pl-5 text-sm text-redpen-800 space-y-1">
+                          {topicData.overview.common_mistakes.map((item: string, idx: number) => <li key={idx}>{item}</li>)}
+                        </ul>
+                      </div>
                     </div>
                   </div>
 
                   {/* Pseudocode Container */}
-                  <div className="bg-white dark:bg-gray-900 border p-6 rounded-xl shadow-sm space-y-4">
-                    <h3 className="text-lg font-bold text-purple-650">Pseudocode</h3>
-                    <pre className="p-4 bg-slate-950 text-emerald-400 rounded-lg text-xs overflow-x-auto font-mono leading-relaxed">{topicData.pseudocode}</pre>
+                  <div className="bg-white border border-ink-200 p-6 rounded-lg space-y-3">
+                    <h3 className="font-heading text-lg font-semibold text-ink-950">Pseudocode</h3>
+                    <pre className="p-4 bg-[#0B1736] text-blue-50 border border-blue-900 rounded-md text-xs overflow-x-auto font-mono leading-relaxed">{topicData.pseudocode}</pre>
                   </div>
 
                   {/* Real World Usage */}
-                  <div className="bg-white dark:bg-gray-900 border p-6 rounded-xl shadow-sm space-y-4">
-                    <h3 className="text-lg font-bold">Real World Usage</h3>
+                  <div className="bg-white border border-ink-200 p-6 rounded-lg space-y-4">
+                    <h3 className="font-heading text-lg font-semibold text-ink-950">Real World Usage</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {topicData.real_world_usage.slice(0, 5).map((item: any, idx: number) => (
-                        <div key={idx} className="bg-slate-50 dark:bg-slate-900/40 p-4 rounded-lg border">
-                          <h4 className="font-bold text-sm text-blue-600 dark:text-blue-400">{item.use_case}</h4>
-                          <p className="text-xs text-slate-500 mt-1">{item.description}</p>
+                        <div key={idx} className="bg-paper-card p-4 rounded-md border border-ink-200">
+                          <h4 className="font-heading font-semibold text-sm text-blue-700">{item.use_case}</h4>
+                          <p className="text-xs text-ink-600 mt-1.5 leading-relaxed">{item.description}</p>
                         </div>
                       ))}
                     </div>
                   </div>
 
                   {/* Interview Recognition Guide */}
-                  <div className="bg-white dark:bg-gray-900 border p-6 rounded-xl shadow-sm space-y-4">
-                    <h3 className="text-lg font-bold">Interview Recognition Guide</h3>
+                  <div className="bg-white border border-ink-200 p-6 rounded-lg space-y-4">
+                    <h3 className="font-heading text-lg font-semibold text-ink-950">Interview Recognition Guide</h3>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                      <div className="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border space-y-2">
-                        <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Keywords</span>
+                      <div className="p-4 bg-paper-card rounded-md border border-ink-200 space-y-2">
+                        <span className="font-semibold text-ink-800 block">Keywords</span>
                         <div className="flex flex-wrap gap-1.5 mt-1">
-                          {topicData.recognition_guide.keywords.map((kw: string) => <span key={kw} className="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 rounded">{kw}</span>)}
+                          {topicData.recognition_guide.keywords.map((kw: string) => <span key={kw} className="px-2 py-0.5 bg-white border border-ink-200 text-ink-800 rounded font-mono">{kw}</span>)}
                         </div>
                       </div>
-                      <div className="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border space-y-2">
-                        <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Patterns</span>
-                        <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                      <div className="p-4 bg-paper-card rounded-md border border-ink-200 space-y-2">
+                        <span className="font-semibold text-ink-800 block">Patterns</span>
+                        <ul className="list-disc pl-4 space-y-1 text-ink-700">
                           {topicData.recognition_guide.patterns.map((pt: string, i: number) => <li key={i}>{pt}</li>)}
                         </ul>
                       </div>
-                      <div className="p-4 bg-slate-50 dark:bg-slate-905/40 dark:bg-slate-950/40 rounded-lg border space-y-2">
-                        <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Constraints</span>
-                        <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                      <div className="p-4 bg-paper-card rounded-md border border-ink-200 space-y-2">
+                        <span className="font-semibold text-ink-800 block">Constraints</span>
+                        <ul className="list-disc pl-4 space-y-1 text-ink-700">
                           {topicData.recognition_guide.constraints.map((cn: string, i: number) => <li key={i}>{cn}</li>)}
                         </ul>
                       </div>
@@ -745,7 +757,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               )}
 
               {/* Tab 2: 3-Mode AI Chat */}
-              <div hidden={activeTab !== 'socratic'} className="w-full overflow-hidden rounded-xl border bg-white shadow-sm dark:bg-slate-900">
+              <div hidden={activeTab !== 'socratic'} className="w-full max-w-4xl mx-auto">
                 <ConversationBox
                   key={topic.id || topic.title}
                   sessionTitle={`${topic.title} tutor`}
@@ -778,30 +790,29 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                   />
                 ) : (
                   <div className="max-w-3xl mx-auto space-y-6">
-                    <div className="bg-blue-50 dark:bg-blue-950/40 p-5 rounded-xl border flex justify-between items-center shadow-sm">
+                    <div className="bg-paper-card p-5 rounded-lg border border-blue-200 flex flex-wrap justify-between items-center gap-3">
                       <div className="flex items-center space-x-2">
-                        <Lightbulb className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                        <span className="font-semibold text-blue-800 dark:text-blue-300">Socratic Practice Quiz ({mcqs.length} Questions)</span>
+                        <Lightbulb className="w-5 h-5 text-blue-700" aria-hidden="true" />
+                        <span className="font-heading font-semibold text-ink-950">Socratic Practice Quiz ({mcqs.length} Questions)</span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="font-bold text-blue-600">Score: {mcqScore} / {mcqs.length}</span>
+                        <span className="font-mono font-semibold text-blue-700 tabular">Score: {mcqScore} / {mcqs.length}</span>
                         {Object.keys(submittedMCQs).length > 0 && (
                           <Button
                             size="sm"
-                            className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm"
                             onClick={() => {
                               setMcqTotalTimeTaken(Math.round((Date.now() - mcqQuizStartTime) / 1000));
                               setMcqFinished(true);
                             }}
                           >
-                            Finish Quiz ({Object.keys(submittedMCQs).length}/{mcqs.length}) →
+                            Finish Quiz ({Object.keys(submittedMCQs).length}/{mcqs.length})
                           </Button>
                         )}
                       </div>
                     </div>
 
                     {mcqs.length === 0 ? (
-                      <div className="text-center py-12 text-slate-500">{contentLoadError ? 'Quiz content is temporarily unavailable. Refresh this page to retry.' : 'This topic has no published quiz questions yet.'}</div>
+                      <div className="text-center py-12 text-ink-600">{contentLoadError ? 'Quiz content is temporarily unavailable. Refresh this page to retry.' : 'This topic has no published quiz questions yet.'}</div>
                     ) : (
                       <>
                         {mcqs.map((q, idx) => {
@@ -809,39 +820,40 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                           const mode = mcqHintMode[q.id] || 'teacher';
 
                           return (
-                            <div key={q.id || idx} className="bg-white dark:bg-slate-900 p-6 rounded-xl border shadow-sm space-y-4">
-                              <h4 className="font-bold text-slate-900 dark:text-white text-base">{idx + 1}. {q.question}</h4>
+                            <div key={q.id || idx} className="bg-white p-6 rounded-lg border border-ink-200 space-y-4">
+                              <h4 className="font-heading font-semibold text-ink-950 text-base">{idx + 1}. {q.question}</h4>
                               {!q.correctOption && (
-                                <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                <p role="alert" className="rounded-md border border-mark-300 bg-mark-50 px-3 py-2 text-xs text-ink-900">
                                   This question has no valid answer key and is unavailable for scoring.
                                 </p>
                               )}
 
-                            <div className="grid grid-cols-1 gap-3">
+                            <div className="grid grid-cols-1 gap-2.5">
                               {q.options.map((option: string) => {
                                 const isSelected = selectedAnswers[q.id] === option;
                                 const isCorrectOption = normalize(option) === normalize(q.correctOption);
 
-                                let optionStyle = 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40';
+                                let optionStyle = 'border-ink-200 bg-white text-ink-900 hover:bg-paper-card hover:border-blue-300';
                                 if (isSelected) {
-                                  optionStyle = 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400';
+                                  optionStyle = 'border-blue-700 bg-blue-50 text-blue-900 font-medium';
                                 }
                                 if (isSubmitted) {
                                   if (isCorrectOption) {
-                                    optionStyle = 'border-green-500 bg-green-50/40 dark:bg-green-950/20 text-green-700 dark:text-green-400 font-semibold';
+                                    optionStyle = 'border-tick-600 bg-tick-50 text-tick-800 font-semibold';
                                   } else if (isSelected) {
-                                    optionStyle = 'border-red-500 bg-red-50/40 dark:bg-red-950/20 text-red-700 dark:text-red-400';
+                                    optionStyle = 'border-redpen-600 bg-redpen-50 text-redpen-800';
                                   } else {
-                                    optionStyle = 'border-slate-200 dark:border-slate-800 opacity-60';
+                                    optionStyle = 'border-ink-200 text-ink-500 opacity-70';
                                   }
                                 }
 
                                 return (
                                   <button
                                     key={option}
+                                    type="button"
                                     disabled={isSubmitted}
                                     onClick={() => setSelectedAnswers(prev => ({ ...prev, [q.id]: option }))}
-                                    className={`p-3.5 rounded-lg text-left border text-sm transition-all ${optionStyle}`}
+                                    className={`min-h-[44px] px-4 py-3 rounded-md text-left border text-sm transition-colors ${optionStyle}`}
                                   >
                                     {option}
                                   </button>
@@ -849,23 +861,25 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                               })}
                             </div>
 
-                            <div className="flex items-center space-x-2 text-xs pt-2">
-                              <span className="text-slate-600 dark:text-slate-300">Socratic Mode:</span>
+                            <div className="flex flex-wrap items-center gap-2 text-xs pt-2">
+                              <span className="text-ink-600 font-medium">Socratic mode:</span>
                               <button
+                                type="button"
                                 onClick={() => setMcqHintMode(p => ({ ...p, [q.id]: 'teacher' }))}
-                                className={`px-3 py-1 rounded-full border ${mode === 'teacher' ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+                                className={`px-3 py-1.5 rounded-full border font-medium transition-colors ${mode === 'teacher' ? 'border-blue-700 bg-blue-700 text-white' : 'border-ink-300 bg-white text-ink-700 hover:bg-paper-card'}`}
                               >
                                 Teacher Mode
                               </button>
                               <button
+                                type="button"
                                 onClick={() => setMcqHintMode(p => ({ ...p, [q.id]: 'peer' }))}
-                                className={`px-3 py-1 rounded-full border ${mode === 'peer' ? 'bg-purple-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+                                className={`px-3 py-1.5 rounded-full border font-medium transition-colors ${mode === 'peer' ? 'border-blue-700 bg-blue-700 text-white' : 'border-ink-300 bg-white text-ink-700 hover:bg-paper-card'}`}
                               >
                                 Peer Mode
                               </button>
                             </div>
 
-                            <div className="flex space-x-3">
+                            <div className="flex flex-wrap gap-3">
                               {!isSubmitted && (
                                 <>
                                   <Button
@@ -912,7 +926,6 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                                       }, { durable: true });
                                     }}
                                     disabled={!selectedAnswers[q.id] || !q.correctOption}
-                                    className="bg-blue-600 text-white"
                                   >
                                     Submit Answer
                                   </Button>
@@ -927,7 +940,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                             </div>
 
                             {mcqRevealHint[q.id] && !isSubmitted && (
-                              <div className="p-3 bg-amber-50 dark:bg-amber-900 dark:bg-amber-955 dark:bg-amber-950/20 border rounded-lg text-xs">
+                              <div className="p-3 bg-mark-50 border border-mark-300 rounded-md text-xs text-ink-900">
                                 <strong>{mode === 'teacher' ? 'Teacher Hint:' : 'Buddy Hint:'}</strong>{' '}
                                 {mode === 'teacher' ? q.hint_teacher : q.hint_peer}
                               </div>
@@ -939,12 +952,12 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                               </div>
                             )}
                             {isSubmitted && (
-                              <div className="p-4 bg-slate-50 dark:bg-slate-900 border rounded-lg text-xs space-y-2">
-                                <span className={`font-bold block ${normalize(selectedAnswers[q.id]) === normalize(q.correctOption) ? 'text-green-600' : 'text-red-650'}`}>
+                              <div className="p-4 bg-paper-card border border-ink-200 rounded-md text-xs space-y-2">
+                                <span className={`font-semibold block ${normalize(selectedAnswers[q.id]) === normalize(q.correctOption) ? 'text-tick-700' : 'text-redpen-700'}`}>
                                   {normalize(selectedAnswers[q.id]) === normalize(q.correctOption) ? 'Correct!' : `Incorrect (Correct Answer: ${q.correctOption || 'unavailable'})`}
                                 </span>
-                                <p><strong>{mode === 'teacher' ? 'Teacher Explanation:' : 'Peer Analogy:'}</strong></p>
-                                <p className="text-slate-605">{mode === 'teacher' ? q.explanation_teacher : q.explanation_peer}</p>
+                                <p className="text-ink-900"><strong>{mode === 'teacher' ? 'Teacher Explanation:' : 'Peer Analogy:'}</strong></p>
+                                <p className="text-ink-700 leading-relaxed">{mode === 'teacher' ? q.explanation_teacher : q.explanation_peer}</p>
                               </div>
                             )}
                           </div>
@@ -955,13 +968,12 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                           <div className="flex justify-center pt-4">
                             <Button
                               size="lg"
-                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 shadow-md"
                               onClick={() => {
                                 setMcqTotalTimeTaken(Math.round((Date.now() - mcqQuizStartTime) / 1000));
                                 setMcqFinished(true);
                               }}
                             >
-                              Finish Quiz & View Full Analysis ({Object.keys(submittedMCQs).length}/{mcqs.length} Answered) →
+                              Finish Quiz & View Full Analysis ({Object.keys(submittedMCQs).length}/{mcqs.length} Answered)
                             </Button>
                           </div>
                         )}
@@ -975,20 +987,21 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               {activeTab === 'coding' && (
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden space-y-4 animate-fade-in pb-4">
                   {/* Problem Selection Selector */}
-                  <div className="flex border-b border-slate-800 space-x-6 flex-none">
+                  <div className="flex border-b border-ink-200 space-x-6 flex-none overflow-x-auto">
                     {codingChallenges.map((challenge, idx) => (
                       <button
                         key={idx}
+                        type="button"
                         onClick={() => setSelectedProblemIdx(idx)}
-                        className={`pb-3 text-sm font-bold transition-all relative ${
-                          selectedProblemIdx === idx 
-                            ? 'text-blue-400 font-semibold' 
-                            : 'text-slate-500 hover:text-slate-350'
+                        className={`pb-3 text-sm font-semibold transition-colors relative whitespace-nowrap ${
+                          selectedProblemIdx === idx
+                            ? 'text-blue-700'
+                            : 'text-ink-600 hover:text-ink-950'
                         }`}
                       >
                         {challenge.title}
                         {selectedProblemIdx === idx && (
-                          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500 rounded-full" />
+                          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-700" />
                         )}
                       </button>
                     ))}
@@ -1017,7 +1030,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                       />
                     )}
                     {codingChallenges.length === 0 && !contentLoadError && (
-                      <p className="py-12 text-center text-slate-500">This topic has no published coding challenges yet.</p>
+                      <p className="py-12 text-center text-ink-600">This topic has no published coding challenges yet.</p>
                     )}
                   </div>
                 </div>

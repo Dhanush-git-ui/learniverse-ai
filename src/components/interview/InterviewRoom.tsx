@@ -105,24 +105,24 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
     <div className="mx-auto max-w-6xl px-4 py-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <main className="space-y-4 min-w-0">
         {/* Interviewer */}
-        <section aria-live="polite" className="rounded-2xl border border-slate-200 bg-white p-5">
+        <section aria-live="polite" className="rounded-lg border border-ink-200 bg-white p-5">
           <div className="flex items-start gap-4">
             <div className="relative shrink-0">
-              <div className={`w-14 h-14 rounded-full bg-slate-900 text-white grid place-items-center text-lg font-semibold ${speech.speaking ? 'ring-4 ring-emerald-300 motion-safe:animate-pulse' : ''}`}>
+              <div className={`w-12 h-12 rounded-full bg-blue-700 text-white grid place-items-center text-base font-heading font-semibold ${speech.speaking ? 'ring-4 ring-blue-300 motion-safe:animate-pulse' : ''}`}>
                 M
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-slate-500">
+              <p className="text-xs font-medium text-ink-600">
                 Maya, interviewer · {statusLine}
               </p>
-              <p className="mt-1 text-lg leading-relaxed text-slate-900 whitespace-pre-wrap">{current?.say}</p>
-              {current?.topic && <span className="mt-2 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">{current.topic}</span>}
+              <p className="mt-1.5 text-lg leading-relaxed text-ink-950 whitespace-pre-wrap">{current?.say}</p>
+              {current?.topic && <span className="mt-2 inline-block rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800">{current.topic}</span>}
             </div>
             {speech.canSpeak && (
               <button type="button" onClick={() => speech.setVoiceOn(!speech.voiceOn)}
                       aria-label={speech.voiceOn ? 'Mute the interviewer' : 'Unmute the interviewer'}
-                      className="p-2 rounded-lg text-slate-500 hover:bg-slate-100">
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-600 hover:bg-paper-card hover:text-blue-700 transition-colors">
                 {speech.voiceOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
               </button>
             )}
@@ -131,14 +131,14 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
 
         {/* Coding task */}
         {showCode && (
-          <section aria-labelledby="coding-title" className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-            <div className="p-4 border-b border-slate-200">
-              <h2 id="coding-title" className="text-sm font-semibold text-slate-900 flex items-center gap-2"><Code2 className="w-4 h-4" />Coding task</h2>
-              <p className="mt-1 text-sm text-slate-700 whitespace-pre-wrap">{session.coding_problem || current?.say}</p>
+          <section aria-labelledby="coding-title" className="rounded-lg border border-ink-200 bg-white overflow-hidden">
+            <div className="p-4 border-b border-ink-200">
+              <h2 id="coding-title" className="font-heading text-sm font-semibold text-ink-950 flex items-center gap-2"><Code2 className="w-4 h-4 text-blue-700" />Coding task</h2>
+              <p className="mt-1 text-sm text-ink-700 whitespace-pre-wrap">{session.coding_problem || current?.say}</p>
             </div>
-            <div className="flex items-center gap-2 px-4 py-2 bg-slate-50 border-b border-slate-200">
-              <label className="text-xs text-slate-600" htmlFor="interview-language">Language</label>
-              <select id="interview-language" value={language} className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1"
+            <div className="flex items-center gap-2 px-4 py-2.5 bg-paper-card border-b border-ink-200">
+              <label className="text-xs font-medium text-ink-700" htmlFor="interview-language">Language</label>
+              <select id="interview-language" value={language} className="text-sm rounded-md border border-ink-300 bg-white px-2.5 py-1 text-ink-950 focus:outline-none focus:border-blue-700"
                       onChange={e => {
                         const next = LANGUAGES.find(l => l.id === e.target.value)!;
                         if (code === LANGUAGES.find(l => l.id === language)?.starter) setCode(next.starter);
@@ -151,41 +151,41 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
               </Button>
             </div>
             <div className="h-72">
-              <Suspense fallback={<div className="h-full grid place-items-center text-sm text-slate-500">Loading editor...</div>}>
+              <Suspense fallback={<div className="h-full grid place-items-center text-sm text-ink-600">Loading editor...</div>}>
                 <Editor height="100%" language={language === 'cpp' ? 'cpp' : language} value={code}
                         onChange={value => setCode(value ?? '')}
                         options={{ minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, automaticLayout: true }} />
               </Suspense>
             </div>
-            <div className="grid sm:grid-cols-2 border-t border-slate-200">
-              <label className="p-3 text-xs text-slate-600 space-y-1 sm:border-r border-slate-200">
-                <span>Input (stdin)</span>
+            <div className="grid sm:grid-cols-2 border-t border-ink-200">
+              <label className="p-3 text-xs text-ink-700 space-y-1 sm:border-r border-ink-200">
+                <span className="font-medium">Input (stdin)</span>
                 <textarea value={stdin} onChange={e => setStdin(e.target.value)} rows={3}
-                          className="w-full rounded-md border border-slate-300 px-2 py-1 font-mono text-xs" />
+                          className="w-full rounded-md border border-ink-300 bg-white px-2.5 py-1.5 font-mono text-xs text-ink-950 focus:outline-none focus:border-blue-700" />
               </label>
-              <div className="p-3 text-xs text-slate-600 space-y-1">
-                <span>Output</span>
-                <pre className="min-h-[4.5rem] max-h-40 overflow-auto rounded-md bg-slate-900 text-slate-100 p-2 font-mono text-xs whitespace-pre-wrap">{output || 'Run your code to see the output.'}</pre>
+              <div className="p-3 text-xs text-ink-700 space-y-1">
+                <span className="font-medium">Output</span>
+                <pre className="min-h-[4.5rem] max-h-40 overflow-auto rounded-md bg-[#0B1736] border border-blue-900 text-blue-50 p-2.5 font-mono text-xs whitespace-pre-wrap">{output || 'Run your code to see the output.'}</pre>
               </div>
             </div>
           </section>
         )}
 
         {/* Answer */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-          <label htmlFor="interview-answer" className="text-sm font-medium text-slate-800">
+        <section className="rounded-lg border border-ink-200 bg-white p-5 space-y-3">
+          <label htmlFor="interview-answer" className="text-sm font-medium text-ink-900">
             {showCode ? 'Explain your approach (optional), then send your code' : 'Your answer'}
           </label>
           <textarea
             id="interview-answer" value={text} onChange={e => setText(e.target.value.slice(0, 4000))} rows={4}
             onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }}
             placeholder={speech.canListen ? 'Press the microphone and speak, or type here.' : 'Type your answer here.'}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+            className="w-full rounded-md border border-ink-300 bg-white px-3 py-2 text-base text-ink-950 placeholder:text-ink-500 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20"
           />
-          {speech.listening && speech.interim && <p className="text-sm text-slate-500 italic">{speech.interim}</p>}
-          {speech.micError && <p role="alert" className="text-sm text-rose-700">{speech.micError}</p>}
-          {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-          <div className="flex flex-wrap items-center gap-2">
+          {speech.listening && speech.interim && <p className="text-sm text-ink-600 italic">{speech.interim}</p>}
+          {speech.micError && <p role="alert" className="text-sm text-redpen-700">{speech.micError}</p>}
+          {error && <p role="alert" className="text-sm text-redpen-700">{error}</p>}
+          <div className="flex flex-wrap items-center gap-2.5">
             {speech.canListen && (
               <Button type="button" variant={speech.listening ? 'destructive' : 'outline'} onClick={toggleMic} disabled={busy}
                       aria-pressed={speech.listening}>
@@ -193,26 +193,26 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
                 {speech.listening ? 'Stop' : 'Speak'}
               </Button>
             )}
-            <Button type="button" onClick={() => void send()} disabled={!canSend} className="bg-slate-900 hover:bg-slate-800 text-white">
+            <Button type="button" onClick={() => void send()} disabled={!canSend}>
               {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
               {showCode ? 'Send code' : 'Send answer'}
             </Button>
-            <span className="text-xs text-slate-500 hidden sm:inline">Ctrl + Enter sends</span>
+            <span className="text-xs text-ink-600 hidden sm:inline">Ctrl + Enter sends</span>
           </div>
         </section>
       </main>
 
       <aside className="space-y-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Time left</p>
-          <p className={`text-3xl font-mono font-semibold ${lowTime ? 'text-rose-600' : 'text-slate-900'}`} role="timer">{clock(secondsLeft)}</p>
-          <p className="mt-2 text-sm text-slate-600">
+        <section className="rounded-lg border border-ink-200 bg-paper-card p-4">
+          <p className="text-xs font-medium text-ink-600">Time left</p>
+          <p className={`text-3xl font-mono font-semibold tabular mt-0.5 ${lowTime ? 'text-redpen-700' : 'text-ink-950'}`} role="timer">{clock(secondsLeft)}</p>
+          <p className="mt-2 text-sm text-ink-700">
             {TYPE_LABEL[session.type]}{session.company ? ` · ${session.company}` : ''} · {session.difficulty}
           </p>
-          <p className="text-sm text-slate-600">Question {Math.min(mainAsked, session.question_count)} of about {session.question_count}</p>
+          <p className="text-sm text-ink-700 tabular">Question {Math.min(mainAsked, session.question_count)} of about {session.question_count}</p>
           {confirmEnd ? (
-            <div className="mt-3 space-y-2">
-              <p className="text-sm text-slate-700">End now? Your report covers only the questions you answered.</p>
+            <div className="mt-3 space-y-2 rounded-md border border-redpen-200 bg-redpen-50 p-3">
+              <p className="text-sm text-redpen-900">End now? Your report covers only the questions you answered.</p>
               <div className="flex gap-2">
                 <Button type="button" size="sm" variant="destructive" onClick={onEnd} disabled={busy}>End interview</Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => setConfirmEnd(false)}>Keep going</Button>
@@ -225,16 +225,16 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
           )}
         </section>
 
-        <section aria-labelledby="transcript-title" className="rounded-2xl border border-slate-200 bg-white p-4">
-          <h2 id="transcript-title" className="text-sm font-semibold text-slate-900 mb-2">Transcript</h2>
+        <section aria-labelledby="transcript-title" className="rounded-lg border border-ink-200 bg-white p-4">
+          <h2 id="transcript-title" className="font-heading text-sm font-semibold text-ink-950 mb-3">Transcript</h2>
           <ol ref={listRef} className="space-y-3 max-h-[28rem] overflow-y-auto pr-1 text-sm">
             {session.transcript.map((turn, index) => (
-              <li key={index} className={turn.role === 'interviewer' ? 'text-slate-900' : 'text-slate-600 pl-3 border-l-2 border-slate-200'}>
-                <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <li key={index} className={turn.role === 'interviewer' ? 'text-ink-950' : 'text-ink-700 pl-3 border-l-2 border-blue-200'}>
+                <span className={`block text-xs font-semibold ${turn.role === 'interviewer' ? 'text-blue-700' : 'text-ink-600'}`}>
                   {turn.role === 'interviewer' ? 'Maya' : 'You'}
                 </span>
                 <span className="whitespace-pre-wrap">{turn.role === 'interviewer' ? turn.say : turn.text}</span>
-                {turn.role === 'candidate' && turn.code && <span className="block text-xs text-slate-500">+ {turn.language} code</span>}
+                {turn.role === 'candidate' && turn.code && <span className="block text-xs font-mono text-ink-600 mt-0.5">+ {turn.language} code</span>}
               </li>
             ))}
           </ol>

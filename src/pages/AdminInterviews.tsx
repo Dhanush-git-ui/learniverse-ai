@@ -19,7 +19,11 @@ function when(iso: string) {
   return new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
-const STATE_STYLE = { open: 'bg-emerald-50 text-emerald-700', upcoming: 'bg-amber-50 text-amber-800', closed: 'bg-slate-100 text-slate-600' };
+const STATE_STYLE = {
+  open: 'bg-tick-50 text-tick-800 border border-tick-200',
+  upcoming: 'bg-mark-50 text-ink-900 border border-mark-300',
+  closed: 'bg-paper-card text-ink-700 border border-ink-200',
+};
 
 function RoundForm({ onCreated }: { onCreated: (round: InterviewRound) => void }) {
   const start = new Date(Date.now() + 10 * 60 * 1000);
@@ -46,59 +50,59 @@ function RoundForm({ onCreated }: { onCreated: (round: InterviewRound) => void }
     }
   }
 
-  const field = 'w-full rounded-xl border border-slate-300 px-3 py-2 bg-white';
+  const field = 'w-full min-h-[44px] rounded-md border border-ink-300 px-3 py-2 bg-white text-ink-950 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20';
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-5 grid gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} className="rounded-lg border border-ink-200 bg-white p-6 grid gap-4 sm:grid-cols-2">
       <label className="space-y-1 text-sm sm:col-span-2">
-        <span className="font-medium">Title</span>
+        <span className="font-medium text-ink-900">Title</span>
         <input required minLength={3} maxLength={120} value={form.title} onChange={e => set({ title: e.target.value })}
                placeholder="GEC technical interview, 3rd year CSE" className={field} />
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Type</span>
+        <span className="font-medium text-ink-900">Type</span>
         <select value={form.type} onChange={e => set({ type: e.target.value as InterviewType })} className={field}>
           {INTERVIEW_TYPES.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
         </select>
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Company pattern {form.type === 'company' ? '' : '(optional)'}</span>
+        <span className="font-medium text-ink-900">Company pattern {form.type === 'company' ? '' : '(optional)'}</span>
         <select value={form.company} onChange={e => set({ company: e.target.value })} className={field} required={form.type === 'company'}>
           <option value="">{form.type === 'company' ? 'Choose a company' : 'None'}</option>
           {COMPANIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Role</span>
+        <span className="font-medium text-ink-900">Role</span>
         <input maxLength={80} value={form.role} onChange={e => set({ role: e.target.value })} className={field} />
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Difficulty</span>
+        <span className="font-medium text-ink-900">Difficulty</span>
         <select value={form.difficulty} onChange={e => set({ difficulty: e.target.value as Difficulty })} className={field}>
           <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
         </select>
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Main questions</span>
+        <span className="font-medium text-ink-900">Main questions</span>
         <input type="number" min={3} max={12} value={form.question_count} onChange={e => set({ question_count: Number(e.target.value) })} className={field} />
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Minutes per student</span>
+        <span className="font-medium text-ink-900">Minutes per student</span>
         <input type="number" min={10} max={90} value={form.minutes} onChange={e => set({ minutes: Number(e.target.value) })} className={field} />
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Opens</span>
+        <span className="font-medium text-ink-900">Opens</span>
         <input type="datetime-local" required value={form.starts_at} onChange={e => set({ starts_at: e.target.value })} className={field} />
       </label>
       <label className="space-y-1 text-sm">
-        <span className="font-medium">Closes</span>
+        <span className="font-medium text-ink-900">Closes</span>
         <input type="datetime-local" required value={form.ends_at} onChange={e => set({ ends_at: e.target.value })} className={field} />
       </label>
       {form.type === 'resume' && (
-        <p className="text-sm text-slate-600 sm:col-span-2">Each student uploads their own resume before starting.</p>
+        <p className="text-sm text-ink-600 sm:col-span-2">Each student uploads their own resume before starting.</p>
       )}
-      {error && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{error}</p>}
+      {error && <p role="alert" className="text-sm text-redpen-700 sm:col-span-2">{error}</p>}
       <div className="sm:col-span-2">
-        <Button type="submit" disabled={saving} className="bg-slate-900 hover:bg-slate-800 text-white">
+        <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Create round and get link
         </Button>
       </div>
@@ -163,13 +167,13 @@ export default function AdminInterviews() {
 
   if (viewing) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-white text-ink-950">
         <div className="mx-auto max-w-4xl px-5 pt-6">
           <Button variant="outline" size="sm" onClick={() => setViewing(null)}><ArrowLeft className="w-4 h-4 mr-1" />Back to results</Button>
         </div>
         {viewing.report ? <InterviewReport session={viewing} staffView /> : (
           <div className="mx-auto max-w-4xl px-5 py-8 space-y-3">
-            <p className="text-slate-700">No report yet. {viewing.candidate_name} answered {viewing.transcript.filter(t => t.role === 'candidate').length} questions.</p>
+            <p className="text-ink-700">No report yet. {viewing.candidate_name} answered {viewing.transcript.filter(t => t.role === 'candidate').length} questions.</p>
           </div>
         )}
       </div>
@@ -177,45 +181,45 @@ export default function AdminInterviews() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-white text-ink-950">
       <div className="mx-auto max-w-6xl px-5 sm:px-8 pt-10 pb-20 space-y-8">
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink-900 pb-6">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-blue-700 pb-6">
           <div>
-            <Link to="/assessment?admin=true" className="press group inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-ink-950">
+            <Link to="/assessment?admin=true" className="press group inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-blue-700">
               <ArrowLeft className="w-4 h-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />Admin console
             </Link>
-            <p className="mt-6 label-mono">Placement cell · AI interviews</p>
-            <h1 className="mt-2 text-4xl sm:text-5xl font-semibold tracking-[-0.025em] text-ink-950">Interview rounds</h1>
+            <p className="mt-5 font-mono text-xs font-medium text-blue-700">Placement cell · AI interviews</p>
+            <h1 className="mt-2 font-display text-4xl sm:text-5xl font-semibold tracking-[-0.025em] text-ink-950">Interview rounds</h1>
             <p className="mt-3 text-ink-600 max-w-xl">Each signed-in student gets one attempt. Reports arrive here as students finish.</p>
           </div>
-          <Button onClick={() => setCreating(v => !v)} className="bg-slate-900 hover:bg-slate-800 text-white">
+          <Button onClick={() => setCreating(v => !v)}>
             <Plus className="w-4 h-4 mr-1" />{creating ? 'Close form' : 'New round'}
           </Button>
         </header>
 
         {creating && <RoundForm onCreated={round => { setCreating(false); void load(); void openRound(round); }} />}
-        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        {error && <p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 px-4 py-2.5 text-sm text-redpen-800">{error}</p>}
 
-        {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : rounds.length === 0 ? (
-          <p className="text-slate-600">No rounds yet. Create one to get a link to share with students.</p>
+        {loading ? <Loader2 className="w-5 h-5 animate-spin text-blue-700" /> : rounds.length === 0 ? (
+          <p className="text-ink-600">No rounds yet. Create one to get a link to share with students.</p>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <div className="overflow-x-auto rounded-lg border border-ink-200 bg-white">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-600">
-                <tr><th className="px-4 py-3">Round</th><th className="px-4 py-3">Window</th><th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Taken</th><th className="px-4 py-3">Average</th><th className="px-4 py-3"><span className="sr-only">Actions</span></th></tr>
+              <thead className="bg-paper-card border-b border-ink-200 text-left text-ink-700">
+                <tr><th className="px-4 py-3 font-medium">Round</th><th className="px-4 py-3 font-medium">Window</th><th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Taken</th><th className="px-4 py-3 font-medium">Average</th><th className="px-4 py-3"><span className="sr-only">Actions</span></th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-200">
                 {rounds.map(r => (
-                  <tr key={r.round_id} className={selected?.round_id === r.round_id ? 'bg-slate-50' : ''}>
+                  <tr key={r.round_id} className={selected?.round_id === r.round_id ? 'bg-blue-50/50' : 'hover:bg-paper-card'}>
                     <td className="px-4 py-3">
-                      <button type="button" className="font-medium text-slate-900 hover:underline text-left" onClick={() => void openRound(r)}>{r.title}</button>
-                      <span className="block text-xs text-slate-500">{TYPE_LABEL[r.type]}{r.company ? ` · ${r.company}` : ''} · {r.minutes} min</span>
+                      <button type="button" className="font-medium text-ink-950 hover:text-blue-700 hover:underline text-left" onClick={() => void openRound(r)}>{r.title}</button>
+                      <span className="block text-xs text-ink-600">{TYPE_LABEL[r.type]}{r.company ? ` · ${r.company}` : ''} · {r.minutes} min</span>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{when(r.starts_at)} to {when(r.ends_at)}</td>
-                    <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_STYLE[r.state]}`}>{r.state}</span></td>
-                    <td className="px-4 py-3">{r.taken ?? 0}</td>
-                    <td className="px-4 py-3">{r.average_score ?? '-'}</td>
+                    <td className="px-4 py-3 text-ink-700">{when(r.starts_at)} to {when(r.ends_at)}</td>
+                    <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATE_STYLE[r.state]}`}>{r.state}</span></td>
+                    <td className="px-4 py-3 tabular">{r.taken ?? 0}</td>
+                    <td className="px-4 py-3 tabular">{r.average_score ?? '-'}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-right space-x-2">
                       <Button size="sm" variant="outline" onClick={() => void copy(r)}><Copy className="w-3.5 h-3.5 mr-1" />{copied === r.round_id ? 'Copied' : 'Copy link'}</Button>
                       {r.state !== 'closed' && (
@@ -233,30 +237,30 @@ export default function AdminInterviews() {
           <section aria-labelledby="results-title" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 id="results-title" className="text-xl font-semibold text-slate-900">{selected.title}</h2>
-                <p className="text-sm text-slate-600 break-all">Student link: {link(selected)}</p>
+                <h2 id="results-title" className="font-heading text-xl font-semibold text-ink-950">{selected.title}</h2>
+                <p className="text-sm text-ink-600 break-all">Student link: {link(selected)}</p>
               </div>
               <Button variant="outline" onClick={() => void interviewApi.admin.downloadCsv(selected.round_id, `${selected.title}-results.csv`)}>
                 <Download className="w-4 h-4 mr-1" />Download results (CSV)
               </Button>
             </div>
-            {results.length === 0 ? <p className="text-slate-600">Nobody has taken this round yet.</p> : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+            {results.length === 0 ? <p className="text-ink-600">Nobody has taken this round yet.</p> : (
+              <div className="overflow-x-auto rounded-lg border border-ink-200 bg-white">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left text-slate-600">
-                    <tr><th className="px-4 py-3">#</th><th className="px-4 py-3">Student</th><th className="px-4 py-3">Score</th>
-                      <th className="px-4 py-3">Verdict</th><th className="px-4 py-3">Answers</th><th className="px-4 py-3">Left page</th><th className="px-4 py-3"><span className="sr-only">Report</span></th></tr>
+                  <thead className="bg-paper-card border-b border-ink-200 text-left text-ink-700">
+                    <tr><th className="px-4 py-3 font-medium">#</th><th className="px-4 py-3 font-medium">Student</th><th className="px-4 py-3 font-medium">Score</th>
+                      <th className="px-4 py-3 font-medium">Verdict</th><th className="px-4 py-3 font-medium">Answers</th><th className="px-4 py-3 font-medium">Left page</th><th className="px-4 py-3"><span className="sr-only">Report</span></th></tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-ink-200">
                     {results.map((r, i) => (
-                      <tr key={r.session_id}>
-                        <td className="px-4 py-3 text-slate-500">{i + 1}</td>
-                        <td className="px-4 py-3"><span className="font-medium text-slate-900">{r.candidate_name || 'Unnamed'}</span>
-                          <span className="block text-xs text-slate-500">{r.roll_number} {r.candidate_email}</span></td>
-                        <td className="px-4 py-3 font-semibold">{r.overall_score ?? '-'}</td>
-                        <td className="px-4 py-3">{r.verdict || (r.status === 'active' ? 'In progress' : 'No report')}</td>
-                        <td className="px-4 py-3">{r.questions_answered}</td>
-                        <td className={`px-4 py-3 ${r.focus_losses > 2 ? 'text-rose-700 font-semibold' : ''}`}>{r.focus_losses}</td>
+                      <tr key={r.session_id} className="hover:bg-paper-card">
+                        <td className="px-4 py-3 text-ink-600 tabular">{i + 1}</td>
+                        <td className="px-4 py-3"><span className="font-medium text-ink-950">{r.candidate_name || 'Unnamed'}</span>
+                          <span className="block text-xs text-ink-600">{r.roll_number} {r.candidate_email}</span></td>
+                        <td className="px-4 py-3 font-semibold text-ink-950 tabular">{r.overall_score ?? '-'}</td>
+                        <td className="px-4 py-3 text-ink-800">{r.verdict || (r.status === 'active' ? 'In progress' : 'No report')}</td>
+                        <td className="px-4 py-3 tabular">{r.questions_answered}</td>
+                        <td className={`px-4 py-3 tabular ${r.focus_losses > 2 ? 'text-redpen-700 font-semibold' : ''}`}>{r.focus_losses}</td>
                         <td className="px-4 py-3 text-right">
                           {r.status === 'reported' ? (
                             <Button size="sm" variant="outline" onClick={() => void openSession(r.session_id)} disabled={working === r.session_id}>View report</Button>

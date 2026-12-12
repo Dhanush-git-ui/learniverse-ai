@@ -112,16 +112,16 @@ export default function ConversationBox({
   };
 
   return (
-    <div className="glass-card flex h-full min-h-0 flex-col overflow-hidden rounded-xl">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-ink-200 bg-white">
       <ConversationHeader sessionTitle={sessionTitle} mode={mode} disabled={isLoading} onModeChange={next => {
         setMode(next);
         setError('');
       }} onResetConversation={resetConversation} />
       <ConversationMessages messages={messages} isLoading={isLoading} />
       {Boolean(latestReply?.sources?.length) && (
-        <details className="mx-4 mb-2 text-xs text-muted-foreground">
-          <summary className="cursor-pointer">Retrieved course sources</summary>
-          <ul className="list-disc pl-5">
+        <details className="mx-4 mb-2 rounded-md border border-ink-200 bg-paper-card px-3 py-2 text-xs text-ink-600">
+          <summary className="cursor-pointer font-medium text-ink-800">Retrieved course sources</summary>
+          <ul className="mt-1.5 list-disc pl-5 space-y-0.5">
             {latestReply?.sources?.map(source => (
               <li key={JSON.stringify([source.book, source.chapter, source.topic, source.content_type])}>
                 {source.book} · {source.chapter} · {source.topic}
@@ -131,11 +131,11 @@ export default function ConversationBox({
         </details>
       )}
       {latestReply?.sources?.length === 0 && (
-        <p role="status" className="mx-4 mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <p role="status" className="mx-4 mb-2 rounded-md border border-mark-300 bg-mark-50 px-3 py-2 text-xs text-ink-900">
           No matching textbook passage was found for this reply.
         </p>
       )}
-      {error && <p role="alert" className="px-4 py-2 text-sm text-slate-700 dark:text-slate-200">{error}</p>}
+      {error && <p role="alert" className="border-t border-redpen-200 bg-redpen-50 px-4 py-2.5 text-sm text-redpen-800">{error}</p>}
       <MessageInput key={mode} modeLabel={tutorLabels[mode]} onSendMessage={sendMessage} isLoading={isLoading} hasMessages={messages.length > 0} />
     </div>
   );

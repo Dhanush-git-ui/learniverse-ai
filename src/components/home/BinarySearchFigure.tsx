@@ -1,4 +1,4 @@
-/** Fig. 02 on the home page: binary search, stepped through by hand, the way topic pages teach it. */
+/** Interactive binary search stepper synced with highlighted Python source lines. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
@@ -36,9 +36,8 @@ const CODE = [
   '    return -1',
 ];
 
-// One pass, so a later rule never matches inside markup an earlier rule produced.
 const TOKEN = /\b(def|return|while|if|else)\b|\b(binary_search|len)\b|\b(\d+)\b/g;
-const TOKEN_CLASS = ['text-mark-300', 'text-pen-300', 'text-tick-300'];
+const TOKEN_CLASS = ['text-blue-300', 'text-blue-200', 'text-tick-300'];
 function highlight(line: string) {
   const parts: ReactNode[] = [];
   let last = 0;
@@ -53,7 +52,6 @@ function highlight(line: string) {
   return parts;
 }
 
-/** Which code lines the current step is "on". */
 function activeLines(step: Step) {
   if (step.found) return [4, 5];
   return ARRAY[step.mid] < TARGET ? [3, 6, 7] : [3, 8, 9];
@@ -80,10 +78,10 @@ export function BinarySearchFigure() {
       : `arr[${step.mid}] = ${ARRAY[step.mid]} is more than ${TARGET}, so everything from index ${step.mid} on is ruled out.`;
 
   return (
-    <figure className="rounded-xl border border-ink-300 bg-paper-card overflow-hidden">
-      <div className="flex items-baseline justify-between gap-3 border-b border-ink-200 px-4 sm:px-5 py-3">
-        <span className="label-mono">Fig. 02: binary search for {TARGET}</span>
-        <span className="label-mono text-ink-500">Step {index + 1} / {STEPS.length}</span>
+    <figure className="rounded-xl border border-ink-200 bg-white overflow-hidden shadow-sm">
+      <div className="flex items-baseline justify-between gap-3 border-b border-ink-200 bg-paper-deep px-4 sm:px-5 py-3">
+        <span className="font-heading text-sm font-semibold text-ink-950">Binary search for {TARGET}</span>
+        <span className="font-mono text-xs font-medium text-ink-600 tabular">Step {index + 1} / {STEPS.length}</span>
       </div>
 
       <div className="grid lg:grid-cols-[1fr_1.1fr]">
@@ -95,27 +93,27 @@ export function BinarySearchFigure() {
           {CODE.map((line, i) => (
             <div
               key={i}
-              className={`flex gap-3 pl-3 pr-4 border-l-2 transition-colors duration-200 ${lines.includes(i) ? 'border-mark-300 bg-white/[0.06]' : 'border-transparent'}`}
+              className={`flex gap-3 pl-3 pr-4 border-l-2 transition-colors duration-200 ${
+                lines.includes(i) ? 'border-blue-400 bg-blue-900/50' : 'border-transparent'
+              }`}
             >
-              <span className="select-none text-ink-500 w-4 text-right flex-none">{i + 1}</span>
-              <span className="whitespace-pre text-ink-200">{highlight(line)}</span>
+              <span className="select-none text-ink-400 w-4 text-right flex-none">{i + 1}</span>
+              <span className="whitespace-pre text-ink-100">{highlight(line)}</span>
             </div>
           ))}
         </pre>
 
         <div className="paper-grid p-4 sm:p-6 flex flex-col gap-5">
           <div>
-            {/* Pointers */}
             <div className="grid grid-cols-10 gap-1 h-5 mb-1" aria-hidden="true">
               {ARRAY.map((_, i) => (
                 <div key={i} className="flex justify-center gap-0.5 font-mono text-[11px] font-semibold leading-none">
-                  {i === step.left && !step.found && <span className="text-pen-700">L</span>}
-                  {i === step.mid && <span className="text-ink-900">M</span>}
-                  {i === step.right && !step.found && <span className="text-pen-700">R</span>}
+                  {i === step.left && !step.found && <span className="text-blue-700">L</span>}
+                  {i === step.mid && <span className="text-ink-950">M</span>}
+                  {i === step.right && !step.found && <span className="text-blue-700">R</span>}
                 </div>
               ))}
             </div>
-            {/* Cells */}
             <ol className="grid grid-cols-10 gap-1" aria-label={`Array, searching between index ${step.left} and ${step.right}`}>
               {ARRAY.map((value, i) => {
                 const inRange = i >= step.left && i <= step.right;
@@ -123,11 +121,14 @@ export function BinarySearchFigure() {
                 return (
                   <li
                     key={i}
-                    className={`relative aspect-square flex items-center justify-center rounded-[4px] border font-mono text-xs sm:text-sm font-semibold transition-[background-color,color,border-color,transform] duration-300 ease-out
-                      ${isMid && step.found ? 'bg-tick-600 border-tick-700 text-white -translate-y-1'
-                        : isMid ? 'bg-mark-300 border-ink-900 text-ink-900 -translate-y-1'
-                        : inRange ? 'bg-paper-card border-ink-900 text-ink-900'
-                        : 'bg-transparent border-ink-300 text-ink-400 line-through decoration-redpen-500 decoration-2'}`}
+                    className={`relative aspect-square flex items-center justify-center rounded-md border font-mono text-xs sm:text-sm font-semibold transition-[background-color,color,border-color,transform] duration-200 ease-out
+                      ${isMid && step.found
+                        ? 'bg-tick-700 border-tick-800 text-white -translate-y-1 shadow-sm'
+                        : isMid
+                          ? 'bg-blue-700 border-blue-800 text-white -translate-y-1 shadow-sm'
+                          : inRange
+                            ? 'bg-white border-ink-400 text-ink-950'
+                            : 'bg-paper-deep border-ink-200 text-ink-400 line-through decoration-redpen-600 decoration-2'}`}
                   >
                     {value}
                   </li>
@@ -139,26 +140,43 @@ export function BinarySearchFigure() {
             </div>
           </div>
 
-          <p className="font-hand text-[22px] leading-tight text-redpen-700 min-h-[3.5rem]" aria-live="polite">{note}</p>
+          <p className="rounded-lg border border-blue-200 bg-white px-3.5 py-2.5 font-sans text-sm font-medium leading-snug text-ink-900 min-h-[3.5rem]" aria-live="polite">
+            {note}
+          </p>
 
           <div className="mt-auto flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => { if (last) { setIndex(0); setPlaying(true); } else setPlaying(p => !p); }} className="btn-primary !min-h-[40px] !px-3.5 text-sm">
-              {playing ? <Pause className="w-4 h-4" /> : last ? <RotateCcw className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              {playing ? 'Pause' : last ? 'Play again' : 'Play'}
+            <button
+              type="button"
+              onClick={() => { if (last) { setIndex(0); setPlaying(true); } else setPlaying(p => !p); }}
+              className="btn-primary !min-h-[40px] !px-3.5 text-sm"
+            >
+              {playing ? <Pause className="w-4 h-4" aria-hidden="true" /> : last ? <RotateCcw className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+              <span>{playing ? 'Pause' : last ? 'Play again' : 'Play'}</span>
             </button>
-            <button type="button" onClick={() => { setPlaying(false); setIndex(i => Math.min(i + 1, STEPS.length - 1)); }} disabled={last} className="btn-ghost !min-h-[40px] !px-3.5 text-sm disabled:opacity-50">
-              <StepForward className="w-4 h-4" />Step
+            <button
+              type="button"
+              onClick={() => { setPlaying(false); setIndex(i => Math.min(i + 1, STEPS.length - 1)); }}
+              disabled={last}
+              className="btn-ghost !min-h-[40px] !px-3.5 text-sm disabled:opacity-50"
+            >
+              <StepForward className="w-4 h-4" aria-hidden="true" />
+              <span>Step</span>
             </button>
-            <button type="button" onClick={() => { setPlaying(false); setIndex(0); }} className="press inline-flex items-center gap-1.5 px-3 h-10 text-sm font-semibold text-ink-600 hover:text-ink-900">
-              <RotateCcw className="w-4 h-4" />Reset
+            <button
+              type="button"
+              onClick={() => { setPlaying(false); setIndex(0); }}
+              className="press inline-flex items-center gap-1.5 px-3 h-10 rounded-md text-sm font-semibold text-ink-600 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              <span>Reset</span>
             </button>
           </div>
         </div>
       </div>
 
-      <figcaption className="border-t border-ink-200 px-4 sm:px-5 py-3 text-sm text-ink-600">
+      <figcaption className="border-t border-ink-200 bg-white px-4 sm:px-5 py-3 text-sm text-ink-600">
         Ten numbers, at most four looks. Why is that O(log n)?{' '}
-        <Link to="/topics/searching-algorithms" className="ink-link font-semibold">Ask the tutor on the Searching topic</Link>
+        <Link to="/topics/searching-algorithms" className="ink-link font-semibold">Read the Searching lesson</Link>.
       </figcaption>
     </figure>
   );

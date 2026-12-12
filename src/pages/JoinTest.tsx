@@ -19,7 +19,7 @@ interface JoinDetails extends ExamRules {
 
 const emptyForm = { email: '', name: '', roll_number: '', branch: '', section: '', year: '' };
 const years = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
-const fieldClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+const fieldClass = 'w-full min-h-[44px] rounded-md border border-ink-300 bg-white px-3 py-2 text-sm text-ink-950 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20';
 const time = (value: string) => new Date(value).toLocaleString('en-IN', {
   timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
 });
@@ -104,39 +104,39 @@ export default function JoinTest() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900">
-      <div className="mx-auto max-w-lg space-y-5 rounded-2xl border bg-white p-6 shadow-sm">
-        <header className="space-y-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Test registration</p>
-          <h1 className="text-2xl font-bold">{details?.title ?? (error ? 'Test unavailable' : 'Loading…')}</h1>
-          {details && <p className="text-sm text-slate-600">
+    <main className="min-h-screen bg-white px-4 py-12 text-ink-950">
+      <div className="mx-auto max-w-lg space-y-6 rounded-lg border border-ink-200 bg-white p-6 sm:p-8">
+        <header className="space-y-1.5 border-b-2 border-blue-700 pb-4">
+          <p className="font-mono text-xs font-medium text-blue-700">Test registration</p>
+          <h1 className="font-display text-3xl font-semibold text-ink-950">{details?.title ?? (error ? 'Test unavailable' : 'Loading…')}</h1>
+          {details && <p className="text-sm text-ink-600">
             {details.question_count} questions · {details.duration_minutes} minutes · open {time(details.starts_at)} to {time(details.ends_at)}
           </p>}
         </header>
-        {examRuleLines(details).length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+        {examRuleLines(details).length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-ink-700">
           {examRuleLines(details).map(line => <li key={line}>{line}</li>)}
         </ul>}
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+        <p className="rounded-md border border-mark-300 bg-mark-50 p-3.5 text-sm text-ink-900">
           Use a laptop or desktop with a webcam, in Chrome or Edge. Keep this tab open until you submit: if you close it you cannot get back in.
         </p>
-        {!canFullscreen && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+        {!canFullscreen && <p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 p-3.5 text-sm text-redpen-800">
           This device cannot run the test. Open this link on a laptop or desktop.
         </p>}
-        {error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 p-3.5 text-sm text-redpen-800">{error}</p>}
         {!details && error && <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Try again</Button>}
-        {returning && !closed && <div className="space-y-2 rounded-md border bg-blue-50 p-3 text-sm">
+        {returning && !closed && <div className="space-y-2.5 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-ink-900">
           <p>Already registered as <strong>{returning.name}</strong> ({returning.display_roll}).</p>
           <Button onClick={() => window.location.assign(trainerTestLink(testId))}>Continue my test</Button>
         </div>}
-        {details && closed && <p role="status" className="font-semibold">This test has closed.</p>}
+        {details && closed && <p role="status" className="font-semibold text-ink-950">This test has closed.</p>}
         {details && !closed && (
-          <form className="space-y-3" onSubmit={submit}>
+          <form className="space-y-3.5" onSubmit={submit}>
             {text('email', 'Email', 120, 'email')}
             {text('name', 'Full name', 80)}
             {text('roll_number', 'Roll number', 40)}
             {text('branch', 'Branch', 50)}
             {text('section', 'Section', 20)}
-            <label className="block space-y-1 text-sm font-medium">Year
+            <label className="block space-y-1 text-sm font-medium text-ink-900">Year
               <select required className={fieldClass} value={form.year}
                 onChange={event => setForm(current => ({ ...current, year: event.target.value }))}>
                 <option value="">Choose your year</option>

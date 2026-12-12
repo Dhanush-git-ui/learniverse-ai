@@ -1,4 +1,4 @@
-/** The "AI Interview" section of the site navbar: a dropdown on desktop, a labelled group in the phone menu. */
+/** The "AI Interview" navigation menu: anchored dropdown on desktop, grouped links on mobile. */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Briefcase, CalendarClock, ChevronDown, Code2, FileText, History, MessageSquare, Mic } from 'lucide-react';
@@ -46,27 +46,32 @@ export function InterviewNavMenu({ isAdmin }: { isAdmin: boolean }) {
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => setOpen(v => !v)}
-        className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-          active || open ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
+        className={`px-3 py-2 rounded-md font-sans text-sm font-medium whitespace-nowrap transition-[color,background-color] duration-150 ease-out flex items-center gap-1.5 ${
+          active || open
+            ? 'bg-blue-50 text-blue-800 font-semibold'
+            : 'text-ink-700 hover:bg-blue-50/70 hover:text-blue-800'
         }`}
       >
-        <Mic className="hidden lg:block w-4 h-4 text-blue-600" />
+        <Mic className="hidden lg:block w-4 h-4 text-blue-700" aria-hidden="true" />
         <span>AI Interview</span>
-        <ChevronDown className={`w-3.5 h-3.5 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ease-out ${open ? 'rotate-180 text-blue-700' : 'text-ink-500'}`} aria-hidden="true" />
       </button>
       {open && (
-        <div className="nav-pop absolute left-0 top-full mt-2 w-80 rounded-lg border border-ink-900 bg-paper-card p-1.5 shadow-press z-50 origin-top-left">
-          <p className="px-3 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="nav-pop absolute left-0 top-full mt-2 w-80 rounded-xl border border-ink-200 bg-white p-2 shadow-lg z-50 origin-top-left">
+          <p className="px-3 pt-1 pb-2 font-sans text-xs font-semibold text-blue-700">
             {isAdmin ? 'Interview rounds and practice' : 'Practise with an AI interviewer'}
           </p>
-          <ul>
+          <ul className="space-y-0.5">
             {interviewMenuItems(isAdmin).map(item => (
               <li key={item.to}>
-                <Link to={item.to} className="flex items-start gap-3 rounded-md px-3 py-2 hover:bg-mark-100 transition-colors duration-150">
-                  <item.icon className="mt-0.5 w-4 h-4 flex-none text-slate-500" />
+                <Link
+                  to={item.to}
+                  className="flex items-start gap-3 rounded-md px-3 py-2.5 transition-colors duration-150 hover:bg-blue-50 group"
+                >
+                  <item.icon className="mt-0.5 w-4 h-4 flex-none text-blue-700" aria-hidden="true" />
                   <span>
-                    <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
-                    <span className="block text-xs text-slate-500">{item.hint}</span>
+                    <span className="block font-sans text-sm font-semibold text-ink-950 group-hover:text-blue-800">{item.label}</span>
+                    <span className="block font-sans text-xs text-ink-600">{item.hint}</span>
                   </span>
                 </Link>
               </li>
@@ -85,18 +90,24 @@ export function InterviewNavMenu({ isAdmin }: { isAdmin: boolean }) {
 export function InterviewMobileSection({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate: () => void }) {
   const active = useInterviewActive();
   return (
-    <div role="group" aria-labelledby="mobile-interview-title" className="pt-2 mt-2 border-t border-slate-100">
-      <p id="mobile-interview-title" className={`flex items-center gap-2 px-3.5 pb-1 text-xs font-semibold uppercase tracking-wide ${active ? 'text-blue-700' : 'text-slate-500'}`}>
-        <Mic className="w-4 h-4" />AI Interview
+    <div role="group" aria-labelledby="mobile-interview-title" className="pt-3 mt-2 border-t border-ink-200">
+      <p id="mobile-interview-title" className={`flex items-center gap-2 px-3 pb-1.5 font-sans text-sm font-semibold ${active ? 'text-blue-700' : 'text-ink-600'}`}>
+        <Mic className="w-4 h-4 text-blue-700" aria-hidden="true" />
+        <span>AI Interview</span>
       </p>
-      {interviewMenuItems(isAdmin).map(item => (
-        <Link key={item.to} to={item.to} onClick={onNavigate}
-              className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-base font-medium text-slate-700 hover:bg-slate-50">
-          <item.icon className="w-5 h-5 text-slate-500" />
-          <span>{item.label}</span>
-        </Link>
-      ))}
-      <div className="mt-2 border-b border-slate-100" />
+      <div className="space-y-0.5">
+        {interviewMenuItems(isAdmin).map(item => (
+          <Link
+            key={item.to}
+            to={item.to}
+            onClick={onNavigate}
+            className="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md font-sans text-base font-medium text-ink-800 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+          >
+            <item.icon className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

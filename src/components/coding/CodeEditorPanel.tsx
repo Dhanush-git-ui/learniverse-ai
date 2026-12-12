@@ -32,27 +32,28 @@ export default function CodeEditorPanel(props: CodeEditorPanelProps) {
   const editorTheme = isDark ? 'vs-dark' : 'vs';
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-white dark:bg-slate-950">
-      
+    <div className="flex-1 flex flex-col h-full bg-white">
+
       {/* Editor Control Toolbar */}
-      <div className="flex justify-between items-center px-4 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800/80">
+      <div className="flex justify-between items-center px-4 py-2 bg-paper-card border-b border-ink-200">
         <div className="flex items-center space-x-2">
-          <select 
-            value={props.selectedLang} 
+          <select
+            aria-label="Programming language"
+            value={props.selectedLang}
             onChange={(e) => props.setSelectedLang(e.target.value)}
-            className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            className="border border-ink-300 bg-white text-ink-900 rounded-md px-2.5 py-1 text-xs font-medium focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 cursor-pointer"
           >
             <option value="python">Python 3</option>
             <option value="cpp">C++ (GCC)</option>
             <option value="java">Java 17</option>
             <option value="javascript">JavaScript</option>
           </select>
-          <span className="text-[10px] text-slate-500 font-mono">Auto-saved</span>
+          <span className="text-xs text-ink-600 font-mono">Auto-saved</span>
         </div>
-      </div> 
+      </div>
 
       {/* Editor Canvas */}
-      <div className="flex-1 min-h-0 bg-white dark:bg-slate-950 p-1">
+      <div className="flex-1 min-h-0 bg-white p-1.5">
         <Editor
           height="100%"
           language={props.selectedLang === 'cpp' ? 'cpp' : props.selectedLang === 'java' ? 'java' : props.selectedLang === 'python' ? 'python' : 'javascript'}
@@ -75,35 +76,37 @@ export default function CodeEditorPanel(props: CodeEditorPanelProps) {
             tabSize: 4,
             padding: { top: 12, bottom: 12 }
           }}
-          className="rounded-xl overflow-hidden bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+          className="rounded-md overflow-hidden bg-white border border-ink-200"
         />
       </div>
 
       {/* Runner Buttons */}
-      <div className="flex justify-between items-center px-4 py-3.5 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800/80">
-        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">Ctrl + Enter to Run</span>
+      <div className="flex justify-between items-center px-4 py-3 bg-paper-card border-t border-ink-200">
+        <span className="text-xs font-mono text-ink-600">Ctrl + Enter to Run</span>
         <div className="flex items-center space-x-2">
-          <button 
-            onClick={props.handleRunCode} 
+          <button
+            type="button"
+            onClick={props.handleRunCode}
             disabled={props.runningCode || props.submittingCode}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 transition-all active:scale-[0.98] disabled:opacity-50"
+            className="flex items-center space-x-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-white hover:bg-blue-50 text-ink-900 border border-ink-300 transition-colors active:scale-[0.98] disabled:opacity-50"
           >
             {props.runningCode ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-700" />
                 <span>Running...</span>
               </>
             ) : (
               <>
-                <Play className="w-3.5 h-3.5 fill-current" />
+                <Play className="w-3.5 h-3.5 fill-current text-blue-700" />
                 <span>Run</span>
               </>
             )}
           </button>
-          <button 
-            onClick={props.handleSubmitCode} 
+          <button
+            type="button"
+            onClick={props.handleSubmitCode}
             disabled={props.submittingCode || props.runningCode}
-            className="flex items-center space-x-1.5 px-5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-all active:scale-[0.98] disabled:opacity-50 shadow-[0_0_10px_rgba(37,99,235,0.15)]"
+            className="flex items-center space-x-1.5 px-5 py-2 rounded-md text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white transition-colors active:scale-[0.98] disabled:opacity-50"
           >
             {props.submittingCode ? (
               <>
