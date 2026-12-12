@@ -121,3 +121,72 @@ def test_a_link_only_works_for_open_registration_tests(clients):
     _open_now(path, test_id)
     assert TestClient(app).get(f"/api/join/{test_id}").status_code == 404
     assert _join(test_id)[1].status_code == 404
+
+
+def test_same_registration_cannot_start_again_with_a_different_roll(clients):
+    admin, _, path = clients
+    created, _ = _create(admin)
+    test_id = created.json()["id"]
+    _open_now(path, test_id)
+    candidate, joined = _join(test_id)
+    key = joined.json()["student"]["roll_number"]
+    attempt = start(candidate, test_id, key).json()
+    finished = candidate.post(f"{ASSESSMENT}/submit", json={
+        "attempt_id": attempt["attempt_id"], "answers": {}, "proctor_token": PROCTOR_TOKEN,
+    })
+    assert finished.status_code == 200, finished.text
+    assert _join(test_id, roll_number="21BCE-1002", email=" ASHA@example.edu ")[1].status_code == 409
+    assert _join(test_id, email="other@example.edu")[1].status_code == 409
+    assert start(candidate, test_id, key).json()["attempt_id"] == attempt["attempt_id"]
+
+    other_key = "GU" + uuid4().hex.upper()
+    with sqlite3.connect(path) as db:
+        # Emulate a registration alias created before the email check existed.
+        db.execute("""
+            INSERT INTO test_registrations
+                (test_id, roll_number, record_key, principal_id, full_name, email, department, section, academic_year)
+            VALUES (?, '21BCE-1002', ?, ?, 'Asha Rao', 'ASHA@example.edu', 'CSE', 'B', '4th Year')
+        """, (test_id, other_key, str(uuid4())))
+    other, alias = _join(test_id, roll_number="21BCE-1002")
+    assert alias.status_code == 200, alias.text
+    assert start(other, test_id, other_key).status_code == 409
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM test_sessions WHERE test_id=?", (test_id,)).fetchone() == (1,)
+
+
+def test_admin_can_grant_one_retake_to_a_link_registered_candidate(clients):
+    admin, _, path = clients
+    created, _ = _create(admin)
+    test_id = created.json()["id"]
+    _open_now(path, test_id)
+    candidate, joined = _join(test_id)
+    key = joined.json()["student"]["roll_number"]
+    first = start(candidate, test_id, key).json()
+    assert candidate.post(f"{ASSESSMENT}/submit", json={
+        "attempt_id": first["attempt_id"], "answers": {}, "proctor_token": PROCTOR_TOKEN,
+    }).status_code == 200
+    assert _join(test_id)[1].status_code == 409
+
+    grant = admin.post(f"{ASSESSMENT}/admin/tests/{test_id}/retake-grants", json={
+        "roll_number": "21BCE-1001", "reason": "Approved after an interruption",
+    })
+    assert grant.status_code == 200, grant.text
+    candidate, joined_again = _join(test_id)
+    assert joined_again.status_code == 200, joined_again.text
+    assert published(candidate)[0]["submitted"] is False
+    second = start(candidate, test_id, key).json()
+    assert second["has_active_session"] and second["attempt_id"] != first["attempt_id"]
+    assert start(candidate, test_id, key).json()["attempt_id"] == second["attempt_id"]
+    assert candidate.post(f"{ASSESSMENT}/submit", json={
+        "attempt_id": second["attempt_id"], "answers": {}, "proctor_token": PROCTOR_TOKEN,
+    }).status_code == 200
+    assert start(candidate, test_id, key).json()["attempt_id"] == second["attempt_id"]
+    assert _join(test_id)[1].status_code == 409
+
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE test_sessions SET total_marks=5 WHERE session_id=?", (first["attempt_id"],))
+    export = admin.get(f"{ASSESSMENT}/admin/export", params={"test_id": test_id})
+    assert export.status_code == 200, export.text
+    [row] = csv.DictReader(export.text.lstrip("\ufeff").splitlines())
+    assert row["Roll Number"] == "21BCE-1001"
+    assert float(row["Total Marks"]) == 5

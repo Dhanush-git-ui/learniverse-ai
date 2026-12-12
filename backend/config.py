@@ -99,9 +99,6 @@ class Settings:
 
         # Assessment settings
         self.ASSESSMENT_MAX_DURATION_SECONDS = int(os.environ.get("ASSESSMENT_MAX_DURATION_SECONDS", "7200"))
-        # Finished attempts allowed per student per unscheduled test before an
-        # administrator must grant a retake. 0 means unlimited (practice only).
-        self.ASSESSMENT_MAX_ATTEMPTS = max(0, int(os.environ.get("ASSESSMENT_MAX_ATTEMPTS", "1")))
         self.ASSESSMENT_GRACE_PERIOD_SECONDS = int(os.environ.get("ASSESSMENT_GRACE_PERIOD_SECONDS", "300"))
 
         # CDC HITAM Integration Settings

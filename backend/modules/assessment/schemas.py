@@ -42,6 +42,11 @@ class AutoSaveRequest(ProctoredAttemptRequest):
     answers: Dict = Field(default_factory=dict)
     coding_submissions: Dict = Field(default_factory=dict)
 
+class FinishSectionRequest(AutoSaveRequest):
+    """Close the open timed section early and move to the next one."""
+    section: str = Field(..., min_length=1, max_length=100)
+
+
 class SubmitAttemptRequest(ProctoredAttemptRequest):
     draft_revision: Optional[int] = Field(None, ge=0)
     attempt_id: str = Field(..., max_length=100)

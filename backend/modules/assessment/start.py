@@ -64,10 +64,7 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
         "graded_coding": _grading._candidate_coding_receipts(session.get("coding_grading") or {}),
         "draft_revision": session.get("draft_revision") or 0,
         "violation_count": len(_rules.counted_events(session.get("suspicious_events"))),
-        "sections": [
-            {"name": name, "opens_in": (opens - now).total_seconds(), "closes_in": (closes - now).total_seconds()}
-            for name, opens, closes in _attempts._section_windows(session)
-        ],
+        "sections": _attempts._sections_for_client(session, now),
     }
 
 
@@ -94,13 +91,18 @@ def list_published_trainer_tests(current_user: User, db):
                s.questions AS saved_questions,
                COALESCE(s.question_count, (SELECT COUNT(DISTINCT q.question_id) FROM trainer_test_questions q
                                          WHERE q.test_id=t.test_id)) AS question_count,
-               EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id AND ts.student_roll_number=%s
-                      AND ts.status IN ('completed', 'auto_submitted', 'disqualified')) AS submitted
+               (EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id
+                       AND UPPER(TRIM(ts.student_roll_number))=%s
+                       AND ts.status IN ('completed', 'auto_submitted', 'disqualified'))
+                AND NOT EXISTS(SELECT 1 FROM assessment_retake_grants g WHERE g.test_id=t.test_id
+                               AND g.roll_number=%s AND g.used_at IS NULL)
+                AND NOT EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id
+                               AND ts.student_roll_number=%s AND ts.status='started')) AS submitted
         FROM trainer_tests t LEFT JOIN trainer_test_schedules s ON s.test_id=t.test_id
         WHERE t.status IN ('Published', 'In Progress')
           AND (s.test_id IS NULL OR EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id AND a.roll_number=%s))
         ORDER BY t.updated_at DESC
-    """, (roll, roll))
+    """, (roll, roll, roll, roll))
     items = [dict(row) for row in db.fetchall()]
     if GUEST_KEY.fullmatch(roll):
         items = [item for item in items if item["starts_at"] is not None]
@@ -128,6 +130,8 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
     if not re.fullmatch(r"(?:[A-Z0-9]{8,12}|(?:LU|GU)[0-9A-F]{32})", clean_roll):
         raise HTTPException(status_code=400, detail="Enter a valid roll number.")
     _candidates._assert_candidate_identity(current_user, clean_roll)
+    if current_user.role == "student":
+        clean_roll = current_user.record_key.strip().upper()
     if not req.proctor_token:
         raise HTTPException(422, "Open the assessment in the browser to start a protected attempt.")
     assessment_test_id = (req.trainer_test_id or _rules.PLACEMENT_TEST_ID).strip()
@@ -155,36 +159,41 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
     if schedule is None and open_registration.GUEST_KEY.fullmatch(current_user.record_key):
         # A link registration opens its own test, not the placement paper or practice tests.
         raise HTTPException(404, "This assessment is unavailable for your account.")
-    if isinstance(db, _db.PostgresCursorAdapter):
-        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{assessment_test_id}:{clean_roll}",))
+    person = open_registration.registration_for(db, assessment_test_id, clean_roll) if schedule else None
+    if person:
+        email = person["email"].strip().lower()
+        open_registration.lock_registration_email(db, assessment_test_id, email)
+    _retake._lock_attempt_identity(db, assessment_test_id, clean_roll)
 
     if req.attempt_id:
         session = _attempts._find_assessment_session(db, attempt_id=str(req.attempt_id))
         if session:
             _candidates._assert_session_owner(current_user, session)
-            if session["student_roll_number"] != clean_roll or session["test_id"] != assessment_test_id:
+            if session["student_roll_number"].strip().upper() != clean_roll or session["test_id"] != assessment_test_id:
                 raise HTTPException(status_code=409, detail="The selected attempt belongs to another assessment.")
             return _attempt_response(db, session, background_tasks, req.proctor_token, bind_legacy=True)
-    if schedule:
-        lock = " FOR UPDATE" if isinstance(db, _db.PostgresCursorAdapter) else ""
-        db.execute("""
-            SELECT * FROM test_sessions WHERE test_id=%s AND student_roll_number=%s
-            ORDER BY start_time DESC, session_id DESC LIMIT 1
-        """ + lock, (assessment_test_id, clean_roll))
-        active_session = db.fetchone()
-    else:
-        active_session = _attempts._find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id,
-                                                  include_disqualified=True)
+
+    active_session = _attempts._find_assessment_session(db, roll=clean_roll, test_id=assessment_test_id)
     if active_session:
         return _attempt_response(db, active_session, background_tasks, req.proctor_token, bind_legacy=True)
+
     retake_grant_id = None
-    if not schedule:
-        finished = _retake._latest_finished_attempt(db, clean_roll, assessment_test_id)
-        if finished is not None and finished["count"] >= settings.ASSESSMENT_MAX_ATTEMPTS > 0:
-            retake_grant_id = _retake._open_retake_grant(db, assessment_test_id, clean_roll)
-            if retake_grant_id is None:
-                # The attempt limit is reached: show the saved result instead of a new paper.
-                return _attempt_response(db, finished["session"], background_tasks, req.proctor_token)
+    if finished := _retake._latest_finished_attempt(db, clean_roll, assessment_test_id):
+        retake_grant_id = _retake._open_retake_grant(db, assessment_test_id, clean_roll)
+        if retake_grant_id is None:
+            return _attempt_response(db, finished, background_tasks, req.proctor_token)
+    elif person:
+        # Older registrations could reuse one email with several roll numbers.
+        db.execute("""
+            SELECT 1 FROM test_registrations r
+            JOIN test_sessions ts ON ts.test_id=r.test_id AND ts.student_roll_number=r.record_key
+            WHERE r.test_id=%s AND LOWER(TRIM(r.email))=%s AND r.record_key<>%s
+                AND ts.status IN ('started', 'completed', 'auto_submitted', 'disqualified')
+            LIMIT 1
+        """, (assessment_test_id, email, clean_roll))
+        if db.fetchone():
+            raise HTTPException(409, "This email already has an attempt for this test. "
+                                     "Use the original registration or contact the placement team.")
     if trainer_test and trainer_test["status"] not in {"Published", "In Progress"}:
         raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
 
@@ -199,7 +208,6 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
             raise HTTPException(409, detail)
         questions = scheduled_tests.candidate_questions(schedule)
         assessment_duration = int(trainer_test["total_time"]) * 60
-        person = open_registration.registration_for(db, assessment_test_id, clean_roll)
         student_name = person["full_name"] if person else registered.get("name") or clean_roll
         branch = assignment["department"]
         year = assignment["academic_year"]

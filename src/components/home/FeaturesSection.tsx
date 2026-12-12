@@ -7,15 +7,15 @@ import { BinarySearchFigure } from "@/components/home/BinarySearchFigure";
 const STEPS = [
   {
     title: "Learn a topic",
-    text: "A short explanation, a visualiser you step through yourself, and a tutor for the part you're stuck on. It can explain (Teacher), push back with edge cases (Peer), or only ask questions (Socratic).",
+    text: "A short explanation, practice questions, and a tutor for the part you're stuck on. It can explain (Teacher), push back with edge cases (Peer), or only ask questions (Socratic).",
     to: "/topics",
     cta: "Browse topics",
   },
   {
     title: "Practise with code",
-    text: "Solve problems in Python, C++ or Java in the browser. Your code runs against hidden test cases, so you find out whether it works, not just whether it compiles.",
+    text: "Solve problems in Python, C++, Java or JavaScript in the browser. The editor checks your code against the examples shown with each problem.",
     to: "/top-100-codes",
-    cta: "Open the Top 100",
+    cta: "Open Coding practice",
   },
   {
     title: "Rehearse the interview",
@@ -42,8 +42,7 @@ const FeaturesSection = () => {
               Watch it work, one comparison at a time.
             </h2>
             <p className="mt-5 text-ink-600 leading-relaxed max-w-sm">
-              Every topic has a visualiser like this one. You control the pace, and the line of code that is
-              running is marked, so the idea and the code stay together.
+              Step through binary search at your own pace. The figure highlights the line of code that runs at each step.
             </p>
           </div>
           <div className="lg:col-span-8">

@@ -8,49 +8,75 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-type NodeId = 'searching' | 'linked' | 'sorting' | 'hashing' | 'stack' | 'trees' | 'dp' | 'graphs' | 'test';
-type Point = { x: number; y: number };
+import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
+import { getDSATopics } from '@/services/TopicService';
 
-const NODES: Record<NodeId, { label: string; to: string }> = {
-  searching: { label: 'Searching', to: '/topics/searching-algorithms' },
-  linked: { label: 'Linked Lists', to: '/topics/linked-lists' },
-  sorting: { label: 'Sorting', to: '/topics/sorting-algorithms' },
-  hashing: { label: 'Hashing', to: '/topics/hash-tables' },
-  stack: { label: 'Stacks & Queues', to: '/topics/stack-queue' },
-  trees: { label: 'Trees', to: '/topics/binary-trees' },
-  dp: { label: 'Dynamic Prog.', to: '/topics/dynamic-programming' },
-  graphs: { label: 'Graphs', to: '/topics/graph-algorithms' },
-  test: { label: 'Placement test', to: '/assessment' },
+const SHORT_LABELS: Record<string, string> = {
+  'searching-algorithms': 'Searching',
+  'sorting-algorithms': 'Sorting',
+  'hash-tables': 'Hashing',
+  'stack-queue': 'Stacks & Queues',
+  'binary-trees': 'Trees',
+  'graph-algorithms': 'Graphs',
+  'greedy-algorithms': 'Greedy',
+  'dynamic-programming': 'Dynamic Prog.',
 };
+const topics = new Map(getDSATopics().map(topic => [topic.slug, topic.title]));
+const IDS = [...SYLLABUS_ORDER, 'test'];
+const NODES = Object.fromEntries([
+  ...SYLLABUS_ORDER.map(slug => [
+    slug,
+    { label: SHORT_LABELS[slug] ?? topics.get(slug) ?? slug, to: `/topics/${slug}` },
+  ] as const),
+  ['test', { label: 'Placement test', to: '/assessment' }] as const,
+]);
 
-// "a builds on b" is drawn as an edge b -> a.
-const EDGES: [NodeId, NodeId][] = [
-  ['searching', 'sorting'], ['searching', 'hashing'], ['linked', 'stack'], ['linked', 'trees'],
-  ['sorting', 'dp'], ['hashing', 'dp'], ['trees', 'dp'], ['stack', 'graphs'], ['trees', 'graphs'],
-  ['dp', 'test'], ['graphs', 'test'],
-];
+// Connect the topics with no dependants to the placement test.
+const prerequisites = new Set(Object.values(BUILDS_ON).flat());
+const parents: Record<string, string[]> = { ...BUILDS_ON, test: SYLLABUS_ORDER.filter(slug => !prerequisites.has(slug)) };
+const EDGES = IDS.flatMap(to => (parents[to] ?? []).map(from => [from, to] as const));
 
-const LAYOUTS = {
-  wide: {
-    viewBox: '0 0 620 430', flow: 'x' as const,
-    at: {
-      searching: { x: 80, y: 120 }, linked: { x: 80, y: 305 },
-      sorting: { x: 245, y: 52 }, hashing: { x: 245, y: 168 }, stack: { x: 245, y: 282 }, trees: { x: 245, y: 388 },
-      dp: { x: 415, y: 126 }, graphs: { x: 415, y: 318 }, test: { x: 548, y: 222 },
-    } satisfies Record<NodeId, Point>,
-  },
-  narrow: {
-    viewBox: '0 0 360 540', flow: 'y' as const,
-    at: {
-      searching: { x: 95, y: 36 }, linked: { x: 262, y: 36 },
-      sorting: { x: 52, y: 146 }, hashing: { x: 150, y: 146 }, trees: { x: 300, y: 146 }, stack: { x: 262, y: 246 },
-      dp: { x: 110, y: 350 }, graphs: { x: 262, y: 350 }, test: { x: 180, y: 470 },
-    } satisfies Record<NodeId, Point>,
-  },
-};
+const NODE_H = 46;
+const width = (id: string) => Math.round(NODES[id].label.length * 6.5 + 20);
 
-const NODE_H = 36;
-const width = (id: NodeId) => Math.round(NODES[id].label.length * 7.3 + 28);
+function depth(id: string): number {
+  return Math.max(0, ...(parents[id] ?? []).map(parent => depth(parent) + 1));
+}
+
+const layers = Array.from({ length: depth('test') + 1 }, (_, index) => IDS.filter(id => depth(id) === index));
+const longEdges = EDGES.filter(([from, to]) => depth(to) - depth(from) > 1);
+
+function createLayout(flow: 'x' | 'y') {
+  const wide = flow === 'x';
+  const gap = wide ? 30 : 10;
+  const across = (id: string) => wide ? NODE_H : width(id);
+  const span = (layer: string[]) => layer.reduce((sum, id) => sum + across(id), 0) + gap * (layer.length - 1);
+  const crossSize = Math.max(wide ? 310 : 350, ...layers.map(layer => span(layer) + 16));
+  const at: Record<string, { x: number; y: number }> = {};
+  const layerBounds: Record<string, { start: number; end: number }> = {};
+  let along = 8;
+
+  for (const layer of layers) {
+    const layerSize = wide ? Math.max(...layer.map(width)) : NODE_H;
+    let cross = (crossSize - span(layer)) / 2;
+    for (const id of layer) {
+      const a = along + layerSize / 2;
+      const c = cross + across(id) / 2;
+      at[id] = wide ? { x: a, y: c } : { x: c, y: a };
+      layerBounds[id] = { start: along, end: along + layerSize };
+      cross += across(id) + gap;
+    }
+    along += layerSize + (wide ? 30 : 42);
+  }
+  const mainSize = along - (wide ? 30 : 42) + 8;
+  const totalCrossSize = crossSize + longEdges.length * 8 + 8;
+  return {
+    at, flow, layerBounds, edgeLane: crossSize,
+    viewBox: wide ? `0 0 ${mainSize} ${totalCrossSize}` : `0 0 ${totalCrossSize} ${mainSize}`,
+  };
+}
+
+const LAYOUTS = { wide: createLayout('x'), narrow: createLayout('y') };
 
 function useMedia(query: string) {
   const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches);
@@ -65,9 +91,9 @@ function useMedia(query: string) {
   return Boolean(match);
 }
 
-function ancestors(id: NodeId) {
-  const found = new Set<NodeId>();
-  const walk = (n: NodeId) => EDGES.forEach(([from, to]) => { if (to === n && !found.has(from)) { found.add(from); walk(from); } });
+function ancestors(id: string) {
+  const found = new Set<string>();
+  const walk = (n: string) => EDGES.forEach(([from, to]) => { if (to === n && !found.has(from)) { found.add(from); walk(from); } });
   walk(id);
   return found;
 }
@@ -77,13 +103,30 @@ export function SyllabusGraph() {
   const narrow = useMedia('(max-width: 639px)');
   const canHover = useMedia('(hover: hover) and (pointer: fine)');
   const layout = narrow ? LAYOUTS.narrow : LAYOUTS.wide;
-  const [active, setActive] = useState<NodeId | null>(null);
+  const [active, setActive] = useState<string | null>(null);
 
-  const lit = useMemo(() => (active ? ancestors(active) : new Set<NodeId>()), [active]);
+  const lit = useMemo(() => (active ? ancestors(active) : new Set<string>()), [active]);
 
-  const edgePath = (from: NodeId, to: NodeId) => {
+  const edgePath = (from: string, to: string) => {
     const a = layout.at[from], b = layout.at[to];
-    if (layout.flow === 'x') {
+    const wide = layout.flow === 'x';
+    const laneIndex = longEdges.findIndex(([start, end]) => start === from && end === to);
+    if (laneIndex >= 0) {
+      // Route edges that skip a layer around its nodes, so they cannot look like prerequisites.
+      const lane = layout.edgeLane + laneIndex * 8;
+      const start = wide ? a.x + width(from) / 2 : a.y + NODE_H / 2;
+      const end = wide ? b.x - width(to) / 2 : b.y - NODE_H / 2;
+      const out = layout.layerBounds[from].end + 12;
+      const into = layout.layerBounds[to].start - 12;
+      const origin = wide ? a.y : a.x;
+      const target = wide ? b.y : b.x;
+      const point = (along: number, cross: number) => wide ? `${along} ${cross}` : `${cross} ${along}`;
+      return `M${point(start, origin)} L${point(out - 5, origin)} Q${point(out, origin)} ${point(out, origin + 5)}
+              L${point(out, lane - 5)} Q${point(out, lane)} ${point(out + 5, lane)}
+              L${point(into - 5, lane)} Q${point(into, lane)} ${point(into, lane - 5)}
+              L${point(into, target + 5)} Q${point(into, target)} ${point(into + 5, target)} L${point(end, target)}`;
+    }
+    if (wide) {
       const x1 = a.x + width(from) / 2, x2 = b.x - width(to) / 2, dx = (x2 - x1) * 0.5;
       return `M${x1} ${a.y} C${x1 + dx} ${a.y}, ${x2 - dx} ${b.y}, ${x2} ${b.y}`;
     }
@@ -91,20 +134,19 @@ export function SyllabusGraph() {
     return `M${a.x} ${y1} C${a.x} ${y1 + dy}, ${b.x} ${y2 - dy}, ${b.x} ${y2}`;
   };
 
-  const open = (id: NodeId) => {
+  const open = (id: string) => {
     if (canHover || active === id) navigate(NODES[id].to);
     else setActive(id);
   };
 
   const prerequisites = active ? EDGES.filter(([, to]) => to === active).map(([from]) => NODES[from].label) : [];
-  const ids = Object.keys(NODES) as NodeId[];
 
   return (
     <figure className="relative">
       <div className="paper-grid rounded-xl border border-ink-300 p-3 sm:p-5 relative overflow-hidden">
         <div className="flex items-baseline justify-between gap-3 px-1 pb-2">
           <span className="label-mono">Fig. 01: the syllabus</span>
-          <span className="label-mono text-ink-500 hidden sm:inline">{ids.length - 1} topics → 1 test</span>
+          <span className="label-mono text-ink-500 hidden sm:inline">{SYLLABUS_ORDER.length} topics → 1 test</span>
         </div>
         <svg
           viewBox={layout.viewBox}
@@ -141,7 +183,7 @@ export function SyllabusGraph() {
             );
           })}
 
-          {ids.map((id, i) => {
+          {IDS.map((id, i) => {
             const p = layout.at[id];
             const w = width(id);
             const isGoal = id === 'test';
@@ -182,19 +224,6 @@ export function SyllabusGraph() {
             );
           })}
 
-          {/* Margin note, in "handwriting". */}
-          {layout.flow === 'x' ? (
-            <g className="text-redpen-600 syllabus-note" aria-hidden="true">
-              <text x={470} y={300} fontFamily="Caveat, cursive" fontSize={21} fontWeight={700} fill="currentColor">every path</text>
-              <text x={478} y={320} fontFamily="Caveat, cursive" fontSize={21} fontWeight={700} fill="currentColor">ends here</text>
-              <path d="M548 282 C 556 268, 552 258, 547 246" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" markerEnd="url(#arrow)" />
-            </g>
-          ) : (
-            <g className="text-redpen-600 syllabus-note" aria-hidden="true">
-              <text x={238} y={508} fontFamily="Caveat, cursive" fontSize={19} fontWeight={700} fill="currentColor">every path</text>
-              <text x={244} y={526} fontFamily="Caveat, cursive" fontSize={19} fontWeight={700} fill="currentColor">ends here</text>
-            </g>
-          )}
         </svg>
       </div>
 
@@ -220,7 +249,6 @@ export function SyllabusGraph() {
         .syllabus-node { opacity: 0; animation: syllabus-in 380ms cubic-bezier(0.23,1,0.32,1) forwards; cursor: pointer; }
         .syllabus-node:focus-visible .syllabus-box { stroke: #2F3CB4; stroke-width: 3; }
         .syllabus-flow { animation: syllabus-flow 900ms linear infinite; }
-        .syllabus-note { opacity: 0; animation: syllabus-in 500ms ease 1300ms forwards; }
         @keyframes syllabus-draw { to { stroke-dashoffset: 0; } }
         @keyframes syllabus-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
         @keyframes syllabus-flow { to { stroke-dashoffset: -13; } }

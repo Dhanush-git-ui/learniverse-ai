@@ -34,10 +34,10 @@ it('offers distinct destinations for learning, practice, the topic catalog, and 
   expect(sidebar.getByRole('link', { name: 'My assessments' })).toHaveAttribute('href', '#my-assessments');
   expect(sidebar.getByRole('link', { name: 'Learn' })).toHaveAttribute('href', '#learning-roadmap');
   expect(container.querySelector('#learning-roadmap')).toHaveTextContent('What to practice next');
-  expect(sidebar.getByRole('link', { name: 'Practice' })).toHaveAttribute('href', '/top-100-codes');
+  expect(sidebar.getByRole('link', { name: 'Coding practice' })).toHaveAttribute('href', '/top-100-codes');
   expect(sidebar.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
 
-  const explorer = sidebar.getByRole('link', { name: 'CDC Explorer' });
+  const explorer = sidebar.getByRole('link', { name: 'CDC Explorer (opens another site)' });
   expect(explorer).toHaveAttribute('href', 'https://cdc-hitam.onrender.com/');
   expect(explorer).toHaveAttribute('target', '_blank');
 });
