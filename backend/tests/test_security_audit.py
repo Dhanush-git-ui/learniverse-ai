@@ -404,6 +404,18 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT session_id FROM fixly_test_submissions").fetchall(), [("completed",)])
             self.assertEqual(conn.execute("SELECT attempt_status FROM test_rosters WHERE test_id = 'b'").fetchone(), ("IN_PROGRESS",))
 
+    def test_empty_production_catalog_does_not_seed_demo_companies(self):
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", {"ENV": "production"}):
+            with closing(sqlite3.connect(":memory:")) as conn:
+                conn.row_factory = sqlite3.Row
+                catalog = multi_tenant_service.get_all_tests_catalog(SQLiteCursorAdapter(conn))
+                self.assertEqual(catalog["companies"], [])
+                self.assertEqual(catalog["counts"]["total_tests"], 0)
+                for table in ("startup_companies", "assessment_tests", "test_rosters", "test_questions"):
+                    self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
+
     def test_drive_catalog_and_lookup_use_utc_for_legacy_timestamp_columns(self):
         with closing(sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)) as conn:
             conn.row_factory = sqlite3.Row
