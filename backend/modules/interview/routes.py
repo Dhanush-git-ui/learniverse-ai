@@ -60,12 +60,12 @@ async def _ai(call, config: dict, transcript: list):
         async with _ai_slots():
             return await call(config, transcript)
     except TutorUnavailable as exc:
-        raise HTTPException(503, AI_BUSY) from exc
+        raise HTTPException(503, AI_BUSY, headers={"Retry-After": "3"}) from exc
     except HTTPException:
         raise
     except Exception as exc:
         logger.error("Interview AI call failed (%s)", type(exc).__name__)
-        raise HTTPException(503, AI_BUSY) from exc
+        raise HTTPException(503, AI_BUSY, headers={"Retry-After": "3"}) from exc
 
 
 # ── Request models ────────────────────────────────────────────────────────────

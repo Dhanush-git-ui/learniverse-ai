@@ -95,7 +95,7 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
   }
 
   const statusLine = useMemo(() => {
-    if (busy) return 'Thinking about your answer...';
+    if (busy) return 'Thinking\u2026';
     if (speech.speaking) return 'Speaking...';
     if (speech.listening) return 'Listening. Press stop when you finish.';
     return 'Your turn';
@@ -113,7 +113,7 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-slate-500">
+              <p className={`text-xs font-medium ${busy ? 'text-pen-700' : 'text-ink-600'}`}>
                 Maya, interviewer · {statusLine}
               </p>
               <p className="mt-1 text-lg leading-relaxed text-slate-900 whitespace-pre-wrap">{current?.say}</p>

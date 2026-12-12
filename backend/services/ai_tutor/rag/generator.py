@@ -78,7 +78,7 @@ class OpenRouterModel:
                     if "error" not in data and "choices" in data and len(data["choices"]) > 0:
                         text = data["choices"][0]["message"]["content"]
                         return _strip_code_fences(text)
-                last_error = f"Model {model_id} returned status {resp.status_code}: {resp.text[:120]}"
+                last_error = f"Model {model_id} returned HTTP {resp.status_code}"
                 logger.warning(f"[OpenRouter] {last_error}, attempting fallback...")
             except Exception as e:
                 last_error = str(e)
