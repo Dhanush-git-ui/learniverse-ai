@@ -892,7 +892,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                       <div className="flex justify-between items-center">
                         <div className="flex items-center space-x-2">
                           <Unlock className="w-4 h-4 text-emerald-600" />
-                          <span className="font-bold text-sm text-slate-800">💡 Hint 1: Logical Foundation</span>
+                          <span className="font-bold text-sm text-slate-800">Hint 1: Logical Foundation</span>
                         </div>
                         {!revealHint1 && (
                           <Button 
@@ -916,7 +916,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                       <div className="flex justify-between items-center">
                         <div className="flex items-center space-x-2">
                           {revealHint2 ? <Unlock className="w-4 h-4 text-amber-600" /> : <Lock className="w-4 h-4 text-slate-400" />}
-                          <span className="font-bold text-sm text-slate-800">💡 Hint 2: Implementation Details</span>
+                          <span className="font-bold text-sm text-slate-800">Hint 2: Implementation Details</span>
                         </div>
                         {revealHint1 && !revealHint2 && (
                           <Button 

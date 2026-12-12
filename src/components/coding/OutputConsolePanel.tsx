@@ -97,7 +97,7 @@ export default function OutputConsolePanel({ result, activeTab, setActiveTab, ch
                     </div>
                   )}
                   {result.runtime && (
-                    <span className="text-[10px] text-slate-500 font-sans ml-auto">⏱ {result.runtime}</span>
+                    <span className="text-[10px] text-slate-500 font-sans ml-auto">{result.runtime}</span>
                   )}
                 </div>
 

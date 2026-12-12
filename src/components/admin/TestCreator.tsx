@@ -1145,7 +1145,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                 className="flex-1 sm:flex-none px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <Zap className="w-4 h-4" />
-                <span>{isSaving ? 'Publishing...' : '🚀 Publish Assessment'}</span>
+                <span>{isSaving ? 'Publishing...' : 'Publish Assessment'}</span>
               </button>
             </div>
           </div>

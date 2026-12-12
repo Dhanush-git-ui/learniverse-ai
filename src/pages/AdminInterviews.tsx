@@ -178,12 +178,15 @@ export default function AdminInterviews() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="mx-auto max-w-6xl px-5 py-8 space-y-8">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+      <div className="mx-auto max-w-6xl px-5 sm:px-8 pt-10 pb-20 space-y-8">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink-900 pb-6">
           <div>
-            <Link to="/assessment?admin=true" className="text-sm text-slate-600 hover:underline">Placement admin</Link>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">AI interview rounds</h1>
-            <p className="text-slate-600">Each signed-in student gets one attempt. Reports arrive here as students finish.</p>
+            <Link to="/assessment?admin=true" className="press group inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-ink-950">
+              <ArrowLeft className="w-4 h-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />Admin console
+            </Link>
+            <p className="mt-6 label-mono">Placement cell · AI interviews</p>
+            <h1 className="mt-2 text-4xl sm:text-5xl font-semibold tracking-[-0.025em] text-ink-950">Interview rounds</h1>
+            <p className="mt-3 text-ink-600 max-w-xl">Each signed-in student gets one attempt. Reports arrive here as students finish.</p>
           </div>
           <Button onClick={() => setCreating(v => !v)} className="bg-slate-900 hover:bg-slate-800 text-white">
             <Plus className="w-4 h-4 mr-1" />{creating ? 'Close form' : 'New round'}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Glyph } from '@/components/brand/Wordmark';
 import { 
   HelpCircle, 
   ChevronDown, 
@@ -42,15 +43,10 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
             }}
             className="flex items-center gap-2.5 cursor-pointer select-none group"
           >
-            <div className="w-8 h-8 rounded-xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center text-blue-600 shadow-2xs group-hover:scale-105 transition-transform">
-              <Lightbulb className="w-5 h-5 text-blue-600 stroke-[2.3]" />
-            </div>
+            <Glyph className="w-7 h-7" />
             <div className="flex items-center gap-2">
-              <span className="text-xl font-black tracking-tight leading-none select-none">
-                <span className="text-slate-900">Learn</span>
-                <span className="text-blue-600">iverse</span>
-              </span>
-              <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
+              <span className="font-display text-[22px] font-semibold tracking-[-0.02em] leading-none select-none text-ink-950">Learniverse</span>
+              <span className="label-mono rounded-sm border border-ink-900 px-1.5 py-0.5 !text-[10px] !text-ink-900">
                 Admin
               </span>
             </div>
@@ -157,7 +153,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
           <div className="bg-white max-w-md w-full rounded-2xl p-6 shadow-2xs border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Lightbulb className="w-5 h-5 text-blue-600" />
+                <Glyph className="w-5 h-5" />
                 <span>Learniverse Assessment Suite Help</span>
               </h3>
               <button 

@@ -193,7 +193,7 @@ export default function MCQSummaryScreen({
             <div className="flex flex-wrap gap-2">
               {weakConcepts.map(c => (
                 <span key={c} className="px-3 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-800">
-                  ⚠ {c}
+                  {c}
                 </span>
               ))}
             </div>
@@ -297,7 +297,7 @@ export default function MCQSummaryScreen({
                 {(q.explanation_teacher || q.explanation_peer) && (
                   <div className="p-3 bg-slate-50/80 dark:bg-slate-800/30 rounded-lg border border-slate-200/60 dark:border-slate-800 text-xs space-y-1">
                     <span className="font-bold text-slate-700 dark:text-slate-300 block">
-                      💡 Concept Explanation:
+                      Concept Explanation:
                     </span>
                     <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {q.explanation_teacher || q.explanation_peer}

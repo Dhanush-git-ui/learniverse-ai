@@ -458,7 +458,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
       }
       const allPassed = result.passed_cases !== undefined && result.passed_cases === result.total_cases;
       toast({
-        title: allPassed ? '✅ All Example Tests Passed!' : '❌ Some Tests Failed',
+        title: allPassed ? 'All Example Tests Passed!' : 'Some Tests Failed',
         description: result.passed_cases !== undefined
           ? `${result.passed_cases} / ${result.total_cases} test cases passed in ${result.runtime}`
           : 'Check the output console for details.',
@@ -551,7 +551,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
   const isCodingTab = activeTab === 'coding';
 
   return (
-    <div className={`bg-[#f8fafc] dark:bg-gray-950 text-gray-900 dark:text-gray-100 ${
+    <div className={`bg-[#F6F4EE] dark:bg-gray-950 text-gray-900 dark:text-gray-100 ${
       isCodingTab ? 'h-screen flex flex-col overflow-hidden' : 'min-h-screen'
     }`}>
       <Navbar />
@@ -928,7 +928,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
                             {mcqRevealHint[q.id] && !isSubmitted && (
                               <div className="p-3 bg-amber-50 dark:bg-amber-900 dark:bg-amber-955 dark:bg-amber-950/20 border rounded-lg text-xs">
-                                <strong>{mode === 'teacher' ? '👨‍🏫 Teacher Hint:' : '💡 Buddy Hint:'}</strong>{' '}
+                                <strong>{mode === 'teacher' ? 'Teacher Hint:' : 'Buddy Hint:'}</strong>{' '}
                                 {mode === 'teacher' ? q.hint_teacher : q.hint_peer}
                               </div>
                             )}

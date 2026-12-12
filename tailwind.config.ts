@@ -86,6 +86,7 @@ export default {
 				// amber/yellow -> highlighter, red/rose -> red pen. Contrast is checked
 				// in docs/design/DESIGN.md.
 				white: '#FFFDF8',
+				black: '#11100E',
 				paper: { DEFAULT: '#F3F0E7', deep: '#EAE6DA', card: '#FFFDF8' },
 				ink: INK, pen: PEN, tick: TICK, mark: MARK, redpen: REDPEN,
 				slate: INK, gray: INK, zinc: INK, neutral: INK, stone: INK,
