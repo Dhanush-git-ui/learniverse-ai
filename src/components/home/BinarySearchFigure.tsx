@@ -78,10 +78,10 @@ export function BinarySearchFigure() {
       : `arr[${step.mid}] = ${ARRAY[step.mid]} is more than ${TARGET}, so everything from index ${step.mid} on is ruled out.`;
 
   return (
-    <figure className="rounded-xl border border-ink-200 bg-white overflow-hidden shadow-sm">
-      <div className="flex items-baseline justify-between gap-3 border-b border-ink-200 bg-paper-deep px-4 sm:px-5 py-3">
+    <figure className="rounded-xl border border-blue-200 bg-white overflow-hidden shadow-sm">
+      <div className="flex items-baseline justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-4 sm:px-5 py-3">
         <span className="font-heading text-sm font-semibold text-ink-950">Binary search for {TARGET}</span>
-        <span className="font-mono text-xs font-medium text-ink-600 tabular">Step {index + 1} / {STEPS.length}</span>
+        <span className="font-mono text-xs font-semibold text-blue-700 bg-white border border-blue-200 px-2 py-0.5 rounded tabular">Step {index + 1} / {STEPS.length}</span>
       </div>
 
       <div className="grid lg:grid-cols-[1fr_1.1fr]">

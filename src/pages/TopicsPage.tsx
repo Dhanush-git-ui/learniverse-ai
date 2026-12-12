@@ -28,6 +28,43 @@ function Difficulty({ topic }: { topic: Topic }) {
   );
 }
 
+function chapterAccent(index: number) {
+  if (index < 3) {
+    return {
+      bar: 'border-t-tick-600',
+      tint: 'bg-tick-50/70',
+      badge: 'bg-tick-700 text-white border-tick-700',
+      hoverBorder: 'hover:border-tick-500',
+      openText: 'text-tick-700',
+    };
+  }
+  if (index < 6) {
+    return {
+      bar: 'border-t-blue-600',
+      tint: 'bg-blue-50/70',
+      badge: 'bg-blue-700 text-white border-blue-700',
+      hoverBorder: 'hover:border-blue-500',
+      openText: 'text-blue-700',
+    };
+  }
+  if (index < 8) {
+    return {
+      bar: 'border-t-indigo-600',
+      tint: 'bg-indigo-50/70',
+      badge: 'bg-indigo-700 text-white border-indigo-700',
+      hoverBorder: 'hover:border-indigo-500',
+      openText: 'text-indigo-700',
+    };
+  }
+  return {
+    bar: 'border-t-mark-600',
+    tint: 'bg-mark-50/70',
+    badge: 'bg-mark-700 text-white border-mark-700',
+    hoverBorder: 'hover:border-mark-500',
+    openText: 'text-mark-700',
+  };
+}
+
 const TopicsPage = () => {
   const [query, setQuery] = useState('');
   const topics = useMemo(() => [...getDSATopics()].sort((a, b) => rank(a.slug) - rank(b.slug)), []);
@@ -37,27 +74,26 @@ const TopicsPage = () => {
   const shown = q ? topics.filter(t => `${t.title} ${t.description}`.toLowerCase().includes(q)) : topics;
 
   return (
-    <div className="min-h-screen bg-white text-ink-950">
+    <div className="min-h-screen bg-gradient-to-b from-blue-100/50 via-white to-blue-50/20 text-ink-950">
       <Navbar />
-      <main className="mx-auto max-w-[1100px] px-5 sm:px-8 pt-28 sm:pt-32 pb-24">
+      <main className="mx-auto max-w-[1340px] px-5 sm:px-8 pt-28 sm:pt-32 pb-24">
         <header className="grid gap-8 md:grid-cols-[1fr_auto] md:items-end border-b-2 border-blue-700 pb-6">
           <div>
-            <p className="font-mono text-xs font-medium text-blue-700">Curriculum sequence</p>
-            <h1 className="mt-2 font-display text-5xl sm:text-6xl font-semibold text-ink-950 tracking-[-0.025em]">Topics</h1>
-            <p className="mt-4 max-w-xl text-ink-600 leading-relaxed">
-              Read them in this order if you're starting out. Each one has an explanation, a visualiser and a
-              tutor, and lists the topics it builds on.
+            <p className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-200 px-3 py-0.5 font-mono text-xs font-semibold text-blue-800">Curriculum sequence · {topics.length} chapters</p>
+            <h1 className="mt-3 font-display text-5xl sm:text-6xl font-semibold text-ink-950 tracking-[-0.025em]">Topics</h1>
+            <p className="mt-4 max-w-2xl text-ink-700 leading-relaxed">
+              Read them in this order if you're starting out. Each chapter includes an explanation, practice questions, and an AI tutor, and lists the chapters it builds on.
             </p>
           </div>
           <label className="relative block w-full md:w-80">
             <span className="sr-only">Search topics</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-500" aria-hidden="true" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-600" aria-hidden="true" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search topics"
-              className="w-full min-h-[44px] rounded-md border border-ink-300 bg-white pl-10 pr-10 py-2.5 text-sm text-ink-950 placeholder:text-ink-500 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 transition-colors [&::-webkit-search-cancel-button]:hidden"
+              className="w-full min-h-[44px] rounded-md border border-blue-200 bg-white pl-10 pr-10 py-2.5 text-sm text-ink-950 placeholder:text-ink-500 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 transition-colors [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
@@ -73,38 +109,62 @@ const TopicsPage = () => {
         </header>
 
         {shown.length === 0 ? (
-          <div className="my-12 rounded-md border border-ink-200 bg-paper-card px-6 py-16 text-center">
+          <div className="my-12 rounded-xl border border-ink-200 bg-paper-card px-6 py-16 text-center">
             <p className="font-heading text-2xl font-semibold text-ink-900">Nothing matches "{query}"</p>
             <p className="mt-2 text-sm text-ink-600">Try a broader keyword or reset to see the full curriculum sequence.</p>
             <button type="button" onClick={() => setQuery('')} className="btn-primary mt-6">Show all topics</button>
           </div>
         ) : (
-          <ol className="divide-y divide-ink-200">
+          <ol className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {shown.map(topic => {
+              const idx = rank(topic.slug);
+              const accent = chapterAccent(idx);
               const builds = (BUILDS_ON[topic.slug] || []).map(s => titleOf[s]).filter(Boolean);
               return (
-                <li key={topic.slug}>
+                <li key={topic.slug} className="h-full">
                   <Link
                     to={`/topics/${topic.slug}`}
-                    className="group relative grid grid-cols-[2.75rem_1fr] sm:grid-cols-[4.5rem_1fr_auto] gap-x-4 gap-y-2 py-7 sm:py-8 pr-2 transition-colors duration-200 hover:bg-paper-card focus-visible:outline-none focus-visible:bg-paper-card"
+                    className={`group flex flex-col justify-between h-full rounded-xl border border-ink-200 border-t-4 ${accent.bar} ${accent.hoverBorder} bg-white overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700`}
                   >
-                    <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-blue-700 origin-top scale-y-0 transition-transform duration-300 ease-out group-hover:scale-y-100 group-focus-visible:scale-y-100" />
-                    <span className="pl-3 sm:pl-5 font-mono text-sm text-ink-500 pt-2 tabular">{String(rank(topic.slug) + 1).padStart(2, '0')}</span>
-                    <div className="min-w-0">
-                      <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-ink-950 leading-tight group-hover:text-blue-700 transition-colors">{topic.title}</h2>
-                      <p className="mt-2 max-w-2xl text-ink-600 leading-relaxed">{topic.description}</p>
-                      <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-600">
-                        <span className="inline-flex items-center gap-2">
-                          <Difficulty topic={topic} />
-                          {topic.questions.length} questions
+                    <div>
+                      <div className={`flex items-center justify-between gap-2 px-4 py-3 border-b border-ink-100 ${accent.tint}`}>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md border font-mono text-xs font-semibold tabular ${accent.badge}`}>
+                          Chapter {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span>{builds.length ? <>Builds on <span className="font-medium text-ink-900">{builds.join(', ')}</span></> : <span className="text-tick-700 font-medium">Start here</span>}</span>
-                      </p>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-700 tabular">
+                          <Difficulty topic={topic} />
+                          <span>{topic.questions.length} Qs</span>
+                        </span>
+                      </div>
+
+                      <div className="p-4 sm:p-5">
+                        <h2 className="font-heading text-lg font-semibold text-ink-950 leading-snug group-hover:text-blue-700 transition-colors">
+                          {topic.title}
+                        </h2>
+                        <p className="mt-2 text-sm text-ink-600 leading-relaxed line-clamp-3">
+                          {topic.description}
+                        </p>
+                      </div>
                     </div>
-                    <span className="col-start-2 sm:col-start-auto self-center inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 sm:pr-4">
-                      Open
-                      <ArrowRight className="w-4 h-4 transition-transform duration-200 ease-out group-hover:translate-x-1" />
-                    </span>
+
+                    <div className="px-4 sm:px-5 py-3.5 mt-auto border-t border-ink-100 bg-paper-card/50 flex items-end justify-between gap-2">
+                      <span className="text-xs text-ink-600 leading-snug">
+                        {builds.length ? (
+                          <>
+                            <span className="block text-[11px] font-medium text-ink-500">Builds on</span>
+                            <span className="font-medium text-ink-900">{builds.join(', ')}</span>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center rounded bg-tick-50 border border-tick-200 px-2 py-0.5 text-tick-800 font-semibold">
+                            Start here
+                          </span>
+                        )}
+                      </span>
+                      <span className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${accent.openText}`}>
+                        Open
+                        <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
+                      </span>
+                    </div>
                   </Link>
                 </li>
               );

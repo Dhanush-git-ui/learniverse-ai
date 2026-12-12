@@ -33,8 +33,27 @@ const prerequisites = new Set(Object.values(BUILDS_ON).flat());
 const parents: Record<string, string[]> = { ...BUILDS_ON, test: SYLLABUS_ORDER.filter(slug => !prerequisites.has(slug)) };
 const EDGES = IDS.flatMap(to => (parents[to] ?? []).map(from => [from, to] as const));
 
-const NODE_H = 46;
-const width = (id: string) => Math.round(NODES[id].label.length * 6.5 + 20);
+const NODE_H = 54;
+const width = (id: string) => Math.round(NODES[id].label.length * 7.4 + 28);
+
+function nodePalette(id: string) {
+  if (id === 'complexity-analysis' || id === 'linked-lists') {
+    return { fill: '#D1FAE5', stroke: '#10B981', text: '#064E3B', edge: '#059669' };
+  }
+  if (id === 'stack-queue' || id === 'binary-trees') {
+    return { fill: '#E0F2FE', stroke: '#0284C7', text: '#0C4A6E', edge: '#0284C7' };
+  }
+  if (id === 'graph-algorithms') {
+    return { fill: '#E0E7FF', stroke: '#4F46E5', text: '#312E81', edge: '#4F46E5' };
+  }
+  if (id === 'greedy-algorithms' || id === 'dynamic-programming') {
+    return { fill: '#FEF3C7', stroke: '#D97706', text: '#78350F', edge: '#D97706' };
+  }
+  if (id === 'test') {
+    return { fill: '#1D4ED8', stroke: '#1E3A8A', text: '#FFFFFF', edge: '#1D4ED8' };
+  }
+  return { fill: '#DBEAFE', stroke: '#2563EB', text: '#1E3A8A', edge: '#2563EB' };
+}
 
 function depth(id: string): number {
   return Math.max(0, ...(parents[id] ?? []).map(parent => depth(parent) + 1));
@@ -45,13 +64,13 @@ const longEdges = EDGES.filter(([from, to]) => depth(to) - depth(from) > 1);
 
 function createLayout(flow: 'x' | 'y') {
   const wide = flow === 'x';
-  const gap = wide ? 30 : 10;
+  const gap = wide ? 44 : 16;
   const across = (id: string) => wide ? NODE_H : width(id);
   const span = (layer: string[]) => layer.reduce((sum, id) => sum + across(id), 0) + gap * (layer.length - 1);
-  const crossSize = Math.max(wide ? 310 : 350, ...layers.map(layer => span(layer) + 16));
+  const crossSize = Math.max(wide ? 360 : 380, ...layers.map(layer => span(layer) + 28));
   const at: Record<string, { x: number; y: number }> = {};
   const layerBounds: Record<string, { start: number; end: number }> = {};
-  let along = 8;
+  let along = 14;
 
   for (const layer of layers) {
     const layerSize = wide ? Math.max(...layer.map(width)) : NODE_H;
@@ -63,12 +82,13 @@ function createLayout(flow: 'x' | 'y') {
       layerBounds[id] = { start: along, end: along + layerSize };
       cross += across(id) + gap;
     }
-    along += layerSize + (wide ? 30 : 42);
+    along += layerSize + (wide ? 54 : 50);
   }
-  const mainSize = along - (wide ? 30 : 42) + 8;
-  const totalCrossSize = crossSize + longEdges.length * 8 + 8;
+  const mainSize = along - (wide ? 54 : 50) + 14;
+  const bottomLanes = wide ? Math.max(1, longEdges.length - 1) : longEdges.length;
+  const totalCrossSize = crossSize + bottomLanes * 26 + 14;
   return {
-    at, flow, layerBounds, edgeLane: crossSize,
+    at, flow, layerBounds, edgeLane: crossSize + 14,
     viewBox: wide ? `0 0 ${mainSize} ${totalCrossSize}` : `0 0 ${totalCrossSize} ${mainSize}`,
   };
 }
@@ -104,31 +124,73 @@ export function SyllabusGraph() {
 
   const lit = useMemo(() => (active ? ancestors(active) : new Set<string>()), [active]);
 
+  // Distribute outgoing and incoming attachment points per node so edges never overlap at box borders.
+  const portOffsets = useMemo(() => {
+    const wide = layout.flow === 'x';
+    const crossCoord = (id: string) => wide ? layout.at[id].y : layout.at[id].x;
+    const outMap = new Map<string, number>();
+    const inMap = new Map<string, number>();
+
+    for (const id of IDS) {
+      const outs = EDGES.filter(([f]) => f === id).sort((a, b) => crossCoord(a[1]) - crossCoord(b[1]));
+      outs.forEach(([f, t], idx) => {
+        const span = outs.length > 1 ? Math.min(26, (outs.length - 1) * 14) : 0;
+        const offset = outs.length > 1 ? -span / 2 + (idx * span) / (outs.length - 1) : 0;
+        outMap.set(`${f}->${t}`, offset);
+      });
+
+      const ins = EDGES.filter(([, t]) => t === id).sort((a, b) => crossCoord(a[0]) - crossCoord(b[0]));
+      ins.forEach(([f, t], idx) => {
+        const span = ins.length > 1 ? Math.min(28, (ins.length - 1) * 13) : 0;
+        const offset = ins.length > 1 ? -span / 2 + (idx * span) / (ins.length - 1) : 0;
+        inMap.set(`${f}->${t}`, offset);
+      });
+    }
+    return { outMap, inMap };
+  }, [layout]);
+
   const edgePath = (from: string, to: string) => {
     const a = layout.at[from], b = layout.at[to];
     const wide = layout.flow === 'x';
+    const outOffset = portOffsets.outMap.get(`${from}->${to}`) ?? 0;
+    const inOffset = portOffsets.inMap.get(`${from}->${to}`) ?? 0;
     const laneIndex = longEdges.findIndex(([start, end]) => start === from && end === to);
+
+    if (wide && from === 'graph-algorithms' && to === 'test') {
+      // Graphs sits below Dynamic Programming; glide cleanly past it into Placement test's bottom port.
+      const x1 = a.x + width(from) / 2;
+      const y1 = a.y + outOffset;
+      const x2 = b.x - width(to) / 2;
+      const y2 = b.y + inOffset;
+      const clearY = Math.max(y1, (layout.at['dynamic-programming']?.y ?? y1) + NODE_H / 2 + 24);
+      const midX = (layout.layerBounds['dynamic-programming']?.end ?? (x1 + x2) / 2) + 22;
+      return `M${x1} ${y1} C${x1 + 48} ${y1}, ${midX - 55} ${clearY}, ${midX} ${clearY} S${x2 - 42} ${y2}, ${x2} ${y2}`;
+    }
+
     if (laneIndex >= 0) {
-      // Route edges that skip a layer around its nodes, so they cannot look like prerequisites.
-      const lane = layout.edgeLane + laneIndex * 8;
+      // Route remaining skip-layer edges cleanly below intermediate nodes using smooth rounded bends.
+      const bottomIdx = wide ? 0 : laneIndex;
+      const lane = layout.edgeLane + bottomIdx * 16;
       const start = wide ? a.x + width(from) / 2 : a.y + NODE_H / 2;
       const end = wide ? b.x - width(to) / 2 : b.y - NODE_H / 2;
-      const out = layout.layerBounds[from].end + 12;
-      const into = layout.layerBounds[to].start - 12;
-      const origin = wide ? a.y : a.x;
-      const target = wide ? b.y : b.x;
+      const out = layout.layerBounds[from].end + 20;
+      const into = layout.layerBounds[to].start - 20;
+      const origin = (wide ? a.y : a.x) + outOffset;
+      const target = (wide ? b.y : b.x) + inOffset;
       const point = (along: number, cross: number) => wide ? `${along} ${cross}` : `${cross} ${along}`;
-      return `M${point(start, origin)} L${point(out - 5, origin)} Q${point(out, origin)} ${point(out, origin + 5)}
-              L${point(out, lane - 5)} Q${point(out, lane)} ${point(out + 5, lane)}
-              L${point(into - 5, lane)} Q${point(into, lane)} ${point(into, lane - 5)}
-              L${point(into, target + 5)} Q${point(into, target)} ${point(into + 5, target)} L${point(end, target)}`;
+      return `M${point(start, origin)} L${point(out - 8, origin)} Q${point(out, origin)} ${point(out, origin + 8)}
+              L${point(out, lane - 8)} Q${point(out, lane)} ${point(out + 8, lane)}
+              L${point(into - 8, lane)} Q${point(into, lane)} ${point(into, lane - 8)}
+              L${point(into, target + 8)} Q${point(into, target)} ${point(into + 8, target)} L${point(end, target)}`;
     }
     if (wide) {
       const x1 = a.x + width(from) / 2, x2 = b.x - width(to) / 2, dx = (x2 - x1) * 0.5;
-      return `M${x1} ${a.y} C${x1 + dx} ${a.y}, ${x2 - dx} ${b.y}, ${x2} ${b.y}`;
+      const y1 = a.y + outOffset, y2 = b.y + inOffset;
+      return `M${x1} ${y1} C${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
     }
     const y1 = a.y + NODE_H / 2, y2 = b.y - NODE_H / 2, dy = (y2 - y1) * 0.5;
-    return `M${a.x} ${y1} C${a.x} ${y1 + dy}, ${b.x} ${y2 - dy}, ${b.x} ${y2}`;
+    const x1 = a.x + outOffset, x2 = b.x + inOffset;
+    return `M${x1} ${y1} C${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
   };
 
   const open = (id: string) => {
@@ -140,10 +202,18 @@ export function SyllabusGraph() {
 
   return (
     <figure className="relative">
-      <div className="paper-grid rounded-xl border border-ink-200 p-4 sm:p-5 relative overflow-hidden shadow-sm">
-        <div className="flex items-baseline justify-between gap-3 px-1 pb-2 border-b border-ink-200/70 mb-2">
-          <span className="font-heading text-sm font-semibold text-ink-950">Syllabus progression</span>
-          <span className="font-mono text-xs text-ink-600 hidden sm:inline tabular">{SYLLABUS_ORDER.length} topics -&gt; 1 test</span>
+      <div className="paper-grid rounded-xl border border-blue-200 p-4 sm:p-6 relative overflow-hidden shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-white/95 border border-blue-200/80 mb-3">
+          <div className="flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-blue-700" aria-hidden="true" />
+            <span className="font-heading text-sm font-semibold text-ink-950">Syllabus progression</span>
+          </div>
+          <div className="hidden sm:flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-tick-800 bg-tick-50 border border-tick-200 px-2 py-0.5 rounded">Start</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">Core</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-mark-800 bg-mark-50 border border-mark-200 px-2 py-0.5 rounded">Advanced</span>
+            <span className="font-mono text-xs font-semibold text-white bg-blue-700 px-2.5 py-0.5 rounded tabular">{SYLLABUS_ORDER.length} topics -&gt; 1 test</span>
+          </div>
         </div>
         <svg
           viewBox={layout.viewBox}
@@ -153,7 +223,7 @@ export function SyllabusGraph() {
           onMouseLeave={() => canHover && setActive(null)}
         >
           <defs>
-            <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
               <path d="M0 0 L8 4 L0 8 z" fill="currentColor" />
             </marker>
           </defs>
@@ -161,20 +231,28 @@ export function SyllabusGraph() {
           {EDGES.map(([from, to], i) => {
             const on = active && (to === active || lit.has(to)) && lit.has(from);
             const dim = active && !on;
+            const palette = nodePalette(from);
             return (
-              <g key={`${from}-${to}`} className={on ? 'text-blue-700' : 'text-ink-400'} style={{ opacity: dim ? 0.25 : 1, transition: 'opacity 180ms ease' }}>
+              <g
+                key={`${from}-${to}`}
+                style={{
+                  color: on ? '#1D4ED8' : palette.edge,
+                  opacity: dim ? 0.2 : on ? 1 : 0.72,
+                  transition: 'opacity 180ms ease, color 180ms ease',
+                }}
+              >
                 <path
                   d={edgePath(from, to)}
                   pathLength={1}
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={on ? 2.2 : 1.3}
+                  strokeWidth={on ? 2.5 : 1.7}
                   markerEnd="url(#arrow)"
                   className="syllabus-edge"
                   style={{ animationDelay: `${120 + (layout.flow === 'x' ? layout.at[from].x : layout.at[from].y) * 1.3 + i * 10}ms` }}
                 />
                 {on && (
-                  <path d={edgePath(from, to)} fill="none" stroke="#60A5FA" strokeWidth={2.2} strokeDasharray="3 10" className="syllabus-flow" />
+                  <path d={edgePath(from, to)} fill="none" stroke="#93C5FD" strokeWidth={2.5} strokeDasharray="3 10" className="syllabus-flow" />
                 )}
               </g>
             );
@@ -187,9 +265,10 @@ export function SyllabusGraph() {
             const isActive = active === id;
             const isLit = lit.has(id);
             const dim = active && !isActive && !isLit;
-            const fill = isGoal ? '#0B1736' : isActive ? '#1D4ED8' : isLit ? '#DBEAFE' : '#FFFFFF';
-            const stroke = isGoal ? '#0B1736' : isActive ? '#1D4ED8' : isLit ? '#2563EB' : '#CBD5E1';
-            const textColor = isGoal || isActive ? '#FFFFFF' : isLit ? '#16387A' : '#0A1628';
+            const palette = nodePalette(id);
+            const fill = isGoal ? '#1D4ED8' : isActive ? '#1D4ED8' : isLit ? '#DBEAFE' : palette.fill;
+            const stroke = isGoal ? '#16387A' : isActive ? '#1D4ED8' : isLit ? '#2563EB' : palette.stroke;
+            const textColor = isGoal || isActive ? '#FFFFFF' : isLit ? '#16387A' : palette.text;
             return (
               <g
                 key={id}
@@ -206,13 +285,13 @@ export function SyllabusGraph() {
               >
                 <g transform={`translate(${p.x - w / 2} ${p.y - NODE_H / 2})`} style={{ opacity: dim ? 0.38 : 1, transition: 'opacity 180ms ease' }}>
                   <rect
-                    width={w} height={NODE_H} rx={6} fill={fill} stroke={stroke} strokeWidth={1.5}
+                    width={w} height={NODE_H} rx={8} fill={fill} stroke={stroke} strokeWidth={1.6}
                     style={{ transition: 'fill 160ms ease, stroke 160ms ease' }}
                     className="syllabus-box"
                   />
                   <text
                     x={w / 2} y={NODE_H / 2 + 5} textAnchor="middle"
-                    fontFamily="Figtree, system-ui, sans-serif" fontWeight={600} fontSize={13.5}
+                    fontFamily="Figtree, system-ui, sans-serif" fontWeight={600} fontSize={14.5}
                     fill={textColor}
                   >
                     {NODES[id].label}
