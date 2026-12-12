@@ -26,18 +26,21 @@ const DemoSection = () => {
           </Link>
         </div>
 
-        <figure className="lg:col-span-7 relative rounded-xl border border-ink-200 bg-white overflow-hidden shadow-sm">
-          <figcaption className="flex items-baseline justify-between border-b border-ink-200 bg-blue-50/50 px-5 py-3">
-            <span className="font-heading text-sm font-semibold text-blue-800">Example: Socratic mode</span>
-            <span className="font-mono text-xs text-ink-600">binary search</span>
+        <figure className="lg:col-span-7 relative rounded-xl border border-blue-200 bg-white overflow-hidden shadow-sm">
+          <figcaption className="flex items-baseline justify-between border-b border-blue-200 bg-blue-50/80 px-5 py-3">
+            <span className="inline-flex items-center gap-2 font-heading text-sm font-semibold text-blue-800">
+              <span className="h-2 w-2 rounded-full bg-blue-700" aria-hidden="true" />
+              Example: Socratic mode
+            </span>
+            <span className="font-mono text-xs font-medium text-blue-700 bg-white border border-blue-200 px-2 py-0.5 rounded">binary search</span>
           </figcaption>
           <ol className="divide-y divide-ink-200">
             {CONVERSATION.map((line, i) => (
-              <li key={i} className="grid grid-cols-[4.5rem_1fr] gap-4 px-5 py-4">
-                <span className={`font-sans text-xs font-semibold pt-1 ${line.who === "Tutor" ? "text-blue-700" : "text-ink-950"}`}>
+              <li key={i} className={`grid grid-cols-[4.5rem_1fr] gap-4 px-5 py-4 ${line.who === "Tutor" ? "bg-blue-50/25" : "bg-white"}`}>
+                <span className={`font-sans text-xs font-semibold pt-1 ${line.who === "Tutor" ? "text-blue-700" : "text-tick-700"}`}>
                   {line.who}
                 </span>
-                <p className={`font-sans leading-relaxed ${line.who === "Tutor" ? "text-ink-950" : "text-ink-700"}`}>
+                <p className={`font-sans leading-relaxed ${line.who === "Tutor" ? "text-ink-950" : "text-ink-800"}`}>
                   {line.text}
                 </p>
               </li>

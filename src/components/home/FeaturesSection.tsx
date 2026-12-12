@@ -29,10 +29,17 @@ const STEPS = [
   },
 ];
 
+const STEP_ACCENTS = [
+  'text-blue-700 group-hover:text-blue-800',
+  'text-tick-700 group-hover:text-tick-800',
+  'text-indigo-700 group-hover:text-indigo-800',
+  'text-mark-700 group-hover:text-mark-800',
+];
+
 const FeaturesSection = () => {
   return (
     <>
-      <section className="border-t border-ink-200 bg-paper-deep py-20 lg:py-24" aria-labelledby="step-through">
+      <section className="border-t border-blue-100 bg-gradient-to-b from-blue-50/50 to-paper-deep py-20 lg:py-24" aria-labelledby="step-through">
         <div className="mx-auto max-w-[1240px] px-5 sm:px-8 grid gap-10 lg:grid-cols-12 items-start">
           <div className="lg:col-span-4">
             <h2 id="step-through" className="font-heading text-3xl sm:text-4xl font-semibold text-ink-950 leading-[1.08]">
@@ -57,8 +64,8 @@ const FeaturesSection = () => {
           <ol className="mt-12 relative">
             <span aria-hidden="true" className="absolute top-0 bottom-0 left-[3.25rem] sm:left-[5.5rem] w-px bg-blue-200" />
             {STEPS.map((step, i) => (
-              <li key={step.title} className="group relative grid grid-cols-[3.25rem_1fr] sm:grid-cols-[5.5rem_1fr] border-b border-ink-200 last:border-b-0">
-                <span className="pt-7 pr-3 sm:pr-5 text-right font-display text-3xl sm:text-5xl font-semibold text-blue-200 transition-colors duration-150 group-hover:text-blue-700 tabular">
+              <li key={step.title} className="group relative grid grid-cols-[3.25rem_1fr] sm:grid-cols-[5.5rem_1fr] border-b border-ink-200 last:border-b-0 hover:bg-blue-50/25 transition-colors">
+                <span className={`pt-7 pr-3 sm:pr-5 text-right font-display text-3xl sm:text-5xl font-semibold transition-colors duration-150 tabular ${STEP_ACCENTS[i % STEP_ACCENTS.length]}`}>
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <div className="py-7 pl-5 sm:pl-8 grid gap-3 md:grid-cols-[minmax(0,15rem)_1fr_auto] md:gap-10 md:items-baseline">

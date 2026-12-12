@@ -33,8 +33,18 @@ const prerequisites = new Set(Object.values(BUILDS_ON).flat());
 const parents: Record<string, string[]> = { ...BUILDS_ON, test: SYLLABUS_ORDER.filter(slug => !prerequisites.has(slug)) };
 const EDGES = IDS.flatMap(to => (parents[to] ?? []).map(from => [from, to] as const));
 
-const NODE_H = 46;
-const width = (id: string) => Math.round(NODES[id].label.length * 6.5 + 20);
+const NODE_H = 54;
+const width = (id: string) => Math.round(NODES[id].label.length * 7.4 + 28);
+
+function nodePalette(id: string) {
+  if (id === 'complexity-analysis' || id === 'linked-lists') {
+    return { fill: '#ECFDF5', stroke: '#6EE7B7', text: '#065F46' };
+  }
+  if (id === 'greedy-algorithms' || id === 'dynamic-programming' || id === 'graph-algorithms') {
+    return { fill: '#EEF2FF', stroke: '#A5B4FC', text: '#312E81' };
+  }
+  return { fill: '#EFF6FF', stroke: '#93C5FD', text: '#0A1628' };
+}
 
 function depth(id: string): number {
   return Math.max(0, ...(parents[id] ?? []).map(parent => depth(parent) + 1));
@@ -45,13 +55,13 @@ const longEdges = EDGES.filter(([from, to]) => depth(to) - depth(from) > 1);
 
 function createLayout(flow: 'x' | 'y') {
   const wide = flow === 'x';
-  const gap = wide ? 30 : 10;
+  const gap = wide ? 38 : 14;
   const across = (id: string) => wide ? NODE_H : width(id);
   const span = (layer: string[]) => layer.reduce((sum, id) => sum + across(id), 0) + gap * (layer.length - 1);
-  const crossSize = Math.max(wide ? 310 : 350, ...layers.map(layer => span(layer) + 16));
+  const crossSize = Math.max(wide ? 350 : 370, ...layers.map(layer => span(layer) + 24));
   const at: Record<string, { x: number; y: number }> = {};
   const layerBounds: Record<string, { start: number; end: number }> = {};
-  let along = 8;
+  let along = 12;
 
   for (const layer of layers) {
     const layerSize = wide ? Math.max(...layer.map(width)) : NODE_H;
@@ -63,12 +73,12 @@ function createLayout(flow: 'x' | 'y') {
       layerBounds[id] = { start: along, end: along + layerSize };
       cross += across(id) + gap;
     }
-    along += layerSize + (wide ? 30 : 42);
+    along += layerSize + (wide ? 46 : 48);
   }
-  const mainSize = along - (wide ? 30 : 42) + 8;
-  const totalCrossSize = crossSize + longEdges.length * 8 + 8;
+  const mainSize = along - (wide ? 46 : 48) + 12;
+  const totalCrossSize = crossSize + longEdges.length * 16 + 14;
   return {
-    at, flow, layerBounds, edgeLane: crossSize,
+    at, flow, layerBounds, edgeLane: crossSize + 6,
     viewBox: wide ? `0 0 ${mainSize} ${totalCrossSize}` : `0 0 ${totalCrossSize} ${mainSize}`,
   };
 }
@@ -110,11 +120,11 @@ export function SyllabusGraph() {
     const laneIndex = longEdges.findIndex(([start, end]) => start === from && end === to);
     if (laneIndex >= 0) {
       // Route edges that skip a layer around its nodes, so they cannot look like prerequisites.
-      const lane = layout.edgeLane + laneIndex * 8;
+      const lane = layout.edgeLane + laneIndex * 16;
       const start = wide ? a.x + width(from) / 2 : a.y + NODE_H / 2;
       const end = wide ? b.x - width(to) / 2 : b.y - NODE_H / 2;
-      const out = layout.layerBounds[from].end + 12;
-      const into = layout.layerBounds[to].start - 12;
+      const out = layout.layerBounds[from].end + 16;
+      const into = layout.layerBounds[to].start - 16;
       const origin = wide ? a.y : a.x;
       const target = wide ? b.y : b.x;
       const point = (along: number, cross: number) => wide ? `${along} ${cross}` : `${cross} ${along}`;
@@ -140,10 +150,13 @@ export function SyllabusGraph() {
 
   return (
     <figure className="relative">
-      <div className="paper-grid rounded-xl border border-ink-200 p-4 sm:p-5 relative overflow-hidden shadow-sm">
-        <div className="flex items-baseline justify-between gap-3 px-1 pb-2 border-b border-ink-200/70 mb-2">
-          <span className="font-heading text-sm font-semibold text-ink-950">Syllabus progression</span>
-          <span className="font-mono text-xs text-ink-600 hidden sm:inline tabular">{SYLLABUS_ORDER.length} topics -&gt; 1 test</span>
+      <div className="paper-grid rounded-xl border border-blue-200 p-4 sm:p-6 relative overflow-hidden shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-2 py-2.5 rounded-lg bg-white/90 border border-blue-100 mb-3">
+          <div className="flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-blue-700" aria-hidden="true" />
+            <span className="font-heading text-sm font-semibold text-ink-950">Syllabus progression</span>
+          </div>
+          <span className="font-mono text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-md hidden sm:inline tabular">{SYLLABUS_ORDER.length} topics -&gt; 1 test</span>
         </div>
         <svg
           viewBox={layout.viewBox}
@@ -162,19 +175,19 @@ export function SyllabusGraph() {
             const on = active && (to === active || lit.has(to)) && lit.has(from);
             const dim = active && !on;
             return (
-              <g key={`${from}-${to}`} className={on ? 'text-blue-700' : 'text-ink-400'} style={{ opacity: dim ? 0.25 : 1, transition: 'opacity 180ms ease' }}>
+              <g key={`${from}-${to}`} className={on ? 'text-blue-700' : 'text-slate-400'} style={{ opacity: dim ? 0.25 : 1, transition: 'opacity 180ms ease' }}>
                 <path
                   d={edgePath(from, to)}
                   pathLength={1}
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={on ? 2.2 : 1.3}
+                  strokeWidth={on ? 2.4 : 1.5}
                   markerEnd="url(#arrow)"
                   className="syllabus-edge"
                   style={{ animationDelay: `${120 + (layout.flow === 'x' ? layout.at[from].x : layout.at[from].y) * 1.3 + i * 10}ms` }}
                 />
                 {on && (
-                  <path d={edgePath(from, to)} fill="none" stroke="#60A5FA" strokeWidth={2.2} strokeDasharray="3 10" className="syllabus-flow" />
+                  <path d={edgePath(from, to)} fill="none" stroke="#93C5FD" strokeWidth={2.4} strokeDasharray="3 10" className="syllabus-flow" />
                 )}
               </g>
             );
@@ -187,9 +200,10 @@ export function SyllabusGraph() {
             const isActive = active === id;
             const isLit = lit.has(id);
             const dim = active && !isActive && !isLit;
-            const fill = isGoal ? '#0B1736' : isActive ? '#1D4ED8' : isLit ? '#DBEAFE' : '#FFFFFF';
-            const stroke = isGoal ? '#0B1736' : isActive ? '#1D4ED8' : isLit ? '#2563EB' : '#CBD5E1';
-            const textColor = isGoal || isActive ? '#FFFFFF' : isLit ? '#16387A' : '#0A1628';
+            const palette = nodePalette(id);
+            const fill = isGoal ? '#1D4ED8' : isActive ? '#1D4ED8' : isLit ? '#DBEAFE' : palette.fill;
+            const stroke = isGoal ? '#16387A' : isActive ? '#1D4ED8' : isLit ? '#2563EB' : palette.stroke;
+            const textColor = isGoal || isActive ? '#FFFFFF' : isLit ? '#16387A' : palette.text;
             return (
               <g
                 key={id}
@@ -206,13 +220,13 @@ export function SyllabusGraph() {
               >
                 <g transform={`translate(${p.x - w / 2} ${p.y - NODE_H / 2})`} style={{ opacity: dim ? 0.38 : 1, transition: 'opacity 180ms ease' }}>
                   <rect
-                    width={w} height={NODE_H} rx={6} fill={fill} stroke={stroke} strokeWidth={1.5}
+                    width={w} height={NODE_H} rx={8} fill={fill} stroke={stroke} strokeWidth={1.6}
                     style={{ transition: 'fill 160ms ease, stroke 160ms ease' }}
                     className="syllabus-box"
                   />
                   <text
                     x={w / 2} y={NODE_H / 2 + 5} textAnchor="middle"
-                    fontFamily="Figtree, system-ui, sans-serif" fontWeight={600} fontSize={13.5}
+                    fontFamily="Figtree, system-ui, sans-serif" fontWeight={600} fontSize={14.5}
                     fill={textColor}
                   >
                     {NODES[id].label}
