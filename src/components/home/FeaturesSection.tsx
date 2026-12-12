@@ -2,8 +2,6 @@ import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BinarySearchFigure } from "@/components/home/BinarySearchFigure";
 
-// The order a student actually uses the site. Keep each line to something the
-// product really does; no numbers that are not measured.
 const STEPS = [
   {
     title: "Learn a topic",
@@ -34,14 +32,13 @@ const STEPS = [
 const FeaturesSection = () => {
   return (
     <>
-      <section className="border-t border-ink-300 py-20 lg:py-28" aria-labelledby="step-through">
-        <div className="mx-auto max-w-[1240px] px-5 sm:px-8 grid gap-10 lg:grid-cols-12">
+      <section className="border-t border-ink-200 bg-paper-deep py-20 lg:py-24" aria-labelledby="step-through">
+        <div className="mx-auto max-w-[1240px] px-5 sm:px-8 grid gap-10 lg:grid-cols-12 items-start">
           <div className="lg:col-span-4">
-            <p className="label-mono">§ 02</p>
-            <h2 id="step-through" className="mt-3 text-4xl sm:text-5xl font-semibold text-ink-950 leading-[1.05]">
+            <h2 id="step-through" className="font-heading text-3xl sm:text-4xl font-semibold text-ink-950 leading-[1.08]">
               Watch it work, one comparison at a time.
             </h2>
-            <p className="mt-5 text-ink-600 leading-relaxed max-w-sm">
+            <p className="mt-5 font-sans text-base text-ink-600 leading-relaxed max-w-sm">
               Step through binary search at your own pace. The figure highlights the line of code that runs at each step.
             </p>
           </div>
@@ -51,27 +48,25 @@ const FeaturesSection = () => {
         </div>
       </section>
 
-      <section className="border-t border-ink-300 bg-paper-card py-20 lg:py-28" aria-labelledby="how-it-fits">
+      <section className="border-t border-ink-200 bg-white py-20 lg:py-24" aria-labelledby="how-it-fits">
         <div className="mx-auto max-w-[1240px] px-5 sm:px-8">
-          <p className="label-mono">§ 03</p>
-          <h2 id="how-it-fits" className="mt-3 text-4xl sm:text-5xl font-semibold text-ink-950 leading-[1.05] max-w-2xl">
-            Four steps, in the order you'll use them.
+          <h2 id="how-it-fits" className="font-heading text-3xl sm:text-4xl font-semibold text-ink-950 leading-[1.08] max-w-2xl">
+            Four steps, in the order you will use them.
           </h2>
 
-          {/* A notebook page: numbers sit in the margin, left of the red rule. */}
-          <ol className="mt-14 relative">
-            <span aria-hidden="true" className="absolute top-0 bottom-0 left-[3.25rem] sm:left-[5.5rem] w-px bg-redpen-300" />
+          <ol className="mt-12 relative">
+            <span aria-hidden="true" className="absolute top-0 bottom-0 left-[3.25rem] sm:left-[5.5rem] w-px bg-blue-200" />
             {STEPS.map((step, i) => (
-              <li key={step.title} className="group relative grid grid-cols-[3.25rem_1fr] sm:grid-cols-[5.5rem_1fr] border-b border-pen-100 last:border-b-0">
-                <span className="pt-7 pr-3 sm:pr-5 text-right font-display text-3xl sm:text-5xl font-semibold text-ink-300 transition-colors duration-200 group-hover:text-ink-900 tabular">
+              <li key={step.title} className="group relative grid grid-cols-[3.25rem_1fr] sm:grid-cols-[5.5rem_1fr] border-b border-ink-200 last:border-b-0">
+                <span className="pt-7 pr-3 sm:pr-5 text-right font-display text-3xl sm:text-5xl font-semibold text-blue-200 transition-colors duration-150 group-hover:text-blue-700 tabular">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <div className="py-7 pl-5 sm:pl-8 grid gap-3 md:grid-cols-[minmax(0,15rem)_1fr_auto] md:gap-10 md:items-baseline">
-                  <h3 className="text-2xl font-semibold text-ink-950">{step.title}</h3>
-                  <p className="text-ink-600 leading-relaxed max-w-xl">{step.text}</p>
+                  <h3 className="font-heading text-2xl font-semibold text-ink-950">{step.title}</h3>
+                  <p className="font-sans text-ink-600 leading-relaxed max-w-xl">{step.text}</p>
                   <Link to={step.to} className="ink-link inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
-                    {step.cta}
-                    <ArrowRight className="w-4 h-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
+                    <span>{step.cta}</span>
+                    <ArrowRight className="w-4 h-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5" aria-hidden="true" />
                   </Link>
                 </div>
               </li>

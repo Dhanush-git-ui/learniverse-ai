@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, CheckCircle2, XCircle, RotateCcw, ArrowRight, BookOpen, Clock, Target, Lightbulb, Sparkles } from 'lucide-react';
+import { Award, CheckCircle2, XCircle, RotateCcw, ArrowRight, BookOpen, Clock, Target, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export interface MCQQuestion {
@@ -70,10 +70,10 @@ export default function MCQSummaryScreen({
   };
 
   const getGradeInfo = (pct: number) => {
-    if (pct >= 85) return { label: 'Mastery Level', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800' };
-    if (pct >= 70) return { label: 'Proficient', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800' };
-    if (pct >= 50) return { label: 'Developing', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800' };
-    return { label: 'Needs Remedial Review', color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800' };
+    if (pct >= 85) return { label: 'Mastery Level', color: 'text-tick-700', bg: 'bg-paper-card border-tick-200', bar: 'bg-tick-600' };
+    if (pct >= 70) return { label: 'Proficient', color: 'text-blue-700', bg: 'bg-paper-card border-blue-200', bar: 'bg-blue-700' };
+    if (pct >= 50) return { label: 'Developing', color: 'text-ink-900', bg: 'bg-paper-card border-mark-300', bar: 'bg-mark-500' };
+    return { label: 'Needs Remedial Review', color: 'text-redpen-700', bg: 'bg-paper-card border-redpen-200', bar: 'bg-redpen-600' };
   };
 
   const grade = getGradeInfo(accuracyPct);
@@ -81,43 +81,39 @@ export default function MCQSummaryScreen({
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12 animate-fade-in">
       {/* 1. Hero Score Banner */}
-      <div className={`p-6 sm:p-8 rounded-2xl border ${grade.bg} shadow-sm relative overflow-hidden`}>
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-6 relative z-10">
+      <div className={`p-6 sm:p-8 rounded-lg border ${grade.bg}`}>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-2 text-center sm:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Assessment Completed • {topicTitle}</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-white border border-ink-200 text-ink-700">
+              <Award className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+              <span>Assessment Completed · {topicTitle}</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+            <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-ink-950">
               Quiz Results & Performance Review
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl">
+            <p className="text-sm text-ink-600 max-w-xl">
               You answered {correctCount} out of {totalCount} questions accurately. Review the step-by-step solutions below to solidify your understanding.
             </p>
           </div>
 
           {/* Score Badge */}
-          <div className="flex flex-col items-center justify-center p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md min-w-[140px]">
-            <div className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">
-              {correctCount}<span className="text-slate-400 text-2xl font-bold">/{totalCount}</span>
+          <div className="flex flex-col items-center justify-center p-5 bg-white rounded-lg border border-ink-200 min-w-[150px]">
+            <div className="font-display text-4xl font-semibold text-ink-950 tracking-tight tabular">
+              {correctCount}<span className="text-ink-500 text-2xl font-medium">/{totalCount}</span>
             </div>
-            <div className={`text-base font-extrabold mt-0.5 ${grade.color}`}>
+            <div className={`text-base font-semibold mt-0.5 tabular ${grade.color}`}>
               {accuracyPct}% Score
             </div>
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mt-1">
+            <span className="text-xs font-medium text-ink-600 mt-1">
               {grade.label}
             </span>
           </div>
         </div>
 
         {/* Progress Bar */}
-        <div className="mt-6 w-full h-2.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+        <div className="mt-6 w-full h-2.5 rounded-full bg-ink-200 overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
-              accuracyPct >= 80 ? 'bg-emerald-500' :
-              accuracyPct >= 50 ? 'bg-amber-500' :
-              'bg-rose-500'
-            }`}
+            className={`h-full rounded-full transition-all duration-500 ${grade.bar}`}
             style={{ width: `${Math.max(4, accuracyPct)}%` }}
           />
         </div>
@@ -125,38 +121,38 @@ export default function MCQSummaryScreen({
 
       {/* 2. Key Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start gap-2 text-slate-500 text-xs font-semibold mb-1">
-            <Target className="w-4 h-4 text-blue-600" />
+        <div className="bg-white p-4 rounded-lg border border-ink-200 text-center sm:text-left">
+          <div className="flex items-center justify-center sm:justify-start gap-2 text-ink-600 text-xs font-medium mb-1">
+            <Target className="w-4 h-4 text-blue-700" aria-hidden="true" />
             Accuracy
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{accuracyPct}%</div>
+          <div className="text-2xl font-semibold text-ink-950 tabular">{accuracyPct}%</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start gap-2 text-slate-500 text-xs font-semibold mb-1">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white p-4 rounded-lg border border-ink-200 text-center sm:text-left">
+          <div className="flex items-center justify-center sm:justify-start gap-2 text-ink-600 text-xs font-medium mb-1">
+            <CheckCircle2 className="w-4 h-4 text-tick-700" aria-hidden="true" />
             Correct Answers
           </div>
-          <div className="text-2xl font-black text-emerald-600">{correctCount} <span className="text-xs text-slate-400 font-semibold">of {totalCount}</span></div>
+          <div className="text-2xl font-semibold text-tick-700 tabular">{correctCount} <span className="text-xs text-ink-600 font-medium">of {totalCount}</span></div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start gap-2 text-slate-500 text-xs font-semibold mb-1">
-            <Clock className="w-4 h-4 text-purple-600" />
+        <div className="bg-white p-4 rounded-lg border border-ink-200 text-center sm:text-left">
+          <div className="flex items-center justify-center sm:justify-start gap-2 text-ink-600 text-xs font-medium mb-1">
+            <Clock className="w-4 h-4 text-blue-700" aria-hidden="true" />
             Time Taken
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
+          <div className="text-2xl font-semibold text-ink-950 tabular">
             {timeTakenSeconds > 0 ? formatTime(timeTakenSeconds) : '--'}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start gap-2 text-slate-500 text-xs font-semibold mb-1">
-            <Award className="w-4 h-4 text-amber-600" />
+        <div className="bg-white p-4 rounded-lg border border-ink-200 text-center sm:text-left">
+          <div className="flex items-center justify-center sm:justify-start gap-2 text-ink-600 text-xs font-medium mb-1">
+            <Award className="w-4 h-4 text-blue-700" aria-hidden="true" />
             Status
           </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white">
+          <div className="text-xl font-semibold text-ink-950">
             {accuracyPct >= 70 ? 'Passed' : 'Needs Practice'}
           </div>
         </div>
@@ -165,50 +161,50 @@ export default function MCQSummaryScreen({
       {/* 3. Concept Mastery Analysis */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Strong Areas */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
-          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
-            <CheckCircle2 className="w-4 h-4" />
+        <div className="bg-white p-5 rounded-lg border border-ink-200 space-y-3">
+          <div className="flex items-center gap-2 text-tick-700 font-heading font-semibold text-sm">
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
             <span>Demonstrated Strengths</span>
           </div>
           {strongConcepts.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {strongConcepts.map(c => (
-                <span key={c} className="px-3 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-800">
-                  ✓ {c}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">Continue practicing to identify your core strong subtopics.</p>
-          )}
-        </div>
-
-        {/* Growth Areas */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
-          <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-sm">
-            <Lightbulb className="w-4 h-4" />
-            <span>Recommended Focus Areas</span>
-          </div>
-          {weakConcepts.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {weakConcepts.map(c => (
-                <span key={c} className="px-3 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-800">
+                <span key={c} className="px-3 py-1 bg-tick-50 text-tick-800 text-xs font-medium rounded-md border border-tick-200">
                   {c}
                 </span>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-emerald-600 font-semibold">Perfect run! No immediate weak areas detected on this topic.</p>
+            <p className="text-xs text-ink-600">Continue practicing to identify your core strong subtopics.</p>
+          )}
+        </div>
+
+        {/* Growth Areas */}
+        <div className="bg-white p-5 rounded-lg border border-ink-200 space-y-3">
+          <div className="flex items-center gap-2 text-ink-900 font-heading font-semibold text-sm">
+            <Lightbulb className="w-4 h-4 text-blue-700" aria-hidden="true" />
+            <span>Recommended Focus Areas</span>
+          </div>
+          {weakConcepts.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {weakConcepts.map(c => (
+                <span key={c} className="px-3 py-1 bg-mark-50 text-ink-900 text-xs font-medium rounded-md border border-mark-300">
+                  {c}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-tick-700 font-semibold">Perfect run! No immediate weak areas detected on this topic.</p>
           )}
         </div>
       </div>
 
       {/* 4. Action Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-paper-card rounded-lg border border-ink-200">
         <Button
           variant="outline"
           onClick={onRetry}
-          className="flex items-center gap-2 border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800 font-semibold text-xs sm:text-sm"
+          className="flex items-center gap-2"
         >
           <RotateCcw className="w-4 h-4" />
           Retry All Questions
@@ -216,7 +212,7 @@ export default function MCQSummaryScreen({
 
         <Button
           onClick={onProceedToCoding}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-md"
+          className="flex items-center gap-2"
         >
           <span>Next: Try Coding Challenge</span>
           <ArrowRight className="w-4 h-4" />
@@ -226,11 +222,11 @@ export default function MCQSummaryScreen({
       {/* 5. Detailed Question Review */}
       <div className="space-y-4 pt-2">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-blue-600" />
+          <h3 className="font-heading text-base font-semibold text-ink-950 flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-blue-700" aria-hidden="true" />
             Step-by-Step Question Breakdown
           </h3>
-          <span className="text-xs text-slate-500 font-medium">
+          <span className="text-xs text-ink-600 font-medium tabular">
             {answeredCount} of {totalCount} Attempted
           </span>
         </div>
@@ -243,26 +239,26 @@ export default function MCQSummaryScreen({
             return (
               <div
                 key={q.id || idx}
-                className={`p-5 rounded-xl border bg-white dark:bg-slate-900 transition-all ${
+                className={`p-5 rounded-lg border bg-white ${
                   isCorrect
-                    ? 'border-emerald-200 dark:border-emerald-900/60 shadow-2xs'
-                    : 'border-rose-200 dark:border-rose-900/60 shadow-2xs'
+                    ? 'border-tick-200'
+                    : 'border-redpen-200'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div className="flex items-start gap-3">
-                    <span className="font-mono text-xs font-bold text-slate-400 mt-0.5">
+                    <span className="font-mono text-xs font-semibold text-ink-600 mt-0.5">
                       Q{idx + 1}.
                     </span>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                    <h4 className="text-sm font-semibold text-ink-950 leading-snug">
                       {q.question}
                     </h4>
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
                       isCorrect
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
-                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                        ? 'bg-tick-50 text-tick-800 border border-tick-200'
+                        : 'bg-redpen-50 text-redpen-800 border border-redpen-200'
                     }`}
                   >
                     {isCorrect ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
@@ -272,20 +268,20 @@ export default function MCQSummaryScreen({
 
                 {/* Answers Comparison */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs mb-3">
-                  <div className={`p-2.5 rounded-lg border ${
+                  <div className={`p-2.5 rounded-md border ${
                     isCorrect
-                      ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900 text-emerald-900 dark:text-emerald-300'
-                      : 'bg-rose-50/50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-900 text-rose-900 dark:text-rose-300'
+                      ? 'bg-tick-50 border-tick-200 text-tick-800'
+                      : 'bg-redpen-50 border-redpen-200 text-redpen-800'
                   }`}>
-                    <span className="font-bold text-[11px] block text-slate-500 uppercase tracking-wider mb-0.5">
+                    <span className="font-semibold block text-ink-700 mb-0.5">
                       Your Selected Answer:
                     </span>
                     <span className="font-medium">{selected || 'None (Skipped)'}</span>
                   </div>
 
                   {!isCorrect && (
-                    <div className="p-2.5 rounded-lg border bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-700 text-slate-800 dark:text-slate-200">
-                      <span className="font-bold text-[11px] block text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-0.5">
+                    <div className="p-2.5 rounded-md border bg-paper-card border-ink-200 text-ink-900">
+                      <span className="font-semibold block text-tick-700 mb-0.5">
                         Correct Answer:
                       </span>
                       <span className="font-semibold">{q.answer}</span>
@@ -295,11 +291,11 @@ export default function MCQSummaryScreen({
 
                 {/* Explanation */}
                 {(q.explanation_teacher || q.explanation_peer) && (
-                  <div className="p-3 bg-slate-50/80 dark:bg-slate-800/30 rounded-lg border border-slate-200/60 dark:border-slate-800 text-xs space-y-1">
-                    <span className="font-bold text-slate-700 dark:text-slate-300 block">
+                  <div className="p-3 bg-paper-card rounded-md border border-ink-200 text-xs space-y-1">
+                    <span className="font-semibold text-ink-900 block">
                       Concept Explanation:
                     </span>
-                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <p className="text-ink-700 leading-relaxed">
                       {q.explanation_teacher || q.explanation_peer}
                     </p>
                   </div>

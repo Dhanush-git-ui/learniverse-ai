@@ -3,7 +3,7 @@ import { linkCandidate } from '@/utils/linkCandidate';
 import { examRuleLines } from '@/utils/examRules';
 import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, Sparkles, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
+import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Editor from '@monaco-editor/react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
@@ -156,8 +156,8 @@ const AutoChart = ({ questionText }: AutoChartProps) => {
   if (!chartType || data.length < 2) return null;
 
   return (
-    <div className="my-4 bg-slate-950 border border-slate-800 rounded-2xl p-4">
-      <p className="text-[9px] uppercase tracking-wider text-slate-500 font-mono mb-3">Auto-generated chart</p>
+    <div className="my-4 bg-white border border-ink-200 rounded-lg p-4">
+      <p className="text-xs font-medium text-ink-600 font-mono mb-3">Chart</p>
       <ResponsiveContainer width="100%" height={220}>
         {chartType === 'pie' ? (
           <PieChart>
@@ -168,19 +168,19 @@ const AutoChart = ({ questionText }: AutoChartProps) => {
           </PieChart>
         ) : chartType === 'bar' ? (
           <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2A2823" />
-            <XAxis dataKey="name" tick={{ fill: '#8F8778', fontSize: 11 }} />
-            <YAxis tick={{ fill: '#8F8778', fontSize: 11 }} />
-            <Tooltip contentStyle={{ background: '#1B1A17', border: '1px solid #2A2823', borderRadius: 8 }} />
-            <Bar dataKey="value" fill="#4553C8" radius={[4, 4, 0, 0]} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+            <XAxis dataKey="name" tick={{ fill: '#475569', fontSize: 11 }} />
+            <YAxis tick={{ fill: '#475569', fontSize: 11 }} />
+            <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 8 }} />
+            <Bar dataKey="value" fill="#1D4ED8" radius={[4, 4, 0, 0]} />
           </BarChart>
         ) : (
           <LineChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2A2823" />
-            <XAxis dataKey="name" tick={{ fill: '#8F8778', fontSize: 11 }} />
-            <YAxis tick={{ fill: '#8F8778', fontSize: 11 }} />
-            <Tooltip contentStyle={{ background: '#1B1A17', border: '1px solid #2A2823', borderRadius: 8 }} />
-            <Line type="monotone" dataKey="value" stroke="#36794D" strokeWidth={2} dot={{ fill: '#36794D' }} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+            <XAxis dataKey="name" tick={{ fill: '#475569', fontSize: 11 }} />
+            <YAxis tick={{ fill: '#475569', fontSize: 11 }} />
+            <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 8 }} />
+            <Line type="monotone" dataKey="value" stroke="#1D4ED8" strokeWidth={2} dot={{ fill: '#1D4ED8' }} />
           </LineChart>
         )}
       </ResponsiveContainer>
@@ -200,14 +200,14 @@ const QuestionImage = ({ question }: QuestionImageProps) => {
 
   if (imgUrl) {
     return (
-      <div className="my-3 rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 text-center">
+      <div className="my-3 rounded-lg overflow-hidden border border-ink-200 bg-paper-card text-center">
         <img src={imgUrl} alt="Question diagram" className="max-h-64 mx-auto object-contain p-2" />
       </div>
     );
   }
   if (isCaseBased) {
     return (
-      <div className="my-3 rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-4 text-center text-slate-500 text-xs font-mono">
+      <div className="my-3 rounded-lg border border-dashed border-ink-300 bg-paper-card p-4 text-center text-ink-600 text-xs font-mono">
         Refer to the diagram / case data described in the question text above.
       </div>
     );
@@ -506,7 +506,7 @@ export default function PlacementAssessment() {
     return parts.map((part, i) => {
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
         return (
-          <code key={i} className="bg-slate-900 text-blue-300 font-mono text-xs px-1.5 py-0.5 rounded-md border border-slate-800 font-semibold mx-0.5 shadow-sm">
+          <code key={i} className="bg-blue-50 text-blue-800 font-mono text-xs px-1.5 py-0.5 rounded border border-blue-200 font-semibold mx-0.5">
             {part.slice(1, -1)}
           </code>
         );
@@ -551,15 +551,15 @@ export default function PlacementAssessment() {
             if (lowerTitle.includes("constraint")) {
               const lines = sec.content.split('\n').map(l => l.trim()).filter(Boolean);
               return (
-                <div key={idx} className="bg-amber-950/20 border border-amber-500/30 rounded-2xl p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-amber-400 font-mono font-bold text-xs uppercase tracking-wider">
-                    <ShieldAlert className="w-4 h-4 text-amber-400" />
+                <div key={idx} className="bg-mark-50 border border-mark-300 rounded-lg p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-ink-900 font-mono font-semibold text-xs">
+                    <ShieldAlert className="w-4 h-4 text-blue-700" />
                     <span>Constraints</span>
                   </div>
-                  <ul className="space-y-1.5 font-mono text-xs text-amber-200/90 pl-1">
+                  <ul className="space-y-1.5 font-mono text-xs text-ink-800 pl-1">
                     {lines.map((line, lIdx) => (
                       <li key={lIdx} className="flex items-start gap-2">
-                        <span className="text-amber-400 select-none">•</span>
+                        <span className="text-blue-700 select-none">•</span>
                         <span>{renderFormattedInline(line.replace(/^-\s*/, ''))}</span>
                       </li>
                     ))}
@@ -570,11 +570,11 @@ export default function PlacementAssessment() {
 
             if (lowerTitle.includes("input format")) {
               return (
-                <div key={idx} className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1.5">
-                  <div className="flex items-center gap-2 text-blue-400 font-mono font-bold text-xs uppercase tracking-wider">
+                <div key={idx} className="bg-paper-card border border-ink-200 rounded-lg p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-blue-700 font-mono font-semibold text-xs">
                     <span>Input Format</span>
                   </div>
-                  <div className="text-slate-300 text-xs leading-relaxed font-sans">
+                  <div className="text-ink-800 text-xs leading-relaxed font-sans">
                     {renderFormattedInline(sec.content)}
                   </div>
                 </div>
@@ -583,11 +583,11 @@ export default function PlacementAssessment() {
 
             if (lowerTitle.includes("output format")) {
               return (
-                <div key={idx} className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1.5">
-                  <div className="flex items-center gap-2 text-emerald-400 font-mono font-bold text-xs uppercase tracking-wider">
+                <div key={idx} className="bg-paper-card border border-ink-200 rounded-lg p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-tick-700 font-mono font-semibold text-xs">
                     <span>Output Format</span>
                   </div>
-                  <div className="text-slate-300 text-xs leading-relaxed font-sans">
+                  <div className="text-ink-800 text-xs leading-relaxed font-sans">
                     {renderFormattedInline(sec.content)}
                   </div>
                 </div>
@@ -595,11 +595,11 @@ export default function PlacementAssessment() {
             }
 
             return (
-              <div key={idx} className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-md">
-                <h3 className="font-extrabold text-base md:text-lg text-white flex items-center gap-2">
+              <div key={idx} className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
+                <h3 className="font-heading font-semibold text-base md:text-lg text-ink-950 flex items-center gap-2">
                   {sec.title}
                 </h3>
-                <div className="text-slate-200 text-sm md:text-base leading-relaxed space-y-2 font-sans select-text">
+                <div className="text-ink-800 text-sm md:text-base leading-relaxed space-y-2 font-sans select-text">
                   {sec.content.split('\n\n').map((para, pIdx) => (
                     <p key={pIdx}>{renderFormattedInline(para)}</p>
                   ))}
@@ -612,8 +612,8 @@ export default function PlacementAssessment() {
     }
 
     return (
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-md">
-        <div className="text-slate-200 text-sm md:text-base leading-relaxed font-sans select-text">
+      <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
+        <div className="text-ink-900 text-sm md:text-base leading-relaxed font-sans select-text">
           {renderFormattedInline(rawText)}
         </div>
       </div>
@@ -658,22 +658,22 @@ export default function PlacementAssessment() {
               const lines = part.replace(/^```[a-zA-Z]*\n?/, '').replace(/```$/, '').trim();
               return (
                 <div key={idx} className="my-3">
-                  <div className="flex items-center justify-between bg-slate-900 border-t border-x border-slate-800 px-4 py-1.5 rounded-t-xl text-[11px] font-mono font-bold text-slate-400">
-                    <span>CODE SNIPPET</span>
-                    <span className="text-emerald-400 font-mono">C / C++</span>
+                  <div className="flex items-center justify-between bg-blue-950 border-t border-x border-blue-900 px-4 py-1.5 rounded-t-md text-xs font-mono font-semibold text-blue-200">
+                    <span>Code snippet</span>
+                    <span className="text-emerald-300 font-mono">C / C++</span>
                   </div>
-                  <pre className="bg-slate-950 border border-slate-800 p-4 rounded-b-xl font-mono text-sm text-emerald-400 overflow-x-auto leading-relaxed shadow-inner">
+                  <pre className="bg-[#0B1736] border border-blue-900 p-4 rounded-b-md font-mono text-sm text-blue-50 overflow-x-auto leading-relaxed">
                     <code>{lines}</code>
                   </pre>
                 </div>
               );
             }
-            return part.trim() ? <p key={idx} className="font-extrabold text-lg md:text-xl text-slate-900 whitespace-pre-wrap leading-relaxed">{part.trim()}</p> : null;
+            return part.trim() ? <p key={idx} className="font-heading font-semibold text-lg md:text-xl text-ink-950 whitespace-pre-wrap leading-relaxed">{part.trim()}</p> : null;
           })}
         </div>
       );
     }
-    return <p className="font-extrabold text-lg md:text-xl text-slate-900 whitespace-pre-wrap leading-relaxed">{stemText}</p>;
+    return <p className="font-heading font-semibold text-lg md:text-xl text-ink-950 whitespace-pre-wrap leading-relaxed">{stemText}</p>;
   };
 
 
@@ -2512,23 +2512,23 @@ export default function PlacementAssessment() {
   return (
     <div className={`min-h-screen font-sans ${
       mainTab === 'admin'
-        ? 'bg-slate-50/70 text-slate-900 p-4 sm:p-6 lg:p-8 flex flex-col'
-        : 'bg-white text-black flex flex-col items-center justify-center p-4 sm:p-6 select-none'
+        ? 'bg-paper-card text-ink-950 p-4 sm:p-6 lg:p-8 flex flex-col'
+        : 'bg-white text-ink-950 flex flex-col items-center justify-center p-4 sm:p-6 select-none'
     }`}
          onCopy={(e) => { if (mainTab !== 'admin') e.preventDefault(); }}
          onPaste={(e) => { if (mainTab !== 'admin') e.preventDefault(); }}
          onCut={(e) => { if (mainTab !== 'admin') e.preventDefault(); }}
          onContextMenu={(e) => { if (mainTab !== 'admin') e.preventDefault(); }}>
-      
+
       {isOffline && (
-        <div className="bg-black text-white font-bold py-2 text-center text-xs w-full z-50 fixed top-0 left-0 shadow-md flex items-center justify-center gap-2 border-b border-slate-800">
-          <AlertTriangle className="w-4 h-4 text-amber-400" />
+        <div className="bg-[#0B1736] text-white font-semibold py-2 text-center text-xs w-full z-50 fixed top-0 left-0 flex items-center justify-center gap-2 border-b border-blue-900">
+          <AlertTriangle className="w-4 h-4 text-mark-300" />
           <span>You are offline. Keep this tab open so pending changes can retry when you reconnect.</span>
         </div>
       )}
 
       {proctorWarning && (
-        <div className="bg-rose-600 backdrop-blur-md text-white font-bold py-2.5 text-center text-xs sm:text-sm w-full z-50 fixed top-0 left-0 shadow-lg animate-pulse flex items-center justify-center gap-2">
+        <div className="bg-redpen-700 text-white font-semibold py-2.5 text-center text-xs sm:text-sm w-full z-50 fixed top-0 left-0 flex items-center justify-center gap-2">
           <AlertTriangle className="w-4 h-4" />
           <span>{proctorWarning}</span>
         </div>
@@ -2536,15 +2536,15 @@ export default function PlacementAssessment() {
       
       {step === 'landing' && (
         mainTab === 'admin' ? (
-          /* Multi-Tenant Startup Admin Hub (Modern Spacious Desktop Layout) */
+          /* Multi-Tenant Startup Admin Hub */
           !isAdminAuthenticated ? (
-            <div className="max-w-md mx-auto my-16 w-full bg-white border border-slate-200/90 p-8 sm:p-10 rounded-3xl shadow-lg text-center space-y-6 animate-fade-in">
-              <div className="w-16 h-16 mx-auto rounded-3xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shadow-xs">
-                <Lock className="w-8 h-8" />
+            <div className="max-w-md mx-auto my-16 w-full bg-white border border-ink-200 p-8 sm:p-10 rounded-lg text-center space-y-6 animate-fade-in">
+              <div className="w-14 h-14 mx-auto rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center">
+                <Lock className="w-7 h-7" />
               </div>
               <div>
-                <h2 className="text-2xl font-black text-slate-900 tracking-tight">Placement console</h2>
-                <p className="text-xs text-slate-500 mt-2 leading-relaxed">Use your authorized HITAM Google account to manage assessments and monitor candidates.</p>
+                <h2 className="font-display text-2xl font-bold text-ink-950 tracking-tight">Placement console</h2>
+                <p className="text-xs text-ink-600 mt-2 leading-relaxed">Use your authorized HITAM Google account to manage assessments and monitor candidates.</p>
               </div>
 
               <Button type="button" className="w-full" onClick={() => setShowAdminLogin(true)}>
@@ -2557,35 +2557,36 @@ export default function PlacementAssessment() {
           ) : (
             <div className="max-w-7xl w-full mx-auto space-y-6 animate-fade-in">
               {/* Executive Admin Header Card */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="bg-white border border-ink-200 rounded-lg p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
-                    <Building2 className="w-6 h-6 text-blue-400" />
+                  <div className="w-12 h-12 rounded-lg bg-[#0B1736] text-white flex items-center justify-center shrink-0">
+                    <Building2 className="w-6 h-6 text-blue-300" />
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+                      <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink-950">
                         Placement console
                       </h1>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200/80 text-[11px] font-bold text-blue-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[11px] font-semibold text-blue-700">
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-700" />
                         Admin Console
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
-                      <span role="status" className="flex items-center gap-1.5 font-medium text-slate-700">
-                        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sync.status === 'Stale' ? 'bg-amber-500' : sync.status === 'Connecting' ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-ink-600 mt-1">
+                      <span role="status" className="flex items-center gap-1.5 font-medium text-ink-800">
+                        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sync.status === 'Stale' ? 'bg-mark-500' : sync.status === 'Connecting' ? 'bg-ink-400' : 'bg-tick-600'}`} />
                         {viewingMonitor ? 'Live monitor' : 'Drive catalog'} · {sync.status}
                       </span>
                       {sync.updatedAt !== undefined && (
                         <span>Last synced <time dateTime={new Date(sync.updatedAt).toISOString()}>{new Date(sync.updatedAt).toLocaleTimeString()}</time></span>
                       )}
                       <button
+                        type="button"
                         onClick={() => {
                           fetchCatalog(false);
                           if (viewingMonitor) fetchLiveMonitor(activeMonitorTestId, false);
                         }}
-                        className="hover:text-blue-600 font-semibold transition-colors flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer"
+                        className="hover:text-blue-700 font-semibold transition-colors flex items-center gap-1 text-[11px] text-ink-700 cursor-pointer"
                         title="Refresh real-time data"
                       >
                         ↻ Refresh
@@ -2596,6 +2597,7 @@ export default function PlacementAssessment() {
 
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <button
+                    type="button"
                     onClick={() => {
                       if (catalogSubTab === 'students') {
                         exportStudentsCsv();
@@ -2603,18 +2605,18 @@ export default function PlacementAssessment() {
                         downloadResults(catalogSubTab === 'live_monitor' ? activeMonitorTestId : undefined);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-xs font-bold text-slate-700 transition-all shadow-2xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-paper-card border border-ink-200 text-xs font-semibold text-ink-800 transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{catalogSubTab === 'students' ? 'Export Students CSV' : 'Export CSV'}</span>
                   </button>
-                  <a href="/" className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                  <a href="/" className="inline-flex items-center rounded-md border border-ink-200 px-3 py-2 text-xs font-semibold text-ink-800 hover:bg-paper-card transition-colors">
                     Back to Learniverse
                   </a>
                   <button
                     type="button"
                     onClick={() => endAdminSession(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-semibold text-slate-700 transition-all shadow-2xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-paper-card hover:bg-ink-100 border border-ink-200 text-xs font-semibold text-ink-800 transition-colors cursor-pointer"
                     title="Lock console"
                   >
                     <Lock className="w-3.5 h-3.5" />
@@ -2623,7 +2625,7 @@ export default function PlacementAssessment() {
                   <button
                     type="button"
                     onClick={() => endAdminSession(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0B1736] hover:bg-blue-950 text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign out</span>
@@ -2633,135 +2635,144 @@ export default function PlacementAssessment() {
 
               {/* Metric Summary KPI Cards */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs hover:border-slate-300 transition-colors">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Companies</span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-black text-slate-900">{catalogData?.counts?.companies ?? 0}</span>
+                <div className="bg-white border border-ink-200 p-5 rounded-lg">
+                  <span className="text-xs font-semibold text-ink-600 block">Companies</span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="font-heading text-2xl font-bold text-ink-950 tabular-nums">{catalogData?.counts?.companies ?? 0}</span>
+                    <span className="text-xs text-ink-600 font-medium">Tenants</span>
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs hover:border-blue-300 transition-colors">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 block">Ongoing Live Drives</span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-black text-slate-900 flex items-center gap-2">
+                <div className="bg-white border border-ink-200 p-5 rounded-lg hover:border-blue-300 transition-colors">
+                  <span className="text-xs font-semibold text-blue-700 block">Ongoing Live Drives</span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="font-heading text-2xl font-bold text-ink-950 flex items-center gap-2 tabular-nums">
                       <span>{catalogData?.counts?.ongoing ?? 0}</span>
-                      {Number(catalogData?.counts?.ongoing || 0) > 0 && <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />}
+                      {Number(catalogData?.counts?.ongoing || 0) > 0 && <span className="w-2 h-2 rounded-full bg-blue-700" />}
                     </span>
-                    <span className="text-xs text-blue-600 font-semibold bg-blue-50 px-2 py-0.5 rounded-full">{Number(catalogData?.counts?.ongoing || 0) > 0 ? 'Active' : '0 Active'}</span>
+                    <span className="text-xs text-blue-700 font-semibold bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md tabular-nums">{Number(catalogData?.counts?.ongoing || 0) > 0 ? 'Active' : '0 Active'}</span>
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs hover:border-slate-300 transition-colors">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Upcoming Drives</span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-black text-slate-900">{catalogData?.counts?.upcoming || 0}</span>
-                    <span className="text-xs text-slate-400 font-medium">Scheduled</span>
+                <div className="bg-white border border-ink-200 p-5 rounded-lg">
+                  <span className="text-xs font-semibold text-ink-600 block">Upcoming Drives</span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="font-heading text-2xl font-bold text-ink-950 tabular-nums">{catalogData?.counts?.upcoming || 0}</span>
+                    <span className="text-xs text-ink-600 font-medium">Scheduled</span>
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs hover:border-slate-300 transition-colors">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Past Drives</span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-black text-slate-900">{catalogData?.counts?.past || 0}</span>
-                    <span className="text-xs text-slate-400 font-medium">Archived</span>
+                <div className="bg-white border border-ink-200 p-5 rounded-lg">
+                  <span className="text-xs font-semibold text-ink-600 block">Past Drives</span>
+                  <div className="mt-1.5 flex items-baseline justify-between">
+                    <span className="font-heading text-2xl font-bold text-ink-950 tabular-nums">{catalogData?.counts?.past || 0}</span>
+                    <span className="text-xs text-ink-600 font-medium">Archived</span>
                   </div>
                 </div>
               </div>
 
               {/* Segmented Navigation Tab Bar */}
-              <div className="bg-white border border-slate-200/90 p-2 rounded-2xl shadow-xs flex items-center gap-1.5 overflow-x-auto">
+              <div className="bg-paper-card border border-ink-200 p-1.5 rounded-lg flex items-center gap-1.5 overflow-x-auto">
                 <button
+                  type="button"
                   onClick={() => switchAdminTab('topin_suite')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'topin_suite' || catalogSubTab === 'builder'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-blue-700 text-white'
+                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <FileText className="w-4 h-4" />
                   <span>Assessment Hub</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => switchAdminTab('catalog')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'catalog'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-blue-700 text-white'
+                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
                   }`}
                 >
                   <Building2 className="w-4 h-4" />
                   <span>Drive Catalog</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => switchAdminTab('live_monitor')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'live_monitor'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-blue-700 text-white'
+                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
                   }`}
                 >
                   <Radio className="w-4 h-4" />
                   <span>Live Command Center</span>
-                  {viewingMonitor && monitorSync.status === 'Live' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-400" />}
+                  {viewingMonitor && monitorSync.status === 'Live' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-tick-400" />}
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     if (switchAdminTab('students')) fetchStudents();
                   }}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'students'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-blue-700 text-white'
+                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
                   }`}
                 >
                   <Users className="w-4 h-4" />
                   <span>Students Analytics</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     if (switchAdminTab('leaderboard') && studentsList.length === 0) fetchStudents();
                   }}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                     catalogSubTab === 'leaderboard'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-blue-700 text-white'
+                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
                   }`}
                 >
-                  <Trophy className="w-4 h-4 text-amber-400" />
+                  <Trophy className={`w-4 h-4 ${catalogSubTab === 'leaderboard' ? 'text-blue-200' : 'text-mark-600'}`} />
                   <span>Leaderboard</span>
                 </button>
               </div>
 
               {/* SubTabs Active Content View Container */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-xs">
+              <div className="bg-white border border-ink-200 rounded-lg p-6 sm:p-8">
                 {/* SubTab 1: Drive Catalog */}
                 {catalogSubTab === 'catalog' && (
                   <div className="space-y-4 animate-fade-in">
                     {/* Filter Pills */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
+                        type="button"
                         onClick={() => setCatalogCategory('ongoing')}
-                        className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition-all ${
+                        className={`text-xs font-semibold px-3 py-1.5 rounded-md border transition-colors cursor-pointer ${
                           catalogCategory === 'ongoing'
-                            ? 'bg-black text-white border-black font-extrabold shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-blue-700 text-white border-blue-700'
+                            : 'bg-paper-card border-ink-200 text-ink-700 hover:bg-ink-100'
                         }`}
                       >
-                        ⚡ Ongoing (Live Drives)
+                        Ongoing (Live Drives)
                       </button>
                       <button
+                        type="button"
                         onClick={() => setCatalogCategory('upcoming')}
-                        className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition-all ${
+                        className={`text-xs font-semibold px-3 py-1.5 rounded-md border transition-colors cursor-pointer ${
                           catalogCategory === 'upcoming'
-                            ? 'bg-black text-white border-black font-extrabold shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-blue-700 text-white border-blue-700'
+                            : 'bg-paper-card border-ink-200 text-ink-700 hover:bg-ink-100'
                         }`}
                       >
                         Upcoming Drives
                       </button>
                       <button
+                        type="button"
                         onClick={() => setCatalogCategory('past')}
-                        className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition-all ${
+                        className={`text-xs font-semibold px-3 py-1.5 rounded-md border transition-colors cursor-pointer ${
                           catalogCategory === 'past'
-                            ? 'bg-black text-white border-black font-extrabold shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-blue-700 text-white border-blue-700'
+                            : 'bg-paper-card border-ink-200 text-ink-700 hover:bg-ink-100'
                         }`}
                       >
                         Past Drives & Archives
@@ -2770,7 +2781,7 @@ export default function PlacementAssessment() {
 
                     {/* Catalog Grid */}
                     {catalogLoading ? (
-                      <div className="p-12 text-center text-slate-500 text-xs font-mono">Loading drive catalog...</div>
+                      <div className="p-12 text-center text-ink-600 text-xs font-mono">Loading drive catalog...</div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {((catalogCategory === 'ongoing'
@@ -2778,68 +2789,70 @@ export default function PlacementAssessment() {
                           : catalogCategory === 'upcoming'
                           ? catalogData?.upcoming_tests
                           : catalogData?.past_tests) || []).map((t: any) => (
-                          <div key={t.id} className="bg-white border border-slate-200 hover:border-blue-400 p-5 rounded-2xl shadow-sm hover:shadow-md transition-all space-y-3.5">
+                          <div key={t.id} className="bg-white border border-ink-200 hover:border-blue-300 p-5 rounded-lg transition-colors space-y-3.5">
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex items-center gap-3">
                                 {t.company_logo ? (
-                                  <img src={t.company_logo} alt={t.company_name} className="w-10 h-10 rounded-xl object-cover border border-slate-200 shadow-xs" />
+                                  <img src={t.company_logo} alt={t.company_name} className="w-10 h-10 rounded-md object-cover border border-ink-200" />
                                 ) : (
-                                  <div className="w-10 h-10 rounded-xl bg-black text-white font-black flex items-center justify-center text-sm shadow-xs border border-slate-800">
+                                  <div className="w-10 h-10 rounded-md bg-[#0B1736] text-white font-bold flex items-center justify-center text-sm">
                                     {(t.company_name || 'CO').slice(0, 2).toUpperCase()}
                                   </div>
                                 )}
                                 <div>
-                                  <h3 className="font-extrabold text-sm text-slate-900">{t.test_name}</h3>
-                                  <p className="text-xs font-medium text-slate-500">{t.company_name}</p>
+                                  <h3 className="font-heading font-bold text-sm text-ink-950">{t.test_name}</h3>
+                                  <p className="text-xs font-medium text-ink-600">{t.company_name}</p>
                                 </div>
                               </div>
-                              <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider ${
+                              <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${
                                 t.computed_status === 'ongoing'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  ? 'bg-tick-50 text-tick-700 border-tick-200'
                                   : t.computed_status === 'upcoming'
-                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                  : 'bg-slate-100 text-slate-600'
+                                  ? 'bg-mark-50 text-mark-800 border-mark-200'
+                                  : 'bg-paper-card text-ink-700 border-ink-200'
                               }`}>
-                                {t.computed_status === 'ongoing' ? '● LIVE' : t.computed_status}
+                                {t.computed_status === 'ongoing' ? 'LIVE' : t.computed_status}
                               </span>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
+                            <div className="grid grid-cols-3 gap-2 bg-paper-card p-2.5 rounded-md border border-ink-100 text-center tabular-nums">
                               <div>
-                                <span className="text-[10px] text-slate-500 block">Enrolled</span>
-                                <span className="font-bold text-xs text-slate-900">{t.total_candidates || 0}</span>
+                                <span className="text-[11px] text-ink-600 block">Enrolled</span>
+                                <span className="font-bold text-xs text-ink-950">{t.total_candidates || 0}</span>
                               </div>
                               <div>
-                                <span className="text-[10px] text-slate-500 block">Writing</span>
-                                <span className="font-bold text-xs text-blue-600">{t.in_progress_count || 0}</span>
+                                <span className="text-[11px] text-ink-600 block">Writing</span>
+                                <span className="font-bold text-xs text-blue-700">{t.in_progress_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-[10px] text-slate-500 block">Completed</span>
-                                <span className="font-bold text-xs text-emerald-600">{t.completed_count || 0}</span>
+                                <span className="text-[11px] text-ink-600 block">Completed</span>
+                                <span className="font-bold text-xs text-tick-700">{t.completed_count || 0}</span>
                               </div>
                             </div>
 
-                            <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono pt-1">
+                            <div className="flex items-center justify-between text-[11px] text-ink-600 font-mono pt-1 tabular-nums">
                               <span className="flex items-center gap-1">
-                                <Clock className="w-3.5 h-3.5 text-slate-400" />
+                                <Clock className="w-3.5 h-3.5 text-ink-500" />
                                 {t.duration_minutes || 60} mins
                               </span>
-                              <span>Track: <strong className="text-slate-700">{t.role_track}</strong></span>
+                              <span>Track: <strong className="text-ink-900">{t.role_track}</strong></span>
                             </div>
 
-                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <div className="pt-2 border-t border-ink-100 flex items-center justify-between gap-2">
                               <button
+                                type="button"
                                 onClick={() => {
                                   setActiveMonitorTestId(t.id);
                                   setCatalogSubTab('live_monitor');
                                 }}
-                                className="flex-1 bg-black hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 border border-black"
+                                className="flex-1 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold py-2 rounded-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                               >
                                 <span>Monitor Live</span>
                               </button>
                               <button
+                                type="button"
                                 onClick={() => downloadResults(t.id)}
-                                className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition-all"
+                                className="bg-paper-card hover:bg-ink-100 border border-ink-200 text-ink-800 text-xs font-semibold px-3 py-2 rounded-md transition-colors cursor-pointer"
                                 title="Download results"
                               >
                                 CSV
@@ -2855,15 +2868,15 @@ export default function PlacementAssessment() {
                 {/* SubTab 2: Live Command Center */}
                 {catalogSubTab === 'live_monitor' && (
                   <div className="space-y-4 animate-fade-in">
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-paper-card p-4 rounded-lg border border-ink-200">
                       <div className="flex items-center gap-2 w-full sm:w-auto">
-                        <span className="text-xs font-bold text-slate-600 whitespace-nowrap">Active Drive:</span>
+                        <span className="text-xs font-semibold text-ink-700 whitespace-nowrap">Active Drive:</span>
                         <select
                           value={activeMonitorTestId}
                           onChange={(e) => {
                             setActiveMonitorTestId(e.target.value);
                           }}
-                          className="bg-white border border-slate-300 text-xs font-bold px-3 py-2 rounded-xl text-slate-900 outline-none cursor-pointer shadow-xs"
+                          className="bg-white border border-ink-200 text-xs font-semibold px-3 py-2 rounded-md text-ink-950 outline-none cursor-pointer focus:border-blue-600"
                         >
                           {!activeMonitorTestId && (
                             <option value="">No assessment drives available</option>
@@ -2898,23 +2911,25 @@ export default function PlacementAssessment() {
                           value={monitorSearch}
                           onChange={(e) => setMonitorSearch(e.target.value)}
                           placeholder="Search candidate name or roll..."
-                          className="bg-white border border-slate-300 text-xs px-3 py-2 rounded-xl text-slate-900 placeholder:text-slate-400 w-full sm:w-56 outline-none focus:ring-2 focus:ring-blue-100 shadow-xs"
+                          className="bg-white border border-ink-200 text-xs px-3 py-2 rounded-md text-ink-950 placeholder:text-ink-500 w-full sm:w-56 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                         />
                         <button
+                          type="button"
                           onClick={() => fetchLiveMonitor(activeMonitorTestId)}
                           disabled={liveMonitorLoading}
-                          className="bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold px-3 py-2 rounded-xl border border-slate-300 transition-all flex items-center gap-1 shadow-xs"
+                          className="bg-white hover:bg-ink-100 text-ink-800 text-xs font-semibold px-3 py-2 rounded-md border border-ink-200 transition-colors flex items-center gap-1 cursor-pointer"
                           title="Refresh Live Data"
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${liveMonitorLoading ? 'animate-spin' : ''}`} />
+                          <RefreshCw className={`w-3.5 h-3.5 ${liveMonitorLoading ? 'animate-spin text-blue-700' : ''}`} />
                         </button>
                         {!activeMonitorTestId.startsWith('scheduled-') && <button
+                          type="button"
                           onClick={() => {
                             setShowBulkAssignModal(true);
                             setBulkAssignResult(null);
                             setBulkAssignInput('');
                           }}
-                          className="bg-black hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 shadow-sm border border-black shrink-0"
+                          className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold px-3 py-2 rounded-md transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Bulk Assign</span>
@@ -2923,31 +2938,31 @@ export default function PlacementAssessment() {
                     </div>
 
                     {!activeMonitorTestId && (
-                      <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                      <p className="rounded-md border border-ink-200 bg-paper-card px-4 py-3 text-sm text-ink-700">
                         No assessment drive selected. Create or select a drive from Catalog to monitor candidates.
                       </p>
                     )}
                     {liveMonitorUnavailable && (
-                      <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                      <p role="alert" className="rounded-md border border-mark-300 bg-mark-50 px-4 py-3 text-sm text-mark-900">
                         Assessment drive not found. Select a different drive.
                       </p>
                     )}
-                    <div hidden={liveMonitorUnavailable || !activeMonitorTestId} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                      <div className="p-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between text-xs font-bold">
-                        <span className="text-slate-700">Enrolled Candidates ({liveMonitorData?.metrics?.total_registered || 0})</span>
-                        <div className="flex items-center gap-3">
-                          <span className="text-blue-600 flex items-center gap-1">
-                            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                    <div hidden={liveMonitorUnavailable || !activeMonitorTestId} className="bg-white border border-ink-200 rounded-lg overflow-hidden">
+                      <div className="p-3.5 bg-paper-card border-b border-ink-200 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums">
+                        <span className="text-ink-900">Enrolled Candidates ({liveMonitorData?.metrics?.total_registered || 0})</span>
+                        <div className="flex items-center gap-4">
+                          <span className="text-blue-700 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-blue-700" />
                             Writing: {liveMonitorData?.metrics?.in_progress || 0}
                           </span>
-                          <span className="text-emerald-600">Completed: {liveMonitorData?.metrics?.completed || 0}</span>
-                          <span className="text-slate-400">Not Started: {liveMonitorData?.metrics?.not_started || 0}</span>
+                          <span className="text-tick-700">Completed: {liveMonitorData?.metrics?.completed || 0}</span>
+                          <span className="text-ink-600">Not Started: {liveMonitorData?.metrics?.not_started || 0}</span>
                         </div>
                       </div>
 
                       <div className="overflow-x-auto max-h-[420px]">
                         <table className="w-full text-xs text-left border-collapse">
-                          <thead className="bg-slate-50 text-slate-500 uppercase font-mono font-bold text-[10px] tracking-wider border-b border-slate-200 sticky top-0">
+                          <thead className="bg-paper-card text-ink-700 font-semibold text-xs border-b border-ink-200 sticky top-0">
                             <tr>
                               <th className="p-3">Roll Number</th>
                               <th className="p-3">Candidate</th>
@@ -2958,7 +2973,7 @@ export default function PlacementAssessment() {
                               <th className="p-3 text-right">Emergency Action</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100 font-mono">
+                          <tbody className="divide-y divide-ink-100 font-mono">
                             {[
                               ...(liveMonitorData?.in_progress || []),
                               ...(liveMonitorData?.completed || []),
@@ -2970,55 +2985,60 @@ export default function PlacementAssessment() {
                                 return (c.roll_number || '').toLowerCase().includes(s) || (c.full_name || '').toLowerCase().includes(s);
                               })
                               .map((c: any) => (
-                                <tr key={c.roll_number} className="hover:bg-slate-50 transition-colors">
-                                  <td className="p-3 font-bold text-blue-600">{c.roll_number}</td>
-                                  <td className="p-3 font-sans font-semibold text-slate-800">{c.full_name}</td>
-                                  <td className="p-3 text-slate-500">{c.branch || 'CSE'}</td>
+                                <tr key={c.roll_number} className="hover:bg-paper-card/70 transition-colors">
+                                  <td className="p-3 font-semibold text-blue-700 tabular-nums">{c.roll_number}</td>
+                                  <td className="p-3 font-sans font-semibold text-ink-950">{c.full_name}</td>
+                                  <td className="p-3 text-ink-600">{c.branch || 'CSE'}</td>
                                   <td className="p-3">
                                     {c.status === 'IN_PROGRESS' ? (
-                                      <span className="bg-white text-blue-700 border border-blue-400 px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 w-fit shadow-xs">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" /> WRITING
+                                      <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-semibold text-[11px] flex items-center gap-1.5 w-fit">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-700" /> WRITING
                                       </span>
                                     ) : ['COMPLETED', 'AUTO_SUBMITTED', 'DISQUALIFIED'].includes(c.status) ? (
-                                      <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-bold text-[10px]">
+                                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[11px] border ${
+                                        c.status === 'DISQUALIFIED'
+                                          ? 'bg-redpen-50 text-redpen-700 border-redpen-200'
+                                          : 'bg-tick-50 text-tick-700 border-tick-200'
+                                      }`}>
                                         {c.status.replace('_', ' ')}
                                       </span>
                                     ) : (
-                                      <span className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-bold text-[10px]">
+                                      <span className="bg-paper-card border border-ink-200 text-ink-600 px-2 py-0.5 rounded-md font-semibold text-[11px]">
                                         NOT STARTED
                                       </span>
                                     )}
                                   </td>
-                                  <td className="p-3 font-sans">
+                                  <td className="p-3 font-sans tabular-nums">
                                     {['COMPLETED', 'AUTO_SUBMITTED', 'DISQUALIFIED'].includes(c.status) ? (
                                       <>
-                                        <span className="font-bold text-slate-900">{c.total_marks} / {c.max_marks} ({c.percentage}%)</span>
+                                        <span className="font-semibold text-ink-950">{c.total_marks} / {c.max_marks} ({c.percentage}%)</span>
                                         {c.mcq_marks !== undefined && (
-                                          <span className="block text-[11px] text-slate-500">MCQ {c.mcq_marks} · Coding {c.coding_marks}</span>
+                                          <span className="block text-[11px] text-ink-600">MCQ {c.mcq_marks} · Coding {c.coding_marks}</span>
                                         )}
                                       </>
                                     ) : c.status === 'IN_PROGRESS' ? (
-                                      <span className="text-blue-600 font-medium">Question {c.current_question || 1}</span>
+                                      <span className="text-blue-700 font-medium">Question {c.current_question || 1}</span>
                                     ) : (
-                                      <span className="text-slate-400">—</span>
+                                      <span className="text-ink-500">—</span>
                                     )}
                                   </td>
-                                  <td className="p-3">
-                                    <span className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                                      (c.violations || 0) > 2 ? 'bg-rose-100 text-rose-700' : 'text-slate-600'
+                                  <td className="p-3 tabular-nums">
+                                    <span className={`px-2 py-0.5 rounded font-semibold text-[11px] ${
+                                      (c.violations || 0) > 2 ? 'bg-redpen-50 text-redpen-700 border border-redpen-200' : 'text-ink-700'
                                     }`}>
                                       {c.violations || 0}
                                     </span>
                                     {c.no_camera && (
-                                      <span className="ml-1 rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">NO CAMERA</span>
+                                      <span className="ml-1 rounded bg-mark-50 border border-mark-200 px-2 py-0.5 text-[10px] font-semibold text-mark-800">NO CAMERA</span>
                                     )}
                                   </td>
                                   <td className="p-3 text-right">
                                     {c.status === 'IN_PROGRESS' && c.session_id && !activeMonitorTestId.startsWith('scheduled-') && (
                                       <button
+                                        type="button"
                                         onClick={() => handleResetCandidate(c.roll_number, c.session_id)}
                                         disabled={resettingCandidateRoll === c.roll_number}
-                                        className="bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 transition-all shadow-2xs"
+                                        className="bg-paper-card hover:bg-redpen-50 hover:text-redpen-700 hover:border-redpen-200 text-ink-700 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-ink-200 transition-colors cursor-pointer"
                                       >
                                         {resettingCandidateRoll === c.roll_number ? 'Clearing...' : 'Clear Live Session'}
                                       </button>
@@ -3042,42 +3062,42 @@ export default function PlacementAssessment() {
 
                 {/* Legacy Builder (Archived) */}
                 {catalogSubTab === 'legacy_builder' && (
-                  <div className="space-y-4 bg-slate-50 border border-slate-200 p-6 rounded-2xl shadow-sm animate-fade-in">
+                  <div className="space-y-4 bg-paper-card border border-ink-200 p-6 rounded-lg animate-fade-in">
                     <div>
-                      <h3 className="text-sm font-extrabold text-slate-900">Create New Assessment Drive</h3>
-                      <p className="text-xs text-slate-500">Configure company drive, assign role questions, set start/end window, and enroll student roster.</p>
+                      <h3 className="font-heading text-base font-bold text-ink-950">Create New Assessment Drive</h3>
+                      <p className="text-xs text-ink-600 mt-0.5">Configure company drive, assign role questions, set start/end window, and enroll student roster.</p>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Company name</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Company name</label>
                         <input
                           type="text"
                           value={builderCompanyName}
                           onChange={(e) => setBuilderCompanyName(e.target.value)}
                           placeholder="e.g. TeccHash, Fixly, InnovateLabs"
-                          className="w-full bg-white border border-slate-300 text-xs px-3.5 py-2.5 rounded-xl text-slate-900 outline-none focus:ring-2 focus:ring-blue-100 shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Test Title</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Test Title</label>
                         <input
                           type="text"
                           value={builderTestName}
                           onChange={(e) => setBuilderTestName(e.target.value)}
                           placeholder="e.g. Technology & Growth Intern Screening 2026"
-                          className="w-full bg-white border border-slate-300 text-xs px-3.5 py-2.5 rounded-xl text-slate-900 outline-none focus:ring-2 focus:ring-blue-100 shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Assessment Track / Role</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Assessment Track / Role</label>
                         <select
                           value={builderRoleTrack}
                           onChange={(e) => setBuilderRoleTrack(e.target.value)}
-                          className="w-full bg-white border border-slate-300 text-xs font-semibold px-3 py-2.5 rounded-xl text-slate-800 outline-none cursor-pointer shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs font-semibold px-3 py-2.5 rounded-md text-ink-900 outline-none cursor-pointer focus:border-blue-600"
                         >
                           <option value="Technology & Growth Intern">Technology & Growth Intern</option>
                           <option value="AI Engineer Intern">AI Engineer Intern</option>
@@ -3087,42 +3107,42 @@ export default function PlacementAssessment() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Duration (Minutes)</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Duration (Minutes)</label>
                         <input
                           type="number"
                           value={builderDuration}
                           onChange={(e) => setBuilderDuration(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 text-xs px-3.5 py-2.5 rounded-xl text-slate-900 outline-none shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none tabular-nums focus:border-blue-600"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Pass Benchmark (%)</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Pass Benchmark (%)</label>
                         <input
                           type="number"
                           value={builderPassPct}
                           onChange={(e) => setBuilderPassPct(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 text-xs px-3.5 py-2.5 rounded-xl text-slate-900 outline-none shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none tabular-nums focus:border-blue-600"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Drive Start Window</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Drive Start Window</label>
                         <input
                           type="datetime-local"
                           value={builderStartTime}
                           onChange={(e) => setBuilderStartTime(e.target.value)}
-                          className="w-full bg-white border border-slate-300 text-xs px-3.5 py-2.5 rounded-xl text-slate-900 outline-none shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none focus:border-blue-600"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Drive End Window</label>
+                        <label className="block text-xs font-semibold text-ink-800 mb-1">Drive End Window</label>
                         <input
                           type="datetime-local"
                           value={builderEndTime}
                           onChange={(e) => setBuilderEndTime(e.target.value)}
-                          className="w-full bg-white border border-slate-300 text-xs px-3.5 py-2.5 rounded-xl text-slate-900 outline-none shadow-xs"
+                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none focus:border-blue-600"
                         />
                       </div>
                     </div>
@@ -3130,10 +3150,10 @@ export default function PlacementAssessment() {
                     {/* Candidate Roster Uploader */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="block text-xs font-bold text-slate-700">
+                        <label className="block text-xs font-semibold text-ink-800">
                           Candidate Roster (CSV / Tabular / Paste)
                         </label>
-                        <span className="text-[11px] font-bold text-blue-600">
+                        <span className="text-[11px] font-semibold text-blue-700 tabular-nums">
                           {builderParsedRoster.length} Candidates Enrolled
                         </span>
                       </div>
@@ -3142,28 +3162,30 @@ export default function PlacementAssessment() {
                         value={builderRosterRaw}
                         onChange={(e) => parseRosterText(e.target.value)}
                         placeholder="Full name, roll number, college email, branch. Enter one candidate per line."
-                        className="w-full bg-white border border-slate-300 text-xs p-3 rounded-xl text-slate-900 font-mono outline-none focus:ring-2 focus:ring-blue-100 shadow-xs"
+                        className="w-full bg-white border border-ink-200 text-xs p-3 rounded-md text-ink-950 placeholder:text-ink-500 font-mono outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                       />
                     </div>
 
                     {builderErrorMsg && (
-                      <p className="text-xs font-bold text-rose-500">{builderErrorMsg}</p>
+                      <p className="text-xs font-semibold text-redpen-700">{builderErrorMsg}</p>
                     )}
                     {builderSuccessMsg && (
-                      <p className="text-xs font-bold text-emerald-600">{builderSuccessMsg}</p>
+                      <p className="text-xs font-semibold text-tick-700">{builderSuccessMsg}</p>
                     )}
 
                     <div className="flex justify-end gap-2 pt-2">
                       <button
+                        type="button"
                         onClick={() => setCatalogSubTab('catalog')}
-                        className="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-4 py-2.5 rounded-xl transition-all"
+                        className="bg-white border border-ink-200 hover:bg-ink-100 text-ink-700 text-xs font-semibold px-4 py-2.5 rounded-md transition-colors cursor-pointer"
                       >
                         Cancel
                       </button>
                       <button
+                        type="button"
                         onClick={handleCreateTestSubmit}
                         disabled={builderSubmitting}
-                        className="bg-black hover:bg-slate-800 text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all border border-black shadow-sm"
+                        className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold px-6 py-2.5 rounded-md transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {builderSubmitting ? 'Creating Drive...' : 'Publish & Enroll Drive'}
                       </button>
@@ -3172,11 +3194,11 @@ export default function PlacementAssessment() {
                 )}
 
                 {(catalogSubTab === 'students' || catalogSubTab === 'leaderboard') && studentsError && (
-                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-mark-300 bg-mark-50 px-4 py-3 text-sm text-mark-900">
                     <span>Student analytics could not be loaded.</span>
                     <button
                       type="button"
-                      className="rounded-lg border border-amber-400 px-3 py-1.5 font-semibold hover:bg-amber-100"
+                      className="rounded-md border border-mark-300 bg-white px-3 py-1.5 font-semibold text-mark-900 hover:bg-mark-100 cursor-pointer"
                       onClick={() => fetchStudents()}
                     >
                       Retry
@@ -3188,13 +3210,13 @@ export default function PlacementAssessment() {
                 {catalogSubTab === 'students' && !studentsError && (
                   <div className="space-y-6 animate-fade-in">
                     {/* Header & Search Toolbar */}
-                    <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                    <div className="bg-paper-card border border-ink-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-                          <Users className="w-5 h-5 text-blue-600" />
+                        <h2 className="font-heading text-lg font-bold text-ink-950 tracking-tight flex items-center gap-2">
+                          <Users className="w-5 h-5 text-blue-700" />
                           <span>Student Learning & Assessment Records</span>
                         </h2>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <p className="text-xs text-ink-600 mt-0.5">
                           Cross-platform portfolio synced from Neon DB: topics viewed, Socratic chat, MCQs, coding challenges & placement test scores.
                         </p>
                       </div>
@@ -3202,7 +3224,7 @@ export default function PlacementAssessment() {
                       <div className="flex flex-wrap items-center gap-3">
                         {/* Search Input */}
                         <div className="relative min-w-[240px]">
-                          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <Search className="w-4 h-4 text-ink-500 absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             type="text"
                             placeholder="Search by Roll, Name or Email..."
@@ -3211,20 +3233,20 @@ export default function PlacementAssessment() {
                               setStudentSearch(e.target.value);
                               fetchStudents(e.target.value, studentBranchFilter);
                             }}
-                            className="w-full bg-slate-50 border border-slate-200 text-xs pl-9 pr-3 py-2 rounded-xl text-slate-900 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all"
+                            className="w-full bg-white border border-ink-200 text-xs pl-9 pr-3 py-2 rounded-md text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
                           />
                         </div>
 
                         {/* Branch Filter */}
                         <div className="flex items-center gap-1.5">
-                          <Filter className="w-3.5 h-3.5 text-slate-400" />
+                          <Filter className="w-3.5 h-3.5 text-ink-500" />
                           <select
                             value={studentBranchFilter}
                             onChange={(e) => {
                               setStudentBranchFilter(e.target.value);
                               fetchStudents(studentSearch, e.target.value);
                             }}
-                            className="bg-slate-50 border border-slate-200 text-xs px-3 py-2 rounded-xl text-slate-800 font-semibold outline-none focus:ring-2 focus:ring-blue-100"
+                            className="bg-white border border-ink-200 text-xs px-3 py-2 rounded-md text-ink-900 font-semibold outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                           >
                             <option value="">All Branches</option>
                             <option value="CSM">CSM (AI & ML)</option>
@@ -3238,31 +3260,32 @@ export default function PlacementAssessment() {
 
                         {/* Refresh Button */}
                         <button
+                          type="button"
                           onClick={() => fetchStudents(studentSearch, studentBranchFilter)}
                           disabled={studentsLoading}
-                          className="p-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-slate-700 transition-all"
+                          className="p-2 bg-white hover:bg-ink-100 border border-ink-200 rounded-md text-ink-700 transition-colors cursor-pointer"
                           title="Refresh Student Roster"
                         >
-                          <RefreshCw className={`w-4 h-4 ${studentsLoading ? 'animate-spin text-blue-600' : ''}`} />
+                          <RefreshCw className={`w-4 h-4 ${studentsLoading ? 'animate-spin text-blue-700' : ''}`} />
                         </button>
                       </div>
                     </div>
 
                     {/* Quick Stats Header Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Enrolled Students</span>
-                        <div className="text-2xl font-black text-slate-900 mt-1">{studentsTotal}</div>
-                        <span className="text-[11px] text-blue-600 font-semibold">Active Profiles in DB</span>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 tabular-nums">
+                      <div className="bg-white border border-ink-200 rounded-lg p-4">
+                        <span className="text-xs font-semibold text-ink-600">Total Enrolled Students</span>
+                        <div className="font-heading text-2xl font-bold text-ink-950 mt-1">{studentsTotal}</div>
+                        <span className="text-[11px] text-blue-700 font-semibold">Active Profiles in DB</span>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Showing in View</span>
-                        <div className="text-2xl font-black text-slate-900 mt-1">{studentsList.length}</div>
-                        <span className="text-[11px] text-slate-500 font-medium">Filtered Candidates</span>
+                      <div className="bg-white border border-ink-200 rounded-lg p-4">
+                        <span className="text-xs font-semibold text-ink-600">Showing in View</span>
+                        <div className="font-heading text-2xl font-bold text-ink-950 mt-1">{studentsList.length}</div>
+                        <span className="text-[11px] text-ink-600 font-medium">Filtered Candidates</span>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Avg MCQ Accuracy</span>
-                        <div className="text-2xl font-black text-emerald-600 mt-1">
+                      <div className="bg-white border border-ink-200 rounded-lg p-4">
+                        <span className="text-xs font-semibold text-ink-600">Avg MCQ Accuracy</span>
+                        <div className="font-heading text-2xl font-bold text-tick-700 mt-1">
                           {studentsList.length > 0
                             ? Math.round(
                                 studentsList.reduce((acc, s) => acc + (Number(s.mcq_accuracy_pct) || 0), 0) /
@@ -3270,36 +3293,36 @@ export default function PlacementAssessment() {
                               )
                             : 0}%
                         </div>
-                        <span className="text-[11px] text-emerald-600 font-medium">Classroom Benchmark</span>
+                        <span className="text-[11px] text-tick-700 font-medium">Classroom Benchmark</span>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Coding Solutions Logged</span>
-                        <div className="text-2xl font-black text-blue-600 mt-1">
+                      <div className="bg-white border border-ink-200 rounded-lg p-4">
+                        <span className="text-xs font-semibold text-ink-600">Coding Solutions Logged</span>
+                        <div className="font-heading text-2xl font-bold text-blue-700 mt-1">
                           {studentsList.reduce((acc, s) => acc + (Number(s.coding_solved_count) || 0), 0)}
                         </div>
-                        <span className="text-[11px] text-blue-600 font-medium">Challenges Solved</span>
+                        <span className="text-[11px] text-blue-700 font-medium">Challenges Solved</span>
                       </div>
                     </div>
 
                     {/* Students Table */}
-                    <div className="bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden">
+                    <div className="bg-white border border-ink-200 rounded-lg overflow-hidden">
                       {studentsLoading ? (
                         <div className="py-20 text-center">
-                          <RefreshCw className="w-8 h-8 text-blue-600 animate-spin mx-auto mb-3" />
-                          <p className="text-sm font-bold text-slate-700">Loading student learning records from Neon...</p>
-                          <p className="text-xs text-slate-400 mt-1">Aggregating chat, MCQ attempts, and challenge metrics</p>
+                          <RefreshCw className="w-8 h-8 text-blue-700 animate-spin mx-auto mb-3" />
+                          <p className="text-sm font-semibold text-ink-800">Loading student learning records from Neon...</p>
+                          <p className="text-xs text-ink-600 mt-1">Aggregating chat, MCQ attempts, and challenge metrics</p>
                         </div>
                       ) : studentsList.length === 0 ? (
                         <div className="py-20 text-center">
-                          <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                          <p className="text-sm font-bold text-slate-700">No students match your query</p>
-                          <p className="text-xs text-slate-400 mt-1">Try clearing filters or search terms</p>
+                          <Users className="w-12 h-12 text-ink-400 mx-auto mb-3" />
+                          <p className="text-sm font-semibold text-ink-800">No students match your query</p>
+                          <p className="text-xs text-ink-600 mt-1">Try clearing filters or search terms</p>
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
                           <table className="w-full text-left border-collapse">
                             <thead>
-                              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                              <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
                                 <th className="py-3.5 px-4">Candidate Profile</th>
                                 <th className="py-3.5 px-4">Branch</th>
                                 <th className="py-3.5 px-4 text-center">Topics</th>
@@ -3310,7 +3333,7 @@ export default function PlacementAssessment() {
                                 <th className="py-3.5 px-4 text-right">Actions</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 text-xs">
+                            <tbody className="divide-y divide-ink-100 text-xs tabular-nums">
                               {studentsList.map((st) => {
                                 const mcqAcc = Number(st.mcq_accuracy_pct) || 0;
                                 const mcqAttempts = Number(st.mcq_total_attempted) || 0;
@@ -3319,31 +3342,31 @@ export default function PlacementAssessment() {
                                 const topicsCount = Number(st.topics_viewed_count) || 0;
 
                                 return (
-                                  <tr key={st.user_id || st.roll_number} className="hover:bg-slate-50/80 transition-colors">
+                                  <tr key={st.user_id || st.roll_number} className="hover:bg-paper-card/70 transition-colors">
                                     <td className="py-3.5 px-4">
                                       <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                        <div className="w-9 h-9 rounded-md bg-[#0B1736] text-white font-bold text-xs flex items-center justify-center shrink-0">
                                           {(st.name || st.roll_number || 'S').slice(0, 2).toUpperCase()}
                                         </div>
                                         <div>
-                                          <div className="font-bold text-slate-900 flex items-center gap-2">
+                                          <div className="font-semibold text-ink-950 flex items-center gap-2">
                                             <span>{st.name || 'Student Candidate'}</span>
                                           </div>
-                                          <div className="text-[11px] font-mono text-slate-500">
-                                            {st.roll_number} • <span className="text-slate-400">{st.email || 'No email registered'}</span>
+                                          <div className="text-[11px] font-mono text-ink-600">
+                                            {st.roll_number} · <span className="text-ink-600">{st.email || 'No email registered'}</span>
                                           </div>
                                         </div>
                                       </div>
                                     </td>
 
-                                    <td className="py-3.5 px-4 font-semibold text-slate-700">
-                                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold">
+                                    <td className="py-3.5 px-4 font-semibold text-ink-800">
+                                      <span className="px-2 py-0.5 rounded-md bg-paper-card border border-ink-200 text-[11px] font-semibold">
                                         {st.branch || 'General'}
                                       </span>
                                     </td>
 
                                     <td className="py-3.5 px-4 text-center">
-                                      <span className="font-bold text-slate-800">
+                                      <span className="font-semibold text-ink-900">
                                         {topicsCount}
                                       </span>
                                     </td>
@@ -3351,49 +3374,50 @@ export default function PlacementAssessment() {
                                     <td className="py-3.5 px-4 text-center">
                                       {mcqAttempts > 0 ? (
                                         <div className="inline-flex flex-col items-center">
-                                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
                                             mcqAcc >= 70
-                                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                              ? 'bg-tick-50 text-tick-700 border-tick-200'
                                               : mcqAcc >= 50
-                                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                              ? 'bg-mark-50 text-mark-800 border-mark-200'
+                                              : 'bg-redpen-50 text-redpen-700 border-redpen-200'
                                           }`}>
                                             {mcqAcc}%
                                           </span>
-                                          <span className="text-[10px] text-slate-400 mt-0.5 font-medium">
+                                          <span className="text-[11px] text-ink-600 mt-0.5 font-medium">
                                             {st.mcq_total_correct || 0}/{mcqAttempts} Qs
                                           </span>
                                         </div>
                                       ) : (
-                                        <span className="text-slate-400 text-[11px]">Not attempted</span>
+                                        <span className="text-ink-600 text-[11px]">Not attempted</span>
                                       )}
                                     </td>
 
                                     <td className="py-3.5 px-4 text-center">
-                                      <span className={`font-black ${codingSolved > 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                                      <span className={`font-bold ${codingSolved > 0 ? 'text-blue-700' : 'text-ink-500'}`}>
                                         {codingSolved}
                                       </span>
                                     </td>
 
                                     <td className="py-3.5 px-4 text-center">
-                                      <div className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
-                                        <Award className="w-3.5 h-3.5 text-amber-500" />
+                                      <div className="inline-flex items-center gap-1.5 font-semibold text-ink-800">
+                                        <Award className="w-3.5 h-3.5 text-mark-600" />
                                         <span>{top100Solved} / {TOP_100_QUESTION_COUNT}</span>
                                       </div>
                                     </td>
 
-                                    <td className="py-3.5 px-4 text-center text-slate-500 text-[11px]">
+                                    <td className="py-3.5 px-4 text-center text-ink-600 text-[11px]">
                                       {st.last_active_at ? (
                                         <span>{new Date(st.last_active_at).toLocaleDateString()}</span>
                                       ) : (
-                                        <span className="text-slate-400">—</span>
+                                        <span className="text-ink-500">—</span>
                                       )}
                                     </td>
 
                                     <td className="py-3.5 px-4 text-right">
                                       <button
+                                        type="button"
                                         onClick={() => openStudentDetail(st.roll_number)}
-                                        className="px-3 py-1.5 bg-black hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5"
+                                        className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                                       >
                                         <Eye className="w-3.5 h-3.5" />
                                         <span>Inspect</span>
@@ -3410,104 +3434,111 @@ export default function PlacementAssessment() {
 
                     {/* Student Full Inspect Modal */}
                     {selectedStudentDetail && (
-                      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-scale-in">
+                      <div className="fixed inset-0 z-50 bg-ink-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div className="bg-white rounded-lg border border-ink-200 shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-scale-in">
                           {/* Modal Header */}
-                          <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+                          <div className="p-5 border-b border-ink-200 flex items-center justify-between bg-paper-card">
                             <div className="flex items-center gap-3">
-                              <div className="w-11 h-11 rounded-2xl bg-black text-white font-black text-sm flex items-center justify-center shadow-xs">
+                              <div className="w-11 h-11 rounded-md bg-[#0B1736] text-white font-bold text-sm flex items-center justify-center">
                                 {(selectedStudentDetail.summary?.name || 'S').slice(0, 2).toUpperCase()}
                               </div>
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <h3 className="text-base font-black text-slate-900">
+                                  <h3 className="font-heading text-base font-bold text-ink-950">
                                     {selectedStudentDetail.summary?.name || 'Candidate Portfolio'}
                                   </h3>
-                                  <span className="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold uppercase">
+                                  <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold">
                                     {selectedStudentDetail.summary?.branch || 'HITAM'}
                                   </span>
                                 </div>
-                                <p className="text-xs text-slate-500 font-mono mt-0.5">
-                                  Roll: <strong className="text-slate-800">{selectedStudentDetail.summary?.roll_number}</strong> • Email: {selectedStudentDetail.summary?.email || 'N/A'}
+                                <p className="text-xs text-ink-600 font-mono mt-0.5">
+                                  Roll: <strong className="text-ink-900">{selectedStudentDetail.summary?.roll_number}</strong> · Email: {selectedStudentDetail.summary?.email || 'N/A'}
                                 </p>
                               </div>
                             </div>
 
                             <button
+                              type="button"
                               onClick={() => setSelectedStudentDetail(null)}
-                              className="p-2 hover:bg-slate-200 rounded-xl text-slate-500 hover:text-slate-800 transition-all"
+                              className="p-2 hover:bg-ink-100 rounded-md text-ink-600 hover:text-ink-950 transition-colors cursor-pointer"
                             >
                               <X className="w-5 h-5" />
                             </button>
                           </div>
 
                           {/* Modal SubTab Nav */}
-                          <div className="px-5 border-b border-slate-200 bg-white flex items-center gap-2 overflow-x-auto py-2.5">
+                          <div className="px-5 border-b border-ink-200 bg-white flex items-center gap-2 overflow-x-auto py-2.5">
                             <button
+                              type="button"
                               onClick={() => setStudentDetailActiveTab('overview')}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 studentDetailActiveTab === 'overview'
-                                  ? 'bg-black text-white'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                                  ? 'bg-blue-700 text-white'
+                                  : 'text-ink-700 hover:bg-paper-card'
                               }`}
                             >
                               <Award className="w-3.5 h-3.5" />
                               <span>Learning Overview</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => setStudentDetailActiveTab('analytics')}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 studentDetailActiveTab === 'analytics'
-                                  ? 'bg-black text-white'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                                  ? 'bg-blue-700 text-white'
+                                  : 'text-ink-700 hover:bg-paper-card'
                               }`}
                             >
                               <BarChart2 className="w-3.5 h-3.5" />
                               <span>Performance Analytics</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => setStudentDetailActiveTab('mcq')}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 studentDetailActiveTab === 'mcq'
-                                  ? 'bg-black text-white'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                                  ? 'bg-blue-700 text-white'
+                                  : 'text-ink-700 hover:bg-paper-card'
                               }`}
                             >
                               <FileText className="w-3.5 h-3.5" />
-                              <span>MCQ Log ({selectedStudentDetail.mcq_history?.length || 0})</span>
+                              <span className="tabular-nums">MCQ Log ({selectedStudentDetail.mcq_history?.length || 0})</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => setStudentDetailActiveTab('chat')}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 studentDetailActiveTab === 'chat'
-                                  ? 'bg-black text-white'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                                  ? 'bg-blue-700 text-white'
+                                  : 'text-ink-700 hover:bg-paper-card'
                               }`}
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
-                              <span>AI Transcripts ({selectedStudentDetail.chat_logs?.length || 0})</span>
+                              <span className="tabular-nums">AI Transcripts ({selectedStudentDetail.chat_logs?.length || 0})</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => setStudentDetailActiveTab('coding')}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 studentDetailActiveTab === 'coding'
-                                  ? 'bg-black text-white'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                                  ? 'bg-blue-700 text-white'
+                                  : 'text-ink-700 hover:bg-paper-card'
                               }`}
                             >
                               <Code2 className="w-3.5 h-3.5" />
-                              <span>Coding Submissions ({selectedStudentDetail.coding_history?.length || 0})</span>
+                              <span className="tabular-nums">Coding Submissions ({selectedStudentDetail.coding_history?.length || 0})</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => setStudentDetailActiveTab('violations')}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 studentDetailActiveTab === 'violations'
-                                  ? 'bg-black text-white'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                                  ? 'bg-blue-700 text-white'
+                                  : 'text-ink-700 hover:bg-paper-card'
                               }`}
                             >
                               <ShieldAlert className="w-3.5 h-3.5" />
-                              <span>Proctoring Flags ({selectedStudentDetail.violations?.length || 0})</span>
+                              <span className="tabular-nums">Proctoring Flags ({selectedStudentDetail.violations?.length || 0})</span>
                             </button>
                           </div>
 
@@ -3517,51 +3548,51 @@ export default function PlacementAssessment() {
                             {studentDetailActiveTab === 'overview' && (
                               <div className="space-y-6">
                                 {/* 4 KPI cards */}
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Diagnostic Score</span>
-                                    <div className="text-xl font-black text-slate-900 mt-1">
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 tabular-nums">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-ink-600">Diagnostic Score</span>
+                                    <div className="font-heading text-xl font-bold text-ink-950 mt-1">
                                       {selectedStudentDetail.summary?.placement
                                         ? `${selectedStudentDetail.summary.placement.percentage}%`
                                         : 'Not Attempted'}
                                     </div>
-                                    <span className="text-[11px] text-slate-500">Placement Screening</span>
+                                    <span className="text-[11px] text-ink-600">Placement Screening</span>
                                   </div>
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">MCQ Accuracy</span>
-                                    <div className="text-xl font-black text-emerald-600 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-ink-600">MCQ Accuracy</span>
+                                    <div className="font-heading text-xl font-bold text-tick-700 mt-1">
                                       {selectedStudentDetail.summary?.mcq_accuracy_pct || 0}%
                                     </div>
-                                    <span className="text-[11px] text-slate-500">
+                                    <span className="text-[11px] text-ink-600">
                                       {selectedStudentDetail.summary?.mcq_total_correct || 0} / {selectedStudentDetail.summary?.mcq_total_attempted || 0} correct
                                     </span>
                                   </div>
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Coding Solved</span>
-                                    <div className="text-xl font-black text-blue-600 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-ink-600">Coding Solved</span>
+                                    <div className="font-heading text-xl font-bold text-blue-700 mt-1">
                                       {selectedStudentDetail.summary?.coding_solved_count || 0}
                                     </div>
-                                    <span className="text-[11px] text-slate-500">Challenges Cleared</span>
+                                    <span className="text-[11px] text-ink-600">Challenges Cleared</span>
                                   </div>
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Coding practice</span>
-                                    <div className="text-xl font-black text-amber-600 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-ink-600">Coding practice</span>
+                                    <div className="font-heading text-xl font-bold text-mark-700 mt-1">
                                       {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
                                     </div>
-                                    <span className="text-[11px] text-slate-500">FAANG/Tier-1 Curriculum</span>
+                                    <span className="text-[11px] text-ink-600">FAANG/Tier-1 Curriculum</span>
                                   </div>
                                 </div>
 
                                 {/* Weak Topics & Strengths */}
                                 {selectedStudentDetail.summary?.weak_topics && selectedStudentDetail.summary.weak_topics.length > 0 && (
-                                  <div className="bg-rose-50/50 border border-rose-200 rounded-2xl p-4">
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-rose-800 mb-2 flex items-center gap-1.5">
-                                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                                  <div className="bg-redpen-50 border border-redpen-200 rounded-lg p-4">
+                                    <h4 className="text-xs font-semibold text-redpen-800 mb-2 flex items-center gap-1.5">
+                                      <AlertTriangle className="w-3.5 h-3.5 text-redpen-600" />
                                       <span>Focus & Growth Areas (Accuracy &lt; 60%)</span>
                                     </h4>
                                     <div className="flex flex-wrap gap-2">
                                       {selectedStudentDetail.summary.weak_topics.map((wt: any, idx: number) => (
-                                        <span key={idx} className="px-2.5 py-1 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 shadow-xs">
+                                        <span key={idx} className="px-2.5 py-1 rounded-md bg-white border border-redpen-200 text-xs font-semibold text-redpen-700 tabular-nums">
                                           {wt.topic_slug}: {wt.accuracy_pct}%
                                         </span>
                                       ))}
@@ -3572,16 +3603,16 @@ export default function PlacementAssessment() {
                                 {/* Per-topic breakdown */}
                                 {selectedStudentDetail.summary?.mcq_by_topic && selectedStudentDetail.summary.mcq_by_topic.length > 0 && (
                                   <div>
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 mb-3">Topic Performance Breakdown</h4>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <h4 className="text-xs font-semibold text-ink-700 mb-3">Topic Performance Breakdown</h4>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 tabular-nums">
                                       {selectedStudentDetail.summary.mcq_by_topic.map((t: any, idx: number) => (
-                                        <div key={idx} className="bg-slate-50 border border-slate-200 p-3 rounded-2xl flex items-center justify-between">
+                                        <div key={idx} className="bg-paper-card border border-ink-200 p-3 rounded-lg flex items-center justify-between">
                                           <div>
-                                            <span className="font-bold text-xs text-slate-800 capitalize">{t.topic_slug.replace(/-/g, ' ')}</span>
-                                            <div className="text-[10px] text-slate-400">{t.questions_attempted} attempted • {t.correct_count} correct</div>
+                                            <span className="font-semibold text-xs text-ink-900 capitalize">{t.topic_slug.replace(/-/g, ' ')}</span>
+                                            <div className="text-[11px] text-ink-600">{t.questions_attempted} attempted · {t.correct_count} correct</div>
                                           </div>
-                                          <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
-                                            t.accuracy_pct >= 70 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                          <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${
+                                            t.accuracy_pct >= 70 ? 'bg-tick-50 text-tick-700 border-tick-200' : 'bg-mark-50 text-mark-800 border-mark-200'
                                           }`}>
                                             {t.accuracy_pct}%
                                           </span>
@@ -3595,49 +3626,49 @@ export default function PlacementAssessment() {
 
                             {/* PERFORMANCE ANALYTICS TAB (RECHARTS DASHBOARD) */}
                             {studentDetailActiveTab === 'analytics' && (
-                              <div className="space-y-6 animate-fade-in">
+                              <div className="space-y-6 animate-fade-in tabular-nums">
                                 {/* Top KPI Metric Row */}
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">MCQ Accuracy</span>
-                                    <div className="text-2xl font-black text-slate-900 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-ink-600 block">MCQ Accuracy</span>
+                                    <div className="font-heading text-2xl font-bold text-ink-950 mt-1">
                                       {selectedStudentDetail.summary?.mcq_accuracy_pct || 0}%
                                     </div>
-                                    <span className="text-[11px] text-slate-500">Cohort Avg: ~68%</span>
+                                    <span className="text-[11px] text-ink-600">Cohort Avg: ~68%</span>
                                   </div>
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 block">Coding Cleared</span>
-                                    <div className="text-2xl font-black text-blue-600 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-blue-700 block">Coding Cleared</span>
+                                    <div className="font-heading text-2xl font-bold text-blue-700 mt-1">
                                       {selectedStudentDetail.summary?.coding_solved_count || 0}
                                     </div>
-                                    <span className="text-[11px] text-slate-500">Cohort Avg: ~3</span>
+                                    <span className="text-[11px] text-ink-600">Cohort Avg: ~3</span>
                                   </div>
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 block">Coding practice solved</span>
-                                    <div className="text-2xl font-black text-amber-600 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-mark-700 block">Coding practice solved</span>
+                                    <div className="font-heading text-2xl font-bold text-mark-700 mt-1">
                                       {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
                                     </div>
-                                    <span className="text-[11px] text-slate-500">Interview Curriculum</span>
+                                    <span className="text-[11px] text-ink-600">Interview Curriculum</span>
                                   </div>
-                                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block">Integrity Score</span>
-                                    <div className="text-2xl font-black text-emerald-600 mt-1">
+                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
+                                    <span className="text-xs font-semibold text-tick-700 block">Integrity Score</span>
+                                    <div className="font-heading text-2xl font-bold text-tick-700 mt-1">
                                       {Math.max(0, 100 - (Number(selectedStudentDetail.violations?.length || 0) * 20))}%
                                     </div>
-                                    <span className="text-[11px] text-slate-500">{selectedStudentDetail.violations?.length || 0} Violations</span>
+                                    <span className="text-[11px] text-ink-600">{selectedStudentDetail.violations?.length || 0} Violations</span>
                                   </div>
                                 </div>
 
                                 {/* Recharts Charts Grid */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                   {/* Chart 1: Section Performance vs Cohort Benchmark */}
-                                  <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-3">
+                                  <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
                                     <div className="flex items-center justify-between">
-                                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                                        <BarChart2 className="w-4 h-4 text-blue-600" />
+                                      <h4 className="text-xs font-semibold text-ink-900 flex items-center gap-1.5">
+                                        <BarChart2 className="w-4 h-4 text-blue-700" />
                                         <span>Candidate vs Cohort Benchmark (%)</span>
                                       </h4>
-                                      <span className="text-[10px] font-mono text-slate-400">Class Avg: 68%</span>
+                                      <span className="text-[11px] font-mono text-ink-600">Class Avg: 68%</span>
                                     </div>
 
                                     {(() => {
@@ -3657,16 +3688,16 @@ export default function PlacementAssessment() {
                                         <div className="h-56 w-full pt-2">
                                           <ResponsiveContainer width="100%" height="100%">
                                             <BarChart data={compData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                                              <CartesianGrid strokeDasharray="3 3" stroke="#EEEBE2" />
-                                              <XAxis dataKey="subject" tick={{ fontSize: 10, fill: '#6F695C' }} />
-                                              <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#6F695C' }} />
+                                              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                              <XAxis dataKey="subject" tick={{ fontSize: 10, fill: '#475569' }} />
+                                              <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#475569' }} />
                                               <Tooltip 
                                                 formatter={(value: any) => [`${value}%`]} 
-                                                contentStyle={{ borderRadius: 12, border: '1px solid #E0DBCE', fontSize: 11 }}
+                                                contentStyle={{ borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 11 }}
                                               />
                                               <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                                              <Bar dataKey="candidate" name="Candidate Score" fill="#2F3CB4" radius={[6, 6, 0, 0]} />
-                                              <Bar dataKey="cohortAvg" name="Cohort Benchmark" fill="#C9C2B1" radius={[6, 6, 0, 0]} />
+                                              <Bar dataKey="candidate" name="Candidate Score" fill="#1D4ED8" radius={[4, 4, 0, 0]} />
+                                              <Bar dataKey="cohortAvg" name="Cohort Benchmark" fill="#CBD5E1" radius={[4, 4, 0, 0]} />
                                             </BarChart>
                                           </ResponsiveContainer>
                                         </div>
@@ -3675,13 +3706,13 @@ export default function PlacementAssessment() {
                                   </div>
 
                                   {/* Chart 2: Multidimensional Competency Radar */}
-                                  <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-3">
+                                  <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
                                     <div className="flex items-center justify-between">
-                                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                                        <Activity className="w-4 h-4 text-emerald-600" />
+                                      <h4 className="text-xs font-semibold text-ink-900 flex items-center gap-1.5">
+                                        <Activity className="w-4 h-4 text-blue-700" />
                                         <span>Competency Radar Profile</span>
                                       </h4>
-                                      <span className="text-[10px] font-mono text-emerald-600 font-bold">5 Dimensions</span>
+                                      <span className="text-[11px] font-mono text-blue-700 font-semibold">5 Dimensions</span>
                                     </div>
 
                                     {(() => {
@@ -3702,13 +3733,13 @@ export default function PlacementAssessment() {
                                         <div className="h-56 w-full pt-1">
                                           <ResponsiveContainer width="100%" height="100%">
                                             <RadarChart data={radarData}>
-                                              <PolarGrid stroke="#E0DBCE" />
-                                              <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 9, fill: '#475569' }} />
-                                              <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8, fill: '#8F8778' }} />
-                                              <Radar name="Candidate Competency" dataKey="score" stroke="#36794D" fill="#36794D" fillOpacity={0.4} />
+                                              <PolarGrid stroke="#CBD5E1" />
+                                              <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 9, fill: '#334155' }} />
+                                              <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8, fill: '#64748B' }} />
+                                              <Radar name="Candidate Competency" dataKey="score" stroke="#1D4ED8" fill="#1D4ED8" fillOpacity={0.3} />
                                               <Tooltip 
                                                 formatter={(value: any) => [`${value}/${TOP_100_QUESTION_COUNT}`]} 
-                                                contentStyle={{ borderRadius: 12, border: '1px solid #E0DBCE', fontSize: 11 }}
+                                                contentStyle={{ borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 11 }}
                                               />
                                             </RadarChart>
                                           </ResponsiveContainer>
@@ -3719,42 +3750,42 @@ export default function PlacementAssessment() {
                                 </div>
 
                                 {/* Weak Area Personalized Study Recommendations */}
-                                <div className="bg-blue-50 border border-blue-200 rounded-3xl p-5 space-y-3">
-                                  <div className="flex items-center gap-2 text-blue-900 font-bold text-xs uppercase tracking-wider">
-                                    <Sparkles className="w-4 h-4 text-blue-600" />
+                                <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-5 space-y-3">
+                                  <div className="flex items-center gap-2 text-ink-950 font-semibold text-xs">
+                                    <Activity className="w-4 h-4 text-blue-700" />
                                     <span>AI Weak Area & Growth Recommendations</span>
                                   </div>
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                     {(selectedStudentDetail.summary?.weak_topics && selectedStudentDetail.summary.weak_topics.length > 0) ? (
                                       selectedStudentDetail.summary.weak_topics.map((wt: any, idx: number) => (
-                                        <div key={idx} className="bg-white p-3 rounded-2xl border border-blue-200 shadow-2xs space-y-1">
-                                          <span className="font-bold text-xs text-slate-900 capitalize block truncate">
+                                        <div key={idx} className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
+                                          <span className="font-semibold text-xs text-ink-950 capitalize block truncate">
                                             {wt.topic_slug?.replace(/-/g, ' ')}
                                           </span>
-                                          <span className="text-[11px] text-rose-600 font-bold block">
+                                          <span className="text-[11px] text-redpen-700 font-semibold block">
                                             Current: {wt.accuracy_pct}% Accuracy
                                           </span>
-                                          <span className="text-[10px] text-slate-500 block">
+                                          <span className="text-[11px] text-ink-600 block">
                                             Try 10 practice questions on these topics.
                                           </span>
                                         </div>
                                       ))
                                     ) : (
                                       <>
-                                        <div className="bg-white p-3 rounded-2xl border border-blue-200 shadow-2xs space-y-1">
-                                          <span className="font-bold text-xs text-slate-900 block">Dynamic Programming</span>
-                                          <span className="text-[11px] text-blue-600 font-semibold block">Recommended Challenge</span>
-                                          <span className="text-[10px] text-slate-500 block">Focus on 1D memoization & Tabulation patterns</span>
+                                        <div className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
+                                          <span className="font-semibold text-xs text-ink-950 block">Dynamic Programming</span>
+                                          <span className="text-[11px] text-blue-700 font-semibold block">Recommended Challenge</span>
+                                          <span className="text-[11px] text-ink-600 block">Focus on 1D memoization & Tabulation patterns</span>
                                         </div>
-                                        <div className="bg-white p-3 rounded-2xl border border-blue-200 shadow-2xs space-y-1">
-                                          <span className="font-bold text-xs text-slate-900 block">Graph Traversals</span>
-                                          <span className="text-[11px] text-blue-600 font-semibold block">Recommended Challenge</span>
-                                          <span className="text-[10px] text-slate-500 block">Master BFS queue & DFS cycle detection</span>
+                                        <div className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
+                                          <span className="font-semibold text-xs text-ink-950 block">Graph Traversals</span>
+                                          <span className="text-[11px] text-blue-700 font-semibold block">Recommended Challenge</span>
+                                          <span className="text-[11px] text-ink-600 block">Master BFS queue & DFS cycle detection</span>
                                         </div>
-                                        <div className="bg-white p-3 rounded-2xl border border-blue-200 shadow-2xs space-y-1">
-                                          <span className="font-bold text-xs text-slate-900 block">Binary Search Boundaries</span>
-                                          <span className="text-[11px] text-blue-600 font-semibold block">Recommended Challenge</span>
-                                          <span className="text-[10px] text-slate-500 block">Practice upper_bound and lower_bound range search</span>
+                                        <div className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
+                                          <span className="font-semibold text-xs text-ink-950 block">Binary Search Boundaries</span>
+                                          <span className="text-[11px] text-blue-700 font-semibold block">Recommended Challenge</span>
+                                          <span className="text-[11px] text-ink-600 block">Practice upper_bound and lower_bound range search</span>
                                         </div>
                                       </>
                                     )}
@@ -3767,12 +3798,12 @@ export default function PlacementAssessment() {
                             {studentDetailActiveTab === 'mcq' && (
                               <div className="space-y-3">
                                 {(!selectedStudentDetail.mcq_history || selectedStudentDetail.mcq_history.length === 0) ? (
-                                  <p className="text-xs text-slate-400 text-center py-10">No MCQ attempts recorded yet.</p>
+                                  <p className="text-xs text-ink-600 text-center py-10">No MCQ attempts recorded yet.</p>
                                 ) : (
-                                  <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                                    <table className="w-full text-left text-xs border-collapse">
+                                  <div className="border border-ink-200 rounded-lg overflow-hidden">
+                                    <table className="w-full text-left text-xs border-collapse tabular-nums">
                                       <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                        <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
                                           <th className="py-2.5 px-3">Topic</th>
                                           <th className="py-2.5 px-3">Question ID</th>
                                           <th className="py-2.5 px-3 text-center">Selected</th>
@@ -3781,25 +3812,25 @@ export default function PlacementAssessment() {
                                           <th className="py-2.5 px-3 text-right">Time</th>
                                         </tr>
                                       </thead>
-                                      <tbody className="divide-y divide-slate-100">
+                                      <tbody className="divide-y divide-ink-100">
                                         {selectedStudentDetail.mcq_history.map((m: any, i: number) => (
-                                          <tr key={i} className="hover:bg-slate-50">
-                                            <td className="py-2.5 px-3 font-semibold text-slate-800 capitalize">{m.topic_slug?.replace(/-/g, ' ')}</td>
-                                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">{m.question_id}</td>
-                                            <td className="py-2.5 px-3 text-center font-bold text-slate-700">Option {Number(m.selected_idx) + 1}</td>
-                                            <td className="py-2.5 px-3 text-center font-bold text-slate-700">Option {Number(m.correct_idx) + 1}</td>
+                                          <tr key={i} className="hover:bg-paper-card/70">
+                                            <td className="py-2.5 px-3 font-semibold text-ink-900 capitalize">{m.topic_slug?.replace(/-/g, ' ')}</td>
+                                            <td className="py-2.5 px-3 font-mono text-[11px] text-ink-600">{m.question_id}</td>
+                                            <td className="py-2.5 px-3 text-center font-semibold text-ink-800">Option {Number(m.selected_idx) + 1}</td>
+                                            <td className="py-2.5 px-3 text-center font-semibold text-ink-800">Option {Number(m.correct_idx) + 1}</td>
                                             <td className="py-2.5 px-3 text-center">
                                               {m.is_correct ? (
-                                                <span className="inline-flex items-center gap-1 text-emerald-600 font-bold text-[11px]">
+                                                <span className="inline-flex items-center gap-1 text-tick-700 font-semibold text-[11px]">
                                                   <CheckCircle2 className="w-3.5 h-3.5" /> Correct
                                                 </span>
                                               ) : (
-                                                <span className="inline-flex items-center gap-1 text-rose-600 font-bold text-[11px]">
+                                                <span className="inline-flex items-center gap-1 text-redpen-700 font-semibold text-[11px]">
                                                   <XCircle className="w-3.5 h-3.5" /> Wrong
                                                 </span>
                                               )}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-slate-500">{m.time_taken_s}s</td>
+                                            <td className="py-2.5 px-3 text-right font-mono text-ink-600">{m.time_taken_s}s</td>
                                           </tr>
                                         ))}
                                       </tbody>
@@ -3813,30 +3844,30 @@ export default function PlacementAssessment() {
                             {studentDetailActiveTab === 'chat' && (
                               <div className="space-y-3">
                                 {(!selectedStudentDetail.chat_logs || selectedStudentDetail.chat_logs.length === 0) ? (
-                                  <p className="text-xs text-slate-400 text-center py-10">No AI conversations logged yet.</p>
+                                  <p className="text-xs text-ink-600 text-center py-10">No AI conversations logged yet.</p>
                                 ) : (
                                   <div className="space-y-3">
                                     {selectedStudentDetail.chat_logs.map((c: any, i: number) => (
-                                      <div key={i} className={`p-3.5 rounded-2xl border text-xs ${
-                                        c.role === 'user' ? 'bg-slate-50 border-slate-200' : 'bg-blue-50/40 border-blue-200'
+                                      <div key={i} className={`p-3.5 rounded-lg border text-xs ${
+                                        c.role === 'user' ? 'bg-paper-card border-ink-200' : 'bg-blue-50/40 border-blue-200'
                                       }`}>
                                         <div className="flex items-center justify-between mb-1.5">
                                           <div className="flex items-center gap-2">
-                                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
-                                              c.role === 'user' ? 'bg-slate-200 text-slate-800' : 'bg-blue-600 text-white'
+                                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                              c.role === 'user' ? 'bg-ink-200 text-ink-900' : 'bg-blue-700 text-white'
                                             }`}>
                                               {c.role === 'user' ? 'Student' : 'Learniverse AI'}
                                             </span>
-                                            <span className="px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[10px] font-bold capitalize">
+                                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold capitalize">
                                               {c.mode || 'Socratic'} Mode
                                             </span>
-                                            <span className="text-[11px] font-semibold text-slate-500 capitalize">
+                                            <span className="text-[11px] font-semibold text-ink-600 capitalize">
                                               {c.topic_slug?.replace(/-/g, ' ')}
                                             </span>
                                           </div>
-                                          <span className="text-[10px] text-slate-400">{new Date(c.ts).toLocaleTimeString()}</span>
+                                          <span className="text-[11px] text-ink-600 tabular-nums">{new Date(c.ts).toLocaleTimeString()}</span>
                                         </div>
-                                        <p className="text-slate-800 whitespace-pre-wrap leading-relaxed">{c.content}</p>
+                                        <p className="text-ink-900 whitespace-pre-wrap leading-relaxed">{c.content}</p>
                                       </div>
                                     ))}
                                   </div>
@@ -3848,13 +3879,13 @@ export default function PlacementAssessment() {
                             {studentDetailActiveTab === 'coding' && (
                               <div className="space-y-4">
                                 {(!selectedStudentDetail.coding_history || selectedStudentDetail.coding_history.length === 0) ? (
-                                  <p className="text-xs text-slate-400 text-center py-10">No coding submissions recorded yet.</p>
+                                  <p className="text-xs text-ink-600 text-center py-10">No coding submissions recorded yet.</p>
                                 ) : (
                                   <div className="space-y-3">
-                                    <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-                                      <table className="w-full text-left text-xs border-collapse">
+                                    <div className="border border-ink-200 rounded-lg overflow-hidden">
+                                      <table className="w-full text-left text-xs border-collapse tabular-nums">
                                         <thead>
-                                          <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                          <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
                                             <th className="py-2.5 px-3">Problem Title</th>
                                             <th className="py-2.5 px-3">Language</th>
                                             <th className="py-2.5 px-3 text-center">Plagiarism Check</th>
@@ -3864,74 +3895,74 @@ export default function PlacementAssessment() {
                                             <th className="py-2.5 px-3 text-center">Actions</th>
                                           </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-100">
+                                        <tbody className="divide-y divide-ink-100">
                                           {selectedStudentDetail.coding_history.map((cd: any, i: number) => {
                                             const isPlagFlagged = Boolean(cd.plagiarism_flag || (cd.plagiarism_score && cd.plagiarism_score >= 70));
                                             return (
                                               <React.Fragment key={i}>
-                                                <tr className={`hover:bg-slate-50 transition-colors ${isPlagFlagged ? 'bg-rose-50/40' : ''}`}>
+                                                <tr className={`hover:bg-paper-card/70 transition-colors ${isPlagFlagged ? 'bg-redpen-50/40' : ''}`}>
                                                   <td className="py-2.5 px-3">
-                                                    <span className="font-bold text-slate-900 block">{cd.problem_title || cd.problem_id}</span>
+                                                    <span className="font-semibold text-ink-950 block">{cd.problem_title || cd.problem_id}</span>
                                                     {isPlagFlagged && (
-                                                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 mt-0.5">
-                                                        <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-redpen-700 mt-0.5">
+                                                        <AlertTriangle className="w-3 h-3 text-redpen-600 shrink-0" />
                                                         Possible Plagiarism ({cd.plagiarism_score}%)
                                                       </span>
                                                     )}
                                                   </td>
-                                                  <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 uppercase">{cd.language || 'python'}</td>
+                                                  <td className="py-2.5 px-3 font-mono text-[11px] text-ink-700 uppercase">{cd.language || 'python'}</td>
                                                   <td className="py-2.5 px-3 text-center">
                                                     {isPlagFlagged ? (
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-300">
-                                                        <AlertTriangle className="w-3 h-3 text-rose-600" />
+                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-redpen-50 text-redpen-700 border border-redpen-200">
+                                                        <AlertTriangle className="w-3 h-3 text-redpen-600" />
                                                         {cd.plagiarism_score}% Flagged
                                                       </span>
                                                     ) : (cd.plagiarism_score !== undefined && cd.plagiarism_score !== null) ? (
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-tick-50 text-tick-700 border border-tick-200">
+                                                        <CheckCircle2 className="w-3 h-3 text-tick-600" />
                                                         {cd.plagiarism_score}% Match
                                                       </span>
                                                     ) : (
-                                                      <span className="text-[10px] text-slate-400 font-mono">Clean (0%)</span>
+                                                      <span className="text-[11px] text-ink-600 font-mono">Clean (0%)</span>
                                                     )}
                                                   </td>
                                                   <td className="py-2.5 px-3 text-center">
-                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
                                                       cd.verdict === 'Accepted'
-                                                        ? 'bg-emerald-100 text-emerald-800'
-                                                        : 'bg-rose-100 text-rose-800'
+                                                        ? 'bg-tick-50 text-tick-700 border-tick-200'
+                                                        : 'bg-redpen-50 text-redpen-700 border-redpen-200'
                                                     }`}>
                                                       {cd.verdict || 'Submitted'}
                                                     </span>
                                                   </td>
-                                                  <td className="py-2.5 px-3 text-center font-bold text-slate-700">
+                                                  <td className="py-2.5 px-3 text-center font-semibold text-ink-800">
                                                     {cd.passed ?? 0} / {cd.total ?? 0}
                                                   </td>
-                                                  <td className="py-2.5 px-3 text-right font-mono text-slate-500">{cd.runtime_ms || 0}ms</td>
+                                                  <td className="py-2.5 px-3 text-right font-mono text-ink-600">{cd.runtime_ms || 0}ms</td>
                                                   <td className="py-2.5 px-3 text-center">
                                                     {cd.code ? (
                                                       <button
                                                         type="button"
                                                         onClick={() => setExpandedCodingIdx(expandedCodingIdx === i ? null : i)}
-                                                        className="px-2 py-1 text-[10px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"
+                                                        className="px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors cursor-pointer"
                                                       >
                                                         {expandedCodingIdx === i ? 'Hide Code' : 'View Code'}
                                                       </button>
                                                     ) : (
-                                                      <span className="text-[10px] text-slate-300">-</span>
+                                                      <span className="text-[11px] text-ink-500">-</span>
                                                     )}
                                                   </td>
                                                 </tr>
                                                 {/* Expandable Submission Code & Detailed Warning */}
                                                 {expandedCodingIdx === i && cd.code && (
-                                                  <tr className="bg-slate-900/5">
+                                                  <tr className="bg-paper-card">
                                                     <td colSpan={7} className="p-3">
-                                                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-white text-xs font-mono space-y-2">
-                                                        <div className="flex items-center justify-between text-[11px] text-slate-400 border-b border-slate-800 pb-1.5">
+                                                      <div className="bg-[#0B1736] border border-blue-900 rounded-lg p-3 text-white text-xs font-mono space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] text-blue-200 border-b border-blue-900 pb-1.5">
                                                           <div className="flex items-center gap-2">
-                                                            <span className="font-bold text-white uppercase">{cd.language || 'python'} Code Submission</span>
+                                                            <span className="font-semibold text-white uppercase">{cd.language || 'python'} Code Submission</span>
                                                             {isPlagFlagged && (
-                                                              <span className="px-2 py-0.5 rounded-full bg-rose-950 text-rose-400 border border-rose-800 text-[10px] font-bold">
+                                                              <span className="px-2 py-0.5 rounded-md bg-redpen-950 text-redpen-200 border border-redpen-700 text-[10px] font-semibold">
                                                                 Similarity: {cd.plagiarism_score}%
                                                               </span>
                                                             )}
@@ -3939,12 +3970,12 @@ export default function PlacementAssessment() {
                                                           <span>{cd.code.length} characters</span>
                                                         </div>
                                                         {isPlagFlagged && (
-                                                          <div className="bg-rose-900/30 border border-rose-700/50 p-2 rounded-lg text-rose-300 text-[11px] flex items-center gap-2">
-                                                            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                                                          <div className="bg-redpen-950/70 border border-redpen-700 p-2 rounded-md text-redpen-200 text-[11px] flex items-center gap-2">
+                                                            <AlertTriangle className="w-4 h-4 text-redpen-300 shrink-0" />
                                                             <span><strong>Plagiarism Warning:</strong> {cd.plagiarism_warning || `High similarity (${cd.plagiarism_score}%) detected against other cohort candidates.`}</span>
                                                           </div>
                                                         )}
-                                                        <pre className="overflow-x-auto p-2 bg-slate-900 rounded-lg text-emerald-400 text-[11px] max-h-64 leading-relaxed font-mono">
+                                                        <pre className="overflow-x-auto p-3 bg-[#071026] rounded-md text-blue-100 text-[11px] max-h-64 leading-relaxed font-mono">
                                                           {cd.code}
                                                         </pre>
                                                       </div>
@@ -3967,22 +3998,22 @@ export default function PlacementAssessment() {
                               <div className="space-y-3">
                                 {(!selectedStudentDetail.violations || selectedStudentDetail.violations.length === 0) ? (
                                   <div className="py-10 text-center">
-                                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                                    <p className="text-xs font-bold text-emerald-700">Clean Proctoring Record</p>
-                                    <p className="text-[11px] text-slate-400 mt-0.5">No proctoring violations recorded for this candidate.</p>
+                                    <CheckCircle2 className="w-8 h-8 text-tick-600 mx-auto mb-2" />
+                                    <p className="text-xs font-semibold text-tick-700">Clean Proctoring Record</p>
+                                    <p className="text-[11px] text-ink-600 mt-0.5">No proctoring violations recorded for this candidate.</p>
                                   </div>
                                 ) : (
                                   <div className="space-y-2">
                                     {selectedStudentDetail.violations.map((v: any, i: number) => (
-                                      <div key={i} className="p-3 bg-rose-50/70 border border-rose-200 rounded-xl flex items-center justify-between text-xs">
+                                      <div key={i} className="p-3 bg-redpen-50 border border-redpen-200 rounded-md flex items-center justify-between text-xs">
                                         <div className="flex items-center gap-2.5">
-                                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                                          <AlertTriangle className="w-4 h-4 text-redpen-600 shrink-0" />
                                           <div>
-                                            <span className="font-bold text-rose-900">{v.event_type}</span>
-                                            <p className="text-[11px] text-rose-700">{v.description}</p>
+                                            <span className="font-semibold text-redpen-900">{v.event_type}</span>
+                                            <p className="text-[11px] text-redpen-700">{v.description}</p>
                                           </div>
                                         </div>
-                                        <span className="text-[10px] font-mono text-rose-500">{new Date(v.ts).toLocaleTimeString()}</span>
+                                        <span className="text-[11px] font-mono text-redpen-700 tabular-nums">{new Date(v.ts).toLocaleTimeString()}</span>
                                       </div>
                                     ))}
                                   </div>
@@ -3996,25 +4027,25 @@ export default function PlacementAssessment() {
                   </div>
                 )}
 
-                {/* SubTab 5: Leaderboard & Gamification */}
+                {/* SubTab 5: Leaderboard & Cohort Rankings */}
                 {catalogSubTab === 'leaderboard' && !studentsError && (
-                  <div className="space-y-6 animate-fade-in">
+                  <div className="space-y-6 animate-fade-in tabular-nums">
                     {/* Leaderboard Header Banner */}
-                    <div className="bg-slate-900 text-white p-6 rounded-3xl shadow-lg border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="bg-[#0B1736] text-white p-6 rounded-lg border border-blue-900 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
-                          <Trophy className="w-4 h-4 text-amber-400" />
+                        <div className="flex items-center gap-2 text-blue-300 font-semibold text-xs">
+                          <Trophy className="w-4 h-4 text-mark-400" />
                           <span>Campus & Assessment Drive Hall of Fame</span>
                         </div>
-                        <h3 className="text-xl font-black text-white">Student Leaderboard & Cohort Rankings</h3>
-                        <p className="text-xs text-slate-300 max-w-xl">
+                        <h3 className="font-display text-xl sm:text-2xl font-bold text-white">Student Leaderboard & Cohort Rankings</h3>
+                        <p className="text-xs text-blue-100 max-w-xl">
                           Recognizing top algorithmic problem solvers and high-accuracy test candidates across departments.
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <div className="bg-slate-800/80 px-4 py-2.5 rounded-2xl border border-slate-700 text-center">
-                          <span className="text-[10px] text-slate-400 uppercase font-mono block">Ranked Candidates</span>
-                          <span className="text-lg font-black text-amber-400">{studentsList.length}</span>
+                        <div className="bg-blue-950/70 px-4 py-2.5 rounded-md border border-blue-800 text-center">
+                          <span className="text-[11px] text-blue-200 font-mono block">Ranked Candidates</span>
+                          <span className="font-heading text-lg font-bold text-white">{studentsList.length}</span>
                         </div>
                       </div>
                     </div>
@@ -4031,78 +4062,81 @@ export default function PlacementAssessment() {
                       const third = sorted[2];
 
                       return (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
                           {/* 2nd Place */}
-                          <div className="bg-white border-2 border-slate-200 rounded-3xl p-5 text-center shadow-xs flex flex-col justify-between order-2 md:order-1 hover:border-slate-300 transition-all">
+                          <div className="bg-white border border-ink-200 rounded-lg p-5 text-center flex flex-col justify-between order-2 md:order-1 hover:border-blue-300 transition-colors">
                             <div>
-                              <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 font-black text-lg mx-auto flex items-center justify-center shadow-xs mb-2">
-                                                              </div>
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block font-mono">Rank #2 • Platinum</span>
-                              <h4 className="font-extrabold text-base text-slate-900 mt-1 truncate">{second?.name || 'Candidate'}</h4>
-                              <p className="text-xs font-mono text-slate-500">{second?.roll_number} • {second?.branch || 'CSE'}</p>
+                              <div className="w-11 h-11 rounded-md bg-paper-card border border-ink-200 text-ink-800 font-bold text-base mx-auto flex items-center justify-center mb-2 font-mono">
+                                #2
+                              </div>
+                              <span className="text-[11px] font-semibold text-ink-600 block font-mono">Rank #2 · Platinum</span>
+                              <h4 className="font-heading font-bold text-base text-ink-950 mt-1 truncate">{second?.name || 'Candidate'}</h4>
+                              <p className="text-xs font-mono text-ink-600">{second?.roll_number} · {second?.branch || 'CSE'}</p>
                             </div>
-                            <div className="mt-4 pt-3 border-t border-slate-100 flex justify-around text-xs font-mono">
+                            <div className="mt-4 pt-3 border-t border-ink-100 flex justify-around text-xs font-mono">
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Accuracy</span>
-                                <span className="font-bold text-slate-800">{second?.mcq_accuracy_pct || 0}%</span>
+                                <span className="text-ink-600 text-[11px] block">Accuracy</span>
+                                <span className="font-semibold text-ink-900">{second?.mcq_accuracy_pct || 0}%</span>
                               </div>
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Coding</span>
-                                <span className="font-bold text-blue-600">{second?.coding_solved_count || 0}</span>
+                                <span className="text-ink-600 text-[11px] block">Coding</span>
+                                <span className="font-semibold text-blue-700">{second?.coding_solved_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Coding practice</span>
-                                <span className="font-bold text-amber-600">{second?.top100_solved_count || 0}</span>
+                                <span className="text-ink-600 text-[11px] block">Coding practice</span>
+                                <span className="font-semibold text-mark-700">{second?.top100_solved_count || 0}</span>
                               </div>
                             </div>
                           </div>
 
-                          {/* 1st Place (Gold / Champion) */}
-                          <div className="bg-amber-50 to-white border-2 border-amber-300 rounded-3xl p-6 text-center shadow-md flex flex-col justify-between order-1 md:order-2 transform md:-translate-y-2">
+                          {/* 1st Place */}
+                          <div className="bg-blue-50/50 border-2 border-blue-700 rounded-lg p-6 text-center flex flex-col justify-between order-1 md:order-2">
                             <div>
-                              <div className="w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 font-black text-2xl mx-auto flex items-center justify-center shadow-md mb-2">
-                                                              </div>
-                              <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 block font-mono">Rank #1 • Diamond Tier</span>
-                              <h4 className="font-black text-lg text-slate-900 mt-1 truncate">{first?.name || 'Champion'}</h4>
-                              <p className="text-xs font-mono text-slate-600 font-bold">{first?.roll_number} • {first?.branch || 'CSE'}</p>
+                              <div className="w-12 h-12 rounded-md bg-blue-700 text-white font-bold text-lg mx-auto flex items-center justify-center mb-2 font-mono">
+                                #1
+                              </div>
+                              <span className="text-[11px] font-semibold text-blue-700 block font-mono">Rank #1 · Diamond Tier</span>
+                              <h4 className="font-heading font-bold text-lg text-ink-950 mt-1 truncate">{first?.name || 'Champion'}</h4>
+                              <p className="text-xs font-mono text-ink-700 font-semibold">{first?.roll_number} · {first?.branch || 'CSE'}</p>
                             </div>
-                            <div className="mt-4 pt-3 border-t border-amber-200/60 flex justify-around text-xs font-mono">
+                            <div className="mt-4 pt-3 border-t border-blue-200 flex justify-around text-xs font-mono">
                               <div>
-                                <span className="text-slate-500 text-[10px] block font-bold">Accuracy</span>
-                                <span className="font-black text-emerald-700 text-sm">{first?.mcq_accuracy_pct || 0}%</span>
+                                <span className="text-ink-600 text-[11px] block font-semibold">Accuracy</span>
+                                <span className="font-bold text-tick-700 text-sm">{first?.mcq_accuracy_pct || 0}%</span>
                               </div>
                               <div>
-                                <span className="text-slate-500 text-[10px] block font-bold">Coding</span>
-                                <span className="font-black text-blue-700 text-sm">{first?.coding_solved_count || 0}</span>
+                                <span className="text-ink-600 text-[11px] block font-semibold">Coding</span>
+                                <span className="font-bold text-blue-700 text-sm">{first?.coding_solved_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-slate-500 text-[10px] block font-bold">Coding practice</span>
-                                <span className="font-black text-amber-700 text-sm">{first?.top100_solved_count || 0}</span>
+                                <span className="text-ink-600 text-[11px] block font-semibold">Coding practice</span>
+                                <span className="font-bold text-mark-700 text-sm">{first?.top100_solved_count || 0}</span>
                               </div>
                             </div>
                           </div>
 
                           {/* 3rd Place */}
-                          <div className="bg-white border-2 border-slate-200 rounded-3xl p-5 text-center shadow-xs flex flex-col justify-between order-3 md:order-3 hover:border-slate-300 transition-all">
+                          <div className="bg-white border border-ink-200 rounded-lg p-5 text-center flex flex-col justify-between order-3 md:order-3 hover:border-blue-300 transition-colors">
                             <div>
-                              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 font-black text-lg mx-auto flex items-center justify-center shadow-xs mb-2">
-                                                              </div>
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block font-mono">Rank #3 • Gold</span>
-                              <h4 className="font-extrabold text-base text-slate-900 mt-1 truncate">{third?.name || 'Candidate'}</h4>
-                              <p className="text-xs font-mono text-slate-500">{third?.roll_number} • {third?.branch || 'CSE'}</p>
+                              <div className="w-11 h-11 rounded-md bg-mark-50 border border-mark-200 text-mark-800 font-bold text-base mx-auto flex items-center justify-center mb-2 font-mono">
+                                #3
+                              </div>
+                              <span className="text-[11px] font-semibold text-ink-600 block font-mono">Rank #3 · Gold</span>
+                              <h4 className="font-heading font-bold text-base text-ink-950 mt-1 truncate">{third?.name || 'Candidate'}</h4>
+                              <p className="text-xs font-mono text-ink-600">{third?.roll_number} · {third?.branch || 'CSE'}</p>
                             </div>
-                            <div className="mt-4 pt-3 border-t border-slate-100 flex justify-around text-xs font-mono">
+                            <div className="mt-4 pt-3 border-t border-ink-100 flex justify-around text-xs font-mono">
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Accuracy</span>
-                                <span className="font-bold text-slate-800">{third?.mcq_accuracy_pct || 0}%</span>
+                                <span className="text-ink-600 text-[11px] block">Accuracy</span>
+                                <span className="font-semibold text-ink-900">{third?.mcq_accuracy_pct || 0}%</span>
                               </div>
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Coding</span>
-                                <span className="font-bold text-blue-600">{third?.coding_solved_count || 0}</span>
+                                <span className="text-ink-600 text-[11px] block">Coding</span>
+                                <span className="font-semibold text-blue-700">{third?.coding_solved_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Coding practice</span>
-                                <span className="font-bold text-amber-600">{third?.top100_solved_count || 0}</span>
+                                <span className="text-ink-600 text-[11px] block">Coding practice</span>
+                                <span className="font-semibold text-mark-700">{third?.top100_solved_count || 0}</span>
                               </div>
                             </div>
                           </div>
@@ -4111,15 +4145,15 @@ export default function PlacementAssessment() {
                     })()}
 
                     {/* Ranked Table */}
-                    <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-xs">
-                      <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-700">Full Cohort Leaderboard</span>
-                        <span className="text-[11px] font-mono text-slate-500">Sorted by Composite Score</span>
+                    <div className="bg-white border border-ink-200 rounded-lg overflow-hidden">
+                      <div className="p-4 bg-paper-card border-b border-ink-200 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-ink-900">Full Cohort Leaderboard</span>
+                        <span className="text-[11px] font-mono text-ink-600">Sorted by Composite Score</span>
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs border-collapse">
                           <thead>
-                            <tr className="bg-slate-50/70 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500 font-mono">
+                            <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
                               <th className="py-3 px-4 text-center">Rank</th>
                               <th className="py-3 px-4">Candidate</th>
                               <th className="py-3 px-4">Tier Badge</th>
@@ -4129,7 +4163,7 @@ export default function PlacementAssessment() {
                               <th className="py-3 px-4 text-right">Inspect</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-ink-100">
                             {[...studentsList]
                               .sort((a, b) => {
                                 const scoreA = (Number(a.mcq_accuracy_pct) || 0) * 0.6 + (Number(a.coding_solved_count) || 0) * 8 + (Number(a.top100_solved_count) || 0) * 2;
@@ -4143,40 +4177,41 @@ export default function PlacementAssessment() {
                                 const tier = acc >= 75 || coding >= 5 ? 'Diamond' : acc >= 65 ? 'Platinum' : acc >= 50 ? 'Gold' : 'Silver';
 
                                 return (
-                                  <tr key={st.roll_number || idx} className="hover:bg-slate-50/80 transition-colors">
-                                    <td className="py-3 px-4 text-center font-black text-sm">
+                                  <tr key={st.roll_number || idx} className="hover:bg-paper-card/70 transition-colors">
+                                    <td className="py-3 px-4 text-center font-bold text-sm font-mono text-ink-900">
                                       {`#${idx + 1}`}
                                     </td>
                                     <td className="py-3 px-4">
-                                      <div className="font-bold text-slate-900">{st.name || 'Student Candidate'}</div>
-                                      <div className="text-[11px] font-mono text-slate-500">{st.roll_number} • {st.branch || 'CSE'}</div>
+                                      <div className="font-semibold text-ink-950">{st.name || 'Student Candidate'}</div>
+                                      <div className="text-[11px] font-mono text-ink-600">{st.roll_number} · {st.branch || 'CSE'}</div>
                                     </td>
                                     <td className="py-3 px-4">
-                                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                                      <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${
                                         tier === 'Diamond'
-                                          ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                          ? 'bg-[#0B1736] text-white border-[#0B1736]'
                                           : tier === 'Platinum'
                                           ? 'bg-blue-50 text-blue-700 border-blue-200'
                                           : tier === 'Gold'
-                                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                                          ? 'bg-mark-50 text-mark-800 border-mark-200'
+                                          : 'bg-paper-card text-ink-700 border-ink-200'
                                       }`}>
                                         {tier}
                                       </span>
                                     </td>
                                     <td className="py-3 px-4 text-center">
-                                      <span className="font-extrabold text-slate-800">{acc}%</span>
+                                      <span className="font-semibold text-ink-900">{acc}%</span>
                                     </td>
-                                    <td className="py-3 px-4 text-center font-bold text-blue-600">
+                                    <td className="py-3 px-4 text-center font-semibold text-blue-700">
                                       {coding}
                                     </td>
-                                    <td className="py-3 px-4 text-center font-bold text-amber-600">
+                                    <td className="py-3 px-4 text-center font-semibold text-mark-700">
                                       {top100} / {TOP_100_QUESTION_COUNT}
                                     </td>
                                     <td className="py-3 px-4 text-right">
                                       <button
+                                        type="button"
                                         onClick={() => openStudentDetail(st.roll_number)}
-                                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-black hover:text-white text-slate-700 text-xs font-bold transition-all shadow-2xs"
+                                        className="px-3 py-1.5 rounded-md bg-paper-card border border-ink-200 hover:bg-blue-700 hover:text-white hover:border-blue-700 text-ink-800 text-xs font-semibold transition-colors cursor-pointer"
                                       >
                                         Inspect
                                       </button>
@@ -4194,19 +4229,19 @@ export default function PlacementAssessment() {
             </div>
           )
         ) : (
-          <div className="max-w-4xl w-full bg-paper-card border border-ink-300 p-6 sm:p-10 rounded-xl shadow-lg text-ink-900 animate-fade-in my-8">
-            <div className="flex flex-col sm:flex-row items-center sm:justify-between border-b border-slate-200 pb-5 mb-6 gap-4">
+          <div className="max-w-4xl w-full bg-white border border-ink-200 p-6 sm:p-10 rounded-lg text-ink-950 animate-fade-in my-8">
+            <div className="flex flex-col sm:flex-row items-center sm:justify-between border-b-2 border-blue-700 pb-5 mb-6 gap-4">
               <div>
-                <p className="label-mono">Placement test · HITAM CDC</p>
-                <h1 className="mt-1 text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-ink-950">
+                <p className="font-mono text-xs font-medium text-blue-700">Placement test · HITAM CDC</p>
+                <h1 className="mt-1 font-display text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-ink-950">
                   Before you start
                 </h1>
               </div>
             </div>
 
             <div className="mb-8 grid gap-6 md:grid-cols-2">
-              <section aria-labelledby="exam-time-and-sections" className="space-y-3 rounded-xl border border-ink-300 p-4">
-                <h2 id="exam-time-and-sections" className="text-xl font-semibold text-ink-950">Time and sections</h2>
+              <section aria-labelledby="exam-time-and-sections" className="space-y-3 rounded-lg border border-ink-200 bg-paper-card p-5">
+                <h2 id="exam-time-and-sections" className="font-heading text-lg font-semibold text-ink-950">Time and sections</h2>
                 <div className="space-y-2 text-sm leading-relaxed text-ink-700">
                   <p>{trainerTestId
                     ? publishedTest
@@ -4218,8 +4253,8 @@ export default function PlacementAssessment() {
                   {isUploadedAssessment && <p>The placement team receives your result.</p>}
                 </div>
               </section>
-              <section aria-labelledby="exam-rules" className="space-y-3 rounded-xl border border-ink-300 p-4">
-                <h2 id="exam-rules" className="text-xl font-semibold text-ink-950">Test rules</h2>
+              <section aria-labelledby="exam-rules" className="space-y-3 rounded-lg border border-ink-200 bg-paper-card p-5">
+                <h2 id="exam-rules" className="font-heading text-lg font-semibold text-ink-950">Test rules</h2>
                 <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-700">
                   <li>Stay in fullscreen and keep this tab in focus. Exiting fullscreen, switching tabs or apps, or leaving or reloading the page counts as a violation.</li>
                   <li>Use one display and keep your camera connected if you started with it. An extended display or a camera disconnect also counts as a violation.</li>
@@ -4228,9 +4263,8 @@ export default function PlacementAssessment() {
                 </ul>
               </section>
             </div>
-
           {/* Dynamic Candidate Identification Card */}
-          <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl shadow-sm mb-6 space-y-4">
+          <div className="bg-paper-card border border-ink-200 p-6 rounded-lg mb-6 space-y-4">
             {showCandidateLogin && (
               <HitamLoginModal
                 isOpen={showCandidateLogin}
@@ -4240,14 +4274,14 @@ export default function PlacementAssessment() {
             )}
             {guest ? (
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">3. YOUR DETAILS</h3>
-                <p className="text-sm font-semibold text-slate-900">{guest.name} · {guest.display_roll}{guest.branch ? ` · ${guest.branch}` : ''}{guest.section ? ` · Section ${guest.section}` : ''}</p>
+                <h3 className="font-heading text-sm font-semibold text-ink-900 border-b border-ink-200 pb-2">3. Your details</h3>
+                <p className="text-sm font-semibold text-ink-950">{guest.name} · {guest.display_roll}{guest.branch ? ` · ${guest.branch}` : ''}{guest.section ? ` · Section ${guest.section}` : ''}</p>
                 <a className="text-xs font-semibold text-blue-700 underline" href={`/join/${encodeURIComponent(guest.guest_test_id)}`}>Wrong details, or signed out? Register again</a>
               </div>
             ) : <>
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. CANDIDATE IDENTIFICATION</h3>
-              <span className="text-[11px] font-bold text-blue-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-200 pb-2.5">
+              <h3 className="font-heading text-sm font-semibold text-ink-900">3. Candidate identification</h3>
+              <span className="text-xs font-medium text-blue-700 bg-white px-2.5 py-0.5 rounded-full border border-blue-200">
                 Enter Roll Number or Email to auto-route to your assigned test
               </span>
             </div>
@@ -4256,17 +4290,17 @@ export default function PlacementAssessment() {
                 Sign in with your college account
               </Button>
             )}
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Roll Number / Email Input */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                <label className="block text-xs font-semibold text-ink-800 mb-1.5 flex items-center justify-between">
                   <span>Roll Number or College Email</span>
-                  <span className="text-rose-700 font-semibold text-[11px]">* Required</span>
+                  <span className="text-redpen-700 font-semibold text-xs">* Required</span>
                 </label>
                 <div className="relative">
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     value={rollNumber}
                     onChange={(e) => {
                       candidateLookupRef.current?.abort();
@@ -4283,61 +4317,61 @@ export default function PlacementAssessment() {
                       if (rollNumber) performCandidateLookup(rollNumber);
                     }}
                     placeholder="Enter your roll number or college email"
-                    className="w-full bg-white border border-slate-300 p-3 font-mono font-bold text-sm tracking-wider text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 rounded-xl uppercase transition-all shadow-sm"
+                    className="w-full min-h-[44px] bg-white border border-ink-300 px-3 py-2.5 font-mono font-semibold text-sm tracking-wider text-ink-950 placeholder:text-ink-500 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-700 rounded-md uppercase transition-colors"
                   />
                   {lookupLoading ? (
-                    <span className="absolute right-3 top-3.5 text-xs text-blue-600 font-bold flex items-center gap-1">
+                    <span className="absolute right-3 top-3 text-xs text-blue-700 font-semibold flex items-center gap-1">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Checking...
                     </span>
                   ) : isCandidateVerified ? (
-                    <span className="absolute right-3 top-3.5 text-xs text-emerald-600 font-bold bg-white px-2 py-0.5 rounded-md border border-emerald-300 flex items-center gap-1 shadow-2xs">
-                      ✓ Verified
+                    <span className="absolute right-3 top-2.5 text-xs text-tick-800 font-semibold bg-tick-50 px-2 py-0.5 rounded border border-tick-200 flex items-center gap-1">
+                      Verified
                     </span>
                   ) : null}
                 </div>
                 {rollNumberError && (
-                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">{rollNumberError}</p>
+                  <p className="text-xs font-medium text-redpen-700 mt-1 font-mono">{rollNumberError}</p>
                 )}
                 {lookupError && (
-                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">{lookupError}</p>
+                  <p className="text-xs font-medium text-redpen-700 mt-1 font-mono">{lookupError}</p>
                 )}
               </div>
 
               {/* Candidate Full Name */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                <label className="block text-xs font-semibold text-ink-800 mb-1.5 flex items-center justify-between">
                   <span>Candidate Full Name</span>
-                  <span className="text-rose-700 font-semibold text-[11px]">* Required</span>
+                  <span className="text-redpen-700 font-semibold text-xs">* Required</span>
                 </label>
                 <div className="relative">
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     value={studentName}
                     onChange={(e) => {
                       setStudentName(e.target.value);
                       if (studentNameError) setStudentNameError(null);
                     }}
                     placeholder="Enter your Full Name"
-                    className="w-full bg-white border border-slate-300 p-3 font-semibold text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 rounded-xl transition-all shadow-sm"
+                    className="w-full min-h-[44px] bg-white border border-ink-300 px-3 py-2.5 font-medium text-sm text-ink-950 placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-700 rounded-md transition-colors"
                   />
                 </div>
                 {studentNameError && (
-                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">{studentNameError}</p>
+                  <p className="text-xs font-medium text-redpen-700 mt-1 font-mono">{studentNameError}</p>
                 )}
               </div>
             </div>
             </>}
 
             {trainerTestId && (
-              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-slate-900">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Published assessment</p>
-                <h3 className="mt-1 text-base font-extrabold text-slate-950">{publishedTest?.title || (errorMsg ? 'Assessment unavailable' : 'Loading test details…')}</h3>
-                <p className="mt-1 text-xs font-medium text-slate-700">
+              <div className="bg-blue-50 border border-blue-200 rounded-md p-4 text-ink-950">
+                <p className="text-xs font-semibold text-blue-700">Published assessment</p>
+                <h3 className="mt-1 font-heading text-base font-semibold text-ink-950">{publishedTest?.title || (errorMsg ? 'Assessment unavailable' : 'Loading test details…')}</h3>
+                <p className="mt-1 text-xs font-medium text-ink-700">
                   {publishedTest ? `${publishedTest.role_name || 'Assessment'} · ${publishedTest.question_count} questions · ${publishedTest.total_time} minutes` : 'This test will open here after its details load.'}
                 </p>
-                {publishedTest?.description && <p className="mt-2 text-sm">{publishedTest.description}</p>}
+                {publishedTest?.description && <p className="mt-2 text-sm text-ink-800">{publishedTest.description}</p>}
                 {publishedTest?.starts_at && publishedTest.ends_at && (
-                  <div className="mt-2 text-xs font-medium text-slate-700">
+                  <div className="mt-2 text-xs font-medium text-ink-700">
                     <p>{formatAssessmentSchedule(publishedTest.starts_at, publishedTest.ends_at)}</p>
                     {scheduledStatus === 'Upcoming' || scheduledStatus === 'Live' ? (
                       <p className="mt-1 font-semibold tabular-nums">{scheduledStatus === 'Upcoming' ? 'Starts in' : 'Closes in'}{' '}
@@ -4351,56 +4385,56 @@ export default function PlacementAssessment() {
 
             {/* Candidate Test Routing Preview Card */}
             {!trainerTestId && candidateLookupResult && candidateLookupResult.test && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 animate-fade-in shadow-sm text-black">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+              <div className="bg-white border border-ink-200 rounded-md p-4 space-y-3 animate-fade-in text-ink-950">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-ink-200 pb-2.5">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-black text-white font-bold flex items-center justify-center text-xs">
+                    <div className="w-8 h-8 rounded-md bg-blue-700 text-white font-semibold flex items-center justify-center text-xs">
                       {candidateLookupResult.test.company_name?.slice(0, 2).toUpperCase() || 'TH'}
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-xs text-slate-900">{candidateLookupResult.test.company_name}</h4>
-                      <p className="text-[11px] text-blue-600 font-medium">{candidateLookupResult.test.test_name}</p>
+                      <h4 className="font-heading font-semibold text-xs text-ink-950">{candidateLookupResult.test.company_name}</h4>
+                      <p className="text-xs text-blue-700 font-medium">{candidateLookupResult.test.test_name}</p>
                     </div>
                   </div>
-                  <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                  <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                     candidateLookupResult.test.window_state === 'active'
-                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      ? 'bg-tick-50 text-tick-800 border border-tick-200'
                       : candidateLookupResult.test.window_state === 'upcoming'
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-rose-100 text-rose-800 border border-rose-300'
+                      ? 'bg-mark-50 text-ink-900 border border-mark-300'
+                      : 'bg-redpen-50 text-redpen-800 border border-redpen-200'
                   }`}>
-                    {candidateLookupResult.test.window_state === 'active' ? '● DRIVE OPEN' : candidateLookupResult.test.window_state}
+                    {candidateLookupResult.test.window_state === 'active' ? 'Drive Open' : candidateLookupResult.test.window_state}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Candidate</span>
-                    <strong className="text-slate-900">{studentName || candidateLookupResult.candidate.full_name}</strong>
+                    <span className="text-xs text-ink-600 block">Candidate</span>
+                    <strong className="text-ink-950">{studentName || candidateLookupResult.candidate.full_name}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Roll Number</span>
-                    <strong className="text-slate-900 font-mono">{candidateLookupResult.candidate.roll_number}</strong>
+                    <span className="text-xs text-ink-600 block">Roll Number</span>
+                    <strong className="text-ink-950 font-mono">{candidateLookupResult.candidate.roll_number}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Track</span>
-                    <strong className="text-blue-600 font-bold">{candidateLookupResult.candidate.assigned_role}</strong>
+                    <span className="text-xs text-ink-600 block">Track</span>
+                    <strong className="text-blue-700 font-semibold">{candidateLookupResult.candidate.assigned_role}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Duration</span>
-                    <strong className="text-slate-900">{candidateLookupResult.test.duration_minutes} Minutes</strong>
+                    <span className="text-xs text-ink-600 block">Duration</span>
+                    <strong className="text-ink-950">{candidateLookupResult.test.duration_minutes} Minutes</strong>
                   </div>
                 </div>
 
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-blue-600 flex-shrink-0" />
+                <div className="bg-paper-card p-2.5 rounded-md border border-ink-200 text-xs text-ink-800 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-700 flex-shrink-0" />
                   <span>{candidateLookupResult.test.window_message}</span>
                 </div>
 
                 {candidateLookupResult.submission && (
-                  <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl flex items-center justify-between text-xs">
-                    <span className="text-emerald-800 font-bold">Test Already Completed</span>
-                    <span className="font-extrabold text-emerald-900">
+                  <div className="bg-tick-50 border border-tick-200 p-3 rounded-md flex items-center justify-between text-xs">
+                    <span className="text-tick-800 font-semibold">Test Already Completed</span>
+                    <span className="font-semibold text-tick-800 tabular">
                       Score: {candidateLookupResult.submission.total_marks} / {candidateLookupResult.submission.max_marks} ({candidateLookupResult.submission.percentage}%)
                     </span>
                   </div>
@@ -4409,25 +4443,25 @@ export default function PlacementAssessment() {
             )}
 
             {/* Standard Placement Track Indicator */}
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-900 flex items-center justify-between shadow-xs">
+            <div className="bg-white border border-ink-200 rounded-md p-3.5 text-xs text-ink-900 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span>Assessment Track: <strong className="text-blue-700 font-bold">{publishedTest?.title || 'Standard Campus Placement Test'}</strong></span>
+                <span>Assessment Track: <strong className="text-blue-700 font-semibold">{publishedTest?.title || 'Standard Campus Placement Test'}</strong></span>
               </div>
-              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-extrabold px-2.5 py-1 rounded-md">
-                {publishedTest ? `${publishedTest.question_count} Qs • ${publishedTest.total_time} Mins` : '62 Qs • 120 Mins'}
+              <span className="bg-blue-50 text-blue-800 border border-blue-200 text-xs font-semibold px-2.5 py-1 rounded-md tabular">
+                {publishedTest ? `${publishedTest.question_count} Qs · ${publishedTest.total_time} Mins` : '62 Qs · 120 Mins'}
               </span>
             </div>
 
             {/* Branch / Department selector */}
             {!guest && <div className="pt-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-ink-800 mb-1.5">
                 Department / Branch
               </label>
               <select
                 aria-label="Department or branch"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
-                className="w-full bg-white border border-slate-300 p-3 text-xs font-semibold text-slate-800 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-sm"
+                className="w-full min-h-[44px] bg-white border border-ink-300 px-3 py-2.5 text-xs font-medium text-ink-900 rounded-md outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 cursor-pointer"
               >
                 <option value="CSE">Computer Science & Engineering (CSE)</option>
                 <option value="AI_DS">Artificial Intelligence & Data Science (AI/DS)</option>
@@ -4443,27 +4477,27 @@ export default function PlacementAssessment() {
 
           {errorMsg && (
             <div className="space-y-4 mb-6">
-              <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl text-xs text-rose-700 text-left flex items-start space-x-2 font-mono">
-                <AlertTriangle className="w-4 h-4 flex-none" aria-hidden="true" />
+              <div className="bg-redpen-50 border border-redpen-200 p-4 rounded-md text-xs text-redpen-800 text-left flex items-start space-x-2 font-mono">
+                <AlertTriangle className="w-4 h-4 flex-none mt-0.5" aria-hidden="true" />
                 <div>
-                  <span className="uppercase block font-bold text-[10px] mb-0.5">Assessment Setup Error:</span>
+                  <span className="block font-semibold mb-0.5">Assessment Setup Error</span>
                   <p>{errorMsg}</p>
                 </div>
               </div>
             </div>
           )}
 
-          <Button 
+          <Button
             onClick={prepareAssessment}
             disabled={loadingQuestions || (trainerTestId
               ? hasAuthSession() && scheduledStatus !== 'Live' && scheduledStatus !== 'Ready'
               : lookupLoading || candidateLookupResult?.test?.window_state === 'upcoming')}
-            className="w-full bg-black hover:bg-slate-800 text-white font-bold text-base py-4 rounded-xl border border-black shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
+            className="w-full py-3.5 h-auto text-base"
           >
-            {loadingQuestions 
-              ? 'Preparing Assessment...' 
+            {loadingQuestions
+              ? 'Preparing Assessment...'
               : !trainerTestId && candidateLookupResult?.test?.window_state === 'upcoming'
-              ? '⏳ Test Not Started Yet (See Countdown Above)' 
+              ? 'Test Not Started Yet (See Countdown Above)'
             : trainerTestId ? 'Continue to Test Instructions →' : 'Begin Assessment Setup →'}
           </Button>
           </div>
@@ -4471,42 +4505,42 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'instructions' && (
-        <div className="max-w-lg w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl space-y-6 animate-fade-in text-slate-800">
-          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Assessment Guidelines</h2>
-          
-          <div className="flex items-start gap-3 border-l-4 border-black pl-4 py-3 bg-slate-50 border border-slate-200 text-slate-900 text-xs rounded-r-xl">
-            <ShieldAlert className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+        <div className="max-w-lg w-full bg-white border border-ink-200 p-8 rounded-lg space-y-6 animate-fade-in text-ink-900">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink-950 border-b-2 border-blue-700 pb-3">Assessment Guidelines</h2>
+
+          <div className="flex items-start gap-3 border-l-4 border-blue-700 pl-4 py-3 bg-paper-card border border-ink-200 text-ink-900 text-xs rounded-r-md">
+            <ShieldAlert className="w-4 h-4 text-blue-700 flex-shrink-0 mt-0.5" />
             <p className="leading-relaxed">This system uses strict webcam and browser focus tracking. Any anomalous actions trigger warnings.</p>
           </div>
 
-          <div className="text-sm text-slate-600 space-y-3.5 leading-relaxed">
+          <div className="text-sm text-ink-700 space-y-3.5 leading-relaxed">
             <ul className="space-y-3">
-              <li className="flex items-start gap-3.5">
-                <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
-                <span>Fullscreen is <strong className="text-slate-900 font-bold">strictly mandatory</strong>. Exiting will pause the test.</span>
+              <li className="flex items-start gap-3">
+                <span className="text-blue-700 mt-1 select-none font-bold">•</span>
+                <span>Fullscreen is <strong className="text-ink-950 font-semibold">strictly mandatory</strong>. Exiting will pause the test.</span>
               </li>
-              <li className="flex items-start gap-3.5">
-                <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
+              <li className="flex items-start gap-3">
+                <span className="text-blue-700 mt-1 select-none font-bold">•</span>
                 <span>Keep this tab open and in focus. Switching tabs, changing apps, or reloading pauses the test and records a violation. The timer keeps running.</span>
               </li>
-              <li className="flex items-start gap-3.5">
-                <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
-                <span><strong className="text-rose-600 font-bold">3 violations</strong> will result in immediate disqualification and auto-submission.</span>
+              <li className="flex items-start gap-3">
+                <span className="text-redpen-700 mt-1 select-none font-bold">•</span>
+                <span><strong className="text-redpen-700 font-semibold">3 violations</strong> will result in immediate disqualification and auto-submission.</span>
               </li>
-              <li className="flex items-start gap-3.5">
-                <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
+              <li className="flex items-start gap-3">
+                <span className="text-blue-700 mt-1 select-none font-bold">•</span>
                 <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked. Your face must stay in view.</span>
               </li>
-              {examRuleLines(publishedTest).map(line => <li key={line} className="flex items-start gap-3.5">
-                <span className="text-blue-600 mt-1 select-none font-bold">▪</span>
+              {examRuleLines(publishedTest).map(line => <li key={line} className="flex items-start gap-3">
+                <span className="text-blue-700 mt-1 select-none font-bold">•</span>
                 <span>{line}</span>
               </li>)}
             </ul>
           </div>
 
-          <Button 
-            onClick={() => setStep('system_check')} 
-            className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition-all border border-black shadow-sm active:scale-[0.99]"
+          <Button
+            onClick={() => setStep('system_check')}
+            className="w-full py-3.5 h-auto text-sm"
           >
             I Agree, Run Compatibility Check
           </Button>
@@ -4514,24 +4548,24 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'system_check' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-6 animate-fade-in text-slate-800">
-          <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600">
-            <Monitor className="w-8 h-8 text-blue-600" />
+        <div className="max-w-md w-full bg-white border border-ink-200 p-8 rounded-lg text-center space-y-6 animate-fade-in text-ink-900">
+          <div className="w-14 h-14 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-center mx-auto text-blue-700">
+            <Monitor className="w-7 h-7" />
           </div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">System Checks</h2>
-          <div className="text-xs text-left bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3 leading-relaxed text-slate-700">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink-950">System Checks</h2>
+          <div className="text-xs text-left bg-paper-card p-4 rounded-md border border-ink-200 space-y-2.5 leading-relaxed text-ink-700">
             <p>{isOffline ? 'You are offline. Reconnect before starting.' : 'Your browser is online.'}</p>
             <p>Verify your camera next. Your assessment timer starts after you enter fullscreen and the server confirms the attempt.</p>
           </div>
 
           <Button
             onClick={startCamera}
-            className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition-all border border-black shadow-sm active:scale-[0.99]"
+            className="w-full py-3.5 h-auto text-sm"
           >
             Activate Proctor Webcam
           </Button>
           {cameraFailed && (
-            <div role="alert" className="space-y-3 text-sm text-rose-700">
+            <div role="alert" className="space-y-3 text-sm text-redpen-800 bg-redpen-50 border border-redpen-200 p-4 rounded-md">
               <p>The camera did not start. Allow camera access in the browser and try again. If it still fails, tell the invigilator.</p>
               <Button variant="outline" className="w-full" onClick={() => { continueWithoutCamera(); setStep('fullscreen_gate'); }}>
                 Continue without camera (invigilator is told)
@@ -4542,41 +4576,41 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'camera_check' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-5 animate-fade-in text-slate-800">
-          <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600">
-            <Video className="w-8 h-8 text-blue-600" />
+        <div className="max-w-md w-full bg-white border border-ink-200 p-8 rounded-lg text-center space-y-5 animate-fade-in text-ink-900">
+          <div className="w-14 h-14 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-center mx-auto text-blue-700">
+            <Video className="w-7 h-7" />
           </div>
           <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Camera Calibration</h2>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">Adjust your lighting and ensure your face is fully visible inside the frame.</p>
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-ink-950">Camera Calibration</h2>
+            <p className="text-xs text-ink-600 mt-2 leading-relaxed">Adjust your lighting and ensure your face is fully visible inside the frame.</p>
           </div>
-          <video ref={videoRef} autoPlay playsInline muted className="w-full h-48 bg-slate-900 rounded-2xl border border-slate-200 object-cover scale-x-[-1]" />
-          <Button 
-            onClick={() => setStep('fullscreen_gate')} 
-            className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition-all border border-black shadow-sm active:scale-[0.99]"
+          <video ref={videoRef} autoPlay playsInline muted className="w-full h-48 bg-[#0B1736] rounded-md border border-ink-200 object-cover scale-x-[-1]" />
+          <Button
+            onClick={() => setStep('fullscreen_gate')}
+            className="w-full py-3.5 h-auto text-sm"
           >
             Verify Camera & Proceed
           </Button>
-          <button type="button" className="text-xs text-slate-500 underline" onClick={() => { continueWithoutCamera(); setStep('fullscreen_gate'); }}>
+          <button type="button" className="text-xs text-blue-700 underline" onClick={() => { continueWithoutCamera(); setStep('fullscreen_gate'); }}>
             No picture? Continue without camera (invigilator is told)
           </button>
         </div>
       )}
 
       {step === 'fullscreen_gate' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-6 animate-fade-in text-slate-800">
-          <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600 animate-bounce">
-            <Maximize2 className="w-8 h-8 text-blue-600" />
+        <div className="max-w-md w-full bg-white border border-ink-200 p-8 rounded-lg text-center space-y-6 animate-fade-in text-ink-900">
+          <div className="w-14 h-14 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-center mx-auto text-blue-700">
+            <Maximize2 className="w-7 h-7" />
           </div>
           <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Secure Test Environment</h2>
-            <p className="text-slate-500 text-xs mt-2 leading-relaxed">Start the timer in fullscreen. Your attempt is tied to this tab, so keep it open until you submit.</p>
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-ink-950">Secure Test Environment</h2>
+            <p className="text-ink-600 text-xs mt-2 leading-relaxed">Start the timer in fullscreen. Your attempt is tied to this tab, so keep it open until you submit.</p>
           </div>
-          {errorMsg && <p role="alert" className="text-sm text-rose-700">{errorMsg}</p>}
+          {errorMsg && <p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 p-3 text-sm text-redpen-800">{errorMsg}</p>}
           <Button
             onClick={enterFullScreen}
             disabled={loadingQuestions || resumingExam}
-            className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition-all border border-black shadow-sm active:scale-[0.99]"
+            className="w-full py-3.5 h-auto text-sm"
           >
             {loadingQuestions ? 'Confirming attempt…' : 'Lock Screen & Start Exam'}
           </Button>
@@ -4596,26 +4630,27 @@ export default function PlacementAssessment() {
 
       {step === 'test' && currentQuestion && (
         <>
-        <div className="w-full h-screen flex flex-col md:flex-row gap-6 p-4 box-border bg-slate-50 text-slate-900 relative overscroll-none print:hidden">
+        <div className="w-full h-screen flex flex-col md:flex-row gap-5 p-4 box-border bg-paper-card text-ink-950 relative overscroll-none print:hidden">
           {/* Immediate Submitting Screen */}
           {isSubmitting && (
-            <div className="fixed inset-0 bg-white/95 backdrop-blur-2xl flex flex-col items-center justify-center z-50 p-6 text-center space-y-4 animate-fade-in">
-              <div className="w-16 h-16 border-4 border-black border-t-transparent rounded-full animate-spin"></div>
-              <h2 className="text-2xl font-extrabold text-slate-900">Submitting Assessment...</h2>
-              <p className="text-slate-500 text-sm max-w-sm">Finalizing answers, please wait...</p>
+            <div className="fixed inset-0 bg-white/95 flex flex-col items-center justify-center z-50 p-6 text-center space-y-4 animate-fade-in">
+              <div className="w-14 h-14 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" />
+              <h2 className="font-display text-2xl font-semibold text-ink-950">Submitting Assessment...</h2>
+              <p className="text-ink-600 text-sm max-w-sm">Finalizing answers, please wait...</p>
             </div>
           )}
 
           {(submissionError || timeExpired) && !isSubmitting && (
             <div role="alert" className={timeExpired
-              ? 'fixed inset-0 z-[60] flex flex-col items-center justify-center bg-white/95 p-6 text-center text-rose-900'
-              : 'fixed top-4 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-2rem)] rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 shadow-lg'}>
+              ? 'fixed inset-0 z-[60] flex flex-col items-center justify-center bg-white/95 p-6 text-center text-redpen-800'
+              : 'fixed top-4 left-1/2 -translate-x-1/2 z-40 max-w-xl w-[calc(100%-2rem)] rounded-lg border border-redpen-300 bg-redpen-50 p-4 text-sm text-redpen-900'}>
               <p className="font-semibold">{timeExpired ? 'Time expired' : 'Submission not confirmed'}</p>
               <p className="mt-1">{submissionError || 'The server will finalize your last saved draft.'}</p>
               <Button
                 type="button"
+                variant="destructive"
                 onClick={() => void submitAssessment()}
-                className="mt-3 bg-rose-700 text-white hover:bg-rose-800"
+                className="mt-3"
               >
                 Retry submission
               </Button>
@@ -4624,21 +4659,21 @@ export default function PlacementAssessment() {
 
           {/* Pause Lockdown screen */}
           {isPaused && !isSubmitting && !timeExpired && (
-            <div role="dialog" aria-modal="true" aria-labelledby="assessment-paused" className="fixed inset-0 bg-slate-900 flex flex-col items-center justify-center z-50 p-6 text-center">
-              <div className="w-20 h-20 bg-rose-500/10 border border-rose-500/30 rounded-3xl flex items-center justify-center mb-6 shadow-2xl animate-pulse">
-                <AlertTriangle className="w-10 h-10 text-rose-500" />
+            <div role="dialog" aria-modal="true" aria-labelledby="assessment-paused" className="fixed inset-0 bg-[#0B1736] flex flex-col items-center justify-center z-50 p-6 text-center">
+              <div className="w-16 h-16 bg-redpen-900/40 border border-redpen-500/40 rounded-lg flex items-center justify-center mb-6">
+                <AlertTriangle className="w-9 h-9 text-redpen-400" />
               </div>
-              <h2 id="assessment-paused" className="text-2xl font-black text-rose-400 mb-2">Assessment paused</h2>
-              <p className="text-slate-300 text-sm max-w-md text-center mb-6 leading-relaxed">
+              <h2 id="assessment-paused" className="font-display text-2xl font-semibold text-white mb-2">Assessment paused</h2>
+              <p className="text-blue-100 text-sm max-w-md text-center mb-5 leading-relaxed">
                 {proctorMessage} The timer is still running.
               </p>
-              <p className="mb-4 text-sm text-slate-300">Violations confirmed by the server {violations} / 3</p>
+              <p className="mb-4 font-mono text-sm text-blue-200 tabular">Violations confirmed by the server {violations} / 3</p>
               {errorMsg && <p role="alert" className="mb-4 text-sm text-rose-300">{errorMsg}</p>}
-              <Button autoFocus disabled={resumingExam} onClick={enterFullScreen} className="bg-black hover:bg-slate-800 text-white font-bold px-8 py-3 rounded-xl border border-black shadow-sm">
+              <Button autoFocus disabled={resumingExam} onClick={enterFullScreen} className="px-8 py-3 h-auto">
                 {resumingExam ? 'Checking assessment…' : 'Resume in fullscreen'}
               </Button>
               {cameraFailed && (
-                <button type="button" className="mt-4 text-sm text-slate-300 underline" onClick={continueWithoutCamera}>
+                <button type="button" className="mt-4 text-sm text-blue-200 underline" onClick={continueWithoutCamera}>
                   Camera still not working? Continue without it (invigilator is told)
                 </button>
               )}
@@ -4647,24 +4682,25 @@ export default function PlacementAssessment() {
 
           <div style={{ display: isPaused || isSubmitting || timeExpired ? 'none' : 'contents' }}>
           {/* Left panel: Question & Editor */}
-          <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-3xl p-6 min-h-0 shadow-xl">
+          <div className="flex-1 flex flex-col bg-white border border-ink-200 rounded-lg p-6 min-h-0">
             {/* Dynamic Section Tabs */}
-            <div className="flex border-b border-slate-200 mb-6 space-x-4 overflow-x-auto">
+            <div className="flex border-b border-ink-200 mb-6 space-x-3 overflow-x-auto">
               {availableCategories.map((cat) => {
                 const count = questions.filter(q => q.category === cat).length;
                 const isSelected = (activeCat === cat);
                 return (
                   <button
                     key={cat}
+                    type="button"
                     disabled={Boolean(openSection) && cat !== openSection}
                     onClick={() => {
                       setActiveSection(cat as any);
                       setCurrentIdx(0);
                     }}
-                    className={`disabled:opacity-40 disabled:cursor-not-allowed pb-3 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${
+                    className={`disabled:opacity-40 disabled:cursor-not-allowed pb-3 px-3 border-b-2 text-sm font-semibold transition-colors whitespace-nowrap ${
                       isSelected
-                        ? 'border-blue-600 text-blue-600 font-bold'
-                        : 'border-transparent text-slate-500 hover:text-slate-900'
+                        ? 'border-blue-700 text-blue-700'
+                        : 'border-transparent text-ink-600 hover:text-ink-950'
                     }`}
                   >
                     {cat.replace(/_/g, ' ')} ({count})
@@ -4674,40 +4710,40 @@ export default function PlacementAssessment() {
             </div>
 
             {/* Header info with live Violation Counter & Company Badges */}
-            <div className="flex justify-between items-center pb-4 border-b border-slate-200 mb-4 flex-wrap gap-2">
-              <div className="flex items-center space-x-3 flex-wrap gap-y-2">
-                <span className="bg-white text-blue-700 border border-slate-200 px-3 py-1 rounded-full text-xs font-semibold shadow-2xs">
-                  {currentQuestion.section_name || currentQuestion.category} ➜ {currentQuestion.topic}
+            <div className="flex justify-between items-center pb-4 border-b border-ink-200 mb-4 flex-wrap gap-2">
+              <div className="flex items-center space-x-2.5 flex-wrap gap-y-2">
+                <span className="bg-blue-50 text-blue-800 border border-blue-200 px-3 py-1 rounded-full text-xs font-semibold">
+                  {currentQuestion.section_name || currentQuestion.category} · {currentQuestion.topic}
                 </span>
 
                 {/* Company Badges */}
                 <div className="flex items-center gap-1.5">
                   {getQuestionCompanyTags(currentQuestion).map((comp) => (
-                    <span key={comp} className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md text-[10px] font-bold shadow-sm flex items-center gap-1">
+                    <span key={comp} className="bg-paper-card text-ink-800 border border-ink-200 px-2 py-0.5 rounded text-xs font-medium flex items-center gap-1">
                       {comp}
                     </span>
                   ))}
                 </div>
-                
+
                 {/* Live Violation Badge */}
-                <div className={`px-3 py-1 rounded-full border flex items-center gap-1.5 text-xs font-mono font-bold transition-all ${
-                  violations === 0 
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700' 
-                    : violations < 3 
-                    ? 'bg-amber-50 border-amber-200 text-amber-700 animate-pulse' 
-                    : 'bg-rose-50 border-rose-200 text-rose-700 animate-bounce'
+                <div className={`px-3 py-1 rounded-full border flex items-center gap-1.5 text-xs font-mono font-semibold tabular ${
+                  violations === 0
+                    ? 'bg-tick-50 border-tick-200 text-tick-800'
+                    : violations < 3
+                    ? 'bg-mark-50 border-mark-300 text-ink-900'
+                    : 'bg-redpen-50 border-redpen-200 text-redpen-800'
                 }`}>
-                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Violations: {violations} / 3</span>
                 </div>
               </div>
-              <span className="text-slate-500 font-mono text-xs">
-                Question {currentIdx + 1} of {activeQs.length} ({currentQuestion.marks} Marks • {currentQuestion.penalty
-                  ? <strong className="text-rose-600 font-semibold">−{currentQuestion.penalty} if wrong</strong>
-                  : <strong className="text-emerald-600 font-semibold">{currentQuestion.all_or_nothing ? 'All test cases must pass' : 'No Negative Marking'}</strong>})
+              <span className="text-ink-600 font-mono text-xs tabular">
+                Question {currentIdx + 1} of {activeQs.length} ({currentQuestion.marks} Marks · {currentQuestion.penalty
+                  ? <strong className="text-redpen-700 font-semibold">−{currentQuestion.penalty} if wrong</strong>
+                  : <strong className="text-tick-700 font-semibold">{currentQuestion.all_or_nothing ? 'All test cases must pass' : 'No Negative Marking'}</strong>})
               </span>
             </div>
-            
+
             {/* Question description */}
             {currentQuestion.category === 'Coding' ? (
               <div className="flex-1 flex min-h-0 w-full overflow-hidden mt-2">
@@ -4716,28 +4752,28 @@ export default function PlacementAssessment() {
                   <Panel id="exam-problem-panel" order={1} defaultSize={38} minSize={25}>
                     <div className="h-full overflow-y-auto pr-4 space-y-4 select-text">
                       {renderCodingProblemStatement(currentQuestion.question)}
-                      
+
                       {currentQuestion.examples && currentQuestion.examples.length > 0 && (
-                        <div className="space-y-4 mt-6">
-                          <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 font-mono">Examples</h4>
+                        <div className="space-y-3 mt-6">
+                          <h4 className="font-heading font-semibold text-sm text-ink-900">Examples</h4>
                           {currentQuestion.examples.map((ex: any, idx: number) => (
-                            <div 
-                              key={idx} 
-                              className="bg-slate-50 border border-slate-200 rounded-xl p-4 font-mono text-xs space-y-2.5 shadow-sm"
+                            <div
+                              key={idx}
+                              className="bg-paper-card border border-ink-200 rounded-md p-4 font-mono text-xs space-y-2"
                             >
-                              <p className="text-blue-600 font-bold">Example {idx + 1}:</p>
-                              <div className="space-y-1.5 pl-2 border-l border-slate-200">
+                              <p className="text-blue-700 font-semibold">Example {idx + 1}</p>
+                              <div className="space-y-1.5 pl-3 border-l-2 border-blue-200">
                                 <p>
-                                  <strong className="text-slate-600">Input:</strong>{' '}
-                                  <span className="text-slate-800 whitespace-pre-wrap">{ex.input}</span>
+                                  <strong className="text-ink-600">Input:</strong>{' '}
+                                  <span className="text-ink-950 whitespace-pre-wrap">{ex.input}</span>
                                 </p>
                                 <p>
-                                  <strong className="text-slate-600">Output:</strong>{' '}
-                                  <span className="text-emerald-600 font-bold whitespace-pre-wrap">{ex.expected ?? ex.output}</span>
+                                  <strong className="text-ink-600">Output:</strong>{' '}
+                                  <span className="text-tick-700 font-semibold whitespace-pre-wrap">{ex.expected ?? ex.output}</span>
                                 </p>
                                 {ex.explanation && (
-                                  <p className="text-slate-500 leading-relaxed mt-1">
-                                    <strong className="text-slate-600">Explanation:</strong> {ex.explanation}
+                                  <p className="text-ink-600 font-sans leading-relaxed mt-1">
+                                    <strong className="text-ink-800">Explanation:</strong> {ex.explanation}
                                   </p>
                                 )}
                               </div>
@@ -4749,16 +4785,17 @@ export default function PlacementAssessment() {
                     </div>
                   </Panel>
 
-                  <PanelResizeHandle className="w-1.5 bg-slate-200 hover:bg-blue-500 transition-all cursor-col-resize mx-2 rounded" />
+                  <PanelResizeHandle className="w-1.5 bg-paper-card hover:bg-blue-200 transition-colors cursor-col-resize mx-2 rounded" />
 
                   {/* Right: Monaco Editor + Console */}
                   <Panel id="exam-code-column" order={2} defaultSize={62} minSize={40}>
                     <PanelGroup direction="vertical">
                       {/* Editor Panel */}
                       <Panel id="exam-editor-panel" order={1} defaultSize={65} minSize={40}>
-                        <div className="h-full flex flex-col border border-slate-200 rounded-2xl overflow-hidden bg-slate-900">
-                          <div className="flex justify-between items-center px-4 py-2 bg-slate-800 border-b border-slate-700 flex-none">
+                        <div className="h-full flex flex-col border border-blue-900 rounded-lg overflow-hidden bg-[#0B1736]">
+                          <div className="flex justify-between items-center px-4 py-2 bg-blue-950 border-b border-blue-900 flex-none">
                             <select
+                              aria-label="Programming language"
                               value={selectedLang}
                               onChange={(e) => {
                                 const language = e.target.value;
@@ -4767,7 +4804,7 @@ export default function PlacementAssessment() {
                                   ...prev, [currentQuestion.id]: { ...prev[currentQuestion.id], language },
                                 }));
                               }}
-                              className="border border-slate-700 bg-slate-900 text-slate-200 rounded-lg px-2.5 py-1 text-xs outline-none cursor-pointer"
+                              className="border border-blue-800 bg-[#0B1736] text-blue-50 rounded-md px-2.5 py-1 text-xs outline-none cursor-pointer"
                             >
                               <option value="python">Python 3</option>
                               <option value="javascript">JavaScript</option>
@@ -4775,13 +4812,13 @@ export default function PlacementAssessment() {
                               <option value="java">Java</option>
                             </select>
                             <div className="flex items-center gap-2">
-                              <Button onClick={handleRunCode} disabled={runningCode || submittingCode} size="sm" className="bg-slate-700 hover:bg-slate-600 text-white text-xs py-1 h-8 rounded-lg transition-all active:scale-[0.98] flex items-center gap-1">
-                                <Play className="w-3 h-3" />
+                              <Button onClick={handleRunCode} disabled={runningCode || submittingCode} size="sm" variant="outline" className="bg-blue-950 border-blue-700 text-white hover:bg-blue-900 text-xs h-8">
+                                <Play className="w-3 h-3 mr-1" />
                                 {runningCode ? 'Running...' : 'Run Sample'}
                               </Button>
                               {currentQuestion.server_graded && (
-                                <Button onClick={handleSubmitCode} disabled={runningCode || submittingCode} size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-1 h-8 rounded-lg transition-all active:scale-[0.98] flex items-center gap-1">
-                                  <Upload className="w-3 h-3" />
+                                <Button onClick={handleSubmitCode} disabled={runningCode || submittingCode} size="sm" className="text-xs h-8">
+                                  <Upload className="w-3 h-3 mr-1" />
                                   {submittingCode ? 'Grading…' : 'Submit Code'}
                                 </Button>
                               )}
@@ -4814,15 +4851,15 @@ export default function PlacementAssessment() {
                         </div>
                       </Panel>
 
-                      <PanelResizeHandle className="h-1.5 bg-slate-200 hover:bg-blue-500 transition-all cursor-row-resize my-2 rounded" />
+                      <PanelResizeHandle className="h-1.5 bg-paper-card hover:bg-blue-200 transition-colors cursor-row-resize my-2 rounded" />
 
                       {/* Console Output Panel */}
                       <Panel id="exam-console-panel" order={2} defaultSize={35} minSize={20}>
-                        <div className="h-full bg-slate-900 border border-slate-700 p-4 rounded-2xl overflow-y-auto font-mono text-xs flex flex-col text-slate-200">
+                        <div className="h-full bg-[#0B1736] border border-blue-900 p-4 rounded-lg overflow-y-auto font-mono text-xs flex flex-col text-blue-50">
                           <div className="flex items-center justify-between mb-2 flex-none">
-                            <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Execution Output</span>
+                            <span className="font-semibold text-blue-200 text-xs">Execution Output</span>
                           </div>
-                          <p role="status" className="mb-2 text-slate-300">
+                          <p role="status" className="mb-2 text-blue-100">
                             {currentQuestion.server_graded
                               ? codingReceipt
                                 ? codingReceipt.code === answers[currentQuestion.id] && codingReceipt.language === selectedLang
@@ -4831,26 +4868,26 @@ export default function PlacementAssessment() {
                                 : 'Submit Code to earn marks. You can submit up to five versions.'
                               : 'Your saved code goes to the placement team for review.'}
                           </p>
-                          <div className="flex-1 overflow-y-auto min-h-0 space-y-2 text-[11px] leading-relaxed">
+                          <div className="flex-1 overflow-y-auto min-h-0 space-y-2 text-xs leading-relaxed">
                             {compilationResult ? (
                               compilationResult.results && compilationResult.results.length > 0 ? (
                                 compilationResult.results.map((r: any, idx: number) => (
-                                  <div key={idx} className={`p-2.5 rounded-xl border ${r.passed ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-rose-500/30 bg-rose-500/5'}`}>
+                                  <div key={idx} className={`p-2.5 rounded-md border ${r.passed ? 'border-emerald-500/40 bg-emerald-950/30' : 'border-rose-500/40 bg-rose-950/30'}`}>
                                     <div className="flex items-center gap-2 mb-1">
-                                      <span className={`text-[9px] font-bold uppercase ${r.passed ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                        {r.passed ? '✓ Passed' : '✗ Failed'} — Case {idx + 1}
+                                      <span className={`text-xs font-semibold ${r.passed ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                        {r.passed ? 'Passed' : 'Failed'} · Case {idx + 1}
                                       </span>
                                     </div>
-                                    {r.input && <p className="text-slate-400 whitespace-pre-wrap"><span className="text-slate-500">Input:</span> {r.input}</p>}
-                                    <p className="text-slate-300"><span className="text-slate-500">Expected:</span> <span className="text-emerald-400">{r.expected}</span></p>
-                                    <p className="text-slate-300"><span className="text-slate-500">Actual:</span> <span className={r.passed ? 'text-emerald-400' : 'text-rose-400'}>{r.actual}</span></p>
+                                    {r.input && <p className="text-blue-200 whitespace-pre-wrap"><span className="text-blue-300">Input:</span> {r.input}</p>}
+                                    <p className="text-blue-100"><span className="text-blue-300">Expected:</span> <span className="text-emerald-300">{r.expected}</span></p>
+                                    <p className="text-blue-100"><span className="text-blue-300">Actual:</span> <span className={r.passed ? 'text-emerald-300' : 'text-rose-300'}>{r.actual}</span></p>
                                   </div>
                                 ))
                               ) : (
-                                <pre className="text-slate-300 whitespace-pre-wrap font-mono">{compilationResult.raw_output || 'Completed successfully.'}</pre>
+                                <pre className="text-blue-100 whitespace-pre-wrap font-mono">{compilationResult.raw_output || 'Completed successfully.'}</pre>
                               )
                             ) : (
-                              <span className="text-slate-500">Run Sample to check your output against the public example.</span>
+                              <span className="text-blue-300">Run Sample to check your output against the public example.</span>
                             )}
                           </div>
                         </div>
@@ -4862,48 +4899,47 @@ export default function PlacementAssessment() {
             ) : (currentQuestion.question_type === 'scenario' || currentQuestion.category === 'Real-World Scenarios' || (!currentQuestion.options && currentQuestion.marks >= 10)) ? (
               <div className="flex-1 overflow-y-auto mb-6 pr-2 space-y-5 select-text">
                 {/* Scenario Header Banner */}
-                <div className="bg-black text-white rounded-2xl p-5 shadow-md border border-slate-800">
+                <div className="bg-[#0B1736] text-white rounded-lg p-5 border border-blue-900">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <span className="bg-slate-900 text-blue-400 border border-blue-500/40 text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5">
-                      <Sparkles className="w-3 h-3 text-amber-400" /> Real-World Engineering Scenario
+                    <span className="bg-blue-950 text-blue-200 border border-blue-700 text-xs font-semibold px-3 py-1 rounded-full">
+                      Real-World Engineering Scenario
                     </span>
-                    <span className="bg-amber-400/20 text-amber-200 border border-amber-300/40 text-xs font-bold px-3 py-1 rounded-full font-mono">
-                      {currentQuestion.marks} Marks • Step-by-Step Architecture
+                    <span className="bg-blue-900 text-blue-100 border border-blue-700 text-xs font-semibold px-3 py-1 rounded-full font-mono tabular">
+                      {currentQuestion.marks} Marks · Step-by-Step Architecture
                     </span>
                   </div>
-                  <h3 className="text-lg font-bold text-white tracking-tight">
+                  <h3 className="font-heading text-lg font-semibold text-white tracking-tight">
                     {currentQuestion.topic || 'Engineering Architecture Challenge'}
                   </h3>
-                  <p className="text-slate-300 text-xs mt-1 leading-relaxed">
+                  <p className="text-blue-100 text-xs mt-1 leading-relaxed">
                     Provide a structured, step-by-step engineering answer (150–400 words recommended). Evaluators score for architecture clarity, edge cases, security, and production observability.
                   </p>
                 </div>
 
                 {/* Scenario Problem Statement */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-                  <div className="text-sm md:text-base text-slate-800 leading-relaxed whitespace-pre-line font-medium">
+                <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-4">
+                  <div className="text-sm md:text-base text-ink-900 leading-relaxed whitespace-pre-line font-medium">
                     {currentQuestion.question}
                   </div>
-
                 </div>
 
                 {/* Candidate Solution Workspace */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+                <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                      <span>✍️ Candidate Architecture & Technical Solution:</span>
+                    <label className="text-xs font-semibold text-ink-800 flex items-center gap-1.5">
+                      <span>Candidate Architecture & Technical Solution</span>
                     </label>
                     <div className="flex items-center gap-3 text-xs font-mono">
-                      <span className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                      <span className={`px-2.5 py-1 rounded-full border text-xs font-semibold tabular ${
                         (answers[currentQuestion.id] || '').trim().split(/\s+/).filter(Boolean).length >= 150
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                          ? 'bg-tick-50 text-tick-800 border-tick-200'
+                          : 'bg-paper-card text-ink-700 border-ink-200'
                       }`}>
                         Words: {(answers[currentQuestion.id] || '').trim().split(/\s+/).filter(Boolean).length} / 150 min
                       </span>
                       {answers[currentQuestion.id] && (
-                        <span className="text-emerald-600 text-[11px] font-semibold flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Auto-saved
+                        <span className="text-tick-700 text-xs font-semibold flex items-center gap-1 bg-tick-50 px-2.5 py-0.5 rounded-full border border-tick-200">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Auto-saved
                         </span>
                       )}
                     </div>
@@ -4914,10 +4950,10 @@ export default function PlacementAssessment() {
                     onChange={(e) => setAnswers(prev => ({ ...prev, [currentQuestion.id]: e.target.value }))}
                     rows={16}
                     placeholder="Write your complete engineering solution here (150–400 words recommended). Explain your step-by-step approach, architecture flow, implementation details, edge cases, and production reliability..."
-                    className="w-full bg-slate-50/70 border border-slate-300 p-4 font-mono text-xs md:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white rounded-xl transition-all shadow-inner leading-relaxed resize-y"
+                    className="w-full bg-paper-card border border-ink-300 p-4 font-mono text-xs md:text-sm text-ink-950 placeholder:text-ink-500 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-700 focus:bg-white rounded-md transition-colors leading-relaxed resize-y"
                   />
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="flex items-center justify-between text-xs text-ink-600">
                     <span>Tip: Write a structured, production-ready solution covering all scenario requirements.</span>
                     <button
                       type="button"
@@ -4929,7 +4965,7 @@ export default function PlacementAssessment() {
                           }));
                         }
                       }}
-                      className="text-blue-600 hover:text-blue-800 font-semibold underline cursor-pointer"
+                      className="text-blue-700 hover:text-blue-800 font-semibold underline cursor-pointer"
                     >
                       Insert Structured Template
                     </button>
@@ -4945,26 +4981,27 @@ export default function PlacementAssessment() {
 
                 {/* Auto-generated chart for chart-related questions */}
                 <AutoChart questionText={currentQuestion.question} />
-                
+
                 {currentQuestion.options && (
                   <div className="grid grid-cols-1 gap-3 mt-6">
                     {['A', 'B', 'C', 'D'].map((optKey, oIdx) => {
                       const optText = currentQuestion.options?.[oIdx];
                       if (!optText) return null;
                       const isSelected = answers[currentQuestion.id] === optKey;
-                      
+
                       return (
                         <button
                           key={optKey}
+                          type="button"
                           onClick={() => setAnswers(prev => ({ ...prev, [currentQuestion.id]: optKey }))}
-                          className={`p-4 rounded-2xl text-left border text-sm md:text-base transition-all flex items-center space-x-3.5 shadow-sm ${
-                            isSelected 
-                              ? 'bg-slate-100 border-2 border-black text-black font-bold shadow-xs' 
-                              : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                          className={`min-h-[48px] p-4 rounded-lg text-left border text-sm md:text-base transition-colors flex items-center space-x-3.5 ${
+                            isSelected
+                              ? 'bg-blue-50 border-2 border-blue-700 text-blue-950 font-semibold'
+                              : 'bg-white hover:bg-paper-card border-ink-200 text-ink-900'
                           }`}
                         >
-                          <span className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${
-                            isSelected ? 'bg-black text-white shadow-md' : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          <span className={`w-7 h-7 rounded-md flex items-center justify-center font-semibold text-xs shrink-0 ${
+                            isSelected ? 'bg-blue-700 text-white' : 'bg-paper-card text-ink-700 border border-ink-200'
                           }`}>{optKey}</span>
                           <span className="flex-1 leading-relaxed">{optText}</span>
                         </button>
@@ -4976,12 +5013,11 @@ export default function PlacementAssessment() {
             )}
 
             {/* Navigation buttons */}
-            <div className="flex justify-between items-center pt-4 border-t border-slate-200 mt-auto">
+            <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-ink-200 mt-auto">
               <Button
                 variant="outline"
                 disabled={currentIdx === 0 && (Boolean(openSection) || activeCat === availableCategories[0])}
                 onClick={handlePrev}
-                className="border-slate-300 text-slate-700 hover:bg-slate-100 rounded-xl"
               >
                 <ChevronLeft className="w-4 h-4 mr-1" /> Previous
               </Button>
@@ -4990,7 +5026,7 @@ export default function PlacementAssessment() {
                 <Button
                   variant="ghost"
                   onClick={() => setMarkedForReview(prev => ({ ...prev, [currentQuestion.id]: !prev[currentQuestion.id] }))}
-                  className={`text-xs rounded-xl ${markedForReview[currentQuestion.id] ? 'text-purple-700 font-semibold bg-purple-50 border border-purple-200' : 'text-slate-600 hover:bg-slate-100'}`}
+                  className={`text-xs ${markedForReview[currentQuestion.id] ? 'text-blue-800 font-semibold bg-mark-50 border border-mark-300' : 'text-ink-700 hover:bg-paper-card'}`}
                 >
                   <Bookmark className="w-4 h-4 mr-1" /> Mark Review
                 </Button>
@@ -5001,7 +5037,7 @@ export default function PlacementAssessment() {
                     delete next[currentQuestion.id];
                     return next;
                   })}
-                  className="text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
+                  className="text-xs text-ink-600 hover:text-redpen-700 hover:bg-redpen-50"
                 >
                   <RotateCcw className="w-4 h-4 mr-1" /> Clear Answer
                 </Button>
@@ -5010,7 +5046,6 @@ export default function PlacementAssessment() {
               <Button
                 disabled={currentIdx === activeQs.length - 1 && (Boolean(openSection) || activeCat === availableCategories[availableCategories.length - 1])}
                 onClick={handleNext}
-                className="bg-black hover:bg-slate-800 text-white font-bold rounded-xl border border-black shadow-sm"
               >
                 Save & Next <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
@@ -5018,34 +5053,34 @@ export default function PlacementAssessment() {
           </div>
 
           {/* Right panel: Palette & Proctor camera */}
-          <div className="w-full md:w-80 flex flex-col space-y-6">
-            
+          <div className="w-full md:w-80 flex flex-col space-y-4">
+
             {/* Live Timer details */}
-            <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg">
-              <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono font-bold">{openSection ? `${openSection} · time left` : 'Time Remaining'}</span>
-              <p className="text-3xl font-mono font-black text-blue-600 mt-1">{formatTime(openSection ? sectionLeft : timeLeft)}</p>
-              {openSection && <p className="text-xs text-slate-500">Section {sectionIndex + 1} of {sectionClock.length} · whole test {formatTime(timeLeft)}</p>}
-              <p role="status" className="text-xs text-slate-600 mt-1">{draftMessage}</p>
+            <div className="bg-white border border-ink-200 p-5 rounded-lg text-center">
+              <span className="text-xs text-ink-600 font-mono font-medium">{openSection ? `${openSection} · time left` : 'Time Remaining'}</span>
+              <p className="text-3xl font-mono font-semibold text-blue-700 mt-1 tabular">{formatTime(openSection ? sectionLeft : timeLeft)}</p>
+              {openSection && <p className="text-xs text-ink-600 mt-1 tabular">Section {sectionIndex + 1} of {sectionClock.length} · whole test {formatTime(timeLeft)}</p>}
+              <p role="status" className="text-xs text-ink-600 mt-1">{draftMessage}</p>
             </div>
 
             {/* Float proctored Webcam */}
-            <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg">
-              <div className="absolute top-4 left-4 bg-emerald-500 w-2.5 h-2.5 rounded-full animate-ping" />
-              <video ref={videoRef} autoPlay playsInline muted className="w-full h-36 bg-slate-900 rounded-2xl object-cover scale-x-[-1] border border-slate-200" />
-              <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">{noCamera ? 'No camera · invigilator is told' : model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
+            <div className="bg-white border border-ink-200 rounded-lg overflow-hidden p-3 relative">
+              <div className="absolute top-5 left-5 bg-tick-600 w-2.5 h-2.5 rounded-full" aria-hidden="true" />
+              <video ref={videoRef} autoPlay playsInline muted className="w-full h-36 bg-[#0B1736] rounded-md object-cover scale-x-[-1] border border-ink-200" />
+              <p className="text-xs text-center text-ink-600 mt-2 font-mono font-medium">{noCamera ? 'No camera · invigilator is told' : model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
             </div>
 
             {/* Question Palette grid */}
-            <div className="bg-white border border-slate-200 p-5 rounded-3xl flex-1 flex flex-col min-h-[340px] shadow-lg">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
-                <span className="text-xs font-extrabold text-slate-900 tracking-wide">Question Palette</span>
-                <span className="text-[10px] font-mono text-slate-500 font-bold">{currentIdx + 1} / {activeQs.length}</span>
+            <div className="bg-white border border-ink-200 p-5 rounded-lg flex-1 flex flex-col min-h-[340px]">
+              <div className="flex items-center justify-between border-b border-ink-200 pb-2.5 mb-3">
+                <span className="font-heading text-xs font-semibold text-ink-950">Question Palette</span>
+                <span className="text-xs font-mono text-ink-600 font-semibold tabular">{currentIdx + 1} / {activeQs.length}</span>
               </div>
-              
+
               {/* Section quick switcher */}
               {availableCategories.length > 1 && (
                 <div className="flex flex-col gap-1.5 mb-3">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono">Test Sections:</span>
+                  <span className="text-xs font-medium text-ink-600 font-mono">Test Sections</span>
                   <div className="grid grid-cols-1 gap-1">
                     {availableCategories.map((cat) => {
                       const catQs = questions.filter(q => q.category === cat);
@@ -5060,20 +5095,17 @@ export default function PlacementAssessment() {
                             setActiveSection(cat as any);
                             setCurrentIdx(0);
                           }}
-                          className={`disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-xs transition-all font-semibold ${
+                          className={`disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between px-2.5 py-1.5 rounded-md border text-xs transition-colors font-semibold ${
                             isSelected
-                              ? 'bg-black text-white border-black shadow-sm'
+                              ? 'bg-blue-700 text-white border-blue-700'
                               : isScenario
-                              ? 'bg-amber-50/90 hover:bg-amber-100 text-amber-900 border-amber-300 font-bold'
-                              : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                              ? 'bg-mark-50 hover:bg-mark-100 text-ink-900 border-mark-300'
+                              : 'bg-paper-card hover:bg-blue-50 text-ink-800 border-ink-200'
                           }`}
                         >
-                          <span className="flex items-center gap-1.5 truncate">
-                            <span>{isScenario ? '⚡' : ''}</span>
-                            <span className="truncate">{cat.replace(/_/g, ' ')}</span>
-                          </span>
-                          <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
-                            isSelected ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                          <span className="truncate">{cat.replace(/_/g, ' ')}</span>
+                          <span className={`text-xs px-1.5 py-0.5 rounded font-mono tabular ${
+                            isSelected ? 'bg-blue-800 text-white' : 'bg-white text-ink-700 border border-ink-200'
                           }`}>
                             {catQs.length} Qs
                           </span>
@@ -5091,31 +5123,32 @@ export default function PlacementAssessment() {
                   const hasVisited = Boolean(visited[q.id]);
                   const isCurrent = currentIdx === idx;
 
-                  let itemStyle = 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100';
+                  let itemStyle = 'border-ink-200 bg-paper-card text-ink-700 hover:bg-blue-50';
                   if (isCurrent) {
-                    itemStyle = 'border-black bg-black text-white font-black shadow-md ring-2 ring-slate-300';
+                    itemStyle = 'border-blue-700 bg-blue-700 text-white font-semibold ring-2 ring-blue-600/20';
                   } else if (isFlagged && hasAnswered) {
-                    itemStyle = 'border-purple-300 bg-purple-50 text-purple-800 font-bold';
+                    itemStyle = 'border-blue-400 bg-blue-50 text-blue-900 font-semibold';
                   } else if (isFlagged) {
-                    itemStyle = 'border-amber-300 bg-amber-50 text-amber-800 font-bold';
+                    itemStyle = 'border-mark-400 bg-mark-50 text-ink-900 font-semibold';
                   } else if (hasAnswered) {
-                    itemStyle = 'border-emerald-300 bg-emerald-50 text-emerald-800 font-bold';
+                    itemStyle = 'border-tick-300 bg-tick-50 text-tick-800 font-semibold';
                   } else if (hasVisited) {
-                    itemStyle = 'border-rose-200 bg-rose-50 text-rose-700 font-semibold';
+                    itemStyle = 'border-redpen-200 bg-redpen-50 text-redpen-700 font-medium';
                   }
 
                   return (
                     <button
                       key={q.id}
+                      type="button"
                       onClick={() => setCurrentIdx(idx)}
-                      className={`w-10 h-10 rounded-xl border text-xs flex flex-col items-center justify-center relative transition-all ${itemStyle}`}
+                      className={`w-10 h-10 rounded-md border text-xs flex flex-col items-center justify-center relative transition-colors tabular ${itemStyle}`}
                     >
                       <span>{idx + 1}</span>
                       {isFlagged && (
                         <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-mark-400 ring-2 ring-white" aria-label="Flagged for review" />
                       )}
                       {hasAnswered && !isFlagged && (
-                        <span className="absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span className="absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full bg-tick-600" />
                       )}
                     </button>
                   );
@@ -5130,12 +5163,12 @@ export default function PlacementAssessment() {
                     <Button
                       onClick={() => { setFinishSectionError(''); setShowFinishSection(true); }}
                       disabled={left > 0 || finishingSection || isSubmitting || submittingCode}
-                      className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl border border-black shadow-sm transition-all"
+                      className="w-full py-3 h-auto"
                     >
                       <ArrowRight className="w-4 h-4 mr-2" />
                       {finishingSection ? 'Moving on...' : `Finish ${openSection} and continue`}
                     </Button>
-                    <p role="status" className="text-xs text-slate-600 leading-relaxed">
+                    <p role="status" className="text-xs text-ink-600 leading-relaxed">
                       {left > 0
                         ? `Answer all questions in this section to move on early (${left} left). Otherwise the next section opens when this one's time ends.`
                         : 'All questions answered. You can move on now; the next section starts with its full time.'}
@@ -5146,7 +5179,7 @@ export default function PlacementAssessment() {
                 <Button
                   onClick={() => setShowSubmitModal(true)}
                   disabled={isSubmitting || submittingCode || beforeLastSection}
-                  className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3 rounded-xl mt-4 border border-black shadow-sm transition-all"
+                  className="w-full py-3 h-auto mt-4"
                 >
                   <Send className="w-4 h-4 mr-2" />
                   {isSubmitting ? 'Submitting Assessment...' : beforeLastSection ? 'Submit in the last section' : 'Submit Assessment'}
@@ -5159,21 +5192,20 @@ export default function PlacementAssessment() {
 
         {/* ── Finish-section confirmation (in the page: a browser dialog would count as leaving it) ── */}
         {showFinishSection && openSection && !isPaused && !timeExpired && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="fixed inset-0 bg-ink-950/40 backdrop-blur-xs flex items-center justify-center z-[60] p-4">
             <div role="dialog" aria-modal="true" aria-labelledby="finish-section-title"
-                 className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md p-7 space-y-4 text-slate-800">
-              <h3 id="finish-section-title" className="text-lg font-extrabold text-slate-900">Finish {openSection}?</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
+                 className="bg-white border border-ink-200 rounded-lg shadow-xl w-full max-w-md p-6 space-y-4 text-ink-900">
+              <h3 id="finish-section-title" className="font-heading text-lg font-semibold text-ink-950">Finish {openSection}?</h3>
+              <p className="text-sm text-ink-600 leading-relaxed">
                 You won&apos;t be able to come back to {openSection} or change its answers.
                 {' '}{sectionClock[sectionIndex + 1]?.name} starts right away with its full time.
               </p>
-              {finishSectionError && <p role="alert" className="text-sm text-rose-700">{finishSectionError}</p>}
+              {finishSectionError && <p role="alert" className="text-sm text-redpen-700">{finishSectionError}</p>}
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setShowFinishSection(false)} disabled={finishingSection}>
                   Stay in {openSection}
                 </Button>
-                <Button onClick={() => void finishSectionEarly()} disabled={finishingSection}
-                        className="bg-black hover:bg-slate-800 text-white">
+                <Button onClick={() => void finishSectionEarly()} disabled={finishingSection}>
                   {finishingSection ? 'Moving on...' : 'Finish and continue'}
                 </Button>
               </div>
@@ -5183,21 +5215,21 @@ export default function PlacementAssessment() {
 
         {/* ── Custom Submit Confirmation Modal ───────────────────────────── */}
         {showSubmitModal && !isPaused && !timeExpired && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md p-7 space-y-5 animate-fade-in text-slate-800">
+          <div className="fixed inset-0 bg-ink-950/40 backdrop-blur-xs flex items-center justify-center z-[60] p-4">
+            <div className="bg-white border border-ink-200 rounded-lg w-full max-w-md p-6 space-y-5 animate-fade-in text-ink-900">
               {/* Header */}
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0">
-                  <Send className="w-5 h-5 text-black" />
+                <div className="w-10 h-10 rounded-md bg-blue-50 border border-blue-200 flex items-center justify-center flex-shrink-0">
+                  <Send className="w-5 h-5 text-blue-700" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-extrabold text-slate-900 leading-tight">Submit Assessment?</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">This action cannot be undone</p>
+                  <h3 className="font-heading text-lg font-semibold text-ink-950 leading-tight">Submit Assessment?</h3>
+                  <p className="text-xs text-ink-600 mt-0.5">This action cannot be undone</p>
                 </div>
               </div>
 
               {/* Stats summary */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm">
+              <div className="bg-paper-card border border-ink-200 rounded-md p-4 space-y-2 text-sm">
                 {(() => {
                   const attempted = answeredCount;
                   const total = questions.length;
@@ -5205,20 +5237,20 @@ export default function PlacementAssessment() {
                   return (
                     <>
                       <div className="flex justify-between items-center">
-                        <span className="text-slate-600">Total Questions</span>
-                        <span className="font-bold text-slate-900">{total}</span>
+                        <span className="text-ink-700">Total Questions</span>
+                        <span className="font-semibold text-ink-950 tabular">{total}</span>
                       </div>
                       <div className="flex justify-between items-center">
-                        <span className="text-emerald-700">Answered</span>
-                        <span className="font-bold text-emerald-700">{attempted}</span>
+                        <span className="text-tick-700">Answered</span>
+                        <span className="font-semibold text-tick-700 tabular">{attempted}</span>
                       </div>
                       <div className="flex justify-between items-center">
-                        <span className="text-amber-700">Not Answered</span>
-                        <span className="font-bold text-amber-700">{unattempted}</span>
+                        <span className="text-ink-800">Not Answered</span>
+                        <span className="font-semibold text-ink-800 tabular">{unattempted}</span>
                       </div>
-                      <div className="flex justify-between items-center border-t border-slate-200 pt-2 mt-1">
-                        <span className="text-slate-600">Violations Recorded</span>
-                        <span className={`font-bold ${violations > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{violations} / 3</span>
+                      <div className="flex justify-between items-center border-t border-ink-200 pt-2 mt-1">
+                        <span className="text-ink-700">Violations Recorded</span>
+                        <span className={`font-semibold tabular ${violations > 0 ? 'text-redpen-700' : 'text-tick-700'}`}>{violations} / 3</span>
                       </div>
                     </>
                   );
@@ -5227,8 +5259,8 @@ export default function PlacementAssessment() {
 
               {/* Warning if unattempted */}
               {(hasGradedCoding || answeredCount < questions.length) && (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <div className="bg-mark-50 border border-mark-300 rounded-md p-3 text-xs text-ink-900 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-blue-700" />
                   <span>{hasGradedCoding
                     ? 'Your most recent graded version of each coding answer counts. Use Submit Code to grade any remaining edits.'
                     : 'You have unattempted questions. Once submitted, you cannot go back to answer them.'}</span>
@@ -5237,25 +5269,26 @@ export default function PlacementAssessment() {
 
               {/* Action buttons */}
               <div className="flex gap-3 pt-1">
-                <button
+                <Button
+                  variant="outline"
                   onClick={async () => {
                     setShowSubmitModal(false);
                     await enterFullScreen();
                   }}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold py-3 rounded-xl text-sm transition-all active:scale-[0.98]"
+                  className="flex-1 py-3 h-auto"
                 >
                   ← Go Back to Exam
-                </button>
-                <button
+                </Button>
+                <Button
                   onClick={() => {
                     setShowSubmitModal(false);
                     submitAssessment();
                   }}
                   disabled={isSubmitting || submittingCode}
-                  className="flex-1 bg-black hover:bg-slate-800 disabled:opacity-50 text-white font-bold py-3 rounded-xl text-sm transition-all active:scale-[0.98] border border-black shadow-sm"
+                  className="flex-1 py-3 h-auto"
                 >
                   {isSubmitting ? 'Submitting...' : 'Yes, Submit Final'}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -5264,22 +5297,22 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'score' && (
-        <div className="max-w-3xl w-full bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-2xl space-y-7 animate-fade-in text-slate-800 my-8 text-center">
+        <div className="max-w-3xl w-full bg-white border border-ink-200 p-8 sm:p-10 rounded-lg space-y-7 animate-fade-in text-ink-900 my-8 text-center">
           {assessmentStatus === 'disqualified' ? (
-            <div className="bg-rose-50 border border-rose-200 p-6 rounded-2xl text-center space-y-2">
-              <XCircle className="w-16 h-16 text-rose-600 mx-auto animate-pulse" />
-              <h2 className="text-2xl font-extrabold tracking-tight text-rose-700">Assessment Disqualified</h2>
-              <p className="text-sm text-slate-600">The server kept your saved answers and recorded the proctoring outcome.</p>
+            <div className="bg-redpen-50 border border-redpen-200 p-6 rounded-md text-center space-y-2">
+              <XCircle className="w-14 h-14 text-redpen-700 mx-auto" />
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-redpen-800">Assessment Disqualified</h2>
+              <p className="text-sm text-ink-700">The server kept your saved answers and recorded the proctoring outcome.</p>
             </div>
           ) : (
             <div className="text-center space-y-3">
-              <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
-                <CheckCircle2 className="w-9 h-9 text-emerald-600" />
+              <div className="w-14 h-14 bg-tick-50 border border-tick-200 rounded-lg flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-8 h-8 text-tick-700" />
               </div>
-              <h2 className="text-3xl font-black tracking-tight text-slate-900">
+              <h2 className="font-display text-3xl font-semibold tracking-tight text-ink-950">
                 {assessmentStatus === 'auto_submitted' ? 'Time Expired · Saved Answers Submitted' : 'Assessment Submitted'}
               </h2>
-              <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-ink-600 max-w-md mx-auto leading-relaxed">
                 {isUploadedAssessment
                   ? 'Your responses have been recorded for your instructor.'
                   : 'Thank you for completing the Fixly Technical Assessment. Your responses and security telemetry have been recorded securely.'}
@@ -5289,87 +5322,89 @@ export default function PlacementAssessment() {
 
           {/* Candidate Submission Confirmation Cards (No Marks / Scores Shown) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-left font-mono">
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
-              <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-1">Candidate</span>
-              <span className="text-sm font-extrabold text-slate-900 block truncate">{studentName || 'Candidate'}</span>
+            <div className="bg-paper-card p-4 rounded-md border border-ink-200">
+              <span className="text-xs text-ink-600 block font-medium mb-1">Candidate</span>
+              <span className="text-sm font-semibold text-ink-950 block truncate">{studentName || 'Candidate'}</span>
             </div>
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
-              <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-1">Roll Number</span>
-              <span className="text-sm font-extrabold text-blue-600 block break-all">{guest?.display_roll || rollNumber || '-'}</span>
+            <div className="bg-paper-card p-4 rounded-md border border-ink-200">
+              <span className="text-xs text-ink-600 block font-medium mb-1">Roll Number</span>
+              <span className="text-sm font-semibold text-blue-700 block break-all">{guest?.display_roll || rollNumber || '-'}</span>
             </div>
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
-              <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-1">Assigned Track</span>
-              <span className="text-xs font-extrabold text-slate-900 block truncate">{assignedRole || 'Mobile App Developer Intern'}</span>
+            <div className="bg-paper-card p-4 rounded-md border border-ink-200">
+              <span className="text-xs text-ink-600 block font-medium mb-1">Assigned Track</span>
+              <span className="text-xs font-semibold text-ink-950 block truncate">{assignedRole || 'Mobile App Developer Intern'}</span>
             </div>
-            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200">
-              <span className="text-[10px] text-emerald-700 block uppercase font-bold tracking-wider mb-1">Attempted</span>
-              <span className="text-sm font-extrabold text-emerald-800">
+            <div className="bg-tick-50 p-4 rounded-md border border-tick-200">
+              <span className="text-xs text-tick-800 block font-medium mb-1">Attempted</span>
+              <span className="text-sm font-semibold text-tick-800 tabular">
                 {isUploadedAssessment ? resultsData?.attempted ?? 0 : Object.values(answers).filter(Boolean).length}{' '}
-                <span className="text-xs text-emerald-600 font-normal">/ {isUploadedAssessment ? resultsData?.question_count ?? 0 : questions.length}</span>
+                <span className="text-xs text-tick-700 font-normal">/ {isUploadedAssessment ? resultsData?.question_count ?? 0 : questions.length}</span>
               </span>
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 text-xs text-left space-y-2 text-slate-700 shadow-xs">
-            <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
-              <FileText className="w-4 h-4" aria-hidden="true" />
+          <div className="bg-white border border-ink-200 rounded-md p-5 text-xs text-left space-y-2 text-ink-700">
+            <div className="flex items-center gap-2 text-ink-950 font-heading font-semibold text-sm">
+              <FileText className="w-4 h-4 text-blue-700" aria-hidden="true" />
               <span>Next Steps & Evaluation</span>
             </div>
-            <p className="text-slate-600 leading-relaxed">
+            <p className="text-ink-700 leading-relaxed">
               {isUploadedAssessment
                 ? 'Contact your instructor if you have questions about this assessment.'
                 : 'Your test responses and code submissions are securely stored in the evaluation database. The Fixly recruitment team and college placement coordinators will assess results and contact shortlisted candidates directly.'}
             </p>
           </div>
 
-          {/* ── Candidate Feedback Status / Action Banner (White & Blue Theme) ───────────────────────────── */}
+          {/* ── Candidate Feedback Status / Action Banner ───────────────────────────── */}
           {feedbackSubmitted ? (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between text-xs text-emerald-900 shadow-sm animate-fade-in my-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-700 flex-shrink-0">
+            <div className="bg-tick-50 border border-tick-200 rounded-md p-4 flex items-center justify-between text-xs text-tick-900 animate-fade-in my-4">
+              <div className="flex items-center gap-2.5 text-left">
+                <div className="w-8 h-8 rounded-md bg-white border border-tick-200 flex items-center justify-center text-tick-700 flex-shrink-0">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="font-bold text-slate-900 block text-sm">Feedback Recorded ({feedbackRating} / 5 Stars)</span>
-                  <span className="text-slate-600">Thank you! Your assessment feedback was submitted successfully.</span>
+                  <span className="font-semibold text-ink-950 block text-sm">Feedback Recorded ({feedbackRating} / 5 Stars)</span>
+                  <span className="text-ink-700">Thank you! Your assessment feedback was submitted successfully.</span>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowFeedbackModal(true)}
-                className="text-emerald-700 hover:text-emerald-900 font-bold px-3 py-1.5 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-50 transition-all shadow-sm cursor-pointer"
+                className="text-tick-800 hover:text-tick-900 font-semibold px-3 py-1.5 rounded-md bg-white border border-tick-200 transition-colors cursor-pointer"
               >
                 View Feedback
               </button>
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-900 shadow-xs animate-fade-in my-4">
+            <div className="bg-paper-card border border-ink-200 rounded-md p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-900 animate-fade-in my-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-blue-600 flex-shrink-0">
-                  <Star className="w-5 h-5 fill-blue-600 text-blue-600" />
+                <div className="w-10 h-10 rounded-md bg-white border border-ink-200 flex items-center justify-center text-blue-700 flex-shrink-0">
+                  <Star className="w-5 h-5 fill-blue-700 text-blue-700" />
                 </div>
                 <div className="text-left">
-                  <span className="font-extrabold text-slate-900 block text-sm">How was your assessment experience?</span>
-                  <span className="text-slate-500">Rate your test flow (1 to 5 stars) and share your comments with the team.</span>
+                  <span className="font-heading font-semibold text-ink-950 block text-sm">How was your assessment experience?</span>
+                  <span className="text-ink-600">Rate your test flow (1 to 5 stars) and share your comments with the team.</span>
                 </div>
               </div>
-              <button
+              <Button
+                type="button"
+                size="sm"
                 onClick={() => setShowFeedbackModal(true)}
-                className="bg-black hover:bg-slate-800 text-white font-bold px-5 py-2.5 rounded-xl transition-all border border-black shadow-sm flex items-center gap-2 flex-shrink-0 cursor-pointer text-xs"
               >
-                <span>Rate Experience</span>
-                <Sparkles className="w-3.5 h-3.5" />
-              </button>
+                Rate Experience
+              </Button>
             </div>
           )}
 
-          {/* ── Candidate Feedback Pop-Up Modal (White & Blue Theme) ───────────────────────────── */}
+          {/* ── Candidate Feedback Pop-Up Modal ───────────────────────────── */}
           {showFeedbackModal && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
-              <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-8 animate-scale-in text-slate-800 relative text-left">
+            <div className="fixed inset-0 bg-ink-950/40 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
+              <div className="bg-white border border-ink-200 rounded-lg max-w-lg w-full p-6 sm:p-8 animate-scale-in text-ink-900 relative text-left">
                 {/* Close 'X' button */}
                 <button
+                  type="button"
                   onClick={() => setShowFeedbackModal(false)}
-                  className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer"
+                  className="absolute top-5 right-5 w-8 h-8 rounded-md bg-paper-card hover:bg-blue-50 text-ink-600 hover:text-blue-700 flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Close Feedback Popup"
                 >
                   <X className="w-4 h-4" />
@@ -5378,36 +5413,35 @@ export default function PlacementAssessment() {
                 {feedbackSubmitted ? (
                   /* Success confirmation state */
                   <div className="py-6 text-center space-y-4 animate-scale-in">
-                    <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto text-emerald-600 shadow-sm">
-                      <CheckCircle2 className="w-9 h-9" />
+                    <div className="w-14 h-14 bg-tick-50 border border-tick-200 rounded-lg flex items-center justify-center mx-auto text-tick-700">
+                      <CheckCircle2 className="w-8 h-8" />
                     </div>
                     <div className="space-y-1.5">
-                      <h3 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center justify-center gap-2">
-                        <span>Thank You for Your Feedback!</span>
-                        <Sparkles className="w-5 h-5 text-amber-500 animate-pulse" />
+                      <h3 className="font-display text-2xl font-semibold text-ink-950 tracking-tight">
+                        Thank You for Your Feedback
                       </h3>
-                      <p className="text-sm text-slate-600 max-w-sm mx-auto leading-relaxed">
-                        Your rating and thoughts have been recorded. We appreciate your valuable input!
+                      <p className="text-sm text-ink-600 max-w-sm mx-auto leading-relaxed">
+                        Your rating and thoughts have been recorded. We appreciate your valuable input.
                       </p>
                     </div>
 
-                    <div className="inline-flex items-center gap-2 bg-white border border-slate-200 px-4 py-2 rounded-xl text-xs font-semibold text-slate-900 shadow-xs">
-                      <span className="text-slate-600">Your Rating:</span>
-                      <div className="flex text-amber-400">
+                    <div className="inline-flex items-center gap-2 bg-paper-card border border-ink-200 px-4 py-2 rounded-md text-xs font-semibold text-ink-950">
+                      <span className="text-ink-700">Your Rating:</span>
+                      <div className="flex text-mark-500">
                         {[1, 2, 3, 4, 5].map((s) => (
                           <Star
                             key={s}
-                            className={`w-4 h-4 ${s <= feedbackRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`}
+                            className={`w-4 h-4 ${s <= feedbackRating ? 'fill-mark-400 text-mark-500' : 'text-ink-300'}`}
                           />
                         ))}
                       </div>
-                      <span className="font-bold text-slate-900">({feedbackRating} / 5 Stars)</span>
+                      <span className="font-semibold text-ink-950">({feedbackRating} / 5 Stars)</span>
                     </div>
 
                     <div className="pt-3">
                       <Button
                         onClick={() => setShowFeedbackModal(false)}
-                        className="w-full bg-black hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl border border-black shadow-sm text-sm transition-all cursor-pointer"
+                        className="w-full py-3 h-auto"
                       >
                         Close Feedback
                       </Button>
@@ -5418,21 +5452,21 @@ export default function PlacementAssessment() {
                   <div className="space-y-6">
                     {/* Header */}
                     <div className="flex items-center gap-3.5 pr-8">
-                      <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm flex-shrink-0">
-                        <Sparkles className="w-6 h-6 animate-pulse" />
+                      <div className="w-11 h-11 rounded-md bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 flex-shrink-0">
+                        <Star className="w-5 h-5" />
                       </div>
                       <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 block">
+                        <span className="text-xs font-mono font-medium text-blue-700 block">
                           Candidate Feedback
                         </span>
-                        <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
+                        <h3 className="font-heading text-xl font-semibold text-ink-950 tracking-tight">
                           Rate Your Assessment Experience
                         </h3>
                       </div>
                     </div>
 
-                    {/* 1 to 5 Star Rating Widget (Initially Empty) */}
-                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-center space-y-3">
+                    {/* 1 to 5 Star Rating Widget */}
+                    <div className="bg-paper-card border border-ink-200 rounded-md p-5 text-center space-y-3">
                       <div className="flex items-center justify-center gap-2">
                         {[1, 2, 3, 4, 5].map((star) => {
                           const isHighlighted = (feedbackHoverRating || feedbackRating) >= star;
@@ -5443,14 +5477,14 @@ export default function PlacementAssessment() {
                               onMouseEnter={() => setFeedbackHoverRating(star)}
                               onMouseLeave={() => setFeedbackHoverRating(0)}
                               onClick={() => setFeedbackRating(star)}
-                              className="p-1.5 rounded-xl focus:outline-none transition-all duration-200 transform hover:scale-125 active:scale-95 cursor-pointer"
+                              className="p-1.5 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/30 transition-transform hover:scale-110 active:scale-95 cursor-pointer"
                               aria-label={`Rate ${star} star`}
                             >
                               <Star
-                                className={`w-10 h-10 transition-all duration-200 ${
+                                className={`w-9 h-9 transition-colors ${
                                   isHighlighted
-                                    ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)] animate-star-pop'
-                                    : 'text-slate-300 hover:text-amber-300'
+                                    ? 'fill-mark-400 text-mark-500'
+                                    : 'text-ink-300 hover:text-mark-400'
                                 }`}
                               />
                             </button>
@@ -5460,19 +5494,19 @@ export default function PlacementAssessment() {
 
                       <div>
                         {feedbackRating === 0 && feedbackHoverRating === 0 ? (
-                          <p className="text-xs font-semibold text-slate-500">
+                          <p className="text-xs font-medium text-ink-600">
                             Tap a star to rate from 1 to 5 stars
                           </p>
                         ) : (
                           <div className="animate-fade-in space-y-0.5">
-                            <span className="font-extrabold text-sm text-blue-900 block">
+                            <span className="font-semibold text-sm text-blue-900 block">
                               {(feedbackHoverRating || feedbackRating) === 5 && 'Outstanding Experience (5/5)'}
                               {(feedbackHoverRating || feedbackRating) === 4 && 'Very Good Experience (4/5)'}
                               {(feedbackHoverRating || feedbackRating) === 3 && 'Good Experience (3/5)'}
                               {(feedbackHoverRating || feedbackRating) === 2 && 'Fair Experience (2/5)'}
                               {(feedbackHoverRating || feedbackRating) === 1 && 'Needs Improvement (1/5)'}
                             </span>
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-ink-600">
                               {(feedbackHoverRating || feedbackRating) === 5 && 'Seamless platform, clear questions, and smooth exam flow'}
                               {(feedbackHoverRating || feedbackRating) === 4 && 'Solid test structure, clear interface, and responsive assessment'}
                               {(feedbackHoverRating || feedbackRating) === 3 && 'Standard assessment process with expected test quality'}
@@ -5487,10 +5521,10 @@ export default function PlacementAssessment() {
                     {/* Optional Comments Box */}
                     <div className="space-y-1.5">
                       <div className="flex justify-between items-center">
-                        <label className="block text-xs font-bold text-slate-700">
-                          Comments & Suggestions <span className="text-slate-400 font-normal">(Optional)</span>
+                        <label className="block text-xs font-semibold text-ink-800">
+                          Comments & Suggestions <span className="text-ink-600 font-normal">(Optional)</span>
                         </label>
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-xs text-ink-600 font-mono tabular">
                           {feedbackComments.length} / 500
                         </span>
                       </div>
@@ -5499,38 +5533,36 @@ export default function PlacementAssessment() {
                         onChange={(e) => setFeedbackComments(e.target.value.slice(0, 500))}
                         placeholder="Share any thoughts on question difficulty, platform smoothness, or suggestions for the recruitment team... (Optional)"
                         rows={3}
-                        className="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-2xl p-3.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-none shadow-sm"
+                        className="w-full bg-white border border-ink-300 focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 rounded-md p-3.5 text-sm text-ink-950 placeholder:text-ink-500 outline-none transition-colors resize-none"
                       />
                     </div>
 
                     {/* Action Buttons */}
                     <div className="flex items-center gap-3 pt-1">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
                         onClick={() => setShowFeedbackModal(false)}
-                        className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-3 rounded-xl text-sm transition-all cursor-pointer border border-slate-200"
+                        className="flex-1 py-3 h-auto"
                       >
                         Skip
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         type="button"
                         onClick={handleFeedbackSubmit}
                         disabled={isSubmittingFeedback || feedbackRating === 0}
-                        className="flex-1 bg-black hover:bg-slate-800 disabled:opacity-40 text-white font-bold py-3 rounded-xl text-sm border border-black shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                        className="flex-1 py-3 h-auto"
                       >
                         {isSubmittingFeedback ? (
                           <>
-                            <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                            <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
                             <span>Submitting...</span>
                           </>
                         ) : (
-                          <>
-                            <span>Submit Feedback</span>
-                            <Sparkles className="w-4 h-4" />
-                          </>
+                          <span>Submit Feedback</span>
                         )}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -5539,12 +5571,16 @@ export default function PlacementAssessment() {
           )}
 
           <div className="pt-2">
-            <Button onClick={() => {
-              writeAttemptStorage(attemptStorageKey(rollNumber.trim().toUpperCase()), null);
-              requestedAttemptRef.current = null;
-              resultReceivedRef.current = false;
-              setStep('landing');
-            }} className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3.5 px-6 rounded-xl border border-slate-300 text-sm transition-all">
+            <Button
+              variant="outline"
+              onClick={() => {
+                writeAttemptStorage(attemptStorageKey(rollNumber.trim().toUpperCase()), null);
+                requestedAttemptRef.current = null;
+                resultReceivedRef.current = false;
+                setStep('landing');
+              }}
+              className="w-full py-3.5 h-auto"
+            >
               Return to Landing Portal
             </Button>
           </div>
@@ -5553,28 +5589,29 @@ export default function PlacementAssessment() {
 
       {/* ── Bulk Assign Candidates Modal ───────────────────────────── */}
       {showBulkAssignModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4 animate-scale-in text-left">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 z-50 bg-ink-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg border border-ink-200 shadow-xl max-w-lg w-full p-6 space-y-4 animate-scale-in text-left">
+            <div className="flex items-center justify-between border-b border-ink-100 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-black text-white flex items-center justify-center text-sm font-black">
+                <div className="w-9 h-9 rounded-md bg-[#0B1736] text-white flex items-center justify-center text-sm font-bold">
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">Bulk Assign Candidates</h3>
-                  <p className="text-[11px] text-slate-500">Quickly enroll multiple candidates into active assessment</p>
+                  <h3 className="font-heading font-bold text-sm text-ink-950">Bulk Assign Candidates</h3>
+                  <p className="text-[11px] text-ink-600">Quickly enroll multiple candidates into active assessment</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowBulkAssignModal(false)}
-                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-colors"
+                className="p-1.5 hover:bg-paper-card rounded-md text-ink-500 hover:text-ink-900 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700 block">
+              <label className="text-xs font-semibold text-ink-800 block">
                 Candidate Roll Numbers or Emails:
               </label>
               <textarea
@@ -5582,26 +5619,26 @@ export default function PlacementAssessment() {
                 onChange={(e) => setBulkAssignInput(e.target.value)}
                 placeholder="Paste candidate roll numbers or emails (one per line or comma-separated):&#10;21KD1A0501&#10;21KD1A0502@hitam.org&#10;21KD1A0503"
                 rows={6}
-                className="w-full bg-slate-50 border border-slate-300 text-xs p-3 rounded-xl font-mono text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                className="w-full bg-paper-card border border-ink-200 text-xs p-3 rounded-md font-mono text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-none"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-[11px] text-ink-600 block">
                 Accepts roll numbers (e.g. 21KD1A0501) or full emails. Missing domains default to @hitam.org.
               </span>
             </div>
 
             {bulkAssignResult && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 space-y-1">
-                <span className="font-bold block">Enrolled Successfully!</span>
+              <div className="p-3 bg-tick-50 border border-tick-200 rounded-md text-xs text-tick-800 space-y-1">
+                <span className="font-semibold block">Enrolled Successfully!</span>
                 <p>{bulkAssignResult.message}</p>
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-ink-100">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setShowBulkAssignModal(false)}
-                className="rounded-xl text-xs"
+                className="rounded-md text-xs"
               >
                 Cancel
               </Button>
@@ -5609,7 +5646,7 @@ export default function PlacementAssessment() {
                 size="sm"
                 disabled={bulkAssignLoading || !bulkAssignInput.trim()}
                 onClick={handleBulkAssign}
-                className="bg-black hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+                className="bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold"
               >
                 {bulkAssignLoading ? "Enrolling..." : "Enroll Candidates →"}
               </Button>

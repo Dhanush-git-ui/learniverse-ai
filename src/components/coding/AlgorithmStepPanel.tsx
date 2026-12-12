@@ -37,20 +37,21 @@ export default function AlgorithmStepPanel({
   };
 
   return (
-    <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 mb-4 shadow-sm">
+    <div className="bg-white border border-ink-200 rounded-md p-4 mb-4">
       {/* 4-Step Workflow Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-3 text-xs font-mono">
-        <div className="flex items-center space-x-2 text-blue-600 dark:text-blue-400 font-bold">
-          <BookOpen className="w-4 h-4" />
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-200 mb-3 text-xs font-mono">
+        <div className="flex items-center space-x-2 text-blue-700 font-semibold">
+          <BookOpen className="w-4 h-4" aria-hidden="true" />
           <span>Step 1: Algorithm & Approach (Recommended)</span>
         </div>
-        <div className="flex items-center space-x-1.5 text-[11px] text-slate-600">
-          <span className={algorithmText.trim() ? "text-emerald-700 font-bold" : "text-slate-600"}>
-            {algorithmText.trim() ? "Algorithm Documented ✓" : "Optional / Recommended"}
+        <div className="flex items-center space-x-2 text-xs text-ink-600">
+          <span className={algorithmText.trim() ? "text-tick-700 font-semibold" : "text-ink-600"}>
+            {algorithmText.trim() ? "Algorithm documented" : "Optional"}
           </span>
           <button
+            type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-sans ml-2 cursor-pointer font-medium"
+            className="text-xs text-blue-700 hover:underline font-sans cursor-pointer font-medium"
           >
             {isExpanded ? 'Collapse' : (algorithmText.trim() ? 'Edit Algorithm' : 'Write Approach')}
           </button>
@@ -59,7 +60,7 @@ export default function AlgorithmStepPanel({
 
       {isExpanded && (
         <div className="space-y-3">
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed font-sans">
+          <p className="text-xs text-ink-600 leading-relaxed font-sans">
             Describe your problem-solving approach, algorithm steps, or data structures before coding:
           </p>
 
@@ -71,47 +72,47 @@ export default function AlgorithmStepPanel({
             }}
             placeholder="e.g. 1. Initialize two pointers left=0, right=len-1&#10;2. Loop while left < right and check sum&#10;3. Return indices matching target"
             rows={3}
-            className="w-full text-xs font-mono p-3 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-200"
+            className="w-full text-xs font-mono p-3 bg-white border border-ink-300 rounded-md focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 text-ink-950"
           />
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-mono text-slate-500 mb-1">Time Complexity</label>
+              <label className="block text-xs font-mono text-ink-600 mb-1">Time Complexity</label>
               <input
                 type="text"
                 value={timeComplexity}
                 onChange={(e) => setTimeComplexity && setTimeComplexity(e.target.value)}
                 placeholder="e.g. O(N)"
-                className="w-full text-xs font-mono px-2.5 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-800 dark:text-slate-200"
+                className="w-full text-xs font-mono px-2.5 py-1.5 bg-white border border-ink-300 rounded-md focus:outline-none focus:border-blue-700 text-ink-950"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-mono text-slate-500 mb-1">Space Complexity</label>
+              <label className="block text-xs font-mono text-ink-600 mb-1">Space Complexity</label>
               <input
                 type="text"
                 value={spaceComplexity}
                 onChange={(e) => setSpaceComplexity && setSpaceComplexity(e.target.value)}
                 placeholder="e.g. O(1)"
-                className="w-full text-xs font-mono px-2.5 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-800 dark:text-slate-200"
+                className="w-full text-xs font-mono px-2.5 py-1.5 bg-white border border-ink-300 rounded-md focus:outline-none focus:border-blue-700 text-ink-950"
               />
             </div>
           </div>
 
-          <div className="flex justify-end space-x-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={handleSkip}
-              className="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-medium transition-all"
+              className="px-3 py-1.5 border border-ink-300 bg-white hover:bg-paper-card text-ink-800 rounded-md text-xs font-medium transition-colors"
             >
               Skip for Now & Start Coding
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-all"
+              className="flex items-center space-x-1.5 px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition-colors"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{isSaved ? "Algorithm Saved ✓" : "Save Approach & Start Coding"}</span>
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isSaved ? "Algorithm Saved" : "Save Approach & Start Coding"}</span>
             </button>
           </div>
         </div>

@@ -14,7 +14,7 @@ function tokenRole(token: string | null): string | null {
 }
 
 /**
- * Shows admin pages only to a signed-in administrator (LV2-043). This is a convenience
+ * Shows admin pages only to a signed-in administrator. This is a convenience
  * for the interface; the server still checks the role on every admin request.
  */
 export function AdminRoute({ children }: { children: React.ReactNode }) {
@@ -37,22 +37,26 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
 
   if (status === 'allowed') return <>{children}</>;
   if (status === 'checking') {
-    return <div className="min-h-screen flex items-center justify-center text-slate-700">Checking your access...</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white text-ink-600 font-sans">
+        Checking your access...
+      </div>
+    );
   }
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-      <div className="max-w-md text-center space-y-4">
-        <h1 className="text-xl font-semibold text-slate-900">Administrator sign-in required</h1>
-        <p className="text-slate-700">This area is only for placement administrators.</p>
-        <div className="flex gap-3 justify-center">
+    <main className="min-h-screen flex items-center justify-center bg-paper-deep p-6">
+      <div className="max-w-md w-full rounded-xl border border-ink-200 bg-white p-8 text-center shadow-sm space-y-4">
+        <h1 className="font-heading text-2xl font-semibold text-ink-950">Administrator sign-in required</h1>
+        <p className="text-ink-600">This area is only for placement administrators.</p>
+        <div className="flex flex-wrap gap-3 justify-center pt-1">
           <button
             type="button"
             onClick={() => setLoginOpen(true)}
-            className="rounded-md bg-blue-700 px-4 py-2 text-white font-medium hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            className="btn-primary"
           >
             Sign in as administrator
           </button>
-          <Link to="/" className="rounded-md border border-slate-300 px-4 py-2 text-slate-800 font-medium hover:bg-slate-100">
+          <Link to="/" className="btn-ghost">
             Go home
           </Link>
         </div>

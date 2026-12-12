@@ -20,23 +20,36 @@ interface ConversationHeaderProps {
 
 export default function ConversationHeader({ sessionTitle, mode, disabled, onModeChange, onResetConversation }: ConversationHeaderProps) {
   return (
-    <header className="space-y-2 border-b bg-blue-50 px-3 py-2.5 dark:bg-blue-900/30">
+    <header className="space-y-2.5 border-b border-ink-200 bg-paper-card px-4 py-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="min-w-0 text-sm font-semibold">{sessionTitle}</h3>
-        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Reset conversation"
-          onClick={onResetConversation}>
+        <h3 className="min-w-0 font-heading text-base font-semibold text-ink-950">{sessionTitle}</h3>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 text-ink-600 hover:bg-blue-50 hover:text-blue-700"
+          aria-label="Reset conversation"
+          onClick={onResetConversation}
+        >
           <RefreshCw aria-hidden="true" className="h-4 w-4" />
         </Button>
       </div>
-      <div role="group" aria-label="Tutor mode" className="flex flex-wrap gap-1">
+      <div role="group" aria-label="Tutor mode" className="flex flex-wrap gap-1.5">
         {modes.map(option => (
-          <Button key={option} type="button" size="sm" variant={option === mode ? 'default' : 'outline'}
-            disabled={disabled} aria-pressed={option === mode} onClick={() => onModeChange(option)}>
+          <Button
+            key={option}
+            type="button"
+            size="sm"
+            variant={option === mode ? 'default' : 'outline'}
+            disabled={disabled}
+            aria-pressed={option === mode}
+            onClick={() => onModeChange(option)}
+          >
             {tutorLabels[option]}
           </Button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">{modeDescription[mode]}</p>
+      <p className="text-xs text-ink-600">{modeDescription[mode]}</p>
     </header>
   );
 }

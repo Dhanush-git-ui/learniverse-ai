@@ -3,19 +3,17 @@ import { useSearchParams } from 'react-router-dom';
 import { PanelGroup, Panel, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import { useIsMobile } from '@/hooks/use-mobile';
 import Editor from '@monaco-editor/react';
-import { 
-  BookOpen, 
-  Lightbulb, 
-  Play, 
-  Eye, 
-  CheckCircle2, 
-  XCircle, 
-  Terminal, 
-  ChevronDown, 
-  ChevronRight, 
-  Search, 
+import {
+  BookOpen,
+  Lightbulb,
+  Play,
+  Eye,
+  CheckCircle2,
+  XCircle,
+  Terminal,
+  ChevronRight,
+  Search,
   Code,
-  Sparkles,
   Info,
   RotateCcw,
   Copy,
@@ -27,8 +25,6 @@ import {
   Lock,
   Clock,
   Building2,
-  Filter,
-  GraduationCap
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Navbar from '@/components/Navbar';
@@ -452,21 +448,21 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
   });
 
   return (
-    <div className="flex flex-col h-screen bg-white text-slate-800 overflow-hidden font-sans select-none">
+    <div className="flex flex-col h-screen bg-white text-ink-950 overflow-hidden font-sans select-none">
       <Navbar />
-      
+
       {/* Spacer below Navbar */}
       <div className="h-16 flex-none" />
 
       {runnerUnavailableMessage && (
-        <div className="flex-none border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800">
+        <div className="flex-none border-b border-mark-300 bg-mark-50 px-4 py-2 text-xs font-medium text-ink-900">
           {runnerUnavailableMessage}
         </div>
       )}
 
       {/* Main Workspace Dashboard */}
       {isMobile && (
-        <div role="tablist" aria-label="Practice workspace" className="flex border-b border-slate-200 bg-white">
+        <div role="tablist" aria-label="Practice workspace" className="flex border-b border-ink-200 bg-white">
           {(['Problems', 'Problem', 'Code'] as const).map((label, index) => (
             <button
               key={label}
@@ -474,7 +470,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
               role="tab"
               aria-selected={mobilePane === index}
               onClick={() => setMobilePane(index as 0 | 1 | 2)}
-              className={`flex-1 py-2.5 text-sm font-semibold ${mobilePane === index ? 'text-emerald-800 border-b-2 border-emerald-700' : 'text-slate-600'}`}
+              className={`flex-1 min-h-[44px] py-2.5 text-sm font-semibold ${mobilePane === index ? 'text-blue-700 border-b-2 border-blue-700' : 'text-ink-600'}`}
             >
               {label}
             </button>
@@ -483,45 +479,44 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
       )}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <PanelGroup ref={workspaceRef} direction="horizontal">
-          
           {/* Panel 1: Question list */}
           <Panel id="practice-list-panel" order={1} defaultSize={22} minSize={isMobile ? 0 : 18} maxSize={isMobile ? 100 : 32}>
-            <div className="h-full flex flex-col border-r border-slate-200 bg-slate-50">
-              
-              {/* Premium Branding Header */}
-              <div className="p-4 border-b border-slate-200 bg-white">
-                <div className="flex items-center space-x-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center border border-emerald-200">
-                    <Sparkles className="w-4 h-4 text-emerald-600 animate-pulse" />
+            <div className="h-full flex flex-col border-r border-ink-200 bg-paper-card">
+
+              {/* Branding Header */}
+              <div className="p-4 border-b border-ink-200 bg-white">
+                <div className="flex items-center space-x-2.5 mb-3">
+                  <div className="w-8 h-8 rounded-md bg-blue-50 flex items-center justify-center border border-blue-200">
+                    <Code className="w-4 h-4 text-blue-700" aria-hidden="true" />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-500 block font-medium">{TOP_100_QUESTION_COUNT} coding practice questions</span>
+                    <h1 className="font-heading text-sm font-semibold text-ink-950">Coding practice</h1>
+                    <span className="text-xs text-ink-600 block font-medium">{TOP_100_QUESTION_COUNT} coding practice questions</span>
                   </div>
                 </div>
-                
-                {/* Custom Search Box */}
+
+                {/* Search Box */}
                 <div className="relative mb-3">
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-500" aria-hidden="true" />
                   <input
                     type="text"
                     placeholder="Search challenges by title..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500 text-slate-700 transition-colors focus:ring-1 focus:ring-emerald-400/30"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-ink-300 rounded-md text-sm focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 text-ink-950 placeholder:text-ink-500 transition-colors"
                   />
                 </div>
 
                 {/* Multi-facet Filter Selectors */}
                 <div className="space-y-2 text-xs">
-                  {/* Status & Difficulty row */}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Status</label>
+                      <label className="text-xs font-medium text-ink-700 block mb-1">Status</label>
                       <select
                         aria-label="Filter by status"
                         value={selectedStatus}
                         onChange={(e) => setSelectedStatus(e.target.value)}
-                        className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
+                        className="w-full py-1.5 px-2 bg-white border border-ink-300 rounded-md text-xs font-medium text-ink-900 focus:outline-none focus:border-blue-700"
                       >
                         <option value="All">All Status</option>
                         <option value="Solved">Solved</option>
@@ -531,12 +526,12 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     </div>
 
                     <div>
-                      <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Difficulty</label>
+                      <label className="text-xs font-medium text-ink-700 block mb-1">Difficulty</label>
                       <select
                         aria-label="Filter by difficulty"
                         value={selectedDifficulty}
                         onChange={(e) => setSelectedDifficulty(e.target.value)}
-                        className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
+                        className="w-full py-1.5 px-2 bg-white border border-ink-300 rounded-md text-xs font-medium text-ink-900 focus:outline-none focus:border-blue-700"
                       >
                         <option value="All">All Difficulties</option>
                         <option value="Easy">Easy</option>
@@ -548,12 +543,12 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
 
                   {/* Company Tag Filter */}
                   <div>
-                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block mb-1">Company Tag</label>
+                    <label className="text-xs font-medium text-ink-700 block mb-1">Company</label>
                     <select
                       aria-label="Filter by company"
                       value={selectedCompany}
                       onChange={(e) => setSelectedCompany(e.target.value)}
-                      className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
+                      className="w-full py-1.5 px-2 bg-white border border-ink-300 rounded-md text-xs font-medium text-ink-900 focus:outline-none focus:border-blue-700"
                     >
                       <option value="All">All Companies</option>
                       <option value="TCS">TCS</option>
@@ -567,82 +562,84 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                 </div>
               </div>
               {progressLoading && (
-                <div role="status" className="px-4 py-2 text-xs text-slate-500 border-b border-slate-100 bg-slate-50">
+                <div role="status" className="px-4 py-2 text-xs text-ink-600 border-b border-ink-200 bg-paper-card">
                   Loading saved progress…
                 </div>
               )}
               {progressLoadError && (
-                <div role="alert" className="px-4 py-2 text-xs bg-amber-50 text-amber-900 border-b border-amber-200 flex items-center justify-between gap-2">
+                <div role="alert" className="px-4 py-2 text-xs bg-mark-50 text-ink-900 border-b border-mark-300 flex items-center justify-between gap-2">
                   <span>Couldn’t load saved progress.</span>
                   <button
                     type="button"
                     onClick={() => setProgressReload(v => v + 1)}
-                    className="font-semibold underline shrink-0"
+                    className="font-semibold text-blue-700 underline shrink-0"
                   >
                     Retry progress
                   </button>
                 </div>
               )}
-              
-              {/* Scrollable folder-like Categories */}
+
+              {/* Scrollable Categories */}
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar">
                 {categories.map(cat => {
                   const catQuestions = filteredQuestions.filter(q => q.category === cat);
                   if (catQuestions.length === 0) return null;
                   const isExpanded = expandedCategories[cat];
-                  
+
                   return (
-                    <div key={cat} className="space-y-1.5 bg-white rounded-xl p-1 border border-slate-200">
+                    <div key={cat} className="space-y-1 bg-white rounded-md p-1.5 border border-ink-200">
                       <button
+                        type="button"
                         onClick={() => toggleCategory(cat)}
-                        className="w-full flex items-center justify-between px-3 py-2 hover:bg-slate-100 rounded-lg transition-colors text-left"
+                        className="w-full flex items-center justify-between px-2.5 py-2 hover:bg-paper-card rounded-md transition-colors text-left"
                       >
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center space-x-2 min-w-0">
                           {isExpanded ? (
-                            <FolderOpen className="w-4 h-4 text-emerald-600" />
+                            <FolderOpen className="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
                           ) : (
-                            <Folder className="w-4 h-4 text-slate-400" />
+                            <Folder className="w-4 h-4 text-ink-500 shrink-0" aria-hidden="true" />
                           )}
-                          <span className="font-bold text-xs uppercase tracking-wider text-slate-700">{cat}</span>
+                          <span className="font-heading font-semibold text-xs text-ink-900 truncate">{cat}</span>
                         </div>
-                        <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-mono font-bold">
+                        <span className="text-xs bg-paper-card border border-ink-200 text-ink-700 px-2 py-0.5 rounded-full font-mono font-medium tabular">
                           {catQuestions.length}
                         </span>
                       </button>
-                      
+
                       {isExpanded && (
-                        <div className="pl-1.5 space-y-1 pr-1 animate-fade-in max-h-[350px] overflow-y-auto custom-scrollbar">
+                        <div className="pl-1 space-y-1 pr-1 animate-fade-in max-h-[350px] overflow-y-auto custom-scrollbar">
                           {catQuestions.map(q => {
                             const isSelected = selectedQuestion.id === q.id;
                             const prog = userProgress[String(q.id)];
                             const isSolved = prog?.status === 'solved';
                             const isAttempted = prog?.status === 'attempted';
-                            
+
                             return (
                               <button
                                 key={q.id}
+                                type="button"
                                 onClick={() => { setSelectedQuestion(q); if (isMobile) setMobilePane(1); }}
-                                className={`w-full flex items-center space-x-2.5 px-3 py-2.5 text-left rounded-lg text-sm transition-all relative ${
-                                  isSelected 
-                                    ? 'bg-emerald-50 border-l-2 border-emerald-500 text-emerald-700 font-semibold shadow-sm' 
-                                    : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+                                className={`w-full flex items-center space-x-2 px-2.5 py-2 text-left rounded-md text-sm transition-colors relative ${
+                                  isSelected
+                                    ? 'bg-blue-50 border-l-2 border-blue-700 text-blue-800 font-semibold'
+                                    : 'hover:bg-paper-card text-ink-700 hover:text-ink-950'
                                 }`}
                               >
                                 {isSolved ? (
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-label="Solved" />
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-tick-700 shrink-0" aria-label="Solved" />
                                 ) : isAttempted ? (
-                                  <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-label="Attempted" />
+                                  <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-label="Attempted" />
                                 ) : (
                                   <span className="w-3.5 h-3.5 shrink-0" />
                                 )}
-                                <span className="font-mono text-xs text-slate-600 w-5">{q.id}.</span>
+                                <span className="font-mono text-xs text-ink-600 w-5 shrink-0 tabular">{q.id}.</span>
                                 <span className="truncate flex-1 text-sm">{q.title}</span>
-                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase font-mono ${
-                                  q.difficulty === 'Easy' 
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
-                                    : q.difficulty === 'Medium' 
-                                    ? 'bg-amber-50 text-amber-700 border border-amber-200' 
-                                    : 'bg-red-50 text-red-700 border border-red-200'
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded font-mono ${
+                                  q.difficulty === 'Easy'
+                                    ? 'bg-tick-50 text-tick-800 border border-tick-200'
+                                    : q.difficulty === 'Medium'
+                                    ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                                    : 'bg-redpen-50 text-redpen-800 border border-redpen-200'
                                 }`}>
                                   {q.difficulty[0]}
                                 </span>
@@ -657,98 +654,103 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
               </div>
             </div>
           </Panel>
-          
+
           {/* Custom Resize Grip */}
-          <PanelResizeHandle className="hidden md:flex w-1.5 bg-slate-100 border-x border-slate-200 hover:bg-emerald-200 transition-colors cursor-col-resize items-center justify-center">
-            <div className="h-4 w-0.5 bg-slate-300 rounded" />
+          <PanelResizeHandle className="hidden md:flex w-1.5 bg-paper-card border-x border-ink-200 hover:bg-blue-200 transition-colors cursor-col-resize items-center justify-center">
+            <div className="h-4 w-0.5 bg-ink-300 rounded" />
           </PanelResizeHandle>
-          
+
           {/* Panel 2: Problem Description / Hints / Solutions */}
           <Panel id="practice-problem-panel" order={2} defaultSize={36} minSize={isMobile ? 0 : 25}>
-            <div className="h-full flex flex-col bg-white border-r border-slate-200">
-              
-              {/* Premium Navigation Tabs */}
-              <div className="flex border-b border-slate-200 bg-white text-sm px-2 flex-none justify-between items-center pr-4">
+            <div className="h-full flex flex-col bg-white border-r border-ink-200">
+
+              {/* Navigation Tabs */}
+              <div className="flex border-b border-ink-200 bg-white text-sm px-2 flex-none justify-between items-center pr-4">
                 <div className="flex">
                   <button
+                    type="button"
                     onClick={() => setActiveLeftTab('description')}
-                    className={`flex items-center space-x-2 py-3 px-3.5 border-b-2 font-bold transition-all text-xs cursor-pointer ${
-                      activeLeftTab === 'description' 
-                        ? 'border-emerald-500 text-emerald-700 bg-emerald-50' 
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    className={`flex items-center space-x-1.5 py-3 px-3.5 border-b-2 font-semibold transition-colors text-xs cursor-pointer ${
+                      activeLeftTab === 'description'
+                        ? 'border-blue-700 text-blue-700 bg-blue-50/50'
+                        : 'border-transparent text-ink-600 hover:text-ink-950'
                     }`}
                   >
-                    <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                    <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Problem</span>
                   </button>
-                  
+
                   <button
+                    type="button"
                     onClick={() => setActiveLeftTab('hints')}
-                    className={`flex items-center space-x-2 py-3 px-4 border-b-2 font-bold transition-all ${
-                      activeLeftTab === 'hints' 
-                        ? 'border-amber-500 text-amber-700 bg-amber-50' 
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    className={`flex items-center space-x-1.5 py-3 px-3.5 border-b-2 font-semibold transition-colors text-xs cursor-pointer ${
+                      activeLeftTab === 'hints'
+                        ? 'border-blue-700 text-blue-700 bg-blue-50/50'
+                        : 'border-transparent text-ink-600 hover:text-ink-950'
                     }`}
                   >
-                    <Lightbulb className="w-4 h-4 text-amber-500" />
+                    <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Double Hints</span>
                   </button>
-                  
+
                   <button
+                    type="button"
                     onClick={() => setActiveLeftTab('solution')}
-                    className={`flex items-center space-x-2 py-3 px-4 border-b-2 font-bold transition-all ${
-                      activeLeftTab === 'solution' 
-                        ? 'border-sky-500 text-sky-700 bg-sky-50' 
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    className={`flex items-center space-x-1.5 py-3 px-3.5 border-b-2 font-semibold transition-colors text-xs cursor-pointer ${
+                      activeLeftTab === 'solution'
+                        ? 'border-blue-700 text-blue-700 bg-blue-50/50'
+                        : 'border-transparent text-ink-600 hover:text-ink-950'
                     }`}
                   >
-                    <Eye className="w-4 h-4 text-sky-500" />
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Optimal Solution</span>
                   </button>
                 </div>
-                
+
                 {activeLeftTab === 'solution' && (
                   <button
+                    type="button"
                     onClick={handleCopySolution}
-                    className="p-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-md text-slate-500 hover:text-slate-900 transition-colors"
+                    aria-label="Copy solution code"
+                    className="p-1.5 bg-white hover:bg-paper-card border border-ink-300 rounded-md text-ink-700 hover:text-blue-700 transition-colors"
                     title="Copy Solution Code"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? <Check className="w-3.5 h-3.5 text-tick-700" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 )}
               </div>
-              
+
               {/* Tab Contents */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-slate-50">
+              <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-paper-card">
                 {activeLeftTab === 'description' && (
                   <div className="space-y-6 animate-fade-in">
                     <div>
-                      <div className="flex items-center space-x-3 mb-2">
-                        <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                      <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                        <span className="text-xs font-medium text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded">
                           {selectedQuestion.category}
                         </span>
-                        <span className={`text-xs font-bold px-2 py-0.5 rounded border uppercase ${
-                          selectedQuestion.difficulty === 'Easy' 
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                            : selectedQuestion.difficulty === 'Medium' 
-                            ? 'bg-amber-50 text-amber-700 border-amber-200' 
-                            : 'bg-red-50 text-red-700 border-red-200'
+                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded border ${
+                          selectedQuestion.difficulty === 'Easy'
+                            ? 'bg-tick-50 text-tick-800 border-tick-200'
+                            : selectedQuestion.difficulty === 'Medium'
+                            ? 'bg-blue-50 text-blue-800 border-blue-200'
+                            : 'bg-redpen-50 text-redpen-800 border-redpen-200'
                         }`}>
                           {selectedQuestion.difficulty}
                         </span>
                       </div>
-                      <h2 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
+                      <h2 className="font-heading text-2xl font-semibold text-ink-950 tracking-tight leading-tight">
                         {selectedQuestion.id}. {selectedQuestion.title}
                       </h2>
                       {/* Company Tags */}
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                        <span className="text-[11px] font-bold text-slate-600 mr-1 flex items-center gap-1 uppercase tracking-wider">
-                          <Building2 className="w-3.5 h-3.5 text-slate-400" /> Asked in:
+                      <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                        <span className="text-xs font-medium text-ink-600 mr-1 inline-flex items-center gap-1">
+                          <Building2 className="w-3.5 h-3.5 text-ink-500" aria-hidden="true" /> Asked in:
                         </span>
                         {getCompanyTags(selectedQuestion.id).map(comp => (
                           <span
                             key={comp}
-                            className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200/80 shadow-2xs"
+                            className="px-2.5 py-0.5 rounded-full bg-white text-ink-800 font-medium text-xs border border-ink-200"
                           >
                             {comp}
                           </span>
@@ -768,26 +770,26 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
 
                     {/* Visual Pattern Blueprint for Pattern Printing */}
                     {patternInfo && (
-                      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-white shadow-md space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2 text-emerald-400 font-bold text-sm">
-                            <Sparkles className="w-4 h-4 text-emerald-400" />
+                      <div className="bg-[#0B1736] border border-blue-900 rounded-lg p-5 text-white space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center space-x-2 text-blue-200 font-semibold text-sm">
+                            <Code className="w-4 h-4 text-blue-300" aria-hidden="true" />
                             <span>Visual Pattern Blueprint</span>
                           </div>
-                          <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-blue-900 text-blue-200 border border-blue-700">
                             Geometry Shape
                           </span>
                         </div>
-                        <pre className="font-mono text-xs text-emerald-300 bg-slate-950 p-4 rounded-xl border border-slate-800 whitespace-pre leading-relaxed overflow-x-auto shadow-inner">
+                        <pre className="font-mono text-xs text-emerald-300 bg-ink-950 p-4 rounded-md border border-blue-900 whitespace-pre leading-relaxed overflow-x-auto">
                           {patternInfo.shapeDiagram}
                         </pre>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs font-mono text-slate-300">
-                          <div className="bg-slate-800/80 p-2.5 rounded-lg border border-slate-700/60">
-                            <span className="text-slate-400 text-[10px] uppercase block font-bold mb-0.5">Row Loop (i):</span>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs font-mono text-blue-100">
+                          <div className="bg-blue-950/70 p-3 rounded-md border border-blue-900">
+                            <span className="text-blue-300 text-xs block font-semibold mb-0.5">Row Loop (i):</span>
                             {patternInfo.rowRule}
                           </div>
-                          <div className="bg-slate-800/80 p-2.5 rounded-lg border border-slate-700/60">
-                            <span className="text-slate-400 text-[10px] uppercase block font-bold mb-0.5">Star / Content Rule:</span>
+                          <div className="bg-blue-950/70 p-3 rounded-md border border-blue-900">
+                            <span className="text-blue-300 text-xs block font-semibold mb-0.5">Star / Content Rule:</span>
                             {patternInfo.contentRule}
                           </div>
                         </div>
@@ -795,7 +797,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     )}
 
                     {/* Problem Statement Card */}
-                    <div className="text-slate-950 font-medium text-base leading-relaxed whitespace-pre-line bg-white p-5 rounded-2xl border border-slate-300 shadow-sm">
+                    <div className="text-ink-950 text-base leading-relaxed whitespace-pre-line bg-white p-5 rounded-lg border border-ink-200">
                       {selectedQuestion.statement}
                     </div>
 
@@ -803,69 +805,69 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     <button
                       type="button"
                       onClick={() => setActiveLeftTab('solution')}
-                      className="w-full text-left bg-sky-50 border border-sky-200/80 rounded-xl p-3.5 flex items-center justify-between group hover:border-sky-300 transition-all cursor-pointer shadow-xs"
+                      className="w-full text-left bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between group hover:border-blue-400 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center space-x-3">
-                        <div className="w-8 h-8 rounded-lg bg-sky-100 flex items-center justify-center text-sky-700 flex-shrink-0">
-                          <Eye className="w-4 h-4" />
+                        <div className="w-8 h-8 rounded-md bg-white flex items-center justify-center text-blue-700 border border-blue-200 flex-shrink-0">
+                          <Eye className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <div>
-                          <span className="text-xs font-bold text-sky-900 block group-hover:text-sky-700">
+                          <span className="text-xs font-semibold text-ink-950 block group-hover:text-blue-700">
                             Optimal Solution & Alternative Approaches Available
                           </span>
-                          <span className="text-[11px] text-sky-600 block">
+                          <span className="text-xs text-ink-600 block mt-0.5">
                             Explore Brute Force, Optimal, and Mathematical approaches with Big-O complexity breakdown
                           </span>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-sky-400 group-hover:translate-x-0.5 transition-transform" />
+                      <ChevronRight className="w-4 h-4 text-blue-700 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                     </button>
-                    
+
                     {/* Input / Output Format */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="p-4 bg-white rounded-xl border border-slate-200">
-                        <span className="font-bold text-slate-600 uppercase tracking-widest text-xs block mb-1">Input Format</span>
-                        <span className="font-mono text-sm text-slate-700">{selectedQuestion.inputFormat}</span>
+                      <div className="p-4 bg-white rounded-md border border-ink-200">
+                        <span className="font-semibold text-ink-900 text-xs block mb-1">Input Format</span>
+                        <span className="font-mono text-sm text-ink-700">{selectedQuestion.inputFormat}</span>
                       </div>
-                      <div className="p-4 bg-white rounded-xl border border-slate-200">
-                        <span className="font-bold text-slate-600 uppercase tracking-widest text-xs block mb-1">Output Format</span>
-                        <span className="font-mono text-sm text-slate-700">{selectedQuestion.outputFormat}</span>
+                      <div className="p-4 bg-white rounded-md border border-ink-200">
+                        <span className="font-semibold text-ink-900 text-xs block mb-1">Output Format</span>
+                        <span className="font-mono text-sm text-ink-700">{selectedQuestion.outputFormat}</span>
                       </div>
                     </div>
-                    
+
                     {/* Examples Section */}
                     <div className="space-y-3">
-                      <h4 className="font-bold text-sm uppercase tracking-wider text-slate-500">Examples & Test Cases</h4>
+                      <h4 className="font-heading font-semibold text-sm text-ink-900">Examples & Test Cases</h4>
                       <div className="space-y-3">
                         {selectedQuestion.examples.map((ex, idx) => {
                           const fmt = formatExampleOutput(ex.output);
                           return (
-                            <div key={idx} className="p-4 bg-white border border-slate-200 rounded-xl space-y-2 text-sm font-mono shadow-xs">
-                              <div className="flex">
-                                <span className="text-slate-400 w-16 select-none font-bold">Input:</span>
-                                <span className="text-slate-800">{ex.input}</span>
+                            <div key={idx} className="p-4 bg-white border border-ink-200 rounded-md space-y-2 text-sm font-mono">
+                              <div className="flex flex-wrap gap-2">
+                                <span className="text-ink-600 w-16 select-none font-semibold">Input:</span>
+                                <span className="text-ink-950">{ex.input}</span>
                               </div>
                               {fmt.isMultiline ? (
                                 <div className="space-y-1.5 pt-1">
                                   <div className="flex items-center justify-between">
-                                    <span className="text-slate-400 font-bold select-none text-xs">Output (Visual Shape):</span>
-                                    <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-mono font-semibold border border-emerald-200">
+                                    <span className="text-ink-600 font-semibold select-none text-xs">Output (Visual Shape):</span>
+                                    <span className="text-xs bg-blue-50 text-blue-800 px-2 py-0.5 rounded font-mono font-medium border border-blue-200">
                                       Multi-line Pattern
                                     </span>
                                   </div>
-                                  <pre className="font-mono text-xs bg-slate-900 text-emerald-400 p-3.5 rounded-xl whitespace-pre leading-relaxed border border-slate-800 overflow-x-auto shadow-inner">
+                                  <pre className="font-mono text-xs bg-[#0B1736] text-emerald-300 p-3.5 rounded-md whitespace-pre leading-relaxed border border-blue-900 overflow-x-auto">
                                     {fmt.text}
                                   </pre>
                                 </div>
                               ) : (
-                                <div className="flex">
-                                  <span className="text-slate-400 w-16 select-none font-bold">Output:</span>
-                                  <span className="text-emerald-600 font-bold">{ex.output}</span>
+                                <div className="flex flex-wrap gap-2">
+                                  <span className="text-ink-600 w-16 select-none font-semibold">Output:</span>
+                                  <span className="text-tick-700 font-semibold">{ex.output}</span>
                                 </div>
                               )}
                               {ex.explanation && (
-                                <div className="text-xs font-sans text-slate-500 pt-1 border-t border-slate-100 flex items-start gap-1.5">
-                                  <Info className="w-3.5 h-3.5 text-slate-400 flex-shrink-0 mt-0.5" />
+                                <div className="text-xs font-sans text-ink-600 pt-2 border-t border-ink-200 flex items-start gap-1.5">
+                                  <Info className="w-3.5 h-3.5 text-ink-500 flex-shrink-0 mt-0.5" aria-hidden="true" />
                                   <span>{ex.explanation}</span>
                                 </div>
                               )}
@@ -878,26 +880,26 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                 )}
 
                 {activeLeftTab === 'hints' && (
-                  <div className="space-y-6 animate-fade-in">
+                  <div className="space-y-5 animate-fade-in">
                     <div className="flex items-center space-x-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center border border-amber-200">
-                        <Lightbulb className="w-4.5 h-4.5 text-amber-600" />
+                      <div className="w-8 h-8 rounded-md bg-blue-50 flex items-center justify-center border border-blue-200">
+                        <Lightbulb className="w-4 h-4 text-blue-700" aria-hidden="true" />
                       </div>
-                      <h3 className="font-bold text-slate-900 text-base">Step-by-Step Hints</h3>
+                      <h3 className="font-heading font-semibold text-ink-950 text-base">Step-by-Step Hints</h3>
                     </div>
-                    <p className="text-sm text-slate-500">If you are stuck, unlock the logical roadmap sequentially. Try to formulate a solution with Hint 1 first!</p>
-                    
+                    <p className="text-sm text-ink-600">If you are stuck, unlock the logical roadmap sequentially. Try to formulate a solution with Hint 1 first.</p>
+
                     {/* Hint 1 Card */}
-                    <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm">
-                      <div className="flex justify-between items-center">
+                    <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-4">
+                      <div className="flex justify-between items-center gap-3">
                         <div className="flex items-center space-x-2">
-                          <Unlock className="w-4 h-4 text-emerald-600" />
-                          <span className="font-bold text-sm text-slate-800">Hint 1: Logical Foundation</span>
+                          <Unlock className="w-4 h-4 text-blue-700" aria-hidden="true" />
+                          <span className="font-semibold text-sm text-ink-900">Hint 1: Logical Foundation</span>
                         </div>
                         {!revealHint1 && (
-                          <Button 
-                            size="sm" 
-                            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-[11px]"
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => setRevealHint1(true)}
                           >
                             Reveal Hint 1
@@ -905,92 +907,92 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                         )}
                       </div>
                       {revealHint1 && (
-                        <p className="text-slate-600 text-sm leading-relaxed border-t border-slate-200 pt-4">
+                        <p className="text-ink-700 text-sm leading-relaxed border-t border-ink-200 pt-4">
                           {selectedQuestion.hint1}
                         </p>
                       )}
                     </div>
-                    
+
                     {/* Hint 2 Card */}
-                    <div className={`bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm transition-all ${!revealHint1 ? 'opacity-40' : 'opacity-100'}`}>
-                      <div className="flex justify-between items-center">
+                    <div className={`bg-white border border-ink-200 rounded-lg p-5 space-y-4 transition-opacity ${!revealHint1 ? 'opacity-60' : 'opacity-100'}`}>
+                      <div className="flex justify-between items-center gap-3">
                         <div className="flex items-center space-x-2">
-                          {revealHint2 ? <Unlock className="w-4 h-4 text-amber-600" /> : <Lock className="w-4 h-4 text-slate-400" />}
-                          <span className="font-bold text-sm text-slate-800">Hint 2: Implementation Details</span>
+                          {revealHint2 ? <Unlock className="w-4 h-4 text-blue-700" aria-hidden="true" /> : <Lock className="w-4 h-4 text-ink-500" aria-hidden="true" />}
+                          <span className="font-semibold text-sm text-ink-900">Hint 2: Implementation Details</span>
                         </div>
                         {revealHint1 && !revealHint2 && (
-                          <Button 
-                            size="sm" 
-                            className="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 text-[11px]"
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => setRevealHint2(true)}
                           >
                             Reveal Hint 2
                           </Button>
                         )}
                         {!revealHint1 && (
-                          <span className="text-[10px] text-slate-400 italic font-medium">Unlock Hint 1 First</span>
+                          <span className="text-xs text-ink-600 font-medium">Unlock Hint 1 First</span>
                         )}
                       </div>
                       {revealHint2 && (
-                        <p className="text-slate-600 text-sm leading-relaxed border-t border-slate-200 pt-4">
+                        <p className="text-ink-700 text-sm leading-relaxed border-t border-ink-200 pt-4">
                           {selectedQuestion.hint2}
                         </p>
                       )}
                     </div>
                   </div>
                 )}
-                
+
                 {activeLeftTab === 'solution' && (
                   <div className="space-y-6 animate-fade-in">
                     {/* Optimal Solution Banner */}
-                    <div className="flex items-start space-x-3 text-sky-800 bg-sky-50 p-4 rounded-xl border border-sky-200">
-                      <Sparkles className="w-5 h-5 flex-shrink-0 mt-0.5 text-sky-600" />
+                    <div className="flex items-start space-x-3 text-ink-900 bg-blue-50 p-4 rounded-lg border border-blue-200">
+                      <BookOpen className="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-700" aria-hidden="true" />
                       <div className="text-xs leading-relaxed">
-                        <strong className="block text-sky-950 text-sm font-semibold mb-0.5">Optimal Solution & Deep-Dive Guide</strong>
+                        <strong className="block text-ink-950 text-sm font-semibold mb-0.5">Optimal Solution & Deep-Dive Guide</strong>
                         Review the optimal implementation below, then explore the underlying mathematical concepts, visual logic diagrams, and step-by-step algorithms across all alternative approaches.
                       </div>
                     </div>
-                    
+
                     {/* Code Implementation Box */}
-                    <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
-                      <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center text-xs">
+                    <div className="border border-ink-200 rounded-lg overflow-hidden bg-white">
+                      <div className="bg-paper-card px-4 py-2.5 border-b border-ink-200 flex justify-between items-center text-xs">
                         <div className="flex items-center space-x-2">
-                          <Code className="w-4 h-4 text-slate-500" />
-                          <span className="font-mono text-slate-700 font-bold capitalize">{selectedLang} Implementation</span>
+                          <Code className="w-4 h-4 text-ink-600" aria-hidden="true" />
+                          <span className="font-mono text-ink-900 font-semibold capitalize">{selectedLang} Implementation</span>
                         </div>
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                        <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-tick-50 text-tick-800 border border-tick-200 font-semibold">
                           Optimal approach
                         </span>
                       </div>
-                      <div className="p-5 overflow-x-auto max-h-[480px] custom-scrollbar bg-slate-900">
-                        <pre className="font-mono text-sm text-slate-200 whitespace-pre">
+                      <div className="p-5 overflow-x-auto max-h-[480px] custom-scrollbar bg-[#0B1736]">
+                        <pre className="font-mono text-sm text-blue-50 whitespace-pre">
                           {selectedQuestion.solution[selectedLang as keyof typeof selectedQuestion.solution] ?? '// Solution code not loaded'}
                         </pre>
                       </div>
                     </div>
 
                     {/* Concept Overview Card */}
-                    <div className="bg-slate-900 text-white p-5 rounded-2xl shadow-md space-y-2 border border-slate-800">
-                      <div className="flex items-center space-x-2 text-indigo-300 font-bold text-xs uppercase tracking-wider">
-                        <BookOpen className="w-4 h-4" />
+                    <div className="bg-[#0B1736] text-white p-5 rounded-lg space-y-2 border border-blue-900">
+                      <div className="flex items-center space-x-2 text-blue-200 font-semibold text-xs">
+                        <BookOpen className="w-4 h-4" aria-hidden="true" />
                         <span>Core Concept & Mathematical Logic</span>
                       </div>
-                      <h3 className="text-lg font-bold tracking-tight text-white">
+                      <h3 className="font-heading text-lg font-semibold tracking-tight text-white">
                         {tutorial.conceptTitle}
                       </h3>
-                      <p className="text-sm text-slate-200 leading-relaxed font-sans">
+                      <p className="text-sm text-blue-100 leading-relaxed font-sans">
                         {tutorial.conceptExplanation}
                       </p>
                     </div>
 
                     {/* Concept Visual / Diagram if available */}
                     {tutorial.conceptVisual && (
-                      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm space-y-2">
-                        <div className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5" />
+                      <div className="bg-[#0B1736] border border-blue-900 rounded-lg p-5 space-y-2">
+                        <div className="text-xs font-mono font-semibold text-blue-200 flex items-center gap-1.5">
+                          <Code className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Visual Logic & Concept Diagram</span>
                         </div>
-                        <pre className="font-mono text-xs text-emerald-300 bg-slate-950 p-4 rounded-xl border border-slate-800/80 whitespace-pre overflow-x-auto leading-relaxed shadow-inner">
+                        <pre className="font-mono text-xs text-emerald-300 bg-ink-950 p-4 rounded-md border border-blue-900 whitespace-pre overflow-x-auto leading-relaxed">
                           {tutorial.conceptVisual}
                         </pre>
                       </div>
@@ -998,34 +1000,34 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
 
                     {/* Multiple Methods Breakdown */}
                     <div className="space-y-4">
-                      <h4 className="font-bold text-sm uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                        <span>Solution Approaches & Step-by-Step Algorithms ({tutorial.methods.length})</span>
+                      <h4 className="font-heading font-semibold text-sm text-ink-900">
+                        Solution Approaches & Step-by-Step Algorithms ({tutorial.methods.length})
                       </h4>
 
                       {tutorial.methods.map((method, mIdx) => (
-                        <div key={mIdx} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
-                          <div className="flex items-center justify-between">
-                            <h5 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                              <span className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-bold font-mono">
+                        <div key={mIdx} className="bg-white border border-ink-200 rounded-lg p-5 space-y-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h5 className="font-heading font-semibold text-ink-950 text-sm flex items-center gap-2">
+                              <span className="w-6 h-6 rounded-full bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center text-xs font-semibold font-mono tabular">
                                 {mIdx + 1}
                               </span>
                               <span>{method.name}</span>
                             </h5>
-                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
                               {method.badge}
                             </span>
                           </div>
 
-                          <p className="text-xs text-slate-600 leading-relaxed font-sans">
+                          <p className="text-xs text-ink-700 leading-relaxed font-sans">
                             {method.summary}
                           </p>
 
                           {/* Step-by-step algorithm list */}
-                          <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-1.5">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block font-mono">
+                          <div className="bg-paper-card border border-ink-200 rounded-md p-3.5 space-y-1.5">
+                            <span className="text-xs font-semibold text-ink-800 block font-mono">
                               Step-by-Step Algorithm:
                             </span>
-                            <ol className="list-decimal list-inside text-xs text-slate-700 space-y-1 font-sans">
+                            <ol className="list-decimal list-inside text-xs text-ink-700 space-y-1 font-sans">
                               {method.algorithm.map((step, sIdx) => (
                                 <li key={sIdx} className="leading-relaxed">{step}</li>
                               ))}
@@ -1034,12 +1036,12 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
 
                           {/* Complexities */}
                           <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-mono">
-                            <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-lg border border-emerald-200">
-                              <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                            <div className="flex items-center gap-1.5 px-3 py-1 bg-tick-50 text-tick-800 rounded-md border border-tick-200">
+                              <Clock className="w-3.5 h-3.5 text-tick-700" aria-hidden="true" />
                               <span>Time: {method.timeComplexity}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-800 rounded-lg border border-blue-200">
-                              <Terminal className="w-3.5 h-3.5 text-blue-600" />
+                            <div className="flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-800 rounded-md border border-blue-200">
+                              <Terminal className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
                               <span>Space: {method.spaceComplexity}</span>
                             </div>
                           </div>
@@ -1047,8 +1049,8 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                           {/* Optional Code Snippet */}
                           {method.codeSnippet && (
                             <div className="pt-2">
-                              <div className="bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
-                                <div className="bg-slate-800/80 px-3 py-1.5 text-[11px] font-mono text-slate-400 flex items-center justify-between border-b border-slate-700">
+                              <div className="bg-[#0B1736] rounded-md overflow-hidden border border-blue-900">
+                                <div className="bg-blue-950 px-3 py-1.5 text-xs font-mono text-blue-200 flex items-center justify-between border-b border-blue-900">
                                   <span>{method.name} Snippet (Python)</span>
                                 </div>
                                 <pre className="p-3 text-xs font-mono text-emerald-300 whitespace-pre overflow-x-auto">
@@ -1063,13 +1065,13 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
 
                     {/* Interview Tips Card */}
                     {tutorial.interviewTips && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4.5 text-xs text-amber-900 space-y-1.5 flex items-start gap-3">
-                        <Award className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                      <div className="bg-mark-50 border border-mark-300 rounded-lg p-4 text-xs text-ink-900 flex items-start gap-3">
+                        <Award className="w-5 h-5 text-blue-700 flex-shrink-0 mt-0.5" aria-hidden="true" />
                         <div>
-                          <span className="font-bold block text-amber-950 uppercase tracking-wider text-[11px]">
-                            Technical Interview & Recruiter Insight:
+                          <span className="font-semibold block text-ink-950 text-xs mb-1">
+                            Technical Interview & Recruiter Insight
                           </span>
-                          <p className="leading-relaxed text-amber-800">
+                          <p className="leading-relaxed text-ink-800">
                             {tutorial.interviewTips}
                           </p>
                         </div>
@@ -1080,33 +1082,33 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
               </div>
             </div>
           </Panel>
-          
+
           {/* Custom Resize Grip */}
-          <PanelResizeHandle className="hidden md:flex w-1.5 bg-slate-100 border-x border-slate-200 hover:bg-emerald-200 transition-colors cursor-col-resize items-center justify-center">
-            <div className="h-4 w-0.5 bg-slate-300 rounded" />
+          <PanelResizeHandle className="hidden md:flex w-1.5 bg-paper-card border-x border-ink-200 hover:bg-blue-200 transition-colors cursor-col-resize items-center justify-center">
+            <div className="h-4 w-0.5 bg-ink-300 rounded" />
           </PanelResizeHandle>
-          
+
           {/* Panel 3: Code Editor & Console Drawer */}
           <Panel id="practice-code-panel" order={3} defaultSize={42} minSize={isMobile ? 0 : 30}>
             <PanelGroup direction="vertical">
-              
+
               {/* Monaco Code Editor Workspace */}
               <Panel id="practice-editor-panel" order={1} defaultSize={65} minSize={40}>
                 <div className="h-full flex flex-col bg-white">
-                  
+
                   {/* Editor Header Tools */}
-                  <div className="flex items-center justify-between gap-2 px-2 sm:px-4 py-3 bg-white border-b border-slate-200 flex-none text-xs">
+                  <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 bg-paper-card border-b border-ink-200 flex-none text-xs">
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                      <div className="w-6 h-6 rounded-md bg-emerald-50 flex items-center justify-center border border-emerald-200">
-                        <Code className="w-3.5 h-3.5 text-emerald-600" />
+                      <div className="w-7 h-7 rounded-md bg-blue-50 flex items-center justify-center border border-blue-200">
+                        <Code className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
                       </div>
-                      
+
                       {/* Language Selection */}
                       <select
                         aria-label="Programming language"
                         value={selectedLang}
                         onChange={(e) => setSelectedLang(e.target.value)}
-                        className="min-w-0 max-w-[8.5rem] sm:max-w-none bg-white border border-slate-300 rounded-lg py-1 px-2 sm:px-3 focus:outline-none focus:border-emerald-500 text-slate-700 cursor-pointer font-medium hover:bg-slate-50 transition-colors text-sm"
+                        className="min-w-0 max-w-[9rem] sm:max-w-none bg-white border border-ink-300 rounded-md py-1.5 px-2.5 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20 text-ink-900 cursor-pointer font-medium transition-colors text-xs"
                       >
                         <option value="python">Python 3</option>
                         <option value="cpp">C++ (GCC)</option>
@@ -1114,31 +1116,31 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                         <option value="javascript">JavaScript (NodeJS)</option>
                       </select>
                     </div>
-                    
+
                     <div className="flex items-center gap-1.5 sm:gap-2.5 flex-none">
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={handleResetCode}
                         aria-label="Reset code"
-                        className="text-slate-600 hover:text-slate-900 text-xs flex items-center space-x-1.5 hover:bg-slate-100 px-2.5 py-1.5 rounded-lg transition-colors"
+                        className="text-ink-700 hover:text-ink-950 text-xs flex items-center space-x-1.5 hover:bg-white px-2.5 py-1.5 rounded-md"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Reset</span>
                       </Button>
-                      
+
                       <Button
                         size="sm"
                         onClick={handleRunCode}
                         disabled={runningCode}
-                        className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 sm:px-4 py-1.5 whitespace-nowrap flex items-center space-x-1.5 transition-transform active:scale-95 shadow-md text-xs rounded-lg hover:shadow-lg"
+                        className="bg-blue-700 hover:bg-blue-800 text-white font-semibold px-3 sm:px-4 py-1.5 whitespace-nowrap flex items-center space-x-1.5 text-xs rounded-md"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>{runningCode ? 'Running…' : 'Run Examples'}</span>
                       </Button>
                     </div>
                   </div>
-                  
+
                   {/* Monaco Editor Canvas */}
                   <div className="flex-1 min-h-0">
                     <Editor
@@ -1159,64 +1161,67 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                   </div>
                 </div>
               </Panel>
-              
+
               {/* Custom Resize Grip */}
-              <PanelResizeHandle className="h-1.5 bg-slate-100 border-y border-slate-200 hover:bg-emerald-200 transition-colors cursor-row-resize flex items-center justify-center">
-                <div className="w-8 h-0.5 bg-slate-300 rounded" />
+              <PanelResizeHandle className="h-1.5 bg-paper-card border-y border-ink-200 hover:bg-blue-200 transition-colors cursor-row-resize flex items-center justify-center">
+                <div className="w-8 h-0.5 bg-ink-300 rounded" />
               </PanelResizeHandle>
-              
+
               {/* Bottom: Console Panel */}
               <Panel id="practice-console-panel" order={2} defaultSize={35} minSize={20}>
-                <div className="h-full flex flex-col bg-white overflow-hidden border-t border-slate-200">
-                  
+                <div className="h-full flex flex-col bg-white overflow-hidden border-t border-ink-200">
+
                   {/* Console Tabs */}
-                  <div className="flex border-b border-slate-200 bg-white px-3 flex-none justify-between items-center pr-4">
+                  <div className="flex border-b border-ink-200 bg-white px-3 flex-none justify-between items-center pr-4">
                     <div className="flex text-xs">
                       <button
+                        type="button"
                         onClick={() => setActiveConsoleTab('testcases')}
-                        className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-bold transition-all ${
-                          activeConsoleTab === 'testcases' 
-                            ? 'border-emerald-500 text-emerald-700' 
-                            : 'border-transparent text-slate-500 hover:text-slate-800'
+                        className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-semibold transition-colors ${
+                          activeConsoleTab === 'testcases'
+                            ? 'border-blue-700 text-blue-700'
+                            : 'border-transparent text-ink-600 hover:text-ink-950'
                         }`}
                       >
                         <span>Test Cases</span>
                       </button>
-                      
+
                       <button
+                        type="button"
                         onClick={() => setActiveConsoleTab('output')}
-                        className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-bold transition-all ${
-                          activeConsoleTab === 'output' 
-                            ? 'border-emerald-500 text-emerald-700' 
-                            : 'border-transparent text-slate-500 hover:text-slate-800'
+                        className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-semibold transition-colors ${
+                          activeConsoleTab === 'output'
+                            ? 'border-blue-700 text-blue-700'
+                            : 'border-transparent text-ink-600 hover:text-ink-950'
                         }`}
                       >
                         <span>Execution Results</span>
                         {compilationResult?.total_cases !== undefined && (
                           <span className={`w-2 h-2 rounded-full ${
-                            compilationResult.passed_cases === compilationResult.total_cases ? 'bg-green-500 animate-ping' : 'bg-red-500'
+                            compilationResult.passed_cases === compilationResult.total_cases ? 'bg-tick-600' : 'bg-redpen-600'
                           }`} />
                         )}
                       </button>
 
                       {selectedLang === 'python' && (
                         <button
+                          type="button"
                           onClick={() => setActiveConsoleTab('terminal')}
-                          className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-bold transition-all ${
+                          className={`flex items-center space-x-1.5 py-3 px-4 border-b-2 font-semibold transition-colors ${
                             activeConsoleTab === 'terminal'
-                              ? 'border-emerald-500 text-emerald-700'
-                              : 'border-transparent text-slate-500 hover:text-slate-800'
+                              ? 'border-blue-700 text-blue-700'
+                              : 'border-transparent text-ink-600 hover:text-ink-950'
                           }`}
                         >
-                          <Terminal className="w-3.5 h-3.5" />
+                          <Terminal className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Terminal</span>
                         </button>
                       )}
                     </div>
                   </div>
-                  
+
                   {/* Console body content */}
-                  <div tabIndex={0} role="region" aria-label="Run output" className="flex-1 overflow-y-auto p-5 font-mono text-sm custom-scrollbar bg-slate-50">
+                  <div tabIndex={0} role="region" aria-label="Run output" className="flex-1 overflow-y-auto p-5 font-mono text-sm custom-scrollbar bg-paper-card">
                     {selectedLang === 'python' && (
                       <div hidden={activeConsoleTab !== 'terminal'}>
                         <PythonTerminal key={selectedQuestion.id} code={currentCode} />
@@ -1224,12 +1229,12 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     )}
                     {(activeConsoleTab === 'testcases' || (activeConsoleTab === 'terminal' && selectedLang !== 'python')) && (
                       <div className="space-y-4">
-                        <div className="text-slate-600 text-xs uppercase font-bold tracking-wider select-none">Example parameters for validation:</div>
+                        <div className="text-ink-700 text-xs font-semibold select-none">Example parameters for validation:</div>
                         {selectedQuestion.examples.map((ex, idx) => (
-                          <div key={idx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-2">
-                            <span className="text-slate-600 font-bold block text-sm">Case {idx + 1}:</span>
-                            <div className="text-slate-600 text-sm">Input: <code className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">{ex.input}</code></div>
-                            <div className="text-slate-600 text-sm">Expected Output: <code className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">{ex.output}</code></div>
+                          <div key={idx} className="p-4 bg-white rounded-md border border-ink-200 space-y-2">
+                            <span className="text-ink-800 font-semibold block text-sm">Case {idx + 1}:</span>
+                            <div className="text-ink-700 text-sm">Input: <code className="text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">{ex.input}</code></div>
+                            <div className="text-ink-700 text-sm">Expected Output: <code className="text-tick-800 bg-tick-50 px-2 py-0.5 rounded border border-tick-200">{ex.output}</code></div>
                           </div>
                         ))}
                       </div>
@@ -1237,79 +1242,79 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     {activeConsoleTab === 'output' && (
                       <div className="space-y-4">
                         {runningCode && (
-                          <div className="flex flex-col items-center justify-center text-slate-500 py-12 space-y-3">
-                            <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-                            <span className="text-xs font-semibold animate-pulse text-emerald-600">Submitting to Judge0 Compiler Engine...</span>
+                          <div className="flex flex-col items-center justify-center text-ink-600 py-12 space-y-3">
+                            <div className="w-6 h-6 border-2 border-blue-700 border-t-transparent rounded-full animate-spin" />
+                            <span className="text-xs font-semibold text-blue-700">Running test cases…</span>
                           </div>
                         )}
-                        
+
                         {!runningCode && !compilationResult && (
-                          <div className="text-slate-400 text-center py-12 select-none">Run your code above to view the test case execution details.</div>
+                          <div className="text-ink-600 text-center py-12 select-none">Run your code above to view the test case execution details.</div>
                         )}
-                        
+
                         {!runningCode && compilationResult && (
                           <div className="space-y-5">
-                            
+
                             {/* Summary Card */}
-                            <div className="p-4 bg-white border border-slate-200 rounded-xl flex items-center justify-between shadow-sm">
+                            <div className="p-4 bg-white border border-ink-200 rounded-md flex items-center justify-between">
                               <div>
-                                <span className="font-bold text-sm text-slate-800">
-                                  {compilationResult.providerError ? 'Compiler unavailable' : `Example run: ${compilationResult.passed_cases !== undefined 
-                                    ? `${compilationResult.passed_cases} / ${compilationResult.total_cases} Passed` 
+                                <span className="font-semibold text-sm text-ink-950">
+                                  {compilationResult.providerError ? 'Compiler unavailable' : `Example run: ${compilationResult.passed_cases !== undefined
+                                    ? `${compilationResult.passed_cases} / ${compilationResult.total_cases} Passed`
                                     : 'Finished'}`}
                                 </span>
                               </div>
-                              <span className="text-slate-500 text-sm font-mono font-medium">Time: {compilationResult.runtime ?? 'N/A'}</span>
+                              <span className="text-ink-600 text-sm font-mono font-medium tabular">Time: {compilationResult.runtime ?? 'N/A'}</span>
                             </div>
-                            
+
                             {/* Victory Card */}
                             {compilationResult.passed_cases !== undefined && compilationResult.passed_cases > 0 && compilationResult.passed_cases === compilationResult.total_cases && (
-                              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center space-x-3.5 animate-bounce-subtle">
-                                <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center border border-emerald-200">
-                                  <Award className="w-5.5 h-5.5 text-emerald-600" />
+                              <div className="p-4 bg-tick-50 border border-tick-200 rounded-md flex items-center space-x-3.5">
+                                <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center border border-tick-200">
+                                  <Award className="w-5 h-5 text-tick-700" aria-hidden="true" />
                                 </div>
                                 <div>
-                                  <h4 className="font-bold text-xs text-emerald-800 uppercase tracking-wider">Practice completed</h4>
-                                  <p className="text-[11px] text-slate-600 mt-0.5">All examples passed.</p>
+                                  <h4 className="font-heading font-semibold text-xs text-tick-800">Practice completed</h4>
+                                  <p className="text-xs text-ink-700 mt-0.5">All examples passed.</p>
                                 </div>
                               </div>
                             )}
-                            
+
                             {/* Compile & Runtime Errors */}
                             {compilationResult.error && (
-                              <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 space-y-2">
+                              <div className="p-4 bg-redpen-50 border border-redpen-200 rounded-md text-redpen-800 space-y-2">
                                 <div className="flex items-center space-x-2">
-                                  <XCircle className="w-4.5 h-4.5 text-red-600" />
-                                  <span className="font-bold text-xs">{compilationResult.providerError ? 'Compiler service error:' : 'Compilation or Runtime Exception:'}</span>
+                                  <XCircle className="w-4 h-4 text-redpen-700" aria-hidden="true" />
+                                  <span className="font-semibold text-xs">{compilationResult.providerError ? 'Compiler service error:' : 'Compilation or Runtime Exception:'}</span>
                                 </div>
-                                <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-red-700 bg-red-100/60 p-3 rounded-lg border border-red-200">{compilationResult.error}</pre>
+                                <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-redpen-800 bg-white p-3 rounded border border-redpen-200">{compilationResult.error}</pre>
                               </div>
                             )}
-                            
+
                             {/* Detailed List of Test Cases */}
                             {compilationResult.results && compilationResult.results.length > 0 && (
                               <div className="space-y-3">
-                                <div className="text-slate-600 text-xs uppercase font-bold tracking-wider">Individual Case Evaluation:</div>
+                                <div className="text-ink-700 text-xs font-semibold">Individual Case Evaluation:</div>
                                 {compilationResult.results.map((c, idx) => (
-                                  <div key={idx} className={`p-4 rounded-xl border transition-all ${c.passed ? 'bg-emerald-50/70 border-emerald-200' : 'bg-red-50/70 border-red-200'} space-y-2`}>
+                                  <div key={idx} className={`p-4 rounded-md border ${c.passed ? 'bg-tick-50 border-tick-200' : 'bg-redpen-50 border-redpen-200'} space-y-2`}>
                                     <div className="flex items-center justify-between">
-                                      <span className="font-bold text-xs text-slate-800">Case {idx + 1}</span>
+                                      <span className="font-semibold text-xs text-ink-950">Case {idx + 1}</span>
                                       {c.passed ? (
-                                        <span className="flex items-center space-x-1.5 text-green-700 text-[10px] font-bold bg-green-100 px-2.5 py-0.5 rounded-full border border-green-200">
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
-                                          <span>PASSED</span>
+                                        <span className="inline-flex items-center space-x-1 text-tick-800 text-xs font-semibold bg-white px-2.5 py-0.5 rounded-full border border-tick-200">
+                                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>Passed</span>
                                         </span>
                                       ) : (
-                                        <span className="flex items-center space-x-1.5 text-red-600 text-[10px] font-bold bg-red-100 px-2.5 py-0.5 rounded-full border border-red-200">
-                                          <XCircle className="w-3.5 h-3.5" />
-                                          <span>FAILED</span>
+                                        <span className="inline-flex items-center space-x-1 text-redpen-800 text-xs font-semibold bg-white px-2.5 py-0.5 rounded-full border border-redpen-200">
+                                          <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>Failed</span>
                                         </span>
                                       )}
                                     </div>
-                                    <div className="text-[11px] text-slate-600 space-y-1.5">
-                                      <div>Input: <code className="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">{c.input}</code></div>
-                                      <div>Expected: <code className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">{c.expected}</code></div>
-                                      <div>Output: <code className={`${c.passed ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-rose-700 bg-rose-50 border-rose-200'} px-1.5 py-0.5 rounded border font-semibold`}>{c.actual !== undefined && c.actual !== '' ? String(c.actual) : 'None'}</code></div>
+                                    <div className="text-xs text-ink-700 space-y-1.5">
+                                      <div>Input: <code className="text-blue-800 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">{c.input}</code></div>
+                                      <div>Expected: <code className="text-tick-800 bg-white px-1.5 py-0.5 rounded border border-tick-200">{c.expected}</code></div>
+                                      <div>Output: <code className={`${c.passed ? 'text-tick-800 bg-white border-tick-200' : 'text-redpen-800 bg-white border-redpen-200'} px-1.5 py-0.5 rounded border font-semibold`}>{c.actual !== undefined && c.actual !== '' ? String(c.actual) : 'None'}</code></div>
                                     </div>
                                   </div>
                                 ))}

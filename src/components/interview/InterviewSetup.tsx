@@ -75,9 +75,9 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
 
   return (
     <div className="mx-auto max-w-5xl px-5 py-10 space-y-10">
-      <header className="border-b-2 border-ink-900 pb-6">
-        <p className="label-mono">{round ? 'Scheduled round' : 'AI mock interview'}</p>
-        <h1 className="mt-2 text-4xl sm:text-5xl font-semibold tracking-[-0.025em] text-ink-950">
+      <header className="border-b-2 border-blue-700 pb-6">
+        <p className="font-mono text-xs font-medium text-blue-700">{round ? 'Scheduled round' : 'AI mock interview'}</p>
+        <h1 className="mt-2 font-display text-4xl sm:text-5xl font-semibold tracking-[-0.025em] text-ink-950">
           {round ? round.title : 'Rehearse the interview.'}
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-ink-600 max-w-2xl">
@@ -88,15 +88,15 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
       </header>
 
       {round && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700 space-y-1">
-          <p><span className="font-semibold">Window:</span> {when(round.starts_at)} to {when(round.ends_at)}</p>
-          <p><span className="font-semibold">Questions:</span> about {round.question_count}, plus follow-ups</p>
-          {round.state === 'upcoming' && <p className="text-amber-700 font-medium">This round has not opened yet.</p>}
-          {round.state === 'closed' && <p className="text-rose-700 font-medium">This round is closed.</p>}
+        <section className="rounded-lg border border-ink-200 bg-paper-card p-5 text-sm text-ink-800 space-y-1.5">
+          <p><span className="font-semibold text-ink-950">Window:</span> {when(round.starts_at)} to {when(round.ends_at)}</p>
+          <p><span className="font-semibold text-ink-950">Questions:</span> about {round.question_count}, plus follow-ups</p>
+          {round.state === 'upcoming' && <p className="text-ink-900 font-medium">This round has not opened yet.</p>}
+          {round.state === 'closed' && <p className="text-redpen-700 font-medium">This round is closed.</p>}
           {round.my_session_id && (
-            <p className="text-emerald-700 font-medium">
+            <p className="text-tick-700 font-medium">
               You have taken this interview.{' '}
-              <button type="button" className="underline" onClick={() => onOpen(round.my_session_id!)}>Open it</button>
+              <button type="button" className="text-blue-700 underline font-semibold" onClick={() => onOpen(round.my_session_id!)}>Open it</button>
             </p>
           )}
         </section>
@@ -104,17 +104,17 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
 
       {!round && (
         <section aria-labelledby="kind" className="space-y-3">
-          <h2 id="kind" className="text-sm font-semibold uppercase tracking-wide text-slate-500">Interview type</h2>
+          <h2 id="kind" className="font-heading text-base font-semibold text-ink-950">Interview type</h2>
           <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Interview type">
             {INTERVIEW_TYPES.map(item => (
               <button
                 key={item.id} type="button" role="radio" aria-checked={type === item.id}
                 onClick={() => setType(item.id)}
-                className={`text-left rounded-2xl border p-4 transition-colors ${type === item.id
-                  ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+                className={`text-left rounded-lg border p-4 transition-colors ${type === item.id
+                  ? 'border-blue-700 bg-blue-700 text-white' : 'border-ink-200 bg-white hover:border-blue-300 hover:bg-paper-card'}`}
               >
-                <span className="block font-semibold">{item.title}</span>
-                <span className={`block text-sm mt-1 ${type === item.id ? 'text-slate-200' : 'text-slate-600'}`}>{item.blurb}</span>
+                <span className="font-heading block font-semibold">{item.title}</span>
+                <span className={`block text-sm mt-1 leading-relaxed ${type === item.id ? 'text-blue-100' : 'text-ink-600'}`}>{item.blurb}</span>
               </button>
             ))}
           </div>
@@ -124,42 +124,42 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
       {!round && (
         <section className="grid gap-5 sm:grid-cols-3">
           <label className="space-y-1.5 text-sm">
-            <span className="font-medium text-slate-800">Role</span>
+            <span className="font-medium text-ink-900">Role</span>
             <input value={role} onChange={e => setRole(e.target.value)} maxLength={80}
-                   className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+                   className="w-full min-h-[44px] rounded-md border border-ink-300 bg-white px-3 py-2 text-ink-950 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20" />
           </label>
           {(type === 'company' || type === 'technical') && (
             <label className="space-y-1.5 text-sm">
-              <span className="font-medium text-slate-800">{type === 'company' ? 'Company' : 'Company style (optional)'}</span>
+              <span className="font-medium text-ink-900">{type === 'company' ? 'Company' : 'Company style (optional)'}</span>
               <select value={company} onChange={e => setCompany(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                      className="w-full min-h-[44px] rounded-md border border-ink-300 px-3 py-2 bg-white text-ink-950 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20">
                 <option value="" disabled={type === 'company'}>{type === 'company' ? 'Choose a company' : 'Any'}</option>
                 {COMPANIES.map(name => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
           )}
           <fieldset className="space-y-1.5 text-sm">
-            <legend className="font-medium text-slate-800 mb-1.5">Difficulty</legend>
-            <div className="flex rounded-xl border border-slate-300 overflow-hidden">
+            <legend className="font-medium text-ink-900 mb-1.5">Difficulty</legend>
+            <div className="flex rounded-md border border-ink-300 overflow-hidden">
               {DIFFICULTIES.map(level => (
                 <button key={level} type="button" aria-pressed={difficulty === level} onClick={() => setDifficulty(level)}
-                        className={`flex-1 py-2 capitalize ${difficulty === level ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}`}>
+                        className={`flex-1 min-h-[44px] py-2 capitalize font-medium transition-colors ${difficulty === level ? 'bg-blue-700 text-white' : 'bg-white text-ink-700 hover:bg-paper-card'}`}>
                   {level}
                 </button>
               ))}
             </div>
           </fieldset>
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium text-slate-800">Main questions: {questionCount}</span>
+          <label className="space-y-1.5 text-sm sm:col-span-3 md:col-span-1">
+            <span className="font-medium text-ink-900 tabular">Main questions: {questionCount}</span>
             <input type="range" min={3} max={10} value={questionCount} onChange={e => setQuestionCount(Number(e.target.value))}
-                   className="w-full" />
+                   className="w-full accent-blue-700 mt-2" />
           </label>
         </section>
       )}
 
       {needsResume && (
-        <section aria-labelledby="resume" className="space-y-3">
-          <h2 id="resume" className="text-sm font-semibold uppercase tracking-wide text-slate-500">Your resume</h2>
+        <section aria-labelledby="resume" className="space-y-3 rounded-lg border border-ink-200 bg-paper-card p-5">
+          <h2 id="resume" className="font-heading text-base font-semibold text-ink-950">Your resume</h2>
           <div className="flex flex-wrap items-center gap-3">
             <input ref={fileRef} type="file" accept=".pdf,.docx,.txt" className="hidden"
                    onChange={e => e.target.files?.[0] && void readFile(e.target.files[0])} />
@@ -167,46 +167,46 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
               {reading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
               Upload PDF or Word file
             </Button>
-            {resumeName && <span className="text-sm text-slate-600 flex items-center gap-1"><FileText className="w-4 h-4" />{resumeName}</span>}
+            {resumeName && <span className="text-sm text-ink-700 flex items-center gap-1.5"><FileText className="w-4 h-4 text-blue-700" />{resumeName}</span>}
           </div>
-          {resumeError && <p role="alert" className="text-sm text-rose-700">{resumeError}</p>}
+          {resumeError && <p role="alert" className="text-sm text-redpen-700">{resumeError}</p>}
           <label className="block text-sm space-y-1.5">
-            <span className="text-slate-700">Or paste it here. Only the text is used, and the file is not stored.</span>
+            <span className="text-ink-700">Or paste it here. Only the text is used, and the file is not stored.</span>
             <textarea value={resumeText} onChange={e => setResumeText(e.target.value.slice(0, 8000))} rows={6}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs" />
+                      className="w-full rounded-md border border-ink-300 bg-white px-3 py-2 font-mono text-xs text-ink-950 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20" />
           </label>
         </section>
       )}
 
       <section className="flex flex-wrap items-center gap-4">
-        <Button type="button" onClick={start} disabled={!canStart} className="bg-slate-900 hover:bg-slate-800 text-white px-6 py-5 text-base rounded-xl">
+        <Button type="button" onClick={start} disabled={!canStart} className="px-6 py-3 h-auto text-base">
           {starting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Mic className="w-4 h-4 mr-2" />}
           {starting ? 'Starting...' : round ? 'Start my interview' : 'Start interview'}
         </Button>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-600">
           {canListen
             ? 'You can answer by speaking or typing. Use headphones so the interviewer does not hear itself.'
             : 'Voice answers need Chrome or Edge. In this browser you can type your answers.'}
           {!round && ` ${Math.max(0, dailyLimit - usedToday)} of ${dailyLimit} practice interviews left today.`}
         </p>
       </section>
-      {error && <p role="alert" className="text-sm text-rose-700 -mt-6">{error}</p>}
+      {error && <p role="alert" className="rounded-md border border-redpen-200 bg-redpen-50 px-4 py-2.5 text-sm text-redpen-800 -mt-4">{error}</p>}
 
       {!round && history.length > 0 && (
         <section ref={pastRef} id="past" aria-labelledby="past-title" className="space-y-3 scroll-mt-24">
-          <h2 id="past-title" className="text-sm font-semibold uppercase tracking-wide text-slate-500">Your interviews</h2>
-          <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+          <h2 id="past-title" className="font-heading text-base font-semibold text-ink-950">Your interviews</h2>
+          <ul className="divide-y divide-ink-200 rounded-lg border border-ink-200 bg-white">
             {history.map(item => (
               <li key={item.session_id}>
                 <button type="button" onClick={() => onOpen(item.session_id)}
-                        className="w-full flex items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-50">
+                        className="w-full min-h-[48px] flex items-center justify-between gap-4 px-4 py-3 text-left hover:bg-paper-card transition-colors">
                   <span>
-                    <span className="font-medium text-slate-900">
+                    <span className="font-medium text-ink-950">
                       {item.round_title || `${TYPE_LABEL[item.type]}${item.company ? ` · ${item.company}` : ''}`}
                     </span>
-                    <span className="block text-xs text-slate-500">{when(item.started_at)} · {item.difficulty}</span>
+                    <span className="block text-xs text-ink-600">{when(item.started_at)} · {item.difficulty}</span>
                   </span>
-                  <span className="text-sm font-semibold text-slate-800">
+                  <span className="font-mono text-sm font-semibold text-blue-700 tabular">
                     {item.overall_score !== null ? `${item.overall_score}/100` : item.status === 'active' ? 'In progress' : 'No report yet'}
                   </span>
                 </button>

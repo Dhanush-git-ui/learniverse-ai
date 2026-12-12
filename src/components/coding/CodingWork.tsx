@@ -53,24 +53,24 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-md">
-      
+    <div className="flex flex-col h-full bg-white text-ink-950 overflow-hidden rounded-lg border border-ink-200">
+
       {/* 1. Header Bar */}
-      <WorkspaceHeader 
-        challenge={props.challenge} 
+      <WorkspaceHeader
+        challenge={props.challenge}
         aiPanelOpen={aiPanelOpen}
         setAiPanelOpen={setAiPanelOpen}
       />
-      
+
       {/* 2. Main Workspace Layout */}
       <div className="flex-1 min-h-0">
         <PanelGroup direction="horizontal">
-          
+
           {/* Left Panel: Description */}
           <Panel id="coding-problem-panel" order={1} defaultSize={35} minSize={25}>
-            <div className="h-full overflow-y-auto p-5 bg-slate-50/30 dark:bg-slate-900/40 border-r border-slate-200 dark:border-slate-800/80">
-              <ProblemDescriptionPanel 
-                challenge={props.challenge} 
+            <div className="h-full overflow-y-auto p-5 bg-paper-card border-r border-ink-200">
+              <ProblemDescriptionPanel
+                challenge={props.challenge}
                 algorithmText={props.algorithmText}
                 setAlgorithmText={props.setAlgorithmText}
                 timeComplexity={props.timeComplexity}
@@ -80,16 +80,16 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
               />
             </div>
           </Panel>
-          
-          <PanelResizeHandle className="w-1.5 bg-slate-100 dark:bg-slate-950 hover:bg-blue-600/30 transition-all cursor-col-resize" />
-          
+
+          <PanelResizeHandle className="w-1.5 bg-paper-card hover:bg-blue-200 transition-colors cursor-col-resize" />
+
           {/* Middle Panel: Code Editor + Bottom Console */}
           <Panel id="coding-editor-column" order={2} defaultSize={45} minSize={30}>
             <PanelGroup direction="vertical">
               {/* Editor */}
               <Panel id="coding-editor-panel" order={1} defaultSize={60} minSize={40}>
-                <div className="h-full bg-white dark:bg-slate-950 flex flex-col">
-                  <CodeEditorPanel 
+                <div className="h-full bg-white flex flex-col">
+                  <CodeEditorPanel
                     userCode={props.userCode}
                     setUserCode={props.setUserCode}
                     selectedLang={props.selectedLang}
@@ -101,13 +101,13 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
                   />
                 </div>
               </Panel>
-              
-              <PanelResizeHandle className="h-1.5 bg-slate-100 dark:bg-slate-950 hover:bg-blue-600/30 transition-all cursor-row-resize" />
-              
+
+              <PanelResizeHandle className="h-1.5 bg-paper-card hover:bg-blue-200 transition-colors cursor-row-resize" />
+
               {/* Console */}
               <Panel id="coding-output-panel" order={2} defaultSize={40} minSize={20}>
-                <div className="h-full bg-slate-950 p-4 overflow-y-auto border-t border-slate-800">
-                  <OutputConsolePanel 
+                <div className="h-full bg-[#0B1736] p-4 overflow-y-auto border-t border-blue-900">
+                  <OutputConsolePanel
                     result={props.compilationResult}
                     activeTab={activeConsoleTab}
                     setActiveTab={setActiveConsoleTab}
@@ -122,10 +122,10 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
           {/* Right Panel: AI Assistant */}
           {aiPanelOpen && (
             <>
-              <PanelResizeHandle className="w-1.5 bg-slate-100 dark:bg-slate-950 hover:bg-blue-600/30 transition-all cursor-col-resize" />
+              <PanelResizeHandle className="w-1.5 bg-paper-card hover:bg-blue-200 transition-colors cursor-col-resize" />
               <Panel id="coding-side-panel" order={3} defaultSize={20} minSize={15}>
-                <div className="h-full bg-slate-50/20 dark:bg-slate-900/20 p-5 overflow-y-auto border-l border-slate-200 dark:border-slate-800/80">
-                  <AiAssistantPanel 
+                <div className="h-full bg-paper-card p-5 overflow-y-auto border-l border-ink-200">
+                  <AiAssistantPanel
                     challenge={props.challenge}
                     userCode={props.userCode}
                     codingHintMode={props.codingHintMode}

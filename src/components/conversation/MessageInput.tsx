@@ -30,8 +30,8 @@ const MessageInput = ({ onSendMessage, modeLabel, isLoading, hasMessages }: Mess
   };
 
   return (
-    <div className={`border-gray-200 dark:border-gray-700 p-3 bg-white dark:bg-gray-800 ${hasMessages ? 'border-t' : ''}`}>
-      <div className="flex items-end space-x-2">
+    <div className={`border-ink-200 p-3.5 bg-paper-card ${hasMessages ? 'border-t' : 'border-t'}`}>
+      <div className="flex items-end gap-2">
         <Textarea
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
@@ -39,13 +39,13 @@ const MessageInput = ({ onSendMessage, modeLabel, isLoading, hasMessages }: Mess
           maxLength={2000}
           placeholder="Ask about this topic or share what you tried"
           aria-label={`Ask ${modeLabel} tutor`}
-          className="min-h-[44px] max-h-28 resize-none rounded-lg border border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:focus:border-blue-400 dark:focus:ring-blue-400"
+          className="min-h-[44px] max-h-28 resize-none rounded-md border border-ink-300 bg-white text-ink-950 placeholder:text-ink-500 focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20"
         />
         <Button
           onClick={handleSendMessage}
           disabled={isLoading || inputValue.trim() === ''}
           aria-label="Send question"
-          className="bg-blue-500 hover:bg-blue-600 text-white h-11 w-11 rounded-lg flex items-center justify-center transition-colors"
+          className="h-11 w-11 shrink-0 rounded-md bg-blue-700 hover:bg-blue-800 text-white flex items-center justify-center transition-colors"
         >
           <Send className="h-5 w-5" />
         </Button>

@@ -57,16 +57,16 @@ export default function PythonTerminal({ code }: { code: string }) {
         <Button size="sm" onClick={() => void run(code, [])} disabled={status === 'running' || !code.trim()}>
           Run Program
         </Button>
-        <span role="status" className="text-xs text-slate-600">
+        <span role="status" className="text-xs text-ink-600">
           {status === 'running' && 'Running…'}
           {status === 'waiting' && 'Waiting for input'}
           {status === 'finished' && 'Program finished'}
         </span>
       </div>
       {status === 'idle' ? (
-        <p className="text-xs text-slate-600">Run your Python script here and press Enter after each input.</p>
+        <p className="text-xs text-ink-600">Run your Python script here and press Enter after each input.</p>
       ) : (
-        <div className="space-y-2 rounded-lg bg-slate-900 p-3 text-xs text-slate-100 select-text">
+        <div className="space-y-2 rounded-md bg-[#0B1736] border border-blue-900 p-3.5 text-xs text-blue-50 select-text">
           {stdout && <pre className="whitespace-pre-wrap break-words">{formatTranscript(stdout, inputs)}</pre>}
           {error && <pre role="alert" className="whitespace-pre-wrap break-words text-rose-300">{error}</pre>}
           {status === 'waiting' && (
@@ -77,7 +77,7 @@ export default function PythonTerminal({ code }: { code: string }) {
                 value={input}
                 onChange={event => setInput(event.target.value)}
                 placeholder="Type input and press Enter"
-                className="min-w-0 flex-1 rounded border border-slate-500 bg-slate-800 px-2 py-1 text-slate-100 focus-visible:outline focus-visible:outline-emerald-400"
+                className="min-w-0 flex-1 rounded-md border border-blue-700 bg-blue-950 px-2.5 py-1 text-white placeholder:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               />
               <Button type="submit" size="sm">Send</Button>
             </form>

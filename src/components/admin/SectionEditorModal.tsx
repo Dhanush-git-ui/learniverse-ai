@@ -53,29 +53,32 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/45 backdrop-blur-xs">
       <div
-        className="bg-white w-full max-w-4xl rounded-2xl shadow-2xs border border-slate-200 overflow-hidden relative flex flex-col max-h-[90vh]"
+        className="bg-white w-full max-w-4xl rounded-lg border border-ink-200 overflow-hidden relative flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}
-        <div className="px-8 py-5 border-b border-slate-200/80 flex items-center justify-between">
+        <div className="px-8 py-5 border-b border-ink-200 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={onClose}
-              className="text-slate-500 hover:text-slate-800 p-1 rounded-md hover:bg-slate-100 transition-colors"
+              className="text-ink-600 hover:text-blue-700 p-1.5 rounded-md hover:bg-paper-card transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <h2 className="text-xl font-bold text-slate-900">
+            <h2 className="font-heading text-xl font-semibold text-ink-950">
               Section Details
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
+            aria-label="Close modal"
+            className="text-ink-500 hover:text-ink-950 p-1.5 rounded-md hover:bg-paper-card transition-colors"
           >
-            <X className="w-5 h-5 stroke-[2.5]" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -84,7 +87,7 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
           {/* Section Inputs: Name & Time Limit */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-2">
+              <label className="block text-sm font-semibold text-ink-900 mb-2">
                 Name of Section
               </label>
               <input
@@ -92,12 +95,12 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
                 value={sectionName}
                 onChange={(e) => setSectionName(e.target.value)}
                 placeholder="e.g. Front End Technical MCQ Test"
-                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-ink-300 rounded-md text-sm text-ink-950 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-700 transition-colors"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-2">
+              <label className="block text-sm font-semibold text-ink-900 mb-2">
                 Time Limit (in Mins)
               </label>
               <input
@@ -105,27 +108,27 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
                 value={timeLimit}
                 onChange={(e) => setTimeLimit(Number(e.target.value))}
                 placeholder="25"
-                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                className="w-full min-h-[44px] px-4 py-2.5 bg-white border border-ink-300 rounded-md text-sm text-ink-950 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-700 transition-colors"
               />
             </div>
           </div>
 
-          <hr className="border-slate-200/80" />
+          <hr className="border-ink-200" />
 
           {/* Questions Details Header */}
           <div>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+              <h3 className="font-heading text-base font-semibold text-ink-950 flex items-center gap-1.5">
                 <span>Questions Details</span>
-                <HelpCircle className="w-4 h-4 text-slate-400" />
+                <HelpCircle className="w-4 h-4 text-ink-500" aria-hidden="true" />
               </h3>
             </div>
 
             {/* Questions Table */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+            <div className="border border-ink-200 rounded-lg overflow-hidden">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                  <tr className="bg-paper-card border-b border-ink-200 text-ink-700 text-xs font-semibold">
                     <th className="py-3 px-4 w-14 text-center">S.No</th>
                     <th className="py-3 px-6">Topic</th>
                     <th className="py-3 px-6">Sub Topic</th>
@@ -135,46 +138,47 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
                     <th className="py-3 px-4 text-center w-16">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm text-slate-800">
+                <tbody className="divide-y divide-ink-200 text-sm text-ink-900">
                   {breakdown.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
-                        No question groups added yet. Click <strong>+ Add More Questions</strong> below.
+                      <td colSpan={7} className="py-8 text-center text-ink-600 text-xs">
+                        No question groups added yet. Click <strong>Add More Questions</strong> below.
                       </td>
                     </tr>
                   ) : (
                     breakdown.map((row, idx) => (
-                      <tr key={row.id} className="hover:bg-slate-50/60">
-                        <td className="py-3.5 px-4 text-center text-slate-500 font-medium">
+                      <tr key={row.id} className="hover:bg-paper-card">
+                        <td className="py-3.5 px-4 text-center text-ink-600 font-medium tabular">
                           {idx + 1}
                         </td>
-                        <td className="py-3.5 px-6 font-semibold text-slate-800">
+                        <td className="py-3.5 px-6 font-semibold text-ink-950">
                           {row.topic}
                         </td>
-                        <td className="py-3.5 px-6 text-slate-600 text-xs">
+                        <td className="py-3.5 px-6 text-ink-700 text-xs">
                           {row.subTopic}
                         </td>
                         <td className="py-3.5 px-4 text-center text-xs">
-                          <span className={`px-2 py-0.5 rounded font-medium ${
-                            row.difficulty === 'Easy' 
-                              ? 'bg-emerald-50 text-emerald-700' 
+                          <span className={`px-2 py-0.5 rounded font-medium border ${
+                            row.difficulty === 'Easy'
+                              ? 'bg-tick-50 text-tick-800 border-tick-200'
                               : row.difficulty === 'Medium'
-                              ? 'bg-blue-50 text-blue-700'
-                              : 'bg-rose-50 text-rose-700'
+                              ? 'bg-blue-50 text-blue-800 border-blue-200'
+                              : 'bg-redpen-50 text-redpen-800 border-redpen-200'
                           }`}>
                             {row.difficulty}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-center text-slate-500 text-xs">
+                        <td className="py-3.5 px-4 text-center text-ink-600 text-xs">
                           {row.tags || '-'}
                         </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-slate-700">
+                        <td className="py-3.5 px-4 text-center font-semibold text-ink-900 tabular">
                           {row.count}
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <button
+                            type="button"
                             onClick={() => handleDeleteRow(row.id)}
-                            className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                            className="p-1.5 rounded text-ink-500 hover:text-redpen-700 hover:bg-redpen-50 transition-colors"
                             title="Remove group"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -187,13 +191,14 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
               </table>
             </div>
 
-            {/* + Add More Questions Link Button */}
+            {/* Add More Questions Link Button */}
             <div className="mt-4">
               <button
+                type="button"
                 onClick={onOpenQuestionPicker}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 transition-colors"
               >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <Plus className="w-4 h-4" />
                 <span>Add More Questions</span>
               </button>
             </div>
@@ -201,18 +206,20 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-8 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
+        <div className="px-8 py-4 border-t border-ink-200 bg-paper-card flex items-center justify-end gap-3">
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2 border border-slate-300 text-slate-700 hover:bg-white text-xs font-semibold rounded-lg transition-all"
+            className="px-5 py-2 border border-ink-300 bg-white text-ink-800 hover:bg-blue-50 text-xs font-semibold rounded-md transition-colors"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleSave}
-            className="flex items-center gap-1.5 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all"
+            className="flex items-center gap-1.5 px-6 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-md transition-colors"
           >
-            <Check className="w-4 h-4 stroke-[2.5]" />
+            <Check className="w-4 h-4" />
             <span>Save Section</span>
           </button>
         </div>

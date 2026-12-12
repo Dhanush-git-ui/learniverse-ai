@@ -1,4 +1,4 @@
-import { Award, ExternalLink, Sparkles, Bookmark, Share2 } from 'lucide-react';
+import { Award, ExternalLink, MessageSquare, Bookmark, Share2 } from 'lucide-react';
 
 const LEETCODE_MAP: Record<string, { id: number; url: string }> = {
   "Two Sum": { id: 1, url: "https://leetcode.com/problems/two-sum/" },
@@ -32,17 +32,17 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
   const leetInfo = LEETCODE_MAP[challenge?.title] || LEETCODE_MAP[challenge?.title?.trim()];
 
   return (
-    <div className="flex justify-between items-center px-6 py-3.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800/80">
-      <div className="flex items-center space-x-3">
-        <span className="px-2 py-0.5 text-[10px] font-bold font-mono tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-300 dark:border-slate-700/80">
-          ID: {challenge?.id || 'Code'}
+    <div className="flex flex-wrap justify-between items-center gap-3 px-5 py-3 bg-paper-card border-b border-ink-200">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="px-2 py-0.5 text-xs font-semibold font-mono bg-white text-ink-700 rounded border border-ink-200">
+          #{challenge?.id || 'Code'}
         </span>
-        <h2 className="text-sm font-bold text-slate-850 dark:text-slate-100">{challenge?.title}</h2>
-        
-        <span className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase ${
-          challenge?.difficulty === 'Easy' 
-            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' 
-            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+        <h2 className="font-heading text-sm font-semibold text-ink-950">{challenge?.title}</h2>
+
+        <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
+          challenge?.difficulty === 'Easy'
+            ? 'bg-tick-50 text-tick-800 border border-tick-200'
+            : 'bg-blue-50 text-blue-800 border border-blue-200'
         }`}>
           {challenge?.difficulty || 'Medium'}
         </span>
@@ -52,7 +52,7 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
             href={leetInfo.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center text-[10px] font-semibold text-amber-650 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 space-x-1.5 transition-colors bg-amber-500/5 px-2.5 py-0.5 rounded-full border border-amber-500/15"
+            className="inline-flex items-center text-xs font-medium text-blue-700 hover:text-blue-800 gap-1.5 transition-colors bg-white px-2.5 py-0.5 rounded-full border border-blue-200"
           >
             <Award className="w-3 h-3" />
             <span>LeetCode #{leetInfo.id}</span>
@@ -61,23 +61,25 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
         )}
       </div>
 
-      <div className="flex items-center space-x-3.5 text-slate-400">
-        <button className="hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-900 border border-transparent hover:border-slate-300 dark:hover:border-slate-800/85">
+      <div className="flex items-center gap-2 text-ink-600">
+        <button type="button" aria-label="Bookmark problem" className="hover:text-ink-950 transition-colors p-1.5 rounded-md hover:bg-white border border-transparent hover:border-ink-200">
           <Bookmark className="w-4 h-4" />
         </button>
-        <button className="hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-900 border border-transparent hover:border-slate-300 dark:hover:border-slate-800/85">
+        <button type="button" aria-label="Share problem" className="hover:text-ink-950 transition-colors p-1.5 rounded-md hover:bg-white border border-transparent hover:border-ink-200">
           <Share2 className="w-4 h-4" />
         </button>
-        <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-        <button 
+        <div className="h-4 w-px bg-ink-200" />
+        <button
+          type="button"
+          aria-pressed={aiPanelOpen}
           onClick={() => setAiPanelOpen(!aiPanelOpen)}
-          className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
-            aiPanelOpen 
-              ? 'bg-blue-600 text-white border-blue-500 hover:bg-blue-700 shadow-[0_0_10px_rgba(37,99,235,0.2)]' 
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-850 dark:hover:text-white'
+          className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors ${
+            aiPanelOpen
+              ? 'bg-blue-700 text-white border-blue-700 hover:bg-blue-800'
+              : 'bg-white text-ink-700 border-ink-300 hover:bg-blue-50 hover:text-blue-700'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <MessageSquare className="w-3.5 h-3.5" />
           <span>AI Coach</span>
         </button>
       </div>

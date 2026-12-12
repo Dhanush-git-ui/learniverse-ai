@@ -1,11 +1,13 @@
-/** Route-level loading state: a quiet label and a line being drawn, instead of a spinner. */
+/** Route-level loading state: crisp progress rule on white instead of a spinner. */
 export function PageLoading({ label = 'Loading' }: { label?: string }) {
   return (
-    <div role="status" aria-live="polite" className="min-h-screen bg-paper grid place-items-center">
-      <div className="w-48">
-        <p className="label-mono text-center">{label.replace(/\.+$/, '').replace(/…$/, '')}</p>
-        <div className="mt-3 h-px w-full overflow-hidden bg-ink-200">
-          <div className="h-full w-1/3 bg-ink-900 page-loading-bar" />
+    <div role="status" aria-live="polite" className="min-h-screen bg-white grid place-items-center px-6">
+      <div className="w-52">
+        <p className="font-sans text-sm font-medium text-center text-ink-600">
+          {label.replace(/\.+$/, '').replace(/…$/, '')}
+        </p>
+        <div className="mt-3 h-0.5 w-full overflow-hidden rounded-full bg-blue-100">
+          <div className="h-full w-1/3 rounded-full bg-blue-700 page-loading-bar" />
         </div>
       </div>
       <style>{`

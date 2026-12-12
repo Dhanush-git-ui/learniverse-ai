@@ -242,13 +242,13 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
   };
 
   return (
-    <div className={hideNavbar ? 'w-full text-foreground' : 'min-h-screen bg-muted/30 text-foreground'}>
+    <div className={hideNavbar ? 'w-full bg-white text-ink-950' : 'min-h-screen bg-white text-ink-950'}>
       {!hideNavbar && <AdminNavbar userName={adminUser} activeNav={activeNav} onNavChange={navigateWorkspace} />}
       <main>
         {hideNavbar && (
-          <nav aria-label="Assessment workspace" className="flex flex-wrap gap-2 border-b px-4 pb-4">
-            <button type="button" aria-pressed={activeNav === 'home'} onClick={leaveDraft} className="rounded-md px-3 py-2 text-sm aria-pressed:bg-muted">Assessments</button>
-            <button type="button" aria-pressed={activeNav === 'questions'} onClick={() => navigateWorkspace('questions')} className="rounded-md px-3 py-2 text-sm aria-pressed:bg-muted">Question Bank</button>
+          <nav aria-label="Assessment workspace" className="flex flex-wrap gap-2 border-b border-ink-200 px-4 pb-3.5 mb-2">
+            <button type="button" aria-pressed={activeNav === 'home'} onClick={leaveDraft} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Assessments</button>
+            <button type="button" aria-pressed={activeNav === 'questions'} onClick={() => navigateWorkspace('questions')} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Question Bank</button>
           </nav>
         )}
         {storageError && <p role="alert" className="mx-auto mt-4 max-w-6xl rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{storageError}</p>}
