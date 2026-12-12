@@ -3,9 +3,9 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 
 const PARTS = [
-  ['Topics', 'Ten DSA topics in teaching order, each with an explanation, a step-through visualiser and practice questions.', '/topics'],
+  ['Topics', 'Ten DSA topics in teaching order, with explanations and practice questions. The home page has a step-through binary-search figure.', '/topics'],
   ['The tutor', 'Three modes: Teacher explains, Peer pushes back with edge cases, Socratic only asks questions. Answers are grounded in textbook passages.', '/topics'],
-  ['Top 100 codes', 'Coding problems in Python, C++ or Java, run against hidden test cases.', '/top-100-codes'],
+  ['Top 100 codes', 'Coding problems in Python, C++ or Java, checked against the examples shown with each problem.', '/top-100-codes'],
   ['AI mock interview', 'Technical, HR, resume and company-style rounds, by voice or text, with a scored report.', '/interview'],
   ['Placement test', 'The timed, proctored test the placement cell schedules, with aptitude, verbal, CS and coding sections.', '/assessment'],
 ];

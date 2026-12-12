@@ -19,7 +19,7 @@ const Hero = () => {
             </h1>
 
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-ink-600">
-              Short explanations, visualisers you can step through, and a tutor that asks before it tells.
+              Read short explanations, step through the binary-search figure below, and ask the tutor for help.
               Then practise in the browser, rehearse an interview, and sit the placement test.
             </p>
 
