@@ -191,7 +191,12 @@ class AdminLoginRequest(BaseModel):
 import bcrypt
 def verify_admin_password(password: str) -> bool:
     """Verify administrator password against explicitly configured bcrypt hashes."""
-    env_hash = os.environ.get("ADMIN_PASSWORD_HASH")
+    return _verify_configured_password("ADMIN_PASSWORD_HASH", password)
+
+
+def _verify_configured_password(env_name: str, password: str) -> bool:
+    """Check a password against the comma-separated bcrypt hashes in one env var."""
+    env_hash = os.environ.get(env_name)
     if env_hash == "":
         return False
     hashes_to_check = []
@@ -455,6 +460,69 @@ def google_login_endpoint(request: Request, response: Response, payload: GoogleL
     }
 
 
+DEMO_STUDENT_ISSUER = "learniverse-demo-student"
+
+
+def _demo_student_login(response: Response, username: str) -> Dict[str, Any]:
+    """Sign in a configured demo student (DEMO_STUDENT_USERNAMES + DEMO_STUDENT_PASSWORD_HASH)."""
+    principal = resolve_student_principal(DEMO_STUDENT_ISSUER, username, roster_roll=None, email=username)
+    user_id, roll_number = principal.id, principal.record_key
+    name = "Demo Student"
+    branch = "Computer Science & Engineering (CSE)"
+    bundle = create_session(
+        user_id=user_id,
+        role="student",
+        student_record_key=roll_number,
+        email=username,
+        name=name,
+        branch=branch,
+    )
+    jwt_token = create_access_token(
+        user_id=user_id,
+        email=username,
+        role="student",
+        expires_minutes=ACCESS_TOKEN_TTL_MINUTES,
+        session_id=bundle.session_id,
+        student_record_key=roll_number,
+        roll_number=roll_number,
+        name=name,
+        branch=branch,
+    )
+    _set_session_cookies(response, refresh_token=bundle.refresh_token, csrf_token=bundle.csrf_token)
+    try:
+        from modules.analytics import upsert_user
+        upsert_user(user_id=roll_number, roll_number=roll_number, name=name, email=username,
+                    role="student", branch=branch, college="HITAM Hyderabad")
+    except Exception as error:
+        logger.debug("Account activity profile could not be updated (%s)", type(error).__name__)
+    student_data = {
+        "roll_number": roll_number,
+        "rollNumber": roll_number,
+        "name": name,
+        "email": username,
+        "branch": branch,
+        "currentStudyYear": "3rd Year",
+        "collegeName": "HITAM Hyderabad",
+        "is_admin": False,
+        "principal_id": user_id,
+    }
+    return {
+        "token": jwt_token,
+        "expires_in": ACCESS_TOKEN_TTL_MINUTES * 60,
+        "session_id": bundle.session_id,
+        "csrf_token": bundle.csrf_token,
+        "student": student_data,
+        "user": {
+            "id": user_id,
+            "roll_number": roll_number,
+            "email": username,
+            "name": name,
+            "role": "student",
+            "branch": branch,
+        },
+    }
+
+
 @auth_router.post("/hitam-login")
 @limiter.limit("5/minute", key_func=get_auth_rate_limit_key)
 def manual_hitam_login_endpoint(request: Request, response: Response, payload: ManualLoginRequest):
@@ -510,6 +578,11 @@ def manual_hitam_login_endpoint(request: Request, response: Response, payload: M
             },
             "redirect_url": "/assessment?admin=true"
         }
+
+    if identifier.lower() in _configured_admins("DEMO_STUDENT_USERNAMES"):
+        if not payload.password or not _verify_configured_password("DEMO_STUDENT_PASSWORD_HASH", payload.password):
+            raise HTTPException(status_code=401, detail="Invalid login credentials. Please verify your details.")
+        return _demo_student_login(response, identifier.lower())
 
     # A supplied roll number/email is not proof of account ownership.
     raise HTTPException(status_code=401, detail="Student sign-in requires verified Google authentication.")

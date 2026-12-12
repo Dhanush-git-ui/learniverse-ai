@@ -312,6 +312,32 @@ class TestSecurityAuditRemediation(unittest.TestCase):
         self.assertEqual(response.json()["user"]["role"], "admin")
         self.assertTrue(response.json()["student"]["is_admin"])
 
+    def test_demo_student_can_sign_in_with_configured_password(self):
+        import bcrypt
+        demo_hash = bcrypt.hashpw(b"synthetic-demo-password", bcrypt.gensalt(4)).decode()
+        with patch.dict(os.environ, {
+            "DEMO_STUDENT_USERNAMES": "student@2026",
+            "DEMO_STUDENT_PASSWORD_HASH": demo_hash,
+        }), patch("modules.analytics.service.upsert_user"):
+            wrong = self.client.post("/api/auth/hitam-login",
+                                     json={"identifier": "student@2026", "password": "wrong"})
+            first = self.client.post("/api/auth/hitam-login",
+                                     json={"identifier": "Student@2026", "password": "synthetic-demo-password"})
+            second = self.client.post("/api/auth/hitam-login",
+                                      json={"identifier": "student@2026", "password": "synthetic-demo-password"})
+
+        self.assertEqual(wrong.status_code, 401)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["user"]["role"], "student")
+        self.assertFalse(first.json()["student"]["is_admin"])
+        self.assertEqual(first.json()["user"]["roll_number"], second.json()["user"]["roll_number"])
+
+    def test_demo_student_login_is_off_when_not_configured(self):
+        with patch.dict(os.environ, {"DEMO_STUDENT_USERNAMES": "", "DEMO_STUDENT_PASSWORD_HASH": ""}):
+            response = self.client.post("/api/auth/hitam-login",
+                                        json={"identifier": "student@2026", "password": "anything"})
+        self.assertEqual(response.status_code, 401)
+
     def test_google_only_admin_cannot_use_either_password_endpoint(self):
         email = "careers@hitam.org"
         with patch.dict(os.environ, {

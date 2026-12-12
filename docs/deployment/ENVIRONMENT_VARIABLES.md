@@ -13,6 +13,7 @@ Copy `backend/.env.example` for local development. Production values belong in R
 | `ADMIN_EMAILS` | Optional for admins with Google and password access | Comma-separated exact email addresses. Password sign-in also requires a configured password hash. |
 | `ADMIN_GOOGLE_ONLY_EMAILS` | Optional for Google-only admins | Comma-separated exact email addresses authorized as administrators after Google verification. Entries are excluded from password sign-in even if listed in another admin setting. |
 | `ADMIN_USERNAMES`, `ADMIN_PASSWORD_HASH` | Optional for password admins | Explicit username allowlist and bcrypt hash(es), comma-separated. No default admin account exists. |
+| `DEMO_STUDENT_USERNAMES`, `DEMO_STUDENT_PASSWORD_HASH` | Optional | Demo student username(s) and bcrypt hash for password sign-in on the student login. Leave empty to turn it off. |
 | `STUDENT_ROSTER_PATH` | Yes for student access | Path to the privately provisioned roster JSON file. Keep it out of Git and frontend assets; missing/unreadable roster intentionally rejects student login. |
 | `GEMINI_API_KEY` | Yes for RAG retrieval | Google Gemini embedding API credential. |
 | `OPENROUTER_API_KEY` | Yes for AI generation | OpenRouter credential; separate from Gemini. |
