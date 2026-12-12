@@ -260,10 +260,10 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
     "rounded-md px-2.5 py-1.5 font-sans text-sm font-medium text-ink-700 hover:bg-blue-50 hover:text-blue-800 transition-colors";
 
   return (
-    <div className="min-h-screen bg-white text-ink-900">
+    <div className="min-h-screen bg-gradient-to-b from-blue-50/60 via-white to-white text-ink-900">
       <Navbar />
       <main id="dashboard-top" className="mx-auto w-full max-w-[1240px] space-y-10 px-5 pb-24 pt-28 sm:px-8 sm:pt-32">
-        <header className="border-b border-ink-200 pb-6">
+        <header className="rounded-xl border border-blue-200/80 bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/50 p-6 shadow-2xs">
           <p className="font-sans text-sm font-semibold text-blue-700">
             Student workspace{facts.length ? ` · ${facts.join(" · ")}` : ""}
           </p>
