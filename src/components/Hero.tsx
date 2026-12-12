@@ -14,7 +14,7 @@ const Hero = () => {
             </p>
 
             <h1 className="mt-6 font-display font-semibold text-ink-950 text-[44px] leading-[1.02] sm:text-6xl lg:text-[68px] tracking-[-0.025em]">
-              Every topic builds on another. Learn them{" "}
+              Work through the placement syllabus{" "}
               <span className="highlight highlight-draw">in that order.</span>
             </h1>
 

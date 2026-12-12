@@ -14,17 +14,36 @@ vi.mock('@/components/Footer', () => ({ default: () => null }));
 const withRouter = (ui: React.ReactNode, path = '/') => render(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
 
 describe('syllabus graph', () => {
-  it('names what a topic builds on when it is focused', () => {
-    withRouter(<SyllabusGraph />);
-    fireEvent.focus(screen.getByRole('link', { name: /graphs, open topic/i }));
-    expect(screen.getByText(/builds on Stacks & Queues and Trees/i)).toBeInTheDocument();
-    fireEvent.focus(screen.getByRole('link', { name: /^searching, open topic/i }));
-    expect(screen.getByText(/is a good place to start/i)).toBeInTheDocument();
-  });
+  it.each([false, true])('shows the full graph when narrow is %s', narrow => {
+    vi.stubGlobal('matchMedia', vi.fn(query => ({
+      matches: narrow && query === '(max-width: 639px)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
+    try {
+      withRouter(<SyllabusGraph />);
+      const links = screen.getAllByRole('link', { name: /open topic/i });
+      expect(links).toHaveLength(SYLLABUS_ORDER.length);
+      const graph = screen.getByRole('group', { name: /topic map/i });
+      const [, , width, height] = graph.getAttribute('viewBox')!.split(' ').map(Number);
+      expect(height > width).toBe(narrow);
+      expect(graph.querySelectorAll('.syllabus-edge')).toHaveLength(
+        Object.values(BUILDS_ON).flat().length
+          + SYLLABUS_ORDER.filter(slug => !Object.values(BUILDS_ON).flat().includes(slug)).length,
+      );
+      expect(screen.getByRole('link', { name: 'Placement test' })).toBeInTheDocument();
 
-  it('ends every path at the placement test', () => {
-    withRouter(<SyllabusGraph />);
-    expect(screen.getByRole('link', { name: 'Placement test' })).toBeInTheDocument();
+      fireEvent.focus(screen.getByRole('link', { name: /graphs, open topic/i }));
+      expect(screen.getByText(/builds on Stacks & Queues and Trees/i)).toBeInTheDocument();
+      fireEvent.focus(screen.getByRole('link', { name: /^searching, open topic/i }));
+      expect(screen.getByText(/builds on Complexity Analysis/i)).toBeInTheDocument();
+      fireEvent.focus(screen.getByRole('link', { name: /complexity analysis, open topic/i }));
+      expect(screen.getByText(/is a good place to start/i)).toBeInTheDocument();
+      fireEvent.focus(screen.getByRole('link', { name: /greedy, open topic/i }));
+      expect(screen.getByText(/builds on Sorting/i)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
