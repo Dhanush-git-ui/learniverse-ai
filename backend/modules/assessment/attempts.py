@@ -28,9 +28,26 @@ def _attempt_deadline(session):
     return start + timedelta(hours=2)
 
 
+def _finished_sections(session):
+    """Sections the student finished early: {section: finished_at}."""
+    finished = session.get("section_finished") or {}
+    if isinstance(finished, str):
+        try:
+            finished = json.loads(finished)
+        except ValueError:
+            finished = {}
+    times = {name: _rules._as_utc(value) for name, value in finished.items()} if isinstance(finished, dict) else {}
+    return {name: value for name, value in times.items() if value}
+
+
 def _section_windows(session):
-    """(section, opens_at, closes_at) in order, for a test with a timer on each section."""
+    """(section, opens_at, closes_at) in order, for a test with a timer on each section.
+
+    A section the student finished early closes when they finished it, and the next
+    one opens then, with its own full time.
+    """
     windows = []
+    finished = _finished_sections(session)
     opens = _rules._as_utc(session.get("start_time"))
     for question in session.get("questions") or []:
         minutes = question.get("section_minutes")
@@ -38,9 +55,28 @@ def _section_windows(session):
         if not opens or not minutes or any(window[0] == name for window in windows):
             continue
         closes = opens + timedelta(minutes=minutes)
+        done = finished.get(name)
+        if done and opens <= done < closes:
+            closes = done
         windows.append((name, opens, closes))
         opens = closes
     return windows
+
+
+def _sections_for_client(session, now):
+    """The section clock the exam page shows, in seconds from now."""
+    return [
+        {"name": name, "opens_in": (opens - now).total_seconds(), "closes_in": (closes - now).total_seconds()}
+        for name, opens, closes in _section_windows(session)
+    ]
+
+
+def _question_answered(question, answers, coding):
+    key = str(question.get("id"))
+    submission = coding.get(key)
+    if isinstance(submission, dict):
+        submission = submission.get("code")
+    return bool(str(answers.get(key) or "").strip() or str(submission or "").strip())
 
 
 def _keep_closed_sections(session, answers, coding):
@@ -49,7 +85,10 @@ def _keep_closed_sections(session, answers, coding):
     if not windows:
         return answers, coding
     now = datetime.now(timezone.utc)
-    open_now = {name for name, opens, closes in windows if opens <= now < closes + _rules.SECTION_SAVE_GRACE}
+    finished = _finished_sections(session)
+    # A section finished early is closed at once: no save grace, no going back.
+    open_now = {name for name, opens, closes in windows
+                if name not in finished and opens <= now < closes + _rules.SECTION_SAVE_GRACE}
     locked = {str(question.get("id")) for question in session.get("questions") or []
               if question.get("category") not in open_now}
     return tuple(
@@ -80,7 +119,7 @@ def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False
         _db._lock_sqlite_writes(db)
     if attempt_id:
         fields = ("session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash, "
-                  "questions, answers, coding_submissions") if draft_only else "*"
+                  "questions, answers, coding_submissions, section_finished") if draft_only else "*"
         db.execute(f"SELECT {fields} FROM test_sessions WHERE session_id = %s" + lock, (attempt_id,))
     else:
         statuses = ("(status = 'started' OR (status = 'disqualified' AND proctor_token_hash IS NOT NULL))"

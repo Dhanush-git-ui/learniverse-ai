@@ -24,7 +24,6 @@ _ASSESSMENT_ACTIONS = ("published-tests", "start", "resume", "log-violation", "a
 GUEST_PATHS = frozenset(
     [f"/api/assessment/{action}" for action in _ASSESSMENT_ACTIONS] + ["/api/auth/refresh", "/api/auth/logout"]
 )
-FINAL_STATUSES = ("completed", "auto_submitted", "disqualified")
 
 router = APIRouter(prefix="/api/join", tags=["open registration"])
 
@@ -125,25 +124,39 @@ def join_details(request: Request, test_id: str):
             "server_time": datetime.now(timezone.utc).isoformat()}
 
 
-def _save_registration(db, test_id: str, form: Registration) -> tuple[str, str]:
-    """Create or reuse the candidate for this roll number; returns (principal_id, record_key)."""
+def lock_registration_email(db, test_id: str, email: str) -> None:
     from modules.assessment import db as assessment_db
 
+    assessment_db._lock_sqlite_writes(db)
+    if isinstance(db, assessment_db.PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"join-email:{test_id}:{email}",))
+
+
+def _save_registration(db, test_id: str, form: Registration) -> tuple[str, str]:
+    """Create or reuse the candidate bound to this roll number and email."""
+    from modules.assessment import db as assessment_db, retake
+
+    lock_registration_email(db, test_id, form.email)
     if isinstance(db, assessment_db.PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"join:{test_id}:{form.roll_number}",))
-    assessment_db._lock_sqlite_writes(db)
     db.execute("SELECT * FROM test_registrations WHERE test_id=%s AND roll_number=%s", (test_id, form.roll_number))
     person = db.fetchone()
     if person:
-        db.execute("SELECT status FROM test_sessions WHERE test_id=%s AND student_roll_number=%s",
-                   (test_id, person["record_key"]))
-        attempts = db.fetchall()
-        if any(row["status"] in FINAL_STATUSES for row in attempts):
-            raise HTTPException(409, "This roll number has already submitted the test.")
-        if attempts and person["email"] != form.email:
-            raise HTTPException(409, "This roll number has already started with a different email. "
+        if person["email"].strip().lower() != form.email:
+            raise HTTPException(409, "This roll number is registered with a different email. "
                                      "Use the same email or ask the invigilator.")
+        retake._lock_attempt_identity(db, test_id, person["record_key"])
+        finished = retake._latest_finished_attempt(db, person["record_key"], test_id)
+        if finished and not retake._open_retake_grant(db, test_id, person["record_key"]):
+            db.execute("SELECT 1 FROM test_sessions WHERE test_id=%s AND student_roll_number=%s AND status='started'",
+                       (test_id, person["record_key"]))
+            if not db.fetchone():
+                raise HTTPException(409, "This roll number has already submitted the test.")
     else:
+        db.execute("SELECT 1 FROM test_registrations WHERE test_id=%s AND LOWER(TRIM(email))=%s LIMIT 1",
+                   (test_id, form.email))
+        if db.fetchone():
+            raise HTTPException(409, "This email is already registered for this test. Use the original roll number.")
         db.execute("SELECT COUNT(*) AS count FROM test_registrations WHERE test_id=%s", (test_id,))
         if db.fetchone()["count"] >= MAX_REGISTRATIONS_PER_TEST:
             raise HTTPException(409, "Registration for this test is full. Ask the invigilator.")
@@ -154,7 +167,7 @@ def _save_registration(db, test_id: str, form: Registration) -> tuple[str, str]:
         INSERT INTO test_registrations
             (test_id, roll_number, record_key, principal_id, full_name, email, department, section, academic_year)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-        ON CONFLICT (test_id, roll_number) DO UPDATE SET full_name=EXCLUDED.full_name, email=EXCLUDED.email,
+        ON CONFLICT (test_id, roll_number) DO UPDATE SET full_name=EXCLUDED.full_name,
             department=EXCLUDED.department, section=EXCLUDED.section, academic_year=EXCLUDED.academic_year
     """, (test_id, form.roll_number, key, principal, form.name, form.email, form.branch, form.section, form.year))
     db.execute("""

@@ -1,4 +1,5 @@
 """LV2-007: a finished test cannot be started again without an audited admin grant."""
+import csv
 import sqlite3
 from uuid import uuid4
 
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from auth_fixtures import create_test_access_token
-from test_assessment_recovery import ROLL, QUESTION, assessment, post  # noqa: F401  (fixture)
+from test_assessment_recovery import ROLL, assessment, post  # noqa: F401  (fixture)
 
 
 def _start_new(client):
@@ -56,3 +57,23 @@ def test_admin_grant_allows_exactly_one_more_attempt(assessment):
         assert conn.execute("SELECT COUNT(*) FROM test_sessions").fetchone() == (2,)
         used = conn.execute("SELECT used_by_session_id, granted_by, reason FROM assessment_retake_grants").fetchall()
         assert used == [(retake["attempt_id"], "ADMIN-1", "Power cut in lab")]
+
+
+def test_admin_csv_keeps_the_best_valid_result_for_each_test(assessment):
+    client, path = assessment
+    first = _finish(client)
+    with sqlite3.connect(path) as db:
+        legacy = str(uuid4())
+        db.execute("UPDATE test_sessions SET total_marks=7, percentage=70 WHERE session_id=?", (first,))
+        db.executemany("""
+            INSERT INTO test_sessions (session_id, test_id, student_roll_number, status, total_marks)
+            VALUES (?, ?, ?, ?, ?)
+        """, [
+            (legacy, "placement_assessment_v1", ROLL.lower(), "completed", 2),
+            (str(uuid4()), "placement_assessment_v1", ROLL, "disqualified", 10),
+            (str(uuid4()), "second-test", ROLL, "completed", 3),
+        ])
+
+    export = _admin().get("/api/assessment/admin/export")
+    assert export.status_code == 200, export.text
+    assert sorted(float(row["Total Marks"]) for row in csv.DictReader(export.text.splitlines())) == [3, 7]

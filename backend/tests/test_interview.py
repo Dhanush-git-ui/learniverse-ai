@@ -8,7 +8,10 @@ import io
 import json
 import zipfile
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,6 +21,7 @@ from modules.interview import routes, store
 from modules.interview.resume import extract_resume_text
 from services.ai_tutor import interviewer
 from services.ai_tutor.errors import TutorUnavailable
+from services.ai_tutor.rag import generator
 
 API = "/api/interview"
 
@@ -300,6 +304,76 @@ async def test_unparseable_model_output_is_retried_then_reported_as_unavailable(
     monkeypatch.setattr(interviewer, "_gemini", always_bad)
     with pytest.raises(TutorUnavailable):
         await interviewer.next_turn({"type": "hr"}, [])
+
+
+@pytest.fixture
+def provider_http(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", uuid4().hex)
+    monkeypatch.setenv("GEMINI_INTERVIEW_MODEL", interviewer.DEFAULT_GEMINI_MODEL)
+    monkeypatch.setenv("OPENROUTER_API_KEY", uuid4().hex)
+    monkeypatch.setattr(interviewer, "GEMINI_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr(generator, "FALLBACK_FREE_MODELS", [])
+    requests = []
+    original_client = httpx.AsyncClient
+
+    def respond_with(*replies):
+        responses = iter(replies)
+
+        def handler(request):
+            requests.append(request)
+            return next(responses)
+
+        def client(**kwargs):
+            return original_client(transport=httpx.MockTransport(handler), **kwargs)
+
+        async def openrouter_post(url, **kwargs):
+            async with client() as http:
+                return await http.post(url, **kwargs)
+
+        monkeypatch.setattr(interviewer, "httpx", SimpleNamespace(AsyncClient=client, HTTPError=httpx.HTTPError))
+        monkeypatch.setattr(generator, "http_client", SimpleNamespace(post=openrouter_post))
+        return requests
+
+    return respond_with
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", [429, 500, 503])
+async def test_gemini_retries_transient_http_failures(provider_http, status, caplog):
+    reply = {"candidates": [{"content": {"parts": [
+        {"text": "internal reasoning", "thought": True},
+        {"text": '{"say": "Tell me about yourself."}'},
+    ]}}]}
+    requests = provider_http(httpx.Response(status), httpx.Response(200, json=reply))
+    turn = await interviewer.next_turn({"type": "hr"}, [])
+    assert turn["say"] == "Tell me about yourself."
+    assert len(requests) == 2 and requests[0].url == requests[1].url
+    assert json.loads(requests[0].content)["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "LOW"}
+    assert f"Gemini interview call failed with HTTP {status}" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_interviewer_uses_openrouter_after_the_gemini_retry(provider_http):
+    reply = {"choices": [{"message": {"content": '{"say": "What did you learn from the project?"}'}}]}
+    requests = provider_http(httpx.Response(429), httpx.Response(502), httpx.Response(200, json=reply))
+    turn = await interviewer.next_turn({"type": "hr"}, [])
+    assert turn["say"] == "What did you learn from the project?"
+    assert [request.url.host for request in requests] == [
+        "generativelanguage.googleapis.com", "generativelanguage.googleapis.com", "openrouter.ai",
+    ]
+
+
+def test_provider_outage_returns_503_to_the_interview_room(ai, provider_http, monkeypatch, caplog):
+    requests = provider_http(httpx.Response(503), httpx.Response(503), httpx.Response(502))
+    monkeypatch.setattr(routes.ai, "interview_turn", interviewer.next_turn)
+    student = client("INT50300")
+    response = student.post(f"{API}/start", json={"type": "hr"})
+    assert response.status_code == 503 and response.json()["detail"] == routes.AI_BUSY
+    assert response.headers["Retry-After"] == "3"
+    assert len(requests) == 3
+    assert "Gemini interview call failed with HTTP 503" in caplog.text
+    assert "[OpenRouter]" in caplog.text and "HTTP 502" in caplog.text
+    assert student.get(f"{API}/sessions").json()["sessions"] == []
 
 
 @pytest.fixture

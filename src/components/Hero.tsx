@@ -14,12 +14,12 @@ const Hero = () => {
             </p>
 
             <h1 className="mt-5 font-display font-semibold text-ink-950 text-[42px] leading-[1.04] sm:text-[54px] lg:text-[62px] tracking-[-0.025em]">
-              Every topic builds on another. Learn them{" "}
-              <span className="highlight highlight-draw text-blue-800">in that order.</span>
+              Work through the syllabus{" "}
+              <span className="highlight highlight-draw text-blue-800">in teaching order.</span>
             </h1>
 
             <p className="mt-6 max-w-[34rem] font-sans text-lg leading-relaxed text-ink-600">
-              Short explanations, visualisers you can step through, and a tutor that asks before it tells.
+              Read short explanations, step through the binary-search figure below, and ask the tutor for help.
               Then practise in the browser, rehearse an interview, and sit the placement test.
             </p>
 
@@ -35,7 +35,7 @@ const Hero = () => {
 
             <dl className="mt-10 grid grid-cols-3 max-w-md border-t border-ink-200 pt-5 text-sm">
               {[
-                ["Code in", "Python, C++, Java"],
+                ["Code in", "Python, C++, Java and JavaScript"],
                 ["Interviews", "Voice or text"],
                 ["The test", "Timed, one try"],
               ].map(([term, value]) => (

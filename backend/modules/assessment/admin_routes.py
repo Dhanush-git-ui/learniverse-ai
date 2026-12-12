@@ -309,11 +309,19 @@ def export_admin_sessions_csv(test_id: Optional[str] = None, _admin=Depends(requ
     where = "WHERE test_id = %s" if test_id else ""
     db.execute(
         f"""
-        SELECT student_roll_number, student_name, branch, year, status,
-               total_marks, percentage, attempted, correct, wrong, suspicion_score, start_time
-        FROM test_sessions
-        {where}
-        ORDER BY start_time DESC;
+        WITH ranked AS (
+            SELECT student_roll_number, student_name, branch, year, status,
+                   total_marks, percentage, attempted, correct, wrong, suspicion_score, start_time,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY test_id, UPPER(TRIM(student_roll_number))
+                       ORDER BY CASE WHEN status IN ('completed', 'auto_submitted') THEN 2
+                                     WHEN status = 'disqualified' THEN 1 ELSE 0 END DESC,
+                                total_marks DESC NULLS LAST, start_time DESC, session_id DESC
+                   ) AS result_rank
+            FROM test_sessions
+            {where}
+        )
+        SELECT * FROM ranked WHERE result_rank = 1 ORDER BY start_time DESC;
         """,
         (test_id,) if test_id else (),
     )

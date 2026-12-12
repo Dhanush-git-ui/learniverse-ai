@@ -203,7 +203,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
     }
   }, [searchParams]);
 
-  // Load user's Top 100 progress from Neon
+  // Load user's coding practice progress from Neon
   useEffect(() => {
     if (!signedIn) {
       setProgressLoading(false);
@@ -479,8 +479,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
       )}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <PanelGroup ref={workspaceRef} direction="horizontal">
-
-          {/* Panel 1: Sidebar List of 100 Questions */}
+          {/* Panel 1: Question list */}
           <Panel id="practice-list-panel" order={1} defaultSize={22} minSize={isMobile ? 0 : 18} maxSize={isMobile ? 100 : 32}>
             <div className="h-full flex flex-col border-r border-ink-200 bg-paper-card">
 
@@ -491,8 +490,8 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     <Code className="w-4 h-4 text-blue-700" aria-hidden="true" />
                   </div>
                   <div>
-                    <h1 className="font-heading text-sm font-semibold text-ink-950">Top 100 Practice</h1>
-                    <span className="text-xs text-ink-600 block font-medium">{TOP_100_QUESTION_COUNT} Coding Practice Questions</span>
+                    <h1 className="font-heading text-sm font-semibold text-ink-950">Coding practice</h1>
+                    <span className="text-xs text-ink-600 block font-medium">{TOP_100_QUESTION_COUNT} coding practice questions</span>
                   </div>
                 </div>
 

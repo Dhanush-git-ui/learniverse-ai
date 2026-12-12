@@ -167,6 +167,7 @@ def _apply_question_bank_schema(db, target: str) -> None:
         if db.fetchone():
             db.execute("ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS deadline_at TIMESTAMPTZ")
             db.execute("ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS draft_revision INTEGER NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE test_sessions ADD COLUMN IF NOT EXISTS section_finished JSONB NOT NULL DEFAULT '{}'::jsonb")
             db.execute("CREATE INDEX IF NOT EXISTS idx_test_sessions_scheduled_deadline ON test_sessions (deadline_at, test_id) WHERE status = 'started'")
             db.execute("CREATE TABLE IF NOT EXISTS trainer_test_results (session_id UUID PRIMARY KEY REFERENCES test_sessions(session_id) ON DELETE CASCADE, result_data TEXT NOT NULL)")
     db.commit()

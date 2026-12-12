@@ -3,13 +3,14 @@
 No database access and no student identity: the core API sends the interview
 settings and the transcript so far, and stores what comes back.
 
-The model is Gemini (GEMINI_API_KEY, GEMINI_INTERVIEW_MODEL). Without a Gemini key
-the configured OpenRouter model is used instead. Every model answer is parsed as
+Gemini is the primary provider. OpenRouter is used when Gemini is unavailable
+and an OpenRouter key is configured. Every model answer is parsed as
 JSON and clamped to the shapes below, so a bad or hostile reply can never reach
 the student or the database as anything but bounded text.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -25,6 +26,7 @@ logger = logging.getLogger("learniverse.ai_tutor.interviewer")
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_RETRY_DELAY_SECONDS = 0.5
 
 INTERVIEW_TYPES = ("technical", "hr", "resume", "company")
 DIFFICULTIES = ("easy", "medium", "hard")
@@ -196,43 +198,74 @@ def _parse_json(text: str) -> dict:
 async def _gemini(system: str, prompt: str, temperature: float) -> str:
     key = _setting("GEMINI_API_KEY") or _setting("GOOGLE_API_KEY")
     model = _setting("GEMINI_INTERVIEW_MODEL", DEFAULT_GEMINI_MODEL)
+    generation = {"temperature": temperature, "responseMimeType": "application/json",
+                  "maxOutputTokens": 4096}
+    if model.startswith(("gemini-3", "gemini-4")):
+        generation["thinkingConfig"] = {"thinkingLevel": "LOW"}
+    elif model.startswith("gemini-2.5-pro"):
+        generation["thinkingConfig"] = {"thinkingBudget": 128}
+    elif model.startswith("gemini-2.5-flash"):
+        generation["thinkingConfig"] = {"thinkingBudget": 0}
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": temperature, "responseMimeType": "application/json",
-                             "maxOutputTokens": 4096},
+        "generationConfig": generation,
     }
-    async with httpx.AsyncClient(timeout=float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "40"))) as http:
-        resp = await http.post(GEMINI_URL.format(model=model), json=body, headers={"x-goog-api-key": key})
-    if resp.status_code != 200:
-        logger.warning("Gemini interview call failed with HTTP %s", resp.status_code)
-        raise TutorUnavailable
+    timeout = float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "12"))
     try:
-        parts = resp.json()["candidates"][0]["content"]["parts"]
-        return "".join(p.get("text", "") for p in parts)
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        async with httpx.AsyncClient(timeout=timeout) as http:
+            for attempt in range(2):
+                response = await http.post(GEMINI_URL.format(model=model), json=body,
+                                           headers={"x-goog-api-key": key})
+                status = response.status_code
+                if status == 200:
+                    break
+                logger.warning("Gemini interview call failed with HTTP %s", status)
+                if attempt == 1 or (status != 429 and not 500 <= status < 600):
+                    raise TutorUnavailable
+                await asyncio.sleep(GEMINI_RETRY_DELAY_SECONDS)
+    except httpx.HTTPError as exc:
+        logger.warning("Gemini interview call failed before an HTTP response (%s)", type(exc).__name__)
+        raise TutorUnavailable from exc
+    try:
+        parts = response.json()["candidates"][0]["content"]["parts"]
+        return "".join(part.get("text", "") for part in parts if not part.get("thought"))
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        logger.warning("Gemini interview response was invalid (HTTP %s)", response.status_code)
         raise TutorUnavailable from exc
 
 
 async def _openrouter(system: str, prompt: str, temperature: float) -> str:
-    from services.ai_tutor.rag.generator import get_model
+    from services.ai_tutor.rag.generator import OpenRouterModel
+
+    model = OpenRouterModel(_setting("OPENROUTER_MODEL_NAME"), api_key=_setting("OPENROUTER_API_KEY"))
     try:
-        return await get_model().generate_content(prompt, {"temperature": temperature}, system_prompt=system)
-    except Exception as exc:  # the generator raises plain exceptions for provider errors
+        return await asyncio.wait_for(
+            model.generate_content(prompt, {"temperature": temperature}, system_prompt=system),
+            timeout=float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "12")),
+        )
+    except (RuntimeError, TimeoutError) as exc:
         logger.warning("OpenRouter interview call failed (%s)", type(exc).__name__)
         raise TutorUnavailable from exc
 
 
 async def _complete_json(system: str, prompt: str, temperature: float) -> dict:
-    call = _gemini if (_setting("GEMINI_API_KEY") or _setting("GOOGLE_API_KEY")) else _openrouter
-    last: Exception | None = None
-    for _ in range(2):
-        try:
-            return _parse_json(await call(system, prompt, temperature))
-        except (ValueError, json.JSONDecodeError) as exc:
-            last = exc
-            prompt += "\n\nYour last reply was not valid JSON. Reply with the JSON object only."
-    logger.warning("Interviewer returned unusable output (%s)", type(last).__name__)
+    providers = []
+    if _setting("GEMINI_API_KEY") or _setting("GOOGLE_API_KEY"):
+        providers.append(("Gemini", _gemini))
+    if _setting("OPENROUTER_API_KEY"):
+        providers.append(("OpenRouter", _openrouter))
+
+    for provider, call in providers:
+        request = prompt
+        for _ in range(2):
+            try:
+                return _parse_json(await call(system, request, temperature))
+            except TutorUnavailable:
+                break
+            except ValueError:
+                logger.warning("%s interview response did not contain usable JSON (HTTP 200)", provider)
+                request = prompt + "\n\nYour last reply was not valid JSON. Reply with the JSON object only."
     raise TutorUnavailable
 
 

@@ -267,10 +267,10 @@ def get_all_tests_catalog(db) -> Dict[str, Any]:
     """Returns the multi-tenant catalog categorized into ongoing, upcoming, and past tests."""
     init_multi_tenant_tables(db)
 
-    # 1. Fetch companies (auto-seed if empty)
+    # 1. Fetch companies (seed the demo catalog only in explicit development mode)
     db.execute("SELECT * FROM startup_companies ORDER BY name ASC;")
     companies = [dict(c) for c in (db.fetchall() or [])]
-    if not companies:
+    if not companies and os.getenv("ENV", "").lower() == "development":
         root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
         seed_default_multi_tenant_data(db, root_dir)
         db.execute("SELECT * FROM startup_companies ORDER BY name ASC;")

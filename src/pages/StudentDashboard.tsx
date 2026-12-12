@@ -300,18 +300,18 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               </button>
             </div>
           </div>
-
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-ink-200 pt-4">
             <nav aria-label="Student dashboard" className="flex flex-wrap gap-1.5 sm:gap-2">
               <a href="#my-assessments" className={subNavClass}>My assessments</a>
               <a href="#learning-progress-heading" className={subNavClass}>Progress</a>
               <a href="#learning-roadmap" className={subNavClass}>Learn</a>
-              <Link to="/top-100-codes" className={subNavClass}>Practice</Link>
+              <Link to="/top-100-codes" className={subNavClass}>Coding practice</Link>
               <Link to="/topics" className={subNavClass}>Topics</Link>
               <a
                 href="https://cdc-hitam.onrender.com/"
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label="CDC Explorer (opens another site)"
                 className={`${subNavClass} inline-flex items-center gap-1`}
               >
                 <span>CDC Explorer</span>
@@ -421,7 +421,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                         {analyticsData?.top100_solved ?? 0}{" "}
                         <span className="font-sans text-sm font-medium text-ink-500">/ {TOP_100_QUESTION_COUNT}</span>
                       </div>
-                      <div className="font-sans text-xs font-medium text-ink-600">Top 100 Codes</div>
+                      <div className="font-sans text-xs font-medium text-ink-600">Coding practice</div>
                     </div>
                   </div>
                   <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800 shrink-0 tabular">
@@ -454,7 +454,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                     <Trophy className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div>
-                    <h2 className="font-heading text-base font-semibold text-ink-950 leading-snug">Top 100 Codes Challenge</h2>
+                    <h2 className="font-heading text-base font-semibold text-ink-950 leading-snug">Coding practice by difficulty</h2>
                     <p className="text-xs text-ink-600 mt-0.5">Curated placement & technical interview problems</p>
                   </div>
                 </div>
@@ -574,7 +574,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                 className="flex items-center justify-between gap-3 rounded-lg border border-ink-200 bg-paper-deep p-4 hover:border-blue-400 hover:bg-blue-50/50 transition-colors"
               >
                 <div>
-                  <p className="font-heading font-semibold text-ink-950">Practice Top 100 Codes</p>
+                  <p className="font-heading font-semibold text-ink-950">Coding practice</p>
                   <p className="mt-1 text-sm text-ink-600">Pick a problem at your difficulty level.</p>
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
@@ -706,7 +706,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                     <div className="text-center py-8 text-ink-600 space-y-2">
                       <Code2 className="w-8 h-8 mx-auto text-ink-400" aria-hidden="true" />
                       <p className="text-sm font-semibold text-ink-900">No coding submissions recorded yet.</p>
-                      <p className="text-xs text-ink-600">Run code in Top 100 Codes or topic sandboxes to build your submission record.</p>
+                      <p className="text-xs text-ink-600">Run code in Coding practice or topic sandboxes to build your submission record.</p>
                       <Link to="/top-100-codes" className="ink-link inline-flex items-center gap-1 text-xs font-semibold mt-2">
                         <span>Start coding</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

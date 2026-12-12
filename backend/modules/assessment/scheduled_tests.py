@@ -402,7 +402,24 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
     def local(value):
         return as_utc(value).astimezone(KOLKATA).strftime("%d %b %Y %H:%M") if value else ""
 
-    students = monitor["completed"] + monitor["in_progress"] + monitor["not_started"]
+    def result_priority(student):
+        status_order = {"COMPLETED": 3, "AUTO_SUBMITTED": 3, "DISQUALIFIED": 2, "IN_PROGRESS": 1}
+        return (status_order.get(student["status"], 0), student.get("total_marks", 0),
+                student.get("submitted_at", ""), student.get("started_at", ""))
+
+    attempts = monitor["completed"] + monitor["in_progress"] + monitor["not_started"]
+    students = []
+    seen_rolls = set()
+    seen_emails = set()
+    for student in sorted(attempts, key=result_priority, reverse=True):
+        roll = student["roll_number"].strip().upper()
+        email = (student.get("email") or "").strip().lower()
+        if roll in seen_rolls or email in seen_emails:
+            continue
+        students.append(student)
+        seen_rolls.add(roll)
+        if email:
+            seen_emails.add(email)
     sections = monitor.get("test", {}).get("sections") or []
     scores = sorted((s["total_marks"] for s in students if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"}),
                     reverse=True)

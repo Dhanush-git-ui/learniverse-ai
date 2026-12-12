@@ -66,7 +66,7 @@ const App = () => (
 
 
           <Route path="/top-100-codes" element={
-            <Suspense fallback={<PageLoading label="Loading Top 100 Codes..." />}>
+            <Suspense fallback={<PageLoading label="Loading Coding practice..." />}>
               <Top100Codes />
             </Suspense>
           } />

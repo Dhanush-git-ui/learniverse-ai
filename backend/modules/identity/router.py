@@ -282,7 +282,7 @@ def admin_login_endpoint(request: Request, response: Response, payload: AdminLog
         role="admin",
         email=username.lower(),
         name="Super Administrator",
-        branch="Startup Assessment Hub & Placement Admin",
+        branch="Placement cell administrator",
     )
     jwt_token = create_access_token(
         user_id=username.lower(),
@@ -298,9 +298,9 @@ def admin_login_endpoint(request: Request, response: Response, payload: AdminLog
         "rollNumber": "ADMIN",
         "name": "Super Administrator",
         "email": username.lower(),
-        "branch": "Startup Assessment Hub & Placement Admin",
+        "branch": "Placement cell administrator",
         "currentStudyYear": "Super Administrator",
-        "collegeName": "HITAM & Startup Assessment Hub",
+        "collegeName": "HITAM Placement Cell",
         "is_admin": True,
         "role": "admin"
     }
@@ -474,7 +474,7 @@ def manual_hitam_login_endpoint(request: Request, response: Response, payload: M
             role="admin",
             email=identifier.lower(),
             name="Super Administrator",
-            branch="Startup Assessment Hub & Placement Admin",
+            branch="Placement cell administrator",
         )
         jwt_token = create_access_token(
             user_id=identifier.lower(),
@@ -489,9 +489,9 @@ def manual_hitam_login_endpoint(request: Request, response: Response, payload: M
             "rollNumber": "ADMIN",
             "name": "Super Administrator",
             "email": identifier.lower(),
-            "branch": "Startup Assessment Hub & Placement Admin",
+            "branch": "Placement cell administrator",
             "currentStudyYear": "Super Administrator",
-            "collegeName": "HITAM & Startup Assessment Hub",
+            "collegeName": "HITAM Placement Cell",
             "is_admin": True,
             "role": "admin"
         }
