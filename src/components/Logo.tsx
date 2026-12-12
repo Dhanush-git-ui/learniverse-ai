@@ -15,12 +15,12 @@ export const Logo: React.FC<LogoProps> = ({
   return (
     <div className={`inline-flex items-center gap-2 select-none ${className}`}>
       {/* Lightbulb icon in vibrant royal blue matching reference image */}
-      <Lightbulb className={`${iconSize} text-[#2563eb] stroke-[2.3] flex-shrink-0`} />
+      <Lightbulb className={`${iconSize} text-[#2F3CB4] stroke-[2.3] flex-shrink-0`} />
       
       {/* Brand typography: "Learn" in black, "iverse" in vibrant blue */}
       <span className={`${textSize} font-black tracking-tight leading-none`}>
         <span className="text-slate-950 dark:text-white">Learn</span>
-        <span className="text-[#2563eb]">iverse</span>
+        <span className="text-[#2F3CB4]">iverse</span>
       </span>
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { Glyph } from '@/components/brand/Wordmark';
 import { createPortal } from "react-dom";
 import { parseHitamCredentials, HitamStudentDemographics } from "@/utils/hitamParser";
 import { Button } from "@/components/ui/button";
@@ -267,7 +268,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-[440px] bg-white border border-slate-200/90 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-4 my-auto max-h-[92vh] overflow-y-auto overscroll-contain animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-[440px] bg-paper-card border border-ink-900 rounded-xl shadow-press p-6 sm:p-8 space-y-4 my-auto max-h-[92vh] overflow-y-auto overscroll-contain animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
@@ -280,15 +281,13 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
         </button>
 
         {/* Header */}
-        <div className="space-y-1.5 text-center pt-1">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25 mx-auto mb-2">
-            <GraduationCap className="w-6 h-6" />
-          </div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+        <div className="pt-1 pr-8">
+          <Glyph className="w-9 h-9" />
+          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.02em] text-ink-950">
             {adminOnly ? "HITAM Admin Sign-In" : "HITAM Portal Login"}
           </h2>
-          <p className="text-slate-500 text-xs font-medium">
-            Personal learning hub & placement assessment dashboard
+          <p className="mt-1 text-sm text-ink-600">
+            {adminOnly ? "For the placement cell." : "Your lessons, practice and placement tests, in one place."}
           </p>
         </div>
 

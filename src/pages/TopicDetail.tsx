@@ -240,10 +240,10 @@ const TopicDetail = () => {
       <footer className="py-8 border-t border-gray-200 dark:border-gray-700">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="text-sm text-gray-500 dark:text-gray-400">
-            Made with ❤️ for learners everywhere
+            Made for learners
           </div>
           <div className="mt-4 text-xs text-gray-400">
-            © 2023 LearnIverse. All rights reserved.
+            © 2023 Learniverse. All rights reserved.
           </div>
         </div>
       </footer>

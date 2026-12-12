@@ -114,9 +114,9 @@ export default function MCQSummaryScreen({
         <div className="mt-6 w-full h-2.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
-              accuracyPct >= 80 ? 'bg-gradient-to-r from-emerald-500 to-teal-500' :
-              accuracyPct >= 50 ? 'bg-gradient-to-r from-amber-500 to-orange-500' :
-              'bg-gradient-to-r from-rose-500 to-red-500'
+              accuracyPct >= 80 ? 'bg-emerald-500' :
+              accuracyPct >= 50 ? 'bg-amber-500' :
+              'bg-rose-500'
             }`}
             style={{ width: `${Math.max(4, accuracyPct)}%` }}
           />
@@ -193,7 +193,7 @@ export default function MCQSummaryScreen({
             <div className="flex flex-wrap gap-2">
               {weakConcepts.map(c => (
                 <span key={c} className="px-3 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-800">
-                  ⚠ {c}
+                  {c}
                 </span>
               ))}
             </div>
@@ -297,7 +297,7 @@ export default function MCQSummaryScreen({
                 {(q.explanation_teacher || q.explanation_peer) && (
                   <div className="p-3 bg-slate-50/80 dark:bg-slate-800/30 rounded-lg border border-slate-200/60 dark:border-slate-800 text-xs space-y-1">
                     <span className="font-bold text-slate-700 dark:text-slate-300 block">
-                      💡 Concept Explanation:
+                      Concept Explanation:
                     </span>
                     <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {q.explanation_teacher || q.explanation_peer}

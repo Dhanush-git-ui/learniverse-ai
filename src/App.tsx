@@ -2,8 +2,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import React, { Suspense } from "react";
+import { PageLoading } from "@/components/app/PageLoading";
 import { ErrorBoundary } from "@/components/app/ErrorBoundary";
 import { AdminRoute } from "@/components/app/AdminRoute";
 
@@ -39,6 +40,9 @@ const TopicDetailPage = lazyWithRetry(() => import("./pages/TopicDetailPage"));
 const Top100Codes = lazyWithRetry(() => import("./pages/Top100Codes"));
 const StudentDashboard = lazyWithRetry(() => import("./pages/StudentDashboard"));
 const AdminAssessmentHub = lazyWithRetry(() => import("./pages/AdminAssessmentHub"));
+const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
+const InterviewPage = lazyWithRetry(() => import("./pages/InterviewPage"));
+const AdminInterviews = lazyWithRetry(() => import("./pages/AdminInterviews"));
 
 
 const queryClient = new QueryClient();
@@ -51,31 +55,31 @@ const App = () => (
       <BrowserRouter>
         <ErrorBoundary>
         <Routes>
-          <Route path="/" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}><Index /></Suspense>} />
-          <Route path="/topics" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading topics...</div>}><TopicsPage /></Suspense>} />
-          <Route path="/about" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}><AboutPage /></Suspense>} />
-          <Route path="/how-it-works" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}><HowItWorksPage /></Suspense>} />
-          <Route path="/dashboard" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">Loading Dashboard...</div>}>
+          <Route path="/" element={<Suspense fallback={<PageLoading label="Loading..." />}><Index /></Suspense>} />
+          <Route path="/topics" element={<Suspense fallback={<PageLoading label="Loading topics..." />}><TopicsPage /></Suspense>} />
+          <Route path="/about" element={<Suspense fallback={<PageLoading label="Loading..." />}><AboutPage /></Suspense>} />
+          <Route path="/how-it-works" element={<Suspense fallback={<PageLoading label="Loading..." />}><HowItWorksPage /></Suspense>} />
+          <Route path="/dashboard" element={<Suspense fallback={<PageLoading label="Loading Dashboard..." />}>
                                              <StudentDashboard />
                                              </Suspense>
                                             } />
 
 
           <Route path="/top-100-codes" element={
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">Loading Top 100 Codes...</div>}>
+            <Suspense fallback={<PageLoading label="Loading Top 100 Codes..." />}>
               <Top100Codes />
             </Suspense>
           } />
           
           {/* Lazy loaded routes wrapped in Suspense */}
           <Route path="/topics/:slug" element={
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+            <Suspense fallback={<PageLoading label="Loading..." />}>
               <TopicDetailPage />
             </Suspense>
           } />
           
           <Route path="/assessment" element={
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">Loading Assessment...</div>}>
+            <Suspense fallback={<PageLoading label="Loading Assessment..." />}>
               <ErrorBoundary area="assessment">
                 <PlacementAssessment />
               </ErrorBoundary>
@@ -83,7 +87,7 @@ const App = () => (
           } />
           
           <Route path="/join/:testId" element={
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+            <Suspense fallback={<PageLoading label="Loading..." />}>
               <ErrorBoundary area="assessment">
                 <JoinTest />
               </ErrorBoundary>
@@ -91,21 +95,36 @@ const App = () => (
           } />
 
           <Route path="/admin" element={
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">Loading Admin Suite...</div>}>
+            <Suspense fallback={<PageLoading label="Loading Admin Suite..." />}>
               <AdminRoute>
                 <AdminAssessmentHub />
               </AdminRoute>
             </Suspense>
           } />
           <Route path="/admin/assessments" element={
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">Loading Admin Suite...</div>}>
+            <Suspense fallback={<PageLoading label="Loading Admin Suite..." />}>
               <AdminRoute>
                 <AdminAssessmentHub />
               </AdminRoute>
             </Suspense>
           } />
+          <Route path="/interview" element={
+            <Suspense fallback={<PageLoading label="Loading..." />}>
+              <ErrorBoundary area="interview"><InterviewPage /></ErrorBoundary>
+            </Suspense>
+          } />
+          <Route path="/interview/round/:roundId" element={
+            <Suspense fallback={<PageLoading label="Loading..." />}>
+              <ErrorBoundary area="interview"><InterviewPage /></ErrorBoundary>
+            </Suspense>
+          } />
+          <Route path="/admin/interviews" element={
+            <Suspense fallback={<PageLoading label="Loading..." />}>
+              <AdminRoute><AdminInterviews /></AdminRoute>
+            </Suspense>
+          } />
           {/* Redirect all unmatched or non-existent routes to topics page */}
-          <Route path="*" element={<Navigate to="/topics" replace />} />
+          <Route path="*" element={<Suspense fallback={<PageLoading />}><NotFound /></Suspense>} />
         </Routes>
         </ErrorBoundary>
       </BrowserRouter>

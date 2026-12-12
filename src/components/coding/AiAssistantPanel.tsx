@@ -61,14 +61,14 @@ export default function AiAssistantPanel(props: AiAssistantProps) {
 
         {props.revealCodingHint1 && (
           <div className="p-3 bg-amber-500/5 border border-amber-200 dark:border-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl leading-relaxed">
-            <strong>{props.codingHintMode === 'teacher' ? '👨‍🏫 Socratic Hint 1:' : '💡 Peer Analogy 1:'}</strong>
+            <strong>{props.codingHintMode === 'teacher' ? 'Socratic Hint 1:' : 'Peer Analogy 1:'}</strong>
             <p className="mt-1 text-slate-700 dark:text-slate-300">{props.codingHintMode === 'teacher' ? props.challenge.hint1_teacher : props.challenge.hint1_peer}</p>
           </div>
         )}
 
         {props.revealCodingHint2 && (
           <div className="p-3 bg-amber-500/5 border border-amber-200 dark:border-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl leading-relaxed">
-            <strong>{props.codingHintMode === 'teacher' ? '👨‍🏫 Socratic Hint 2:' : '💡 Peer Analogy 2:'}</strong>
+            <strong>{props.codingHintMode === 'teacher' ? 'Socratic Hint 2:' : 'Peer Analogy 2:'}</strong>
             <p className="mt-1 text-slate-700 dark:text-slate-300">{props.codingHintMode === 'teacher' ? props.challenge.hint2_teacher : props.challenge.hint2_peer}</p>
           </div>
         )}
@@ -100,14 +100,14 @@ export default function AiAssistantPanel(props: AiAssistantProps) {
 
         {activeAction === 'bugs' && (
           <div className="p-3 bg-rose-500/5 border border-rose-200/50 dark:border-rose-500/20 text-slate-700 dark:text-slate-300 rounded-xl leading-relaxed animate-fade-in">
-            <strong className="text-rose-600 dark:text-rose-400 block mb-1">🔍 Bug Spotter:</strong>
+            <strong className="text-rose-600 dark:text-rose-400 block mb-1">Bug Spotter:</strong>
             Let's dry-run your solution with an empty array `nums = []`. Does your loop pointer bounds guard against `IndexOutOfBounds`?
           </div>
         )}
 
         {activeAction === 'complexity' && (
           <div className="p-3 bg-emerald-500/5 border border-emerald-200/50 dark:border-emerald-500/20 text-slate-700 dark:text-slate-300 rounded-xl leading-relaxed animate-fade-in">
-            <strong className="text-emerald-650 dark:text-emerald-400 block mb-1">📈 Scaling Complexity:</strong>
+            <strong className="text-emerald-650 dark:text-emerald-400 block mb-1">Scaling Complexity:</strong>
             Your solution uses nested loops which takes O(N²) time. Since N can be up to 10⁴, this will time out. Can we use a hash map to look up targets in O(1) time?
           </div>
         )}

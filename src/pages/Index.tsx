@@ -1,4 +1,3 @@
-﻿
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import FeaturesSection from "@/components/home/FeaturesSection";
@@ -7,11 +6,13 @@ import Footer from "@/components/Footer";
 
 const Index = () => {
   return (
-    <div className="min-h-screen bg-white text-slate-900 font-sans">
+    <div className="min-h-screen bg-paper text-ink-900">
       <Navbar />
-      <Hero />
-      <FeaturesSection />
-      <DemoSection />
+      <main>
+        <Hero />
+        <FeaturesSection />
+        <DemoSection />
+      </main>
       <Footer />
     </div>
   );

@@ -29,7 +29,7 @@ it('offers distinct destinations for learning, practice, the topic catalog, and 
   const { container } = renderDashboard();
   await screen.findByText('Start a practice session');
   expect(screen.getByRole('heading', { name: /CDC Placement Assessment · Not attempted/ })).toBeInTheDocument();
-  const sidebar = within(screen.getByRole('navigation'));
+  const sidebar = within(screen.getByRole('navigation', { name: 'Student dashboard' }));
 
   expect(sidebar.getByRole('link', { name: 'My assessments' })).toHaveAttribute('href', '#my-assessments');
   expect(sidebar.getByRole('link', { name: 'Learn' })).toHaveAttribute('href', '#learning-roadmap');

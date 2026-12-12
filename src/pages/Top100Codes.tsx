@@ -624,7 +624,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                                 onClick={() => { setSelectedQuestion(q); if (isMobile) setMobilePane(1); }}
                                 className={`w-full flex items-center space-x-2.5 px-3 py-2.5 text-left rounded-lg text-sm transition-all relative ${
                                   isSelected 
-                                    ? 'bg-emerald-50 border-l-2 border-emerald-500 text-emerald-700 font-semibold shadow-sm shadow-emerald-100' 
+                                    ? 'bg-emerald-50 border-l-2 border-emerald-500 text-emerald-700 font-semibold shadow-sm' 
                                     : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
                                 }`}
                               >
@@ -803,7 +803,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     <button
                       type="button"
                       onClick={() => setActiveLeftTab('solution')}
-                      className="w-full text-left bg-gradient-to-r from-sky-50 via-indigo-50 to-blue-50 border border-sky-200/80 rounded-xl p-3.5 flex items-center justify-between group hover:border-sky-300 transition-all cursor-pointer shadow-xs"
+                      className="w-full text-left bg-sky-50 border border-sky-200/80 rounded-xl p-3.5 flex items-center justify-between group hover:border-sky-300 transition-all cursor-pointer shadow-xs"
                     >
                       <div className="flex items-center space-x-3">
                         <div className="w-8 h-8 rounded-lg bg-sky-100 flex items-center justify-center text-sky-700 flex-shrink-0">
@@ -892,7 +892,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                       <div className="flex justify-between items-center">
                         <div className="flex items-center space-x-2">
                           <Unlock className="w-4 h-4 text-emerald-600" />
-                          <span className="font-bold text-sm text-slate-800">💡 Hint 1: Logical Foundation</span>
+                          <span className="font-bold text-sm text-slate-800">Hint 1: Logical Foundation</span>
                         </div>
                         {!revealHint1 && (
                           <Button 
@@ -916,7 +916,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                       <div className="flex justify-between items-center">
                         <div className="flex items-center space-x-2">
                           {revealHint2 ? <Unlock className="w-4 h-4 text-amber-600" /> : <Lock className="w-4 h-4 text-slate-400" />}
-                          <span className="font-bold text-sm text-slate-800">💡 Hint 2: Implementation Details</span>
+                          <span className="font-bold text-sm text-slate-800">Hint 2: Implementation Details</span>
                         </div>
                         {revealHint1 && !revealHint2 && (
                           <Button 
@@ -970,7 +970,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     </div>
 
                     {/* Concept Overview Card */}
-                    <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-2 border border-slate-800">
+                    <div className="bg-slate-900 text-white p-5 rounded-2xl shadow-md space-y-2 border border-slate-800">
                       <div className="flex items-center space-x-2 text-indigo-300 font-bold text-xs uppercase tracking-wider">
                         <BookOpen className="w-4 h-4" />
                         <span>Core Concept & Mathematical Logic</span>
@@ -1131,7 +1131,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                         size="sm"
                         onClick={handleRunCode}
                         disabled={runningCode}
-                        className="bg-gradient-to-r from-emerald-700 to-teal-700 hover:from-emerald-800 hover:to-teal-800 text-white font-bold px-3 sm:px-4 py-1.5 whitespace-nowrap flex items-center space-x-1.5 transition-transform active:scale-95 shadow-md shadow-emerald-500/10 text-xs rounded-lg hover:shadow-lg hover:shadow-emerald-500/15"
+                        className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 sm:px-4 py-1.5 whitespace-nowrap flex items-center space-x-1.5 transition-transform active:scale-95 shadow-md text-xs rounded-lg hover:shadow-lg"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>{runningCode ? 'Running…' : 'Run Examples'}</span>

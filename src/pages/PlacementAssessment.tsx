@@ -116,7 +116,7 @@ interface Question {
 
 type ChartType = 'pie' | 'bar' | 'line' | null;
 
-const PIE_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#3b82f6', '#8b5cf6', '#ec4899'];
+const PIE_COLORS = ['#4553C8', '#36794D', '#E7B923', '#D2432B', '#4553C8', '#8b5cf6', '#D2432B'];
 
 /** Detect if a question text describes a chart, and what kind */
 const detectChartType = (text: string): ChartType => {
@@ -168,19 +168,19 @@ const AutoChart = ({ questionText }: AutoChartProps) => {
           </PieChart>
         ) : chartType === 'bar' ? (
           <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-            <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-            <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} />
-            <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8 }} />
-            <Bar dataKey="value" fill="#6366f1" radius={[4, 4, 0, 0]} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#2A2823" />
+            <XAxis dataKey="name" tick={{ fill: '#8F8778', fontSize: 11 }} />
+            <YAxis tick={{ fill: '#8F8778', fontSize: 11 }} />
+            <Tooltip contentStyle={{ background: '#1B1A17', border: '1px solid #2A2823', borderRadius: 8 }} />
+            <Bar dataKey="value" fill="#4553C8" radius={[4, 4, 0, 0]} />
           </BarChart>
         ) : (
           <LineChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-            <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-            <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} />
-            <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8 }} />
-            <Line type="monotone" dataKey="value" stroke="#10b981" strokeWidth={2} dot={{ fill: '#10b981' }} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#2A2823" />
+            <XAxis dataKey="name" tick={{ fill: '#8F8778', fontSize: 11 }} />
+            <YAxis tick={{ fill: '#8F8778', fontSize: 11 }} />
+            <Tooltip contentStyle={{ background: '#1B1A17', border: '1px solid #2A2823', borderRadius: 8 }} />
+            <Line type="monotone" dataKey="value" stroke="#36794D" strokeWidth={2} dot={{ fill: '#36794D' }} />
           </LineChart>
         )}
       </ResponsiveContainer>
@@ -208,7 +208,7 @@ const QuestionImage = ({ question }: QuestionImageProps) => {
   if (isCaseBased) {
     return (
       <div className="my-3 rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-4 text-center text-slate-500 text-xs font-mono">
-        📊 Refer to the diagram / case data described in the question text above.
+        Refer to the diagram / case data described in the question text above.
       </div>
     );
   }
@@ -568,7 +568,7 @@ export default function PlacementAssessment() {
               return (
                 <div key={idx} className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                   <div className="flex items-center gap-2 text-blue-400 font-mono font-bold text-xs uppercase tracking-wider">
-                    <span>📥 Input Format</span>
+                    <span>Input Format</span>
                   </div>
                   <div className="text-slate-300 text-xs leading-relaxed font-sans">
                     {renderFormattedInline(sec.content)}
@@ -581,7 +581,7 @@ export default function PlacementAssessment() {
               return (
                 <div key={idx} className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                   <div className="flex items-center gap-2 text-emerald-400 font-mono font-bold text-xs uppercase tracking-wider">
-                    <span>📤 Output Format</span>
+                    <span>Output Format</span>
                   </div>
                   <div className="text-slate-300 text-xs leading-relaxed font-sans">
                     {renderFormattedInline(sec.content)}
@@ -593,7 +593,7 @@ export default function PlacementAssessment() {
             return (
               <div key={idx} className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-md">
                 <h3 className="font-extrabold text-base md:text-lg text-white flex items-center gap-2">
-                  📌 {sec.title}
+                  {sec.title}
                 </h3>
                 <div className="text-slate-200 text-sm md:text-base leading-relaxed space-y-2 font-sans select-text">
                   {sec.content.split('\n\n').map((para, pIdx) => (
@@ -2064,7 +2064,7 @@ export default function PlacementAssessment() {
             if (!isMounted || pausedRef.current) return;
             if (predictions.length === 0) {
               consecutiveMissingCount++;
-              if (isMounted) setProctorWarning("⚠️ Face not detected. Align yourself in the camera.");
+              if (isMounted) setProctorWarning("Face not detected. Align yourself in the camera.");
               if (consecutiveMissingCount >= 5) {
                 consecutiveMissingCount = 0;
                 recordViolation("face_missing", "Candidate left webcam frame");
@@ -2714,7 +2714,7 @@ export default function PlacementAssessment() {
                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                         }`}
                       >
-                        📅 Upcoming Drives
+                        Upcoming Drives
                       </button>
                       <button
                         onClick={() => setCatalogCategory('past')}
@@ -2724,7 +2724,7 @@ export default function PlacementAssessment() {
                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                         }`}
                       >
-                        📂 Past Drives & Archives
+                        Past Drives & Archives
                       </button>
                     </div>
 
@@ -2795,14 +2795,14 @@ export default function PlacementAssessment() {
                                 }}
                                 className="flex-1 bg-black hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 border border-black"
                               >
-                                <span>📡 Monitor Live</span>
+                                <span>Monitor Live</span>
                               </button>
                               <button
                                 onClick={() => downloadResults(t.id)}
                                 className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition-all"
                                 title="Download results"
                               >
-                                📥 CSV
+                                CSV
                               </button>
                             </div>
                           </div>
@@ -3039,11 +3039,11 @@ export default function PlacementAssessment() {
                           onChange={(e) => setBuilderRoleTrack(e.target.value)}
                           className="w-full bg-white border border-slate-300 text-xs font-semibold px-3 py-2.5 rounded-xl text-slate-800 outline-none cursor-pointer shadow-xs"
                         >
-                          <option value="Technology & Growth Intern">📈 Technology & Growth Intern</option>
-                          <option value="AI Engineer Intern">🤖 AI Engineer Intern</option>
+                          <option value="Technology & Growth Intern">Technology & Growth Intern</option>
+                          <option value="AI Engineer Intern">AI Engineer Intern</option>
                           <option value="Backend & Full Stack Intern">⚙️ Backend & Full Stack Intern</option>
-                          <option value="Mobile App Developer Intern">📱 Mobile App Developer Intern</option>
-                          <option value="DevOps Intern">🚀 DevOps Intern</option>
+                          <option value="Mobile App Developer Intern">Mobile App Developer Intern</option>
+                          <option value="DevOps Intern">DevOps Intern</option>
                         </select>
                       </div>
                       <div>
@@ -3107,10 +3107,10 @@ export default function PlacementAssessment() {
                     </div>
 
                     {builderErrorMsg && (
-                      <p className="text-xs font-bold text-rose-500">⚠️ {builderErrorMsg}</p>
+                      <p className="text-xs font-bold text-rose-500">{builderErrorMsg}</p>
                     )}
                     {builderSuccessMsg && (
-                      <p className="text-xs font-bold text-emerald-600">✅ {builderSuccessMsg}</p>
+                      <p className="text-xs font-bold text-emerald-600">{builderSuccessMsg}</p>
                     )}
 
                     <div className="flex justify-end gap-2 pt-2">
@@ -3125,7 +3125,7 @@ export default function PlacementAssessment() {
                         disabled={builderSubmitting}
                         className="bg-black hover:bg-slate-800 text-white text-xs font-bold px-6 py-2.5 rounded-xl transition-all border border-black shadow-sm"
                       >
-                        {builderSubmitting ? 'Creating Drive...' : '🚀 Publish & Enroll Drive'}
+                        {builderSubmitting ? 'Creating Drive...' : 'Publish & Enroll Drive'}
                       </button>
                     </div>
                   </div>
@@ -3282,7 +3282,7 @@ export default function PlacementAssessment() {
                                   <tr key={st.user_id || st.roll_number} className="hover:bg-slate-50/80 transition-colors">
                                     <td className="py-3.5 px-4">
                                       <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                        <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
                                           {(st.name || st.roll_number || 'S').slice(0, 2).toUpperCase()}
                                         </div>
                                         <div>
@@ -3617,16 +3617,16 @@ export default function PlacementAssessment() {
                                         <div className="h-56 w-full pt-2">
                                           <ResponsiveContainer width="100%" height="100%">
                                             <BarChart data={compData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                                              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                                              <XAxis dataKey="subject" tick={{ fontSize: 10, fill: '#64748b' }} />
-                                              <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#64748b' }} />
+                                              <CartesianGrid strokeDasharray="3 3" stroke="#EEEBE2" />
+                                              <XAxis dataKey="subject" tick={{ fontSize: 10, fill: '#6F695C' }} />
+                                              <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#6F695C' }} />
                                               <Tooltip 
                                                 formatter={(value: any) => [`${value}%`]} 
-                                                contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 11 }}
+                                                contentStyle={{ borderRadius: 12, border: '1px solid #E0DBCE', fontSize: 11 }}
                                               />
                                               <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                                              <Bar dataKey="candidate" name="Candidate Score" fill="#2563eb" radius={[6, 6, 0, 0]} />
-                                              <Bar dataKey="cohortAvg" name="Cohort Benchmark" fill="#cbd5e1" radius={[6, 6, 0, 0]} />
+                                              <Bar dataKey="candidate" name="Candidate Score" fill="#2F3CB4" radius={[6, 6, 0, 0]} />
+                                              <Bar dataKey="cohortAvg" name="Cohort Benchmark" fill="#C9C2B1" radius={[6, 6, 0, 0]} />
                                             </BarChart>
                                           </ResponsiveContainer>
                                         </div>
@@ -3662,13 +3662,13 @@ export default function PlacementAssessment() {
                                         <div className="h-56 w-full pt-1">
                                           <ResponsiveContainer width="100%" height="100%">
                                             <RadarChart data={radarData}>
-                                              <PolarGrid stroke="#e2e8f0" />
+                                              <PolarGrid stroke="#E0DBCE" />
                                               <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 9, fill: '#475569' }} />
-                                              <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8, fill: '#94a3b8' }} />
-                                              <Radar name="Candidate Competency" dataKey="score" stroke="#10b981" fill="#10b981" fillOpacity={0.4} />
+                                              <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8, fill: '#8F8778' }} />
+                                              <Radar name="Candidate Competency" dataKey="score" stroke="#36794D" fill="#36794D" fillOpacity={0.4} />
                                               <Tooltip 
                                                 formatter={(value: any) => [`${value}/${TOP_100_QUESTION_COUNT}`]} 
-                                                contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 11 }}
+                                                contentStyle={{ borderRadius: 12, border: '1px solid #E0DBCE', fontSize: 11 }}
                                               />
                                             </RadarChart>
                                           </ResponsiveContainer>
@@ -3679,7 +3679,7 @@ export default function PlacementAssessment() {
                                 </div>
 
                                 {/* Weak Area Personalized Study Recommendations */}
-                                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-3xl p-5 space-y-3">
+                                <div className="bg-blue-50 border border-blue-200 rounded-3xl p-5 space-y-3">
                                   <div className="flex items-center gap-2 text-blue-900 font-bold text-xs uppercase tracking-wider">
                                     <Sparkles className="w-4 h-4 text-blue-600" />
                                     <span>AI Weak Area & Growth Recommendations</span>
@@ -3960,7 +3960,7 @@ export default function PlacementAssessment() {
                 {catalogSubTab === 'leaderboard' && !studentsError && (
                   <div className="space-y-6 animate-fade-in">
                     {/* Leaderboard Header Banner */}
-                    <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 rounded-3xl shadow-lg border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="bg-slate-900 text-white p-6 rounded-3xl shadow-lg border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
                           <Trophy className="w-4 h-4 text-amber-400" />
@@ -3996,8 +3996,7 @@ export default function PlacementAssessment() {
                           <div className="bg-white border-2 border-slate-200 rounded-3xl p-5 text-center shadow-xs flex flex-col justify-between order-2 md:order-1 hover:border-slate-300 transition-all">
                             <div>
                               <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 font-black text-lg mx-auto flex items-center justify-center shadow-xs mb-2">
-                                🥈
-                              </div>
+                                                              </div>
                               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block font-mono">Rank #2 • Platinum</span>
                               <h4 className="font-extrabold text-base text-slate-900 mt-1 truncate">{second?.name || 'Candidate'}</h4>
                               <p className="text-xs font-mono text-slate-500">{second?.roll_number} • {second?.branch || 'CSE'}</p>
@@ -4019,11 +4018,10 @@ export default function PlacementAssessment() {
                           </div>
 
                           {/* 1st Place (Gold / Champion) */}
-                          <div className="bg-gradient-to-b from-amber-50 to-white border-2 border-amber-300 rounded-3xl p-6 text-center shadow-md flex flex-col justify-between order-1 md:order-2 transform md:-translate-y-2">
+                          <div className="bg-amber-50 to-white border-2 border-amber-300 rounded-3xl p-6 text-center shadow-md flex flex-col justify-between order-1 md:order-2 transform md:-translate-y-2">
                             <div>
                               <div className="w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 font-black text-2xl mx-auto flex items-center justify-center shadow-md mb-2">
-                                🥇
-                              </div>
+                                                              </div>
                               <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 block font-mono">Rank #1 • Diamond Tier</span>
                               <h4 className="font-black text-lg text-slate-900 mt-1 truncate">{first?.name || 'Champion'}</h4>
                               <p className="text-xs font-mono text-slate-600 font-bold">{first?.roll_number} • {first?.branch || 'CSE'}</p>
@@ -4048,8 +4046,7 @@ export default function PlacementAssessment() {
                           <div className="bg-white border-2 border-slate-200 rounded-3xl p-5 text-center shadow-xs flex flex-col justify-between order-3 md:order-3 hover:border-slate-300 transition-all">
                             <div>
                               <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 font-black text-lg mx-auto flex items-center justify-center shadow-xs mb-2">
-                                🥉
-                              </div>
+                                                              </div>
                               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block font-mono">Rank #3 • Gold</span>
                               <h4 className="font-extrabold text-base text-slate-900 mt-1 truncate">{third?.name || 'Candidate'}</h4>
                               <p className="text-xs font-mono text-slate-500">{third?.roll_number} • {third?.branch || 'CSE'}</p>
@@ -4108,7 +4105,7 @@ export default function PlacementAssessment() {
                                 return (
                                   <tr key={st.roll_number || idx} className="hover:bg-slate-50/80 transition-colors">
                                     <td className="py-3 px-4 text-center font-black text-sm">
-                                      {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                                      {`#${idx + 1}`}
                                     </td>
                                     <td className="py-3 px-4">
                                       <div className="font-bold text-slate-900">{st.name || 'Student Candidate'}</div>
@@ -4157,21 +4154,13 @@ export default function PlacementAssessment() {
             </div>
           )
         ) : (
-          <div className="max-w-4xl w-full bg-white border border-slate-200 p-6 sm:p-10 rounded-3xl shadow-xl text-black transition-all duration-300 animate-fade-in my-8">
+          <div className="max-w-4xl w-full bg-paper-card border border-ink-300 p-6 sm:p-10 rounded-xl shadow-lg text-ink-900 animate-fade-in my-8">
             <div className="flex flex-col sm:flex-row items-center sm:justify-between border-b border-slate-200 pb-5 mb-6 gap-4">
-              <div className="flex items-center space-x-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-black text-white flex items-center justify-center shadow-sm">
-                  <Building2 className="w-6 h-6 text-blue-500" />
-                </div>
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-black tracking-tight text-black flex items-center gap-2">
-                    PLACEMENT & HIRING PORTAL
-                  </h1>
-                  <p className="text-[11px] font-bold text-blue-600 uppercase tracking-widest flex items-center gap-1.5">
-                    <span>ONLINE TECHNICAL ASSESSMENT ENGINE</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping" />
-                  </p>
-                </div>
+              <div>
+                <p className="label-mono">Placement test · HITAM CDC</p>
+                <h1 className="mt-1 text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-ink-950">
+                  Before you start
+                </h1>
               </div>
             </div>
 
@@ -4258,7 +4247,7 @@ export default function PlacementAssessment() {
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. CANDIDATE IDENTIFICATION</h3>
               <span className="text-[11px] font-bold text-blue-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
-                ✨ Enter Roll Number or Email to auto-route to your assigned test
+                Enter Roll Number or Email to auto-route to your assigned test
               </span>
             </div>
             {!hasAuthSession() && (
@@ -4271,7 +4260,7 @@ export default function PlacementAssessment() {
               {/* Roll Number / Email Input */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-                  <span>🎓 Roll Number or College Email</span>
+                  <span>Roll Number or College Email</span>
                   <span className="text-rose-700 font-semibold text-[11px]">* Required</span>
                 </label>
                 <div className="relative">
@@ -4306,17 +4295,17 @@ export default function PlacementAssessment() {
                   ) : null}
                 </div>
                 {rollNumberError && (
-                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">⚠️ {rollNumberError}</p>
+                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">{rollNumberError}</p>
                 )}
                 {lookupError && (
-                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">⚠️ {lookupError}</p>
+                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">{lookupError}</p>
                 )}
               </div>
 
               {/* Candidate Full Name */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-                  <span>👤 Candidate Full Name</span>
+                  <span>Candidate Full Name</span>
                   <span className="text-rose-700 font-semibold text-[11px]">* Required</span>
                 </label>
                 <div className="relative">
@@ -4332,7 +4321,7 @@ export default function PlacementAssessment() {
                   />
                 </div>
                 {studentNameError && (
-                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">⚠️ {studentNameError}</p>
+                  <p className="text-[11px] font-medium text-rose-500 mt-1 font-mono">{studentNameError}</p>
                 )}
               </div>
             </div>
@@ -4409,7 +4398,7 @@ export default function PlacementAssessment() {
 
                 {candidateLookupResult.submission && (
                   <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl flex items-center justify-between text-xs">
-                    <span className="text-emerald-800 font-bold">🏆 Test Already Completed</span>
+                    <span className="text-emerald-800 font-bold">Test Already Completed</span>
                     <span className="font-extrabold text-emerald-900">
                       Score: {candidateLookupResult.submission.total_marks} / {candidateLookupResult.submission.max_marks} ({candidateLookupResult.submission.percentage}%)
                     </span>
@@ -4421,7 +4410,6 @@ export default function PlacementAssessment() {
             {/* Standard Placement Track Indicator */}
             <div className="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-900 flex items-center justify-between shadow-xs">
               <div className="flex items-center gap-2">
-                <span className="text-base">🎯</span>
                 <span>Assessment Track: <strong className="text-blue-700 font-bold">{publishedTest?.title || 'Standard Campus Placement Test'}</strong></span>
               </div>
               <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-extrabold px-2.5 py-1 rounded-md">
@@ -4432,7 +4420,7 @@ export default function PlacementAssessment() {
             {/* Branch / Department selector */}
             {!guest && <div className="pt-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                🏫 Department / Branch
+                Department / Branch
               </label>
               <select
                 aria-label="Department or branch"
@@ -4455,7 +4443,7 @@ export default function PlacementAssessment() {
           {errorMsg && (
             <div className="space-y-4 mb-6">
               <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl text-xs text-rose-700 text-left flex items-start space-x-2 font-mono">
-                <span className="text-base">⚠️</span>
+                <AlertTriangle className="w-4 h-4 flex-none" aria-hidden="true" />
                 <div>
                   <span className="uppercase block font-bold text-[10px] mb-0.5">Assessment Setup Error:</span>
                   <p>{errorMsg}</p>
@@ -4482,7 +4470,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'instructions' && (
-        <div className="max-w-lg w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 space-y-6 animate-fade-in text-slate-800">
+        <div className="max-w-lg w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl space-y-6 animate-fade-in text-slate-800">
           <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Assessment Guidelines</h2>
           
           <div className="flex items-start gap-3 border-l-4 border-black pl-4 py-3 bg-slate-50 border border-slate-200 text-slate-900 text-xs rounded-r-xl">
@@ -4525,7 +4513,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'system_check' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 text-center space-y-6 animate-fade-in text-slate-800">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-6 animate-fade-in text-slate-800">
           <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600">
             <Monitor className="w-8 h-8 text-blue-600" />
           </div>
@@ -4553,7 +4541,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'camera_check' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 text-center space-y-5 animate-fade-in text-slate-800">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-5 animate-fade-in text-slate-800">
           <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600">
             <Video className="w-8 h-8 text-blue-600" />
           </div>
@@ -4575,7 +4563,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'fullscreen_gate' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 text-center space-y-6 animate-fade-in text-slate-800">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-6 animate-fade-in text-slate-800">
           <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600 animate-bounce">
             <Maximize2 className="w-8 h-8 text-blue-600" />
           </div>
@@ -4658,7 +4646,7 @@ export default function PlacementAssessment() {
 
           <div style={{ display: isPaused || isSubmitting || timeExpired ? 'none' : 'contents' }}>
           {/* Left panel: Question & Editor */}
-          <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-3xl p-6 min-h-0 shadow-xl shadow-blue-900/5">
+          <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-3xl p-6 min-h-0 shadow-xl">
             {/* Dynamic Section Tabs */}
             <div className="flex border-b border-slate-200 mb-6 space-x-4 overflow-x-auto">
               {availableCategories.map((cat) => {
@@ -4695,7 +4683,7 @@ export default function PlacementAssessment() {
                 <div className="flex items-center gap-1.5">
                   {getQuestionCompanyTags(currentQuestion).map((comp) => (
                     <span key={comp} className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md text-[10px] font-bold shadow-sm flex items-center gap-1">
-                      🏢 {comp}
+                      {comp}
                     </span>
                   ))}
                 </div>
@@ -4910,7 +4898,7 @@ export default function PlacementAssessment() {
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}>
-                        📝 Words: {(answers[currentQuestion.id] || '').trim().split(/\s+/).filter(Boolean).length} / 150 min
+                        Words: {(answers[currentQuestion.id] || '').trim().split(/\s+/).filter(Boolean).length} / 150 min
                       </span>
                       {answers[currentQuestion.id] && (
                         <span className="text-emerald-600 text-[11px] font-semibold flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
@@ -4929,7 +4917,7 @@ export default function PlacementAssessment() {
                   />
 
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>💡 Tip: Write a structured, production-ready solution covering all scenario requirements.</span>
+                    <span>Tip: Write a structured, production-ready solution covering all scenario requirements.</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -5032,7 +5020,7 @@ export default function PlacementAssessment() {
           <div className="w-full md:w-80 flex flex-col space-y-6">
             
             {/* Live Timer details */}
-            <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg shadow-blue-900/5">
+            <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg">
               <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono font-bold">{openSection ? `${openSection} · time left` : 'Time Remaining'}</span>
               <p className="text-3xl font-mono font-black text-blue-600 mt-1">{formatTime(openSection ? sectionLeft : timeLeft)}</p>
               {openSection && <p className="text-xs text-slate-500">Section {sectionIndex + 1} of {sectionClock.length} · whole test {formatTime(timeLeft)}</p>}
@@ -5040,14 +5028,14 @@ export default function PlacementAssessment() {
             </div>
 
             {/* Float proctored Webcam */}
-            <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg shadow-blue-900/5">
+            <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg">
               <div className="absolute top-4 left-4 bg-emerald-500 w-2.5 h-2.5 rounded-full animate-ping" />
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-36 bg-slate-900 rounded-2xl object-cover scale-x-[-1] border border-slate-200" />
               <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">{noCamera ? 'No camera · invigilator is told' : model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
             </div>
 
             {/* Question Palette grid */}
-            <div className="bg-white border border-slate-200 p-5 rounded-3xl flex-1 flex flex-col min-h-[340px] shadow-lg shadow-blue-900/5">
+            <div className="bg-white border border-slate-200 p-5 rounded-3xl flex-1 flex flex-col min-h-[340px] shadow-lg">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
                 <span className="text-xs font-extrabold text-slate-900 tracking-wide">Question Palette</span>
                 <span className="text-[10px] font-mono text-slate-500 font-bold">{currentIdx + 1} / {activeQs.length}</span>
@@ -5080,7 +5068,7 @@ export default function PlacementAssessment() {
                           }`}
                         >
                           <span className="flex items-center gap-1.5 truncate">
-                            <span>{isScenario ? '⚡' : '📝'}</span>
+                            <span>{isScenario ? '⚡' : ''}</span>
                             <span className="truncate">{cat.replace(/_/g, ' ')}</span>
                           </span>
                           <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
@@ -5123,7 +5111,7 @@ export default function PlacementAssessment() {
                     >
                       <span>{idx + 1}</span>
                       {isFlagged && (
-                        <span className="absolute -top-1 -right-1 text-[9px]">🔖</span>
+                        <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-mark-400 ring-2 ring-white" aria-label="Flagged for review" />
                       )}
                       {hasAnswered && !isFlagged && (
                         <span className="absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -5229,7 +5217,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'score' && (
-        <div className="max-w-3xl w-full bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-2xl shadow-blue-950/5 space-y-7 animate-fade-in text-slate-800 my-8 text-center">
+        <div className="max-w-3xl w-full bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-2xl space-y-7 animate-fade-in text-slate-800 my-8 text-center">
           {assessmentStatus === 'disqualified' ? (
             <div className="bg-rose-50 border border-rose-200 p-6 rounded-2xl text-center space-y-2">
               <XCircle className="w-16 h-16 text-rose-600 mx-auto animate-pulse" />
@@ -5277,7 +5265,7 @@ export default function PlacementAssessment() {
 
           <div className="bg-white border border-slate-200 rounded-2xl p-5 text-xs text-left space-y-2 text-slate-700 shadow-xs">
             <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
-              <span>📋</span>
+              <FileText className="w-4 h-4" aria-hidden="true" />
               <span>Next Steps & Evaluation</span>
             </div>
             <p className="text-slate-600 leading-relaxed">
@@ -5431,11 +5419,11 @@ export default function PlacementAssessment() {
                         ) : (
                           <div className="animate-fade-in space-y-0.5">
                             <span className="font-extrabold text-sm text-blue-900 block">
-                              {(feedbackHoverRating || feedbackRating) === 5 && '🌟 Outstanding Experience (5/5)'}
-                              {(feedbackHoverRating || feedbackRating) === 4 && '😊 Very Good Experience (4/5)'}
-                              {(feedbackHoverRating || feedbackRating) === 3 && '🙂 Good Experience (3/5)'}
-                              {(feedbackHoverRating || feedbackRating) === 2 && '😐 Fair Experience (2/5)'}
-                              {(feedbackHoverRating || feedbackRating) === 1 && '🙁 Needs Improvement (1/5)'}
+                              {(feedbackHoverRating || feedbackRating) === 5 && 'Outstanding Experience (5/5)'}
+                              {(feedbackHoverRating || feedbackRating) === 4 && 'Very Good Experience (4/5)'}
+                              {(feedbackHoverRating || feedbackRating) === 3 && 'Good Experience (3/5)'}
+                              {(feedbackHoverRating || feedbackRating) === 2 && 'Fair Experience (2/5)'}
+                              {(feedbackHoverRating || feedbackRating) === 1 && 'Needs Improvement (1/5)'}
                             </span>
                             <span className="text-xs text-slate-500">
                               {(feedbackHoverRating || feedbackRating) === 5 && 'Seamless platform, clear questions, and smooth exam flow'}

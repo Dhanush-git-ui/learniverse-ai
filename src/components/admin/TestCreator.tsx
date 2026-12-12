@@ -493,7 +493,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
       {currentStep === 1 && (
         <div className="mt-8 space-y-8 animate-fade-in">
           {/* Quick Preset Templates Section */}
-          <div className="bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50 border border-blue-100 rounded-2xl p-5">
+          <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-5">
             <div className="flex items-center gap-2 mb-2.5">
               <Sparkles className="w-4 h-4 text-blue-600" />
               <h2 className="text-xs font-bold uppercase tracking-wider text-blue-900">
@@ -1145,7 +1145,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                 className="flex-1 sm:flex-none px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <Zap className="w-4 h-4" />
-                <span>{isSaving ? 'Publishing...' : '🚀 Publish Assessment'}</span>
+                <span>{isSaving ? 'Publishing...' : 'Publish Assessment'}</span>
               </button>
             </div>
           </div>
