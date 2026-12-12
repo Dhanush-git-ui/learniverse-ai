@@ -1596,6 +1596,8 @@ export default function PlacementAssessment() {
     if (attemptIdRef.current) {
       writeAttemptStorage(`draft_answers_${attemptIdRef.current}`, null);
       storeProctorEvents(attemptIdRef.current, []);
+      writeAttemptStorage(attemptStorageKey(rollNumber.trim().toUpperCase()), null);
+      requestedAttemptRef.current = null;
     }
     pendingProctorEventsRef.current = [];
     releaseTabLockRef.current?.();

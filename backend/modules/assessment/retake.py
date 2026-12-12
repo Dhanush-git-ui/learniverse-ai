@@ -15,21 +15,20 @@ logger = logging.getLogger("learniverse.assessment")
 
 
 
+def _lock_attempt_identity(db, test_id: str, roll: str):
+    _db._lock_sqlite_writes(db)
+    if isinstance(db, _db.PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{test_id}:{roll}",))
+
+
 def _latest_finished_attempt(db, roll: str, test_id: str):
     placeholders = ", ".join(["%s"] * len(_rules.FINAL_ASSESSMENT_STATUSES))
     db.execute(
-        f"SELECT COUNT(*) AS count FROM test_sessions WHERE student_roll_number=%s AND test_id=%s AND status IN ({placeholders})",
-        (roll, test_id, *_rules.FINAL_ASSESSMENT_STATUSES),
+        f"SELECT * FROM test_sessions WHERE test_id=%s AND UPPER(TRIM(student_roll_number))=%s "
+        f"AND status IN ({placeholders}) ORDER BY start_time DESC, session_id DESC LIMIT 1",
+        (test_id, roll, *_rules.FINAL_ASSESSMENT_STATUSES),
     )
-    count = int((db.fetchone() or {}).get("count") or 0)
-    if not count:
-        return None
-    db.execute(
-        f"SELECT * FROM test_sessions WHERE student_roll_number=%s AND test_id=%s AND status IN ({placeholders}) "
-        "ORDER BY start_time DESC, session_id DESC LIMIT 1",
-        (roll, test_id, *_rules.FINAL_ASSESSMENT_STATUSES),
-    )
-    return {"count": count, "session": db.fetchone()}
+    return db.fetchone()
 
 
 def _open_retake_grant(db, test_id: str, roll: str):
@@ -50,6 +49,12 @@ def grant_retake(test_id: str, req: _schemas.RetakeGrantRequest, admin: User = D
 
     ensure_question_bank_schema(db)
     roll = req.roll_number.strip().upper()
+    if test_id.startswith("scheduled-"):
+        # The results sheet shows the registered roll, while attempts use its signed record key.
+        db.execute("SELECT record_key FROM test_registrations WHERE test_id=%s AND roll_number=%s", (test_id, roll))
+        if person := db.fetchone():
+            roll = person["record_key"]
+    _lock_attempt_identity(db, test_id, roll)
     if _latest_finished_attempt(db, roll, test_id) is None:
         raise HTTPException(409, "This student has no finished attempt on this test.")
     if _open_retake_grant(db, test_id, roll):
