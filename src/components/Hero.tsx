@@ -14,8 +14,8 @@ const Hero = () => {
             </p>
 
             <h1 className="mt-6 font-display font-semibold text-ink-950 text-[44px] leading-[1.02] sm:text-6xl lg:text-[68px] tracking-[-0.025em]">
-              Work through the placement syllabus{" "}
-              <span className="highlight highlight-draw">in that order.</span>
+              Work through the syllabus{" "}
+              <span className="highlight highlight-draw">in teaching order.</span>
             </h1>
 
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-ink-600">
@@ -33,7 +33,7 @@ const Hero = () => {
 
             <dl className="mt-10 grid grid-cols-3 max-w-md border-t border-ink-300 pt-4 text-sm">
               {[
-                ["Code in", "Python, C++, Java"],
+                ["Code in", "Python, C++, Java and JavaScript"],
                 ["Interviews", "Voice or text"],
                 ["The test", "Timed, one try"],
               ].map(([term, value]) => (

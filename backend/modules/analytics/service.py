@@ -373,7 +373,7 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         """, (user_ids_list, roll_num))
         result["recent_mcq_attempts"] = [dict(r) for r in cur.fetchall()]
 
-        # Top 100 Codes breakdown: separate full verified submissions vs practice examples vs self-reported
+        # Coding practice breakdown: separate full verified submissions vs practice examples vs self-reported
         cur.execute("""
             WITH progress AS (
                 SELECT problem_id, difficulty, status, best_verdict,
@@ -492,9 +492,9 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
         top100 = result.get("top100_summary", {})
         solved_count = top100.get("solved_total", 0)
         if solved_count < 15:
-            recs.append(f"Top 100 Codes: {solved_count}/100 completed. Target 5 more Easy problems to build algorithmic muscle memory.")
+            recs.append(f"Coding practice problems solved: {solved_count}. Try five more easy problems.")
         elif top100.get("medium_solved", 0) < 10:
-            recs.append("Interview Readiness: Solve 5 more Medium Top 100 codes to unlock the 7+ LPA technical assessment tier.")
+            recs.append("Solve five more medium problems in Coding practice to prepare for technical interviews.")
 
         placement = result.get("placement")
         if placement:

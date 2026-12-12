@@ -299,9 +299,9 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               <a href="#my-assessments" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">My assessments</a>
               <a href="#learning-progress-heading" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Progress</a>
               <a href="#learning-roadmap" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Learn</a>
-              <Link to="/top-100-codes" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Practice</Link>
+              <Link to="/top-100-codes" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Coding practice</Link>
               <Link to="/topics" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Topics</Link>
-              <a href="https://cdc-hitam.onrender.com/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">
+              <a href="https://cdc-hitam.onrender.com/" target="_blank" rel="noopener noreferrer" aria-label="CDC Explorer (opens another site)" className="inline-flex items-center gap-1 font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">
                 CDC Explorer<ExternalLink className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
               </a>
             </nav>
@@ -372,7 +372,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               <Link to="/top-100-codes" className="mt-2 text-xs font-semibold text-blue-700">View practice</Link>
             </div>
 
-            {/* Top 100 progress */}
+            {/* Coding practice progress */}
             <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200/90 transition-all duration-200 flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -383,7 +383,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                     <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
                       {analyticsData?.top100_solved ?? 0} <span className="text-slate-400 text-sm font-bold">/ {TOP_100_QUESTION_COUNT}</span>
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-400">Top 100 Codes</div>
+                    <div className="text-[11px] font-semibold text-slate-400">Coding practice</div>
                   </div>
                 </div>
                 <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-full shrink-0">
@@ -407,7 +407,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
           </section>
 
           {analyticsData && !analyticsError && <div className="grid gap-4 lg:grid-cols-2">
-              {/* ── TOP 100 CODES BREAKDOWN CARD ──────────────────────────── */}
+              {/* ── Coding practice breakdown ──────────────────────────── */}
               <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs hover:shadow-md transition-shadow">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2.5">
@@ -415,7 +415,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                       <Trophy className="w-4 h-4 text-amber-600" />
                     </div>
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900 leading-none">Top 100 Codes Challenge</h2>
+                      <h2 className="text-sm font-bold text-slate-900 leading-none">Coding practice by difficulty</h2>
                       <p className="text-[11px] text-slate-400 mt-0.5">High-frequency FAANG & Product Interview Problems</p>
                     </div>
                   </div>
@@ -528,7 +528,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               {focusAreas.length < 2 && (
                 <Link to="/top-100-codes" className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 hover:border-blue-300">
                   <div>
-                    <p className="font-semibold text-slate-900">Practice Top 100 Codes</p>
+                    <p className="font-semibold text-slate-900">Coding practice</p>
                     <p className="mt-1 text-sm text-slate-600">Pick a problem at your difficulty level.</p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
@@ -658,7 +658,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                     <div className="text-center py-8 text-slate-400 space-y-2">
                       <Code2 className="w-8 h-8 mx-auto text-slate-300" />
                       <p className="text-xs font-semibold">No coding submissions recorded yet.</p>
-                      <p className="text-[11px] text-slate-400">Run code in Top 100 Codes or topic sandboxes to build your submission record.</p>
+                      <p className="text-[11px] text-slate-400">Run code in Coding practice or topic sandboxes to build your submission record.</p>
                       <Link
                         to="/top-100-codes"
                         className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 mt-2"

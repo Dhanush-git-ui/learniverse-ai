@@ -779,7 +779,7 @@ export default function PlacementAssessment() {
 
   const exportStudentsCsv = () => {
     if (!studentsList || studentsList.length === 0) return;
-    const headers = ['Roll Number', 'Name', 'Email', 'Branch', 'Topics Explored', 'MCQ Attempted', 'MCQ Accuracy %', 'Coding Solved', 'Top 100 Solved', 'Last Active'];
+    const headers = ['Roll Number', 'Name', 'Email', 'Branch', 'Topics Explored', 'MCQ Attempted', 'MCQ Accuracy %', 'Coding Solved', 'Coding practice solved', 'Last Active'];
     const rows = studentsList.map(s => [
       `"${s.roll_number || ''}"`,
       `"${s.name || ''}"`,
@@ -2543,7 +2543,7 @@ export default function PlacementAssessment() {
                 <Lock className="w-8 h-8" />
               </div>
               <div>
-                <h2 className="text-2xl font-black text-slate-900 tracking-tight">Startup Admin Console</h2>
+                <h2 className="text-2xl font-black text-slate-900 tracking-tight">Placement console</h2>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed">Use your authorized HITAM Google account to manage assessments and monitor candidates.</p>
               </div>
 
@@ -2565,7 +2565,7 @@ export default function PlacementAssessment() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
-                        Startup Assessment Hub
+                        Placement console
                       </h1>
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200/80 text-[11px] font-bold text-blue-700">
                         <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
@@ -2634,10 +2634,9 @@ export default function PlacementAssessment() {
               {/* Metric Summary KPI Cards */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs hover:border-slate-300 transition-colors">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Registered Companies</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Companies</span>
                   <div className="mt-1 flex items-baseline justify-between">
                     <span className="text-2xl font-black text-slate-900">{catalogData?.counts?.companies ?? 0}</span>
-                    <span className="text-xs text-slate-400 font-medium">Tenants</span>
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-xs hover:border-blue-300 transition-colors">
@@ -3051,7 +3050,7 @@ export default function PlacementAssessment() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Company / Startup Name</label>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Company name</label>
                         <input
                           type="text"
                           value={builderCompanyName}
@@ -3306,7 +3305,7 @@ export default function PlacementAssessment() {
                                 <th className="py-3.5 px-4 text-center">Topics</th>
                                 <th className="py-3.5 px-4 text-center">MCQ Accuracy</th>
                                 <th className="py-3.5 px-4 text-center">Coding Solved</th>
-                                <th className="py-3.5 px-4 text-center">Top 100 Solved</th>
+                                <th className="py-3.5 px-4 text-center">Coding practice solved</th>
                                 <th className="py-3.5 px-4 text-center">Last Active</th>
                                 <th className="py-3.5 px-4 text-right">Actions</th>
                               </tr>
@@ -3545,7 +3544,7 @@ export default function PlacementAssessment() {
                                     <span className="text-[11px] text-slate-500">Challenges Cleared</span>
                                   </div>
                                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Top 100 Codes</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Coding practice</span>
                                     <div className="text-xl font-black text-amber-600 mt-1">
                                       {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
                                     </div>
@@ -3614,7 +3613,7 @@ export default function PlacementAssessment() {
                                     <span className="text-[11px] text-slate-500">Cohort Avg: ~3</span>
                                   </div>
                                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 block">Top 100 Solved</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 block">Coding practice solved</span>
                                     <div className="text-2xl font-black text-amber-600 mt-1">
                                       {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
                                     </div>
@@ -3736,7 +3735,7 @@ export default function PlacementAssessment() {
                                             Current: {wt.accuracy_pct}% Accuracy
                                           </span>
                                           <span className="text-[10px] text-slate-500 block">
-                                            Recommended: Practice 10 targeted MCQs in Top 100
+                                            Try 10 practice questions on these topics.
                                           </span>
                                         </div>
                                       ))
@@ -4052,7 +4051,7 @@ export default function PlacementAssessment() {
                                 <span className="font-bold text-blue-600">{second?.coding_solved_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Top 100</span>
+                                <span className="text-slate-400 text-[10px] block">Coding practice</span>
                                 <span className="font-bold text-amber-600">{second?.top100_solved_count || 0}</span>
                               </div>
                             </div>
@@ -4077,7 +4076,7 @@ export default function PlacementAssessment() {
                                 <span className="font-black text-blue-700 text-sm">{first?.coding_solved_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-slate-500 text-[10px] block font-bold">Top 100</span>
+                                <span className="text-slate-500 text-[10px] block font-bold">Coding practice</span>
                                 <span className="font-black text-amber-700 text-sm">{first?.top100_solved_count || 0}</span>
                               </div>
                             </div>
@@ -4102,7 +4101,7 @@ export default function PlacementAssessment() {
                                 <span className="font-bold text-blue-600">{third?.coding_solved_count || 0}</span>
                               </div>
                               <div>
-                                <span className="text-slate-400 text-[10px] block">Top 100</span>
+                                <span className="text-slate-400 text-[10px] block">Coding practice</span>
                                 <span className="font-bold text-amber-600">{third?.top100_solved_count || 0}</span>
                               </div>
                             </div>
@@ -4126,7 +4125,7 @@ export default function PlacementAssessment() {
                               <th className="py-3 px-4">Tier Badge</th>
                               <th className="py-3 px-4 text-center">MCQ Accuracy</th>
                               <th className="py-3 px-4 text-center">Coding Solved</th>
-                              <th className="py-3 px-4 text-center">Top 100 Solved</th>
+                              <th className="py-3 px-4 text-center">Coding practice solved</th>
                               <th className="py-3 px-4 text-right">Inspect</th>
                             </tr>
                           </thead>
@@ -4205,69 +4204,30 @@ export default function PlacementAssessment() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-
-            
-            {/* Offerings list */}
-            <div className="space-y-3">
-              {isUploadedAssessment ? <>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">1. YOUR TEST</h2>
-              <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
-                <span className="font-bold text-xs text-blue-600 block">Questions and time</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{publishedTest ? `${publishedTest.question_count} questions in ${publishedTest.total_time} minutes.` : 'Loading test details…'}</p>
-                {examRuleLines(publishedTest).map(line => <p key={line} className="text-xs text-slate-600 mt-1 leading-relaxed">{line}</p>)}
-              </div>
-              <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
-                <span className="font-bold text-xs text-blue-600 block">Submitting</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Submit before the time ends. Saved answers are submitted automatically when it does.</p>
-              </div>
-              <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
-                <span className="font-bold text-xs text-blue-600 block">Results</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Results go to the placement team and are not shown to candidates.</p>
-              </div>
-              </> : <>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">1. PLACEMENT OFFERINGS</h2>
-              
-              <div className="bg-white border border-slate-200 p-4 rounded-2xl hover:border-blue-400 transition-all shadow-xs">
-                <span className="font-bold text-xs text-blue-600 block">Placement Benchmark</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">62 comprehensive questions: 20 Aptitude, 20 Verbal, 20 Computer Fundamentals, and 2 Hands-on Coding Challenges.</p>
-              </div>
-
-              <div className="bg-white border border-slate-200 p-4 rounded-2xl hover:border-blue-400 transition-all shadow-xs">
-                <span className="font-bold text-xs text-blue-600 block">AI Evaluation & Analytics</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Automated instant grading, topic strength analysis, and comprehensive performance metrics.</p>
-              </div>
-
-              <div className="bg-white border border-slate-200 p-4 rounded-2xl hover:border-blue-400 transition-all shadow-xs">
-                <span className="font-bold text-xs text-blue-600 block">Verified PDF Scorecards</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Download official assessment scorecards with integrity records and question explanations.</p>
-              </div>
-              </>}
+            <div className="mb-8 grid gap-6 md:grid-cols-2">
+              <section aria-labelledby="exam-time-and-sections" className="space-y-3 rounded-xl border border-ink-300 p-4">
+                <h2 id="exam-time-and-sections" className="text-xl font-semibold text-ink-950">Time and sections</h2>
+                <div className="space-y-2 text-sm leading-relaxed text-ink-700">
+                  <p>{trainerTestId
+                    ? publishedTest
+                      ? `You have ${publishedTest.total_time} minutes for ${publishedTest.question_count} questions.`
+                      : 'Loading test duration and sections…'
+                    : 'You have 120 minutes for aptitude, verbal, computer fundamentals and coding.'}</p>
+                  {examRuleLines(publishedTest).map(line => <p key={line}>{line}</p>)}
+                  <p>Submit before time runs out. At the deadline, the test submits the answers saved on the server.</p>
+                  {isUploadedAssessment && <p>The placement team receives your result.</p>}
+                </div>
+              </section>
+              <section aria-labelledby="exam-rules" className="space-y-3 rounded-xl border border-ink-300 p-4">
+                <h2 id="exam-rules" className="text-xl font-semibold text-ink-950">Test rules</h2>
+                <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-700">
+                  <li>Stay in fullscreen and keep this tab in focus. Exiting fullscreen, switching tabs or apps, or leaving or reloading the page counts as a violation.</li>
+                  <li>Use one display and keep your camera connected if you started with it. An extended display or a camera disconnect also counts as a violation.</li>
+                  <li>A violation pauses the test while the timer keeps running. Your third violation disqualifies your attempt.</li>
+                  <li>If you lose your internet connection, the test pauses and the timer keeps running. Keep this tab open, reconnect, then select Resume in fullscreen.</li>
+                </ul>
+              </section>
             </div>
-
-            {/* Test mechanics list */}
-            <div className="space-y-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">2. TEST ENVIRONMENT</h2>
-
-              <div className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl hover:border-blue-300 transition-all shadow-sm">
-                <span className="font-bold text-xs text-blue-600 block">Automated AI Proctoring</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">AI presence loop tracks webcam frame locally. Face presence and focus is verified periodically throughout the exam.</p>
-              </div>
-
-              <div className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl hover:border-blue-300 transition-all shadow-sm">
-                <span className="font-bold text-xs text-blue-600 block">Anti-Cheat Tab Lockdown</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">Leaving fullscreen or switching browser tabs pauses the assessment. The third violation disqualifies the attempt.</p>
-              </div>
-
-              <div className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl hover:border-blue-300 transition-all shadow-sm">
-                <span className="font-bold text-xs text-blue-600 block">Auto-Save & Resume Support</span>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{isUploadedAssessment
-                  ? 'Keep this tab open until you submit. If you close it you cannot get back in, and reloading the page counts as a violation.'
-                  : 'If disconnected, you can log back in within the exam window to resume your test from the exact same state.'}</p>
-              </div>
-            </div>
-
-          </div>
 
           {/* Dynamic Candidate Identification Card */}
           <div className="bg-slate-50 border border-slate-200 p-6 rounded-2xl shadow-sm mb-6 space-y-4">

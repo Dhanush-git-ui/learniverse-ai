@@ -129,7 +129,7 @@ const Navbar = () => {
         roll: 'ADMIN',
         name: 'Admin',
         branch: 'Super Admin',
-        fullBranch: 'Startup Hub Administrator',
+        fullBranch: 'Placement cell administrator',
         year: 'Admin Console',
         initial: 'A',
         isAdmin: true
@@ -226,7 +226,7 @@ const Navbar = () => {
                     isActive('/top-100-codes') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
-                  Practice
+                  Coding practice
                 </Link>
 
                 <Link 
@@ -245,10 +245,11 @@ const Navbar = () => {
                   href="https://cdc-hitam.onrender.com/"
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label="CDC Explorer (opens another site)"
                   className="hidden 2xl:flex px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)] items-center gap-1"
                 >
-                  CDC HITAM
-                  <svg className="w-3 h-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+                  <span>CDC Explorer</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
 
                 {isAdmin && (
@@ -261,7 +262,7 @@ const Navbar = () => {
                     }`}
                   >
                     <Building2 className="w-4 h-4 text-blue-600" />
-                    <span>Startup Admin Hub</span>
+                    <span>Placement console</span>
                     <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
                   </Link>
                 )}
@@ -270,11 +271,12 @@ const Navbar = () => {
                   href="https://cdc-hitam.onrender.com/dashboard"
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label="Check Score (opens another site)"
                   className="hidden 2xl:inline-flex whitespace-nowrap px-2.5 lg:px-3 py-2 text-[13px] lg:text-sm font-medium text-ink-600 hover:text-ink-950 items-center gap-1 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]"
                   title="Check Diagnostic Assessment on CDC HITAM"
                 >
                   <span>Check Score</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-emerald-600" />
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </>
             ) : (
@@ -316,7 +318,7 @@ const Navbar = () => {
                     isActive('/top-100-codes') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
-                  Top 100
+                  Coding practice
                 </Link>
 
                 <InterviewNavMenu isAdmin={isAdmin} />
@@ -347,7 +349,7 @@ const Navbar = () => {
                   <Link
                     to={isAdmin ? "/assessment?admin=true" : "/dashboard"}
                     className="flex items-center gap-2 hover:opacity-85 transition-opacity"
-                    title={isAdmin ? "Startup Assessment Admin Console" : `Student Dashboard: ${studentInfo.name || studentInfo.roll}`}
+                    title={isAdmin ? "Placement console" : `Student Dashboard: ${studentInfo.name || studentInfo.roll}`}
                   >
                     <div className="w-7 h-7 rounded-full text-white bg-blue-600 flex items-center justify-center font-bold text-xs shadow-xs">
                       {isAdmin ? <ShieldCheck className="w-4 h-4 text-white" /> : studentInfo.initial}
@@ -477,7 +479,7 @@ const Navbar = () => {
                   }`}
                 >
                   <Code2 className="w-5 h-5 text-slate-500" />
-                  <span>Top 100 Codes</span>
+                  <span>Coding practice</span>
                 </Link>
 
                 <InterviewMobileSection isAdmin={isAdmin} onNavigate={() => setMobileMenuOpen(false)} />
@@ -502,7 +504,7 @@ const Navbar = () => {
                     }`}
                   >
                     <Building2 className="w-5 h-5 text-blue-600" />
-                    <span>Startup Admin Hub</span>
+                    <span>Placement console</span>
                     <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse ml-auto" />
                   </Link>
                 )}
@@ -511,6 +513,7 @@ const Navbar = () => {
                   href="https://cdc-hitam.onrender.com/dashboard"
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label="Check Score (opens another site)"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-base font-bold text-emerald-700 bg-emerald-50/70 border border-emerald-300 hover:bg-emerald-100 transition-all"
                 >
@@ -518,7 +521,18 @@ const Navbar = () => {
                     <GraduationCap className="w-5 h-5 text-emerald-600" />
                     <span>Check Score</span>
                   </div>
-                  <ExternalLink className="w-4 h-4 text-emerald-600" />
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="https://cdc-hitam.onrender.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="CDC Explorer (opens another site)"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-10 items-center gap-3 rounded-md px-3.5 py-2.5 font-semibold text-ink-700 hover:bg-ink-100"
+                >
+                  <span>CDC Explorer</span>
+                  <ExternalLink className="ml-auto h-4 w-4" aria-hidden="true" />
                 </a>
               </div>
 
@@ -592,7 +606,7 @@ const Navbar = () => {
                   }`}
                 >
                   <Code2 className="w-5 h-5 text-slate-500" />
-                  <span>Top 100 Codes</span>
+                  <span>Coding practice</span>
                 </Link>
 
                 <InterviewMobileSection isAdmin={isAdmin} onNavigate={() => setMobileMenuOpen(false)} />

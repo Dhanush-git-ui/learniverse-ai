@@ -207,7 +207,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
     }
   }, [searchParams]);
 
-  // Load user's Top 100 progress from Neon
+  // Load user's coding practice progress from Neon
   useEffect(() => {
     if (!signedIn) {
       setProgressLoading(false);
@@ -484,7 +484,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <PanelGroup ref={workspaceRef} direction="horizontal">
           
-          {/* Panel 1: Sidebar List of 100 Questions */}
+          {/* Panel 1: Question list */}
           <Panel id="practice-list-panel" order={1} defaultSize={22} minSize={isMobile ? 0 : 18} maxSize={isMobile ? 100 : 32}>
             <div className="h-full flex flex-col border-r border-slate-200 bg-slate-50">
               
@@ -495,7 +495,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                     <Sparkles className="w-4 h-4 text-emerald-600 animate-pulse" />
                   </div>
                   <div>
-                    <span className="text-xs text-slate-500 block font-medium">{TOP_100_QUESTION_COUNT} Coding Practice Questions</span>
+                    <span className="text-xs text-slate-500 block font-medium">{TOP_100_QUESTION_COUNT} coding practice questions</span>
                   </div>
                 </div>
                 
@@ -524,8 +524,8 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                         className="w-full py-1.5 px-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
                       >
                         <option value="All">All Status</option>
-                        <option value="Solved">✓ Solved</option>
-                        <option value="Attempted">⏳ Attempted</option>
+                        <option value="Solved">Solved</option>
+                        <option value="Attempted">Attempted</option>
                         <option value="Not Started">Not Started</option>
                       </select>
                     </div>

@@ -8,7 +8,10 @@ export function examRuleLines(rules: ExamRules | null | undefined): string[] {
   if (!rules) return [];
   const lines: string[] = [];
   if (rules.sections?.length) {
-    lines.push(`Each section has its own timer: ${rules.sections.map(s => `${s.name} ${s.minutes} min`).join(', ')}. You cannot go back or move ahead early.`);
+    lines.push(`Each section has its own timer: ${rules.sections.map(s => `${s.name} ${s.minutes} min`).join(', ')}. You cannot return to a section once it closes.`);
+    if (rules.sections.length > 1) {
+      lines.push('Answer every question in a section to move to the next section early.');
+    }
   }
   if (rules.negative_marks) lines.push(`A wrong answer costs ${rules.negative_marks} marks. A blank answer costs nothing.`);
   if (rules.all_or_nothing_coding) lines.push('A coding question earns marks only if every test case passes. Press Submit code.');

@@ -13,9 +13,9 @@ const STEPS = [
   },
   {
     title: "Practise with code",
-    text: "Solve problems in Python, C++ or Java in the browser. The editor checks your code against the examples shown with each problem.",
+    text: "Solve problems in Python, C++, Java or JavaScript in the browser. The editor checks your code against the examples shown with each problem.",
     to: "/top-100-codes",
-    cta: "Open the Top 100",
+    cta: "Open Coding practice",
   },
   {
     title: "Rehearse the interview",

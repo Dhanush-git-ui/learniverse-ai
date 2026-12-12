@@ -6,7 +6,7 @@ const COLUMNS = [
     title: "Learn",
     links: [
       { label: "Topics", to: "/topics" },
-      { label: "Top 100 codes", to: "/top-100-codes" },
+      { label: "Coding practice", to: "/top-100-codes" },
       { label: "AI mock interview", to: "/interview" },
       { label: "Placement test", to: "/assessment" },
     ],
