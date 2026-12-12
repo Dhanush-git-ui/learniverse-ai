@@ -47,7 +47,7 @@ export function InterviewNavMenu({ isAdmin }: { isAdmin: boolean }) {
         aria-expanded={open}
         onClick={() => setOpen(v => !v)}
         className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-          active || open ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+          active || open ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
         }`}
       >
         <Mic className="hidden lg:block w-4 h-4 text-blue-600" />
@@ -55,14 +55,14 @@ export function InterviewNavMenu({ isAdmin }: { isAdmin: boolean }) {
         <ChevronDown className={`w-3.5 h-3.5 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute left-0 top-full mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg z-50">
+        <div className="nav-pop absolute left-0 top-full mt-2 w-80 rounded-lg border border-ink-900 bg-paper-card p-1.5 shadow-press z-50 origin-top-left">
           <p className="px-3 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             {isAdmin ? 'Interview rounds and practice' : 'Practise with an AI interviewer'}
           </p>
           <ul>
             {interviewMenuItems(isAdmin).map(item => (
               <li key={item.to}>
-                <Link to={item.to} className="flex items-start gap-3 rounded-xl px-3 py-2 hover:bg-slate-50">
+                <Link to={item.to} className="flex items-start gap-3 rounded-md px-3 py-2 hover:bg-mark-100 transition-colors duration-150">
                   <item.icon className="mt-0.5 w-4 h-4 flex-none text-slate-500" />
                   <span>
                     <span className="block text-sm font-semibold text-slate-900">{item.label}</span>
@@ -74,6 +74,10 @@ export function InterviewNavMenu({ isAdmin }: { isAdmin: boolean }) {
           </ul>
         </div>
       )}
+      <style>{`
+        .nav-pop { animation: nav-pop 160ms cubic-bezier(0.23,1,0.32,1); }
+        @keyframes nav-pop { from { opacity: 0; transform: scale(0.96) translateY(-2px); } }
+      `}</style>
     </div>
   );
 }

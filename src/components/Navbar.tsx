@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
+import { Wordmark } from '@/components/brand/Wordmark';
 import { InterviewMobileSection, InterviewNavMenu } from '@/components/interview/InterviewNavMenu';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
-  Lightbulb, 
   ExternalLink, 
   Menu, 
   X, 
@@ -173,7 +173,7 @@ const Navbar = () => {
     <>
       <header 
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          scrolled || mobileMenuOpen ? 'bg-white/95 backdrop-blur-md shadow-xs border-b border-slate-200' : 'bg-white/90 backdrop-blur-md border-b border-slate-100'
+          scrolled || mobileMenuOpen ? 'bg-paper/95 backdrop-blur-md border-b border-ink-300' : 'bg-paper/85 backdrop-blur-sm border-b border-transparent'
         } dark:bg-gray-900/90 dark:backdrop-blur-md`}
       >
       <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-8 md:px-10 lg:px-12 xl:px-16">
@@ -183,15 +183,10 @@ const Navbar = () => {
           <div className="flex items-center">
             <Link
               to={isAdmin ? "/assessment?admin=true" : (student ? "/dashboard" : "/")}
-              className={`flex items-center transition-transform hover:scale-105 ${
-                isActive('/top-100-codes') ? '-ml-4' : ''
-              }`}
+              className="press flex items-center"
+              aria-label="Learniverse home"
             >
-              <Lightbulb className="w-7 h-7 text-[#2563eb] stroke-[2.3] mr-2 flex-shrink-0" />
-              <span className="text-xl sm:text-[22px] font-black tracking-tight leading-none select-none">
-                <span className="text-slate-950 dark:text-white">Learn</span>
-                <span className="text-[#2563eb]">iverse</span>
-              </span>
+              <Wordmark />
             </Link>
           </div>
           
@@ -206,10 +201,10 @@ const Navbar = () => {
               <>
                 <Link 
                   to={isAdmin ? "/assessment?admin=true" : "/dashboard"} 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all ${
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-all ${
                     (isAdmin ? (isActive('/assessment') && location.search.includes('admin=true')) : isActive('/dashboard')) 
-                      ? 'text-black bg-slate-100 border border-slate-200 shadow-xs' 
-                      : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                      ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' 
+                      : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   <span>{isAdmin ? "Admin Console" : "Dashboard"}</span>
@@ -217,8 +212,8 @@ const Navbar = () => {
 
                 <Link 
                   to="/topics" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors flex items-center gap-1 ${
-                    isActive('/topics') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors flex items-center gap-1 ${
+                    isActive('/topics') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   <span>Learn</span>
@@ -227,8 +222,8 @@ const Navbar = () => {
 
                 <Link 
                   to="/top-100-codes" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/top-100-codes') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors ${
+                    isActive('/top-100-codes') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   Practice
@@ -236,8 +231,8 @@ const Navbar = () => {
 
                 <Link 
                   to="/assessment" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/assessment') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors ${
+                    isActive('/assessment') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   Placement
@@ -247,7 +242,7 @@ const Navbar = () => {
 
                 <Link 
                   to="/dashboard" 
-                  className="px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors text-slate-600 hover:text-black hover:bg-slate-50"
+                  className="px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]"
                 >
                   Progress
                 </Link>
@@ -256,7 +251,7 @@ const Navbar = () => {
                   href="https://cdc-hitam.onrender.com/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors text-slate-600 hover:text-black hover:bg-slate-50 flex items-center gap-1"
+                  className="px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)] flex items-center gap-1"
                 >
                   CDC HITAM
                   <svg className="w-3 h-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
@@ -265,7 +260,7 @@ const Navbar = () => {
                 {isAdmin && (
                   <Link 
                     to="/assessment?admin=true" 
-                    className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                    className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-semibold transition-all flex items-center gap-1.5 ${
                       location.search.includes('admin=true')
                         ? 'text-black bg-slate-100 shadow-xs border border-slate-300' 
                         : 'text-slate-700 hover:text-black hover:bg-slate-50 border border-slate-200'
@@ -293,19 +288,11 @@ const Navbar = () => {
               // BEFORE LOGIN (Guest / Visitor Hub)
               // -------------------------------------------------------
               <>
-                <Link 
-                  to="/" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
-                  }`}
-                >
-                  Home
-                </Link>
 
                 <Link 
                   to="/about" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/about') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors ${
+                    isActive('/about') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   About
@@ -313,8 +300,8 @@ const Navbar = () => {
 
                 <Link 
                   to="/how-it-works" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/how-it-works') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors ${
+                    isActive('/how-it-works') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   How It Works
@@ -322,8 +309,8 @@ const Navbar = () => {
 
                 <Link 
                   to="/topics" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/topics') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors ${
+                    isActive('/topics') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   Topics
@@ -331,24 +318,14 @@ const Navbar = () => {
 
                 <Link 
                   to="/top-100-codes" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-colors ${
-                    isActive('/top-100-codes') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-600 hover:text-black hover:bg-slate-50'
+                  className={`px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors ${
+                    isActive('/top-100-codes') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]'
                   }`}
                 >
                   Top 100
                 </Link>
 
                 <InterviewNavMenu isAdmin={isAdmin} />
-
-                <Link 
-                  to="/assessment" 
-                  className={`px-3 py-2 rounded-xl text-xs lg:text-sm font-bold transition-all flex items-center gap-1.5 ${
-                    isActive('/assessment') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:text-black hover:bg-slate-50'
-                  }`}
-                >
-                  <Award className="w-4 h-4 text-blue-600" />
-                  <span>Placement Test</span>
-                </Link>
               </>
             )}
           </nav>
@@ -402,24 +379,16 @@ const Navbar = () => {
             ) : (
               // BEFORE LOGIN: Login Button + Admin Login Button + Take Placement Test CTA
               <>
-                <Button
+                <button
+                  type="button"
                   onClick={() => setIsLoginModalOpen(true)}
-                  variant="outline"
-                  className="border-slate-300 text-slate-800 hover:bg-slate-100 font-bold px-3.5 py-2 rounded-xl text-xs lg:text-sm flex items-center gap-1.5 shadow-xs"
+                  className="press whitespace-nowrap px-3 py-2 text-sm font-semibold text-ink-900 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]"
                 >
-                  <GraduationCap className="w-4 h-4 text-blue-600" />
-                  <span>Login</span>
-                </Button>
-
-                <Button
-                  className="bg-black hover:bg-slate-800 text-white font-bold px-4 lg:px-5 py-2 lg:py-2.5 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-sm border border-black text-xs lg:text-sm flex items-center gap-1.5"
-                  asChild
-                >
-                  <Link to="/assessment">
-                    <Award className="w-4 h-4 text-blue-400" />
-                    <span>Take Placement Test</span>
-                  </Link>
-                </Button>
+                  Log in
+                </button>
+                <Link to="/assessment" className="btn-primary whitespace-nowrap !min-h-[38px] !px-3.5 !text-sm">
+                  Take the placement test
+                </Link>
               </>
             )}
           </div>
@@ -488,7 +457,7 @@ const Navbar = () => {
                   to={isAdmin ? "/assessment?admin=true" : "/dashboard"}
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-bold transition-all ${
-                    (isAdmin ? (isActive('/assessment') && location.search.includes('admin=true')) : isActive('/dashboard')) ? 'text-black bg-slate-100 border border-slate-200 shadow-xs' : 'text-slate-700 hover:bg-slate-50'
+                    (isAdmin ? (isActive('/assessment') && location.search.includes('admin=true')) : isActive('/dashboard')) ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <LayoutDashboard className="w-5 h-5 text-blue-600" />
@@ -499,7 +468,7 @@ const Navbar = () => {
                   to="/topics"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold transition-all ${
-                    isActive('/topics') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/topics') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <BookOpen className="w-5 h-5 text-slate-500" />
@@ -510,7 +479,7 @@ const Navbar = () => {
                   to="/top-100-codes"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold transition-all ${
-                    isActive('/top-100-codes') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/top-100-codes') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <Code2 className="w-5 h-5 text-slate-500" />
@@ -523,7 +492,7 @@ const Navbar = () => {
                   to="/assessment"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold transition-all ${
-                    isActive('/assessment') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/assessment') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <Award className="w-5 h-5 text-blue-600" />
@@ -535,7 +504,7 @@ const Navbar = () => {
                     to="/assessment?admin=true"
                     onClick={() => setMobileMenuOpen(false)}
                     className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-bold transition-all ${
-                      location.search.includes('admin=true') ? 'text-black bg-slate-100 border border-slate-300 shadow-xs' : 'text-slate-700 hover:bg-slate-50'
+                      location.search.includes('admin=true') ? 'text-black bg-slate-100 border border-slate-300 shadow-xs' : 'text-ink-700 hover:bg-ink-100'
                     }`}
                   >
                     <Building2 className="w-5 h-5 text-blue-600" />
@@ -581,7 +550,7 @@ const Navbar = () => {
                   to="/"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
-                    isActive('/') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <Home className="w-5 h-5 text-slate-500" />
@@ -592,7 +561,7 @@ const Navbar = () => {
                   to="/about"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
-                    isActive('/about') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/about') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <Info className="w-5 h-5 text-slate-500" />
@@ -603,7 +572,7 @@ const Navbar = () => {
                   to="/how-it-works"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
-                    isActive('/how-it-works') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/how-it-works') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <HelpCircle className="w-5 h-5 text-slate-500" />
@@ -614,7 +583,7 @@ const Navbar = () => {
                   to="/topics"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
-                    isActive('/topics') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/topics') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <BookOpen className="w-5 h-5 text-slate-500" />
@@ -625,7 +594,7 @@ const Navbar = () => {
                   to="/top-100-codes"
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-base font-semibold ${
-                    isActive('/top-100-codes') ? 'text-black bg-slate-100 border border-slate-200' : 'text-slate-700 hover:bg-slate-50'
+                    isActive('/top-100-codes') ? 'text-ink-950 [background:linear-gradient(transparent_58%,#FCE57A_58%,#FCE57A_86%,transparent_86%)]' : 'text-ink-700 hover:bg-ink-100'
                   }`}
                 >
                   <Code2 className="w-5 h-5 text-slate-500" />
