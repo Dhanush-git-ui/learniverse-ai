@@ -240,18 +240,12 @@ const Navbar = () => {
 
                 <InterviewNavMenu isAdmin={isAdmin} />
 
-                <Link 
-                  to="/dashboard" 
-                  className="px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]"
-                >
-                  Progress
-                </Link>
 
                 <a
                   href="https://cdc-hitam.onrender.com/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)] flex items-center gap-1"
+                  className="hidden 2xl:flex px-2.5 lg:px-3 py-2 rounded-sm whitespace-nowrap text-[13px] lg:text-sm font-medium transition-colors text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)] items-center gap-1"
                 >
                   CDC HITAM
                   <svg className="w-3 h-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
@@ -276,7 +270,7 @@ const Navbar = () => {
                   href="https://cdc-hitam.onrender.com/dashboard"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-bold transition-all text-emerald-700 hover:text-emerald-900 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-300 shadow-2xs inline-flex items-center gap-1.5"
+                  className="hidden 2xl:inline-flex whitespace-nowrap px-2.5 lg:px-3 py-2 text-[13px] lg:text-sm font-medium text-ink-600 hover:text-ink-950 items-center gap-1 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]"
                   title="Check Diagnostic Assessment on CDC HITAM"
                 >
                   <span>Check Score</span>
@@ -349,7 +343,7 @@ const Navbar = () => {
                 </Link>
 
                 {/* Student / Admin Profile Pill */}
-                <div className="flex items-center gap-2 border border-slate-200 bg-white rounded-full pl-1.5 pr-3 py-1 shadow-xs">
+                <div className="flex items-center gap-2 border border-ink-300 bg-paper-card rounded-full pl-1.5 pr-3 py-1">
                   <Link
                     to={isAdmin ? "/assessment?admin=true" : "/dashboard"}
                     className="flex items-center gap-2 hover:opacity-85 transition-opacity"
@@ -359,7 +353,7 @@ const Navbar = () => {
                       {isAdmin ? <ShieldCheck className="w-4 h-4 text-white" /> : studentInfo.initial}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-900">
+                      <span className="max-w-[8rem] truncate whitespace-nowrap text-xs font-semibold text-ink-900">
                         {studentInfo.name || studentInfo.roll}
                       </span>
                       {isAdmin && <span className="bg-black text-white text-[9px] px-1 py-0.2 rounded font-sans border border-slate-700">ADMIN</span>}
@@ -369,7 +363,7 @@ const Navbar = () => {
 
                   <button
                     onClick={handleLogout}
-                    title="Logout from LearnIverse"
+                    title="Logout from Learniverse"
                     className="ml-1 p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" />

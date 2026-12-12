@@ -35,6 +35,8 @@ import jsPDF from "jspdf";
 import { authorizedFetch, clearAuthSession, hasAuthSession, logoutAuthSession } from "@/utils/apiAuth";
 import { HitamLoginModal } from "@/components/auth/HitamLoginModal";
 import { StudentPriority } from "@/components/StudentPriority";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 import { displayStudentId } from "@/utils/studentIdentity";
 import type { DashboardAnalytics, LegacyStudentDashboard, StudentProfile } from "@/types/studentDashboard";
 import { assessmentClockOffset, type PublishedAssessment } from "@/utils/scheduledAssessment";
@@ -252,293 +254,62 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
     .sort((a, b) => a.accuracy_pct - b.accuracy_pct);
 
 
+  const firstName = profileName !== "Student" ? profileName.split(" ")[0] : "";
+  const facts = [studentIdLabel, profileBranch, student.batch ? `Batch ${student.batch}` : "", student.currentStudyYear || ""].filter(Boolean);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#f8fafc] font-sans text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900 lg:flex-row">
-      {/* ─────────────────────────────────────────────────────────────
-          1. LEFT SIDEBAR
-      ───────────────────────────────────────────────────────────── */}
-      <aside className="flex shrink-0 flex-col justify-between border-b border-slate-200/80 bg-white shadow-sm lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:w-64 lg:overflow-y-auto lg:border-b-0 lg:border-r">
-        <div className="p-4 lg:p-5">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shadow-sm group-hover:scale-105 transition-transform">
-              <Lightbulb className="w-5 h-5 fill-blue-500/20 text-blue-600" />
+    <div className="min-h-screen bg-paper text-ink-900">
+      <Navbar />
+      <main id="dashboard-top" className="mx-auto w-full max-w-[1240px] space-y-10 px-5 pb-24 pt-28 sm:px-8 sm:pt-32">
+        <header className="border-b-2 border-ink-900 pb-6">
+          <p className="label-mono">Dashboard{facts.length ? ` · ${facts.join(" · ")}` : ""}</p>
+          <div className="mt-3 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+            <h1 className="text-5xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950">
+              {firstName ? <>{firstName}&rsquo;s notebook</> : "Your notebook"}
+            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="relative block w-full sm:w-72">
+                <span className="sr-only">Search topics</span>
+                <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-500 pointer-events-none" aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={handleSearchSubmit}
+                  placeholder="Search topics"
+                  className="w-full bg-transparent border-0 border-b border-ink-400 py-2 pl-7 pr-14 text-ink-900 placeholder:text-ink-500 focus:outline-none focus:border-ink-900 transition-colors"
+                />
+                <kbd className="pointer-events-none absolute right-0 top-1/2 hidden -translate-y-1/2 rounded-sm border border-ink-300 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 md:block">Ctrl K</kbd>
+              </label>
+              <button
+                type="button"
+                onClick={handleDownloadReport}
+                disabled={!diagnostic || isGeneratingPdf}
+                className="btn-ghost !min-h-[40px] !px-3.5 text-sm disabled:opacity-50 disabled:pointer-events-none"
+                title="Download your placement scorecard as a PDF"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                {isGeneratingPdf ? "Preparing PDF…" : "Download report"}
+              </button>
             </div>
-            <div>
-              <div className="font-extrabold text-xl tracking-tight text-slate-900 leading-none flex items-center">
-                Learn<span className="text-blue-600">Iverse</span>
-              </div>
-              <p className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase mt-1">
-                Learn. Practice. Place.
-              </p>
-            </div>
-          </Link>
-
-          {/* Navigation Links with Active Indicator Strip */}
-          <nav aria-label="Student dashboard" className="mt-4 flex gap-2 overflow-x-auto pb-1 [&>*]:w-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap lg:mt-8 lg:block lg:space-y-1.5 lg:overflow-visible lg:pb-0 lg:[&>*]:w-full">
-            <a href="#dashboard-top" className="flex items-center gap-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-sm font-bold text-blue-700">
-              <LayoutDashboard className="h-4 w-4" aria-hidden="true" /> Dashboard
-            </a>
-
-            <a
-              href="#my-assessments"
-              className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-            >
-              <ClipboardList className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              My assessments
-            </a>
-
-            <a
-              href="#learning-roadmap"
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
-            >
-              <BookOpen className="w-4 h-4 text-slate-500" />
-              Learn
-            </a>
-
-            <Link
-              to="/top-100-codes"
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
-            >
-              <Code2 className="w-4 h-4 text-slate-500" />
-              Practice
-            </Link>
-
-            <Link
-              to="/topics"
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
-            >
-              <LayoutGrid className="w-4 h-4 text-slate-500" />
-              Topics
-            </Link>
-
-            <a
-              href="https://cdc-hitam.onrender.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
-            >
-              <ExternalLink className="w-4 h-4 text-slate-500" aria-hidden="true" />
-              CDC Explorer
-            </a>
-
-            <Link
-              to="/assessment"
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all group"
-            >
-              <span className="flex items-center gap-3">
-                <ClipboardCheck className="w-4 h-4 text-slate-500 group-hover:text-blue-600 transition-colors" />
-                Placement Test
-              </span>
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">Active</span>
-            </Link>
-
-            
-
-          </nav>
-        </div>
-
-        {/* Sidebar Bottom: Motivational Quote & Mountain Artwork */}
-        <div className="relative hidden overflow-hidden px-5 pb-4 pt-6 lg:block">
-          {/* Decorative double quote */}
-          <div className="text-4xl font-serif text-blue-200/80 font-black leading-none mb-1">“</div>
-          <p className="font-serif italic text-slate-700 text-sm leading-snug relative z-10 max-w-[180px]">
-            Discipline today, dreams tomorrow.
-          </p>
-
-          {/* Soft Watercolor Mountain Graphic in Left Sidebar */}
-          <div className="mt-4 -mx-5 -mb-4 opacity-75 pointer-events-none">
-            <svg viewBox="0 0 240 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-auto">
-              <path
-                d="M0 100L45 58C52 51 64 53 72 61L95 82C102 88 112 87 118 80L148 42C156 32 170 32 178 41L215 82C222 90 231 93 240 93V100H0Z"
-                fill="url(#sidebarMtn1)"
-                opacity="0.65"
-              />
-              <path
-                d="M30 100L82 35C89 26 102 26 109 35L145 78C152 86 163 87 170 80L195 55C202 48 213 49 220 57L240 78V100H30Z"
-                fill="url(#sidebarMtn2)"
-                opacity="0.85"
-              />
-              <defs>
-                <linearGradient id="sidebarMtn1" x1="120" y1="35" x2="120" y2="100" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#93c5fd" stopOpacity="0.5" />
-                  <stop stopColor="#dbeafe" stopOpacity="0.05" />
-                </linearGradient>
-                <linearGradient id="sidebarMtn2" x1="135" y1="25" x2="135" y2="100" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#60a5fa" stopOpacity="0.75" />
-                  <stop stopColor="#bfdbfe" stopOpacity="0.1" />
-                </linearGradient>
-              </defs>
-            </svg>
           </div>
-
-          <div className="pt-2 text-[10px] text-slate-400 font-medium relative z-10">
-            v1.0.0 <br />
-            Built for learners, by learners.
-          </div>
-        </div>
-      </aside>
-
-      {/* ─────────────────────────────────────────────────────────────
-          2. MAIN CONTENT AREA (Header + Body Grid)
-      ───────────────────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* TOP SEARCH, ACTION CTA & PROFILE BAR */}
-        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-8">
-          {/* Search Box with Working Keyboard Shortcut */}
-          <div className="relative w-full max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              aria-label="Search topics"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={handleSearchSubmit}
-              placeholder="Search topics, questions, or ask Learniverse..."
-              className="w-full rounded-xl border border-slate-200/90 bg-slate-50 py-2 pl-9 pr-3 text-xs font-medium text-slate-800 transition-all placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 md:pr-14"
-            />
-            <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-400 shadow-2xs md:block">
-              Ctrl K
-            </kbd>
-          </div>
-
-          {/* Right Action Icons & User Profile Pill */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
-            {/* Download Report Action Button */}
-            <button
-              onClick={handleDownloadReport}
-              disabled={!diagnostic || isGeneratingPdf}
-              className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs shadow-blue-500/25 hover:shadow-md transition-all hover:scale-[1.02] active:scale-[0.98]"
-              title="Download Official Placement Scorecard PDF"
-            >
-              <Download className={`w-3.5 h-3.5 ${isGeneratingPdf ? "animate-bounce" : ""}`} />
-              <span>{isGeneratingPdf ? "Generating..." : "Download Report"}</span>
-            </button>
-
-            {/* Sparkles AI Action */}
-            <button 
-              onClick={() => navigate("/topics")}
-              className="w-9 h-9 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50/70 border border-transparent hover:border-blue-100 flex items-center justify-center transition-all"
-              title="Ask AI Mentor"
-            >
-              <Sparkles className="w-4 h-4 text-blue-500" />
-            </button>
-
-            {/* User Profile Pill */}
-            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200/80">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs ring-2 ring-blue-100">
-                {profileName.slice(0, 1).toUpperCase()}
-              </div>
-              <div className="text-left hidden sm:block leading-tight">
-                <div className="text-xs font-bold text-slate-900 tracking-tight">
-                  {profileName !== "Student" ? profileName : (studentIdLabel || "Student Profile")}
-                </div>
-                <div className="text-[10px] font-semibold text-slate-400">
-                  {profileBranch || "HITAM"} {student?.currentStudyYear ? `• ${student.currentStudyYear}` : ""}
-                </div>
-              </div>
-            </div>
-
-            {/* Logout Button */}
-            <button
-              onClick={onSignOut}
-              className="ml-1 p-2 text-slate-400 hover:text-rose-500 rounded-xl hover:bg-rose-50 transition-colors flex items-center justify-center"
-              aria-label="Sign out"
-            >
-              <LogOut className="w-4 h-4" />
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <nav aria-label="Student dashboard" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <a href="#my-assessments" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">My assessments</a>
+              <a href="#learning-progress-heading" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Progress</a>
+              <a href="#learning-roadmap" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Learn</a>
+              <Link to="/top-100-codes" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Practice</Link>
+              <Link to="/topics" className="font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">Topics</Link>
+              <a href="https://cdc-hitam.onrender.com/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-ink-600 hover:text-ink-950 hover:[background:linear-gradient(transparent_58%,#FFF2B3_58%,#FFF2B3_86%,transparent_86%)]">
+                CDC Explorer<ExternalLink className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
+              </a>
+            </nav>
+            <button type="button" onClick={onSignOut} className="press inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-redpen-700">
+              <LogOut className="w-4 h-4" aria-hidden="true" />Sign out
             </button>
           </div>
         </header>
-
-        {/* DASHBOARD BODY CONTAINER */}
-        <main id="dashboard-top" className="scroll-mt-20 mx-auto w-full max-w-[1600px] space-y-6 p-4 sm:p-8">
-          {/* ─────────────────────────────────────────────────────────────
-              3. HERO / WELCOME BANNER (With Authentic Calligraphy & Mountains)
-          ───────────────────────────────────────────────────────────── */}
-          <div className="relative rounded-2xl bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50 border border-blue-100/90 p-6 sm:p-7 overflow-hidden shadow-xs">
-            {/* Top Right Learniverse Quote */}
-            <div className="absolute top-4 right-6 text-right hidden md:block z-10">
-              <p className="text-xs font-medium text-slate-500 italic">
-                “A better you for a bigger tomorrow.”
-              </p>
-              <p className="text-[11px] font-semibold text-slate-400 mt-0.5">— LearnIverse</p>
-            </div>
-
-            {/* Floating Authentic Handwritten Script: Small Steps Big Placements */}
-            <div className="absolute top-5 left-[34%] hidden lg:block pointer-events-none z-10 transform -rotate-2">
-              <span 
-                className="font-['Caveat',cursive] font-bold text-3xl tracking-wide select-none drop-shadow-xs"
-                style={{ color: "rgba(30, 58, 138, 0.42)" }}
-              >
-                Small Steps Big Placements
-              </span>
-            </div>
-
-            {/* Soft Watercolor Mountain SVG Illustration Background */}
-            <div className="absolute right-0 top-0 bottom-0 w-1/2 max-w-lg pointer-events-none opacity-80 overflow-hidden flex items-end justify-end">
-              <svg viewBox="0 0 520 180" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-auto">
-                <path
-                  d="M120 180L210 75C225 57 252 57 267 75L325 145C335 157 353 158 365 147L415 95C428 82 449 83 460 97L520 170V180H120Z"
-                  fill="url(#bannerMtn1)"
-                  opacity="0.5"
-                />
-                <path
-                  d="M220 180L305 45C318 28 344 28 357 45L425 130C435 142 452 144 464 133L520 80V180H220Z"
-                  fill="url(#bannerMtn2)"
-                  opacity="0.75"
-                />
-                <path
-                  d="M310 180L375 25C388 8 412 8 425 25L520 150V180H310Z"
-                  fill="url(#bannerMtn3)"
-                  opacity="0.95"
-                />
-                <defs>
-                  <linearGradient id="bannerMtn1" x1="320" y1="60" x2="320" y2="180" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#93c5fd" stopOpacity="0.4" />
-                    <stop stopColor="#ffffff" stopOpacity="0" />
-                  </linearGradient>
-                  <linearGradient id="bannerMtn2" x1="370" y1="30" x2="370" y2="180" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#60a5fa" stopOpacity="0.6" />
-                    <stop stopColor="#dbeafe" stopOpacity="0.05" />
-                  </linearGradient>
-                  <linearGradient id="bannerMtn3" x1="415" y1="10" x2="415" y2="180" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#3b82f6" stopOpacity="0.8" />
-                    <stop stopColor="#93c5fd" stopOpacity="0.1" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            </div>
-
-            {/* Left Content */}
-            <div className="relative z-10 space-y-3">
-              <div>
-                <p className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-                  WELCOME BACK,
-                </p>
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                  {profileName}
-                </h1>
-                <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  Keep learning. You're building your future.
-                </p>
-              </div>
-
-              {/* Metadata Badges Row */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-semibold text-slate-600">
-                {studentIdLabel && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-2xs">
-                  <IdCard className="w-3.5 h-3.5 text-slate-400" />
-                  {studentIdLabel}
-                </span>}
-                {profileBranch && <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
-                  <GraduationCap className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                  {profileBranch}
-                </span>}
-                {student.batch && <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1">Batch {student.batch}</span>}
-                {student.currentStudyYear && <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1">{student.currentStudyYear}</span>}
-              </div>
-            </div>
-          </div>
 
           <StudentPriority tests={publishedTests} clockOffset={publishedClockOffset}
             lastTopic={analyticsData?.recent_topics_visited?.[0]} loading={analyticsLoading || publishedState === "loading"} />
@@ -574,7 +345,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               <div className="mt-3">
                 <Progress
                   value={Number(analyticsData?.mcq_accuracy_pct ?? 0)}
-                  className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-gradient-to-r [&>div]:from-emerald-600 [&>div]:to-teal-600"
+                  className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-emerald-600"
                 />
               </div>
             </div>
@@ -622,7 +393,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               <div className="mt-3">
                 <Progress
                   value={Math.min(100, (Number(analyticsData?.top100_solved ?? 0) / TOP_100_QUESTION_COUNT) * 100)}
-                  className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-gradient-to-r [&>div]:from-amber-500 [&>div]:to-orange-500"
+                  className="h-1.5 bg-slate-100 rounded-full [&>div]:bg-amber-500"
                 />
               </div>
             </div>
@@ -1048,7 +819,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
               PLACEMENT ASSESSMENT
           ───────────────────────────────────────────────────────────── */}
           <div className="relative rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden transition-all duration-200 hover:shadow-md">
-            <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600" />
+            <div className="h-1.5 w-full bg-blue-600" />
             <div className="p-5 sm:p-6">
               {placement ? (
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -1114,7 +885,7 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
                     <button
                       onClick={handleDownloadReport}
                       disabled={isGeneratingPdf}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs shadow-blue-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all hover:scale-[1.02] active:scale-[0.98]"
                     >
                       <Download className={`w-4 h-4 ${isGeneratingPdf ? "animate-bounce" : ""}`} />
                       {isGeneratingPdf ? "Generating Report..." : "Download Official CDC Report"}
@@ -1153,8 +924,8 @@ function DashboardContent({ student, onSignOut }: { student: StudentSession; onS
             </div>
           </div>
 
-        </main>
-      </div>
+      </main>
+      <Footer />
     </div>
   );
 }

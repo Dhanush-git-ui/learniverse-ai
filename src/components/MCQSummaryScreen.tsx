@@ -114,9 +114,9 @@ export default function MCQSummaryScreen({
         <div className="mt-6 w-full h-2.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
-              accuracyPct >= 80 ? 'bg-gradient-to-r from-emerald-500 to-teal-500' :
-              accuracyPct >= 50 ? 'bg-gradient-to-r from-amber-500 to-orange-500' :
-              'bg-gradient-to-r from-rose-500 to-red-500'
+              accuracyPct >= 80 ? 'bg-emerald-500' :
+              accuracyPct >= 50 ? 'bg-amber-500' :
+              'bg-rose-500'
             }`}
             style={{ width: `${Math.max(4, accuracyPct)}%` }}
           />

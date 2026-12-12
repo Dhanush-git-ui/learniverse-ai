@@ -3282,7 +3282,7 @@ export default function PlacementAssessment() {
                                   <tr key={st.user_id || st.roll_number} className="hover:bg-slate-50/80 transition-colors">
                                     <td className="py-3.5 px-4">
                                       <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-900 to-slate-700 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+                                        <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
                                           {(st.name || st.roll_number || 'S').slice(0, 2).toUpperCase()}
                                         </div>
                                         <div>
@@ -3679,7 +3679,7 @@ export default function PlacementAssessment() {
                                 </div>
 
                                 {/* Weak Area Personalized Study Recommendations */}
-                                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-3xl p-5 space-y-3">
+                                <div className="bg-blue-50 border border-blue-200 rounded-3xl p-5 space-y-3">
                                   <div className="flex items-center gap-2 text-blue-900 font-bold text-xs uppercase tracking-wider">
                                     <Sparkles className="w-4 h-4 text-blue-600" />
                                     <span>AI Weak Area & Growth Recommendations</span>
@@ -3960,7 +3960,7 @@ export default function PlacementAssessment() {
                 {catalogSubTab === 'leaderboard' && !studentsError && (
                   <div className="space-y-6 animate-fade-in">
                     {/* Leaderboard Header Banner */}
-                    <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 rounded-3xl shadow-lg border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="bg-slate-900 text-white p-6 rounded-3xl shadow-lg border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
                           <Trophy className="w-4 h-4 text-amber-400" />
@@ -4019,7 +4019,7 @@ export default function PlacementAssessment() {
                           </div>
 
                           {/* 1st Place (Gold / Champion) */}
-                          <div className="bg-gradient-to-b from-amber-50 to-white border-2 border-amber-300 rounded-3xl p-6 text-center shadow-md flex flex-col justify-between order-1 md:order-2 transform md:-translate-y-2">
+                          <div className="bg-amber-50 to-white border-2 border-amber-300 rounded-3xl p-6 text-center shadow-md flex flex-col justify-between order-1 md:order-2 transform md:-translate-y-2">
                             <div>
                               <div className="w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 font-black text-2xl mx-auto flex items-center justify-center shadow-md mb-2">
                                 🥇
@@ -4157,21 +4157,13 @@ export default function PlacementAssessment() {
             </div>
           )
         ) : (
-          <div className="max-w-4xl w-full bg-white border border-slate-200 p-6 sm:p-10 rounded-3xl shadow-xl text-black transition-all duration-300 animate-fade-in my-8">
+          <div className="max-w-4xl w-full bg-paper-card border border-ink-300 p-6 sm:p-10 rounded-xl shadow-lg text-ink-900 animate-fade-in my-8">
             <div className="flex flex-col sm:flex-row items-center sm:justify-between border-b border-slate-200 pb-5 mb-6 gap-4">
-              <div className="flex items-center space-x-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-black text-white flex items-center justify-center shadow-sm">
-                  <Building2 className="w-6 h-6 text-blue-500" />
-                </div>
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-black tracking-tight text-black flex items-center gap-2">
-                    PLACEMENT & HIRING PORTAL
-                  </h1>
-                  <p className="text-[11px] font-bold text-blue-600 uppercase tracking-widest flex items-center gap-1.5">
-                    <span>ONLINE TECHNICAL ASSESSMENT ENGINE</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping" />
-                  </p>
-                </div>
+              <div>
+                <p className="label-mono">Placement test · HITAM CDC</p>
+                <h1 className="mt-1 text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-ink-950">
+                  Before you start
+                </h1>
               </div>
             </div>
 
@@ -4482,7 +4474,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'instructions' && (
-        <div className="max-w-lg w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 space-y-6 animate-fade-in text-slate-800">
+        <div className="max-w-lg w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl space-y-6 animate-fade-in text-slate-800">
           <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Assessment Guidelines</h2>
           
           <div className="flex items-start gap-3 border-l-4 border-black pl-4 py-3 bg-slate-50 border border-slate-200 text-slate-900 text-xs rounded-r-xl">
@@ -4525,7 +4517,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'system_check' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 text-center space-y-6 animate-fade-in text-slate-800">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-6 animate-fade-in text-slate-800">
           <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600">
             <Monitor className="w-8 h-8 text-blue-600" />
           </div>
@@ -4553,7 +4545,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'camera_check' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 text-center space-y-5 animate-fade-in text-slate-800">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-5 animate-fade-in text-slate-800">
           <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600">
             <Video className="w-8 h-8 text-blue-600" />
           </div>
@@ -4575,7 +4567,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'fullscreen_gate' && (
-        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl shadow-blue-950/5 text-center space-y-6 animate-fade-in text-slate-800">
+        <div className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-3xl shadow-2xl text-center space-y-6 animate-fade-in text-slate-800">
           <div className="w-16 h-16 bg-white border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm text-blue-600 animate-bounce">
             <Maximize2 className="w-8 h-8 text-blue-600" />
           </div>
@@ -4658,7 +4650,7 @@ export default function PlacementAssessment() {
 
           <div style={{ display: isPaused || isSubmitting || timeExpired ? 'none' : 'contents' }}>
           {/* Left panel: Question & Editor */}
-          <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-3xl p-6 min-h-0 shadow-xl shadow-blue-900/5">
+          <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-3xl p-6 min-h-0 shadow-xl">
             {/* Dynamic Section Tabs */}
             <div className="flex border-b border-slate-200 mb-6 space-x-4 overflow-x-auto">
               {availableCategories.map((cat) => {
@@ -5032,7 +5024,7 @@ export default function PlacementAssessment() {
           <div className="w-full md:w-80 flex flex-col space-y-6">
             
             {/* Live Timer details */}
-            <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg shadow-blue-900/5">
+            <div className="bg-white border border-slate-200 p-5 rounded-3xl text-center shadow-lg">
               <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono font-bold">{openSection ? `${openSection} · time left` : 'Time Remaining'}</span>
               <p className="text-3xl font-mono font-black text-blue-600 mt-1">{formatTime(openSection ? sectionLeft : timeLeft)}</p>
               {openSection && <p className="text-xs text-slate-500">Section {sectionIndex + 1} of {sectionClock.length} · whole test {formatTime(timeLeft)}</p>}
@@ -5040,14 +5032,14 @@ export default function PlacementAssessment() {
             </div>
 
             {/* Float proctored Webcam */}
-            <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg shadow-blue-900/5">
+            <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden p-3 relative shadow-lg">
               <div className="absolute top-4 left-4 bg-emerald-500 w-2.5 h-2.5 rounded-full animate-ping" />
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-36 bg-slate-900 rounded-2xl object-cover scale-x-[-1] border border-slate-200" />
               <p className="text-[9px] text-center text-slate-500 mt-2 font-mono uppercase tracking-wider font-bold">{noCamera ? 'No camera · invigilator is told' : model ? 'Camera and face check on' : 'Camera on · face check loading'}</p>
             </div>
 
             {/* Question Palette grid */}
-            <div className="bg-white border border-slate-200 p-5 rounded-3xl flex-1 flex flex-col min-h-[340px] shadow-lg shadow-blue-900/5">
+            <div className="bg-white border border-slate-200 p-5 rounded-3xl flex-1 flex flex-col min-h-[340px] shadow-lg">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2 mb-3">
                 <span className="text-xs font-extrabold text-slate-900 tracking-wide">Question Palette</span>
                 <span className="text-[10px] font-mono text-slate-500 font-bold">{currentIdx + 1} / {activeQs.length}</span>
@@ -5229,7 +5221,7 @@ export default function PlacementAssessment() {
       )}
 
       {step === 'score' && (
-        <div className="max-w-3xl w-full bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-2xl shadow-blue-950/5 space-y-7 animate-fade-in text-slate-800 my-8 text-center">
+        <div className="max-w-3xl w-full bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-2xl space-y-7 animate-fade-in text-slate-800 my-8 text-center">
           {assessmentStatus === 'disqualified' ? (
             <div className="bg-rose-50 border border-rose-200 p-6 rounded-2xl text-center space-y-2">
               <XCircle className="w-16 h-16 text-rose-600 mx-auto animate-pulse" />

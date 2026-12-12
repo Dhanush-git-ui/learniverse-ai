@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Book, Code, Award, Sparkles, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import ConversationBox from '@/components/ConversationBox';
@@ -557,33 +558,23 @@ const TopicLesson = ({ slug }: { slug: string }) => {
       <main className={`transition-all duration-300 ${isCodingTab ? 'pt-16 pb-0 flex-1 flex flex-col min-h-0 overflow-hidden' : 'pt-24 pb-16'}`}>
         <div className={`mx-auto h-full ${isCodingTab ? 'w-full max-w-full px-6 flex-1 flex flex-col min-h-0 overflow-hidden' : 'container px-4 sm:px-6 lg:px-8'}`}>
 
-          {/* Hide Back button on Coding tab */}
+          {/* Topic header, hidden on the coding tab to give the editor room. */}
           {!isCodingTab && (
-            <div className="mb-6">
-              <Button
-                variant="ghost"
-                className="text-gray-650 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+            <header className="mb-8 border-b-2 border-ink-900 pb-6">
+              <button
+                type="button"
                 onClick={() => navigate('/topics')}
+                className="press group inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-ink-950"
               >
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Topics
-              </Button>
-            </div>
-          )}
-
-          {/* Hide Header card on Coding tab */}
-          {!isCodingTab && (
-            <header className="mb-8 p-6 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
-              <div className="flex items-center mb-4">
-                <div className="flex items-center justify-center w-12 h-12 rounded-full mr-4 bg-purple-100 text-purple-600 dark:bg-purple-900/40 dark:text-purple-400">
-                  <Code className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-xs font-mono font-bold tracking-widest uppercase text-blue-600 dark:text-blue-400">{topic.category}</span>
-                  <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white leading-tight">{topic.title}</h1>
-                </div>
-              </div>
-              <p className="text-base text-gray-600 dark:text-gray-350 max-w-4xl">{topic.description}</p>
+                <ArrowLeft className="h-4 w-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />
+                Contents
+              </button>
+              <p className="mt-6 label-mono">
+                Topic {String(Math.max(SYLLABUS_ORDER.indexOf(topic.slug), 0) + 1).padStart(2, '0')} · {topic.category}
+                {(BUILDS_ON[topic.slug] || []).length > 0 && <> · builds on {(BUILDS_ON[topic.slug] || []).map(s => s.replace(/-/g, ' ')).join(', ')}</>}
+              </p>
+              <h1 className="mt-2 text-4xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950">{topic.title}</h1>
+              <p className="mt-4 max-w-3xl text-lg leading-relaxed text-ink-600">{topic.description}</p>
             </header>
           )}
 
@@ -607,8 +598,8 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               <button
                 onClick={() => setActiveTab('overview')}
                 className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'overview'
-                    ? 'border-blue-500 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-300'
+                    ? 'border-ink-900 text-ink-950'
+                    : 'border-transparent text-ink-500 hover:text-ink-900'
                   }`}
               >
                 <Book className="w-4 h-4" />
@@ -617,8 +608,8 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               <button
                 onClick={() => setActiveTab('socratic')}
                 className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'socratic'
-                    ? 'border-blue-500 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                    ? 'border-ink-900 text-ink-950'
+                    : 'border-transparent text-ink-500 hover:text-ink-900'
                   }`}
               >
                 <Sparkles className="w-4 h-4" />
@@ -627,8 +618,8 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               <button
                 onClick={() => setActiveTab('mcq')}
                 className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'mcq'
-                    ? 'border-blue-500 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                    ? 'border-ink-900 text-ink-950'
+                    : 'border-transparent text-ink-500 hover:text-ink-900'
                   }`}
               >
                 <Award className="w-4 h-4" />
@@ -637,8 +628,8 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               <button
                 onClick={() => setActiveTab('coding')}
                 className={`flex items-center space-x-2 pb-4 px-3 border-b-2 text-sm font-semibold transition-all whitespace-nowrap ${activeTab === 'coding'
-                    ? 'border-blue-500 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                    ? 'border-ink-900 text-ink-950'
+                    : 'border-transparent text-ink-500 hover:text-ink-900'
                   }`}
               >
                 <Code className="w-4 h-4" />

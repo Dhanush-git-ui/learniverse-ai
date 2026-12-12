@@ -281,7 +281,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
 
         {/* Header */}
         <div className="space-y-1.5 text-center pt-1">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25 mx-auto mb-2">
+          <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg mx-auto mb-2">
             <GraduationCap className="w-6 h-6" />
           </div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">

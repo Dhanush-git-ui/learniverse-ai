@@ -49,33 +49,24 @@ const HowItWorksPage = () => {
   const currentConcept = conceptsData.find(c => c.id === selectedConcept) || conceptsData[0];
 
   return (
-    <div className="min-h-screen bg-white dark:bg-gray-900 transition-colors duration-300">
+    <div className="min-h-screen bg-paper">
       <Navbar />
 
-      <main className="container mx-auto px-4 py-32 sm:px-6 lg:px-8 space-y-24">
-        {/* Header Hero */}
-        <section className="text-center space-y-6 max-w-4xl mx-auto animate-fade-in">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-sm font-medium">
-            <Sparkles className="w-4 h-4" />
-            <span>Dual-Persona RAG Engine</span>
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-bold text-gray-900 dark:text-white tracking-tight">
-            How <span className="text-blue-500">LearnIverse</span> Works
+      <main className="mx-auto max-w-[1100px] px-5 sm:px-8 pt-28 sm:pt-32 pb-24 space-y-24">
+        <header className="border-b-2 border-ink-900 pb-6">
+          <p className="label-mono">How it works</p>
+          <h1 className="mt-2 text-5xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950 max-w-3xl">
+            The tutor reads the textbook before it answers.
           </h1>
-          <p className="text-xl text-gray-600 dark:text-gray-300">
-            LearnIverse leverages Retrieval-Augmented Generation (RAG) to ground AI responses in peer-reviewed textbooks, delivering explanations from two distinct virtual mentors.
+          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-ink-600">
+            When you ask a question, Learniverse first finds the relevant passages in standard DSA textbooks,
+            then answers from them. Below, compare how the two tutor voices explain the same idea.
           </p>
-          <div className="flex justify-center space-x-4 pt-4">
-            <Button className="bg-blue-700 hover:bg-blue-800 text-white" asChild>
-              <Link to="/topics">Start Learning</Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link to="/" className="flex items-center">
-                <ArrowLeft className="mr-2 w-4 h-4" /> Back to Home
-              </Link>
-            </Button>
+          <div className="mt-8 flex flex-wrap gap-4">
+            <Link to="/topics" className="btn-primary">Start learning</Link>
+            <Link to="/" className="btn-ghost">Back to home</Link>
           </div>
-        </section>
+        </header>
 
         {/* Interactive Comparison Simulator */}
         <section className="space-y-8">
@@ -179,7 +170,7 @@ const HowItWorksPage = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 relative">
             {/* Step 1 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="space-y-4">
                 <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">
                   1
@@ -195,7 +186,7 @@ const HowItWorksPage = () => {
             </div>
 
             {/* Step 2 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="space-y-4">
                 <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-lg">
                   2
@@ -211,7 +202,7 @@ const HowItWorksPage = () => {
             </div>
 
             {/* Step 3 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="space-y-4">
                 <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 font-bold text-lg">
                   3
@@ -227,7 +218,7 @@ const HowItWorksPage = () => {
             </div>
 
             {/* Step 4 */}
-            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="bg-white rounded-2xl p-6 relative border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6 hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="space-y-4">
                 <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">
                   4
@@ -249,12 +240,12 @@ const HowItWorksPage = () => {
           <div className="text-center space-y-3">
             <h2 className="text-3xl font-bold text-slate-900">Under the Hood</h2>
             <p className="text-slate-600 max-w-xl mx-auto">
-              LearnIverse is powered by modern tools, ensuring speed, security, and accuracy.
+              Learniverse is powered by modern tools, ensuring speed, security, and accuracy.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="p-3.5 bg-blue-50 border border-blue-100 rounded-2xl mb-4">
                 <Cpu className="w-8 h-8 text-blue-600" />
               </div>
@@ -264,7 +255,7 @@ const HowItWorksPage = () => {
               </p>
             </div>
 
-            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="p-3.5 bg-indigo-50 border border-indigo-100 rounded-2xl mb-4">
                 <Database className="w-8 h-8 text-indigo-600" />
               </div>
@@ -274,7 +265,7 @@ const HowItWorksPage = () => {
               </p>
             </div>
 
-            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
+            <div className="flex flex-col items-center text-center p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg transition-all">
               <div className="p-3.5 bg-sky-50 border border-sky-100 rounded-2xl mb-4">
                 <Code className="w-8 h-8 text-sky-600" />
               </div>

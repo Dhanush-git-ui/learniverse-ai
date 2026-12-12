@@ -243,7 +243,7 @@ const TopicDetail = () => {
             Made with ❤️ for learners everywhere
           </div>
           <div className="mt-4 text-xs text-gray-400">
-            © 2023 LearnIverse. All rights reserved.
+            © 2023 Learniverse. All rights reserved.
           </div>
         </div>
       </footer>

@@ -75,11 +75,12 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
 
   return (
     <div className="mx-auto max-w-5xl px-5 py-10 space-y-10">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-          {round ? round.title : 'AI mock interview'}
+      <header className="border-b-2 border-ink-900 pb-6">
+        <p className="label-mono">{round ? 'Scheduled round' : 'AI mock interview'}</p>
+        <h1 className="mt-2 text-4xl sm:text-5xl font-semibold tracking-[-0.025em] text-ink-950">
+          {round ? round.title : 'Rehearse the interview.'}
         </h1>
-        <p className="text-slate-600 max-w-2xl">
+        <p className="mt-4 text-lg leading-relaxed text-ink-600 max-w-2xl">
           {round
             ? `A ${round.minutes}-minute ${TYPE_LABEL[round.type].toLowerCase()} interview${round.company ? ` in the ${round.company} pattern` : ''}. You get one attempt, and your report goes to the placement cell.`
             : 'Practise with an interviewer that listens to your answers, asks follow-ups, and gives you a scored report with model answers at the end.'}
