@@ -1,141 +1,97 @@
-# Learniverse AI
+# Learniverse
 
-Learniverse AI is an interactive, state-of-the-art educational platform designed to help students master **Data Structures and Algorithms (DSA)**. 
+A placement-preparation platform for engineering students at HITAM. Students learn DSA
+topics with an AI tutor, practise coding in the browser, rehearse interviews with an AI
+interviewer, and take the proctored placement test. The placement cell creates and
+schedules tests, watches them live, and reviews results.
 
-Powered by a **Dual-Persona Retrieval-Augmented Generation (RAG)** pipeline, Learniverse AI pairs you with two distinct virtual mentors who ground their answers in academic textbooks to guide you through coding challenges and computer science concepts.
+- **Frontend:** React + TypeScript + Vite + Tailwind, deployed on Vercel.
+- **Backend:** Python + FastAPI, deployed on Render, with PostgreSQL (Neon).
+- **AI:** Gemini or OpenRouter for the tutor and interviewer; ChromaDB for textbook retrieval.
 
----
-
-## Key Features
-
-* **Dual-Persona Mentoring:**
-  * **Teacher AI:** Provides structured, precise, step-by-step textbook explanations utilizing correct computer science terminology.
-  * **Peer AI:** Explains complex concepts in simple, intuitive, and relatable ways using friendly analogies, acting like your smart study partner.
-* **Grounded Textbook Reference (RAG):** Answers are strictly grounded in university-level reference material (such as *Open Data Structures*), preventing hallucinations.
-* **Citations & Sources:** Every response lists the specific textbook chapters and sections referenced during generation.
-* **Interactive Question Cards:** Solve topic-specific coding problems, get hints, and submit your answers for evaluation.
-* **Sleek, Modern UI:** A fully responsive glassmorphism dashboard built with React, TailwindCSS, and dark mode aesthetics.
-
----
-
-## Technology Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | React (TypeScript), Vite, TailwindCSS, Shadcn/UI, Lucide Icons |
-| **Backend** | FastAPI, Python, Uvicorn |
-| **Vector Search** | ChromaDB (Persistent Vector DB) |
-| **Embeddings** | Google Gemini Embeddings API (`text-embedding-004`) |
-| **Generative LLM** | Google Gemini API (`gemini-3.5-flash`) |
-
----
-
-## Project Architecture
+## Where things are
 
 ```
 learniverse-ai/
-├── src/                      # React + Vite + TypeScript frontend (Vercel)
-│   ├── pages/                # Route-level views
-│   ├── components/           # Shared UI (admin/, auth/, coding/, conversation/, home/, ui/)
-│   ├── services/ utils/ hooks/ lib/   # API clients and helpers
-│   ├── data/ models/ types/  # Static content and type definitions
-│   └── test/                 # Frontend unit tests
-├── backend/                  # FastAPI application and Python services (Render)
-│   ├── app.py                # Core API entry point (the only one that touches the database)
-│   ├── modules/              # identity, assessment, practice, analytics, admin, college_sync
-│   ├── services/             # code_runner/ and ai_tutor/: separate services, each with a client
-│   ├── scripts/              # Operator scripts run by hand (never imported by the app)
-│   ├── migrations/           # Database migrations
-│   ├── tests/                # Backend regression and security tests
-│   └── requirements.txt
-├── data-engine/astra/        # Astra data integration and synthetic tests
-├── docs/                     # Architecture, audits, deployment, runbooks, guides, testing
-├── scripts/                  # Project tooling used by CI and question-bank builds
-├── public/                   # Static assets served by Vite
-├── .github/workflows/        # CI pipeline
-└── package.json, vite.config.ts, tsconfig*.json, ...   # Tooling config (must stay at the root)
+├── src/                React frontend: see src/README.md
+│   ├── pages/          one file per route (App.tsx lists the routes)
+│   ├── components/     UI grouped by feature: layout, home, conversation, practice,
+│   │                   dashboard, coding, interview, admin, auth, brand, app, ui
+│   ├── services/ utils/ hooks/ lib/   API calls and helpers
+│   ├── data/ types/    static content and TypeScript types
+│   └── test/           frontend tests (Vitest)
+├── backend/            FastAPI server: see backend/README.md
+│   ├── app.py          starts the API and mounts every module's routes
+│   ├── modules/        features: identity, assessment, practice, interview,
+│   │                   analytics, college_sync, admin
+│   ├── services/       code_runner (runs student code) and ai_tutor (AI calls)
+│   ├── migrations/     database schema changes, applied in order
+│   ├── data/           question banks and topic content
+│   ├── scripts/        operator scripts you run by hand
+│   └── tests/          backend tests (pytest)
+├── scripts/            repository tooling: see scripts/README.md
+├── docs/               documentation: see docs/README.md
+├── data-engine/astra/  separate tool for importing external datasets (not used by the app)
+├── public/             static files served as-is (favicon, images)
+└── .github/workflows/  CI: tests, type check, build and security checks
 ```
 
-The full map, a module-by-module guide to the backend, and the rules for where new files go are in [`docs/architecture/REPOSITORY_STRUCTURE.md`](docs/architecture/REPOSITORY_STRUCTURE.md). Contribution rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Config files at the root (`package.json`, `vite.config.ts`, `tsconfig*.json`,
+`tailwind.config.ts`, `eslint.config.js`, `vercel.mjs`, ...) must stay there because the tools
+look for them there.
 
-### Documentation
+## Run it locally
 
-Start at [`docs/README.md`](docs/README.md) for the documentation index. Audit records, deployment runbooks, and feature guides live in separate folders under `docs/`.
+You need Node.js 18+, Python 3.11+, and a PostgreSQL connection string (a Neon `dev` branch
+works well, so you never touch live data).
 
----
+**Backend** (terminal 1):
 
-## Installation & Setup
-
-### Prerequisites
-* **Node.js** (v18+)
-* **Python** (v3.10+)
-* **Gemini API Key** (Get one from [Google AI Studio](https://aistudio.google.com/))
-
-### 1. Backend Setup
-
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-2. Create and activate a virtual environment:
-   ```bash
-   python -m venv venv
-   # On Windows:
-   .\venv\Scripts\activate
-   # On macOS/Linux:
-   source venv/bin/activate
-   ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Create a `.env` file inside the `backend` folder and add your Gemini API Key:
-   ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
-   ```
-5. Start the FastAPI server on port 8000:
-   ```bash
-   python -m uvicorn app:app --reload --port 8000
-   ```
-
-### 2. Frontend Setup
-
-1. Open a new terminal in the project root directory (`learniverse-ai-main`) and install npm dependencies:
-   ```bash
-   npm install
-   ```
-2. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
-3. Open `http://localhost:8080` in your web browser.
-
----
-
-## How the RAG Pipeline Works
-
-```mermaid
-graph TD
-    User([User Query]) --> Frontend[React UI]
-    Frontend -->|POST /api/chat| Proxy[Vite Proxy]
-    Proxy -->|Forward| API[FastAPI app.py]
-    API -->|Query, Topic, Category| RAG[RAG Orchestrator]
-    RAG -->|Vector Search| Chroma[(ChromaDB)]
-    Chroma -->|Relevant context chunks| RAG
-    RAG -->|Context + Query + History| Gen[LLM Generator]
-    Gen -->|Gemini API| Teacher[Teacher AI Persona]
-    Gen -->|Gemini API| Peer[Peer AI Persona]
-    Teacher -->|Format JSON| API
-    Peer -->|Format JSON| API
-    API -->|teacher_answer, peer_answer, sources| User
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate            # macOS/Linux: source venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env           # macOS/Linux: cp .env.example .env, then fill in the values
+python -m uvicorn app:app --reload --port 8000
 ```
 
-1. **Query & Category:** The React UI triggers `/api/chat`, passing the query, topic, and category.
-2. **Context Retrieval:** `retriever.py` encodes the query using Google Gemini Embeddings API and queries the ChromaDB collection (`dsa_books`).
-3. **Dual Prompting:** `generator.py` injects the retrieved context and history into structured instructions for the **Teacher** and **Peer** personas.
-4. **Answer Generation:** The Gemini model (`gemini-2.5-flash`) generates the customized responses, which are packaged along with source details and returned to the frontend.
+`backend/.env.example` lists every setting with a comment. The minimum is `DATABASE_URL`,
+`API_SECRET_KEY`, `GOOGLE_CLIENT_ID`, and `GEMINI_API_KEY` or `OPENROUTER_API_KEY`.
 
----
+**Frontend** (terminal 2, from the repository root):
 
-## License
-This project is open-source and available for educational purposes.
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:8080. Calls to `/api` are forwarded to the backend on port 8000.
+
+## Checks to run before you push
+
+```bash
+npm run type-check
+npm test
+npm run build
+cd backend && python -m pytest -q
+python scripts/ci/check_repository_layout.py
+```
+
+CI runs these (except the layout check) on pull requests and pushes to `main`.
+
+## Read next
+
+| If you want to... | Read |
+|---|---|
+| Understand how the parts fit together | [docs/architecture/SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) |
+| Know where a new file should go | [docs/architecture/REPOSITORY_STRUCTURE.md](docs/architecture/REPOSITORY_STRUCTURE.md) |
+| Work on the backend | [backend/README.md](backend/README.md) |
+| Work on the frontend | [src/README.md](src/README.md) |
+| Change the look of the site | [docs/design/DESIGN.md](docs/design/DESIGN.md) |
+| Deploy or configure production | [docs/deployment/](docs/deployment/) |
+| Run an exam day | [docs/runbooks/EXAM_DAY_CHECKLIST.md](docs/runbooks/EXAM_DAY_CHECKLIST.md) |
+| Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+Never commit `.env` files, databases, student records or answer keys. The layout check and
+the secret scan in CI fail if you do.

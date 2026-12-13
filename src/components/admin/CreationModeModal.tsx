@@ -1,4 +1,4 @@
-import { ClipboardList, FileSpreadsheet, Layers, PencilRuler } from 'lucide-react';
+import { Building2, ClipboardList, FileSpreadsheet, Layers, PencilRuler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -6,12 +6,13 @@ interface CreationModeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectRoleBased: () => void;
+  onSelectCompanyBased?: () => void;
   onSelectAIPowered: () => void;
   onSelectCustom: () => void;
   onSelectWorkbook: () => void;
 }
 
-export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelectAIPowered, onSelectCustom, onSelectWorkbook }: CreationModeModalProps) {
+export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelectCompanyBased, onSelectAIPowered, onSelectCustom, onSelectWorkbook }: CreationModeModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-lg">
@@ -20,6 +21,11 @@ export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelect
           <DialogDescription>Choose a starting point. You’ll review the test before assigning it.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
+          {onSelectCompanyBased && (
+            <Button variant="outline" onClick={onSelectCompanyBased} className="col-span-2 h-16 gap-2.5 border-blue-200 bg-blue-50/50 text-blue-900 hover:bg-blue-50">
+              <Building2 className="h-5 w-5 text-blue-700" /> Company-Based Patterns
+            </Button>
+          )}
           <Button variant="outline" onClick={onSelectRoleBased} className="h-20 flex-col gap-2"><Layers className="h-5 w-5" />Role template</Button>
           <Button variant="outline" onClick={onSelectCustom} className="h-20 flex-col gap-2"><PencilRuler className="h-5 w-5" />Blank assessment</Button>
           <Button variant="outline" onClick={onSelectAIPowered} className="h-20 flex-col gap-2"><ClipboardList className="h-5 w-5" />Job description template</Button>

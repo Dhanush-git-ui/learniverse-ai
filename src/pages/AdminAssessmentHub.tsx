@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminNavbar } from '../components/admin/AdminNavbar';
 import { MyAssessmentsDashboard } from '../components/admin/MyAssessmentsDashboard';
+import { CompanyBasedSection } from '../components/admin/CompanyBasedSection';
 import { CreationModeModal } from '../components/admin/CreationModeModal';
 import { RoleCatalogSelector } from '../components/admin/RoleCatalogSelector';
 import { SectionStepperWizard } from '../components/admin/SectionStepperWizard';
@@ -12,7 +13,7 @@ import { FinalReviewPublish } from '../components/admin/FinalReviewPublish';
 import { MyQuestionsManager } from '../components/admin/MyQuestionsManager';
 import { TestCreator } from '../components/admin/TestCreator';
 import { CustomQuestionUpload } from '../components/admin/CustomQuestionUpload';
-import { archiveTrainerTest, deleteTrainerTest, listTrainerTests, saveTrainerTest } from '../services/adminQuestionBankService';
+import { archiveTrainerTest, deleteTrainerTest, listTrainerTests, saveTrainerTest, type CompanyPatternAssembly, type SectionAssemblySummary } from '../services/adminQuestionBankService';
 import type { AdminAssessment, AssessmentSection, QuestionItem, RoleTemplate, SectionType } from '../types/adminAssessment';
 import { buildAssessmentDraft, confirmDiscardAssessmentDraft } from '../utils/adminAssessment';
 
@@ -46,11 +47,13 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
     const student = stored<{ name?: string; fullName?: string } | null>('learniverse_student', null);
     return user?.name || user?.full_name || user?.username || student?.name || student?.fullName || 'Admin';
   });
-  const [activeNav, setActiveNav] = useState<'home' | 'questions'>('home');
+  const [activeNav, setActiveNav] = useState<'home' | 'company' | 'questions'>('home');
   const [view, setView] = useState<View>('dashboard');
   const [draftId, setDraftId] = useState('');
   const [title, setTitle] = useState('');
   const [sections, setSections] = useState<AssessmentSection[]>([]);
+  const [assemblySummary, setAssemblySummary] = useState<SectionAssemblySummary[] | null>(null);
+  const [questionBankCompany, setQuestionBankCompany] = useState('');
   const [savedDraftSnapshot, setSavedDraftSnapshot] = useState('');
   const [sectionDirty, setSectionDirty] = useState(false);
   const [savingBuilderDraft, setSavingBuilderDraft] = useState(false);
@@ -119,26 +122,45 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
     return true;
   };
 
-  const navigateWorkspace = (next: 'home' | 'questions') => {
-    if (leaveDraft()) setActiveNav(next);
+  const navigateWorkspace = (next: 'home' | 'company' | 'questions', companyFilter = '') => {
+    if (leaveDraft()) {
+      setQuestionBankCompany(next === 'questions' ? companyFilter : '');
+      setActiveNav(next);
+    }
   };
 
   const startDraft = (template?: RoleTemplate) => {
     setCreationOpen(false);
     setSuggestionsOpen(false);
+    setAssemblySummary(null);
     setDraftId(crypto.randomUUID());
     setSavedDraftSnapshot(JSON.stringify(['', []]));
     setSavedFromBuilder(false);
     setTitle(template?.title ?? '');
-    setSections((template?.sections ?? []).filter(section => section.type === 'MCQ' || section.type === 'Coding').map(section => ({
+    setSections((template?.sections ?? []).filter(section => section.type === 'MCQ' || section.type === 'Coding' || section.type === 'SQL' || section.type === 'Written').map(section => ({
       ...section,
       id: crypto.randomUUID(), selectedQuestionIds: [], questionBreakdown: [], questionsCount: 0, score: 0,
       marksPerQuestion: Math.round((section.score / (section.questionsCount || 1) || 1) * 100) / 100,
     })));
+    setActiveNav('home');
+    setView('builder');
+  };
+
+  const startCompanyDraft = (assembly: CompanyPatternAssembly) => {
+    setCreationOpen(false);
+    setSuggestionsOpen(false);
+    setDraftId(crypto.randomUUID());
+    setSavedDraftSnapshot(JSON.stringify(['', []]));
+    setSavedFromBuilder(false);
+    setTitle(assembly.title);
+    setSections(assembly.sections);
+    setAssemblySummary(assembly.assembly_summary);
+    setActiveNav('home');
     setView('builder');
   };
 
   const editAssessment = (assessment: AdminAssessment) => {
+    setAssemblySummary(null);
     if (assessment.status !== 'Draft') {
       setLegacyAssessment(assessment);
       setView('legacy');
@@ -153,8 +175,14 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
   };
 
   const addSection = (type: SectionType) => {
+    const defaultNames: Partial<Record<SectionType, string>> = {
+      MCQ: 'Multiple choice',
+      Coding: 'Coding',
+      SQL: 'SQL Queries',
+      Written: 'Written Communication',
+    };
     const section: AssessmentSection = {
-      id: crypto.randomUUID(), name: type === 'MCQ' ? 'Multiple choice' : 'Coding', type,
+      id: crypto.randomUUID(), name: defaultNames[type] ?? type, type,
       timeLimit: 25, marksPerQuestion: 1, score: 0, questionsCount: 0, questionBreakdown: [], selectedQuestionIds: [],
     };
     setSections(current => [...current, section]);
@@ -248,12 +276,18 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
         {hideNavbar && (
           <nav aria-label="Assessment workspace" className="flex flex-wrap gap-2 border-b border-ink-200 px-4 pb-3.5 mb-2">
             <button type="button" aria-pressed={activeNav === 'home'} onClick={leaveDraft} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Assessments</button>
+            <button type="button" aria-pressed={activeNav === 'company'} onClick={() => navigateWorkspace('company')} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Company-Based</button>
             <button type="button" aria-pressed={activeNav === 'questions'} onClick={() => navigateWorkspace('questions')} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Question Bank</button>
           </nav>
         )}
         {storageError && <p role="alert" className="mx-auto mt-4 max-w-6xl rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{storageError}</p>}
-        {activeNav === 'questions' ? (
-          <MyQuestionsManager questions={myQuestions}
+        {activeNav === 'company' ? (
+          <CompanyBasedSection
+            onPatternAssembled={startCompanyDraft}
+            onBrowseQuestionBank={(filter) => navigateWorkspace('questions', filter?.company ?? '')}
+          />
+        ) : activeNav === 'questions' ? (
+          <MyQuestionsManager questions={myQuestions} initialCompany={questionBankCompany}
             onDeleteQuestion={id => setMyQuestions(current => current.filter(item => item.id !== id))}
             onUpdateQuestion={item => setMyQuestions(current => current.map(old => old.id === item.id ? item : old))} />
         ) : <>
@@ -266,6 +300,7 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
             onCreated={() => { returnToDashboard(); void refresh(); }} />}
           {view === 'catalog' && <RoleCatalogSelector onBack={returnToDashboard} onSelectRole={startDraft} />}
           {view === 'builder' && <SectionStepperWizard roleTitle={title} onTitleChange={setTitle} sections={sections}
+            assemblySummary={assemblySummary}
             onBack={leaveDraft} onUpdateSections={setSections} onOpenCreateSectionType={() => setSectionTypeOpen(true)}
             onSaveDraft={saveBuilderDraft} savingDraft={savingBuilderDraft} draftSaved={savedFromBuilder && !draftDirty}
             onEditSection={section => { setEditingSectionId(section.id); setView('section'); }}
@@ -281,6 +316,7 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
         </>}
       </main>
       <CreationModeModal isOpen={creationOpen} onClose={() => setCreationOpen(false)}
+        onSelectCompanyBased={() => { setCreationOpen(false); if (leaveDraft()) setActiveNav('company'); }}
         onSelectCustom={() => startDraft()} onSelectRoleBased={() => { setCreationOpen(false); setView('catalog'); }}
         onSelectAIPowered={() => { setCreationOpen(false); setSuggestionsOpen(true); }}
         onSelectWorkbook={() => { setCreationOpen(false); setView('upload'); }} />

@@ -27,7 +27,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import Navbar from '@/components/Navbar';
+import Navbar from '@/components/layout/Navbar';
 import { useToast } from "@/hooks/use-toast";
 import { TOP_100_QUESTIONS, TOP_100_QUESTION_COUNT, Top100Question } from '@/data/top100Data';
 import { runAndEvaluate } from '@/services/codeExecutionService';

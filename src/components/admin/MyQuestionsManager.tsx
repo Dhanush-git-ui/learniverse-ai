@@ -16,12 +16,14 @@ import { createQuestion, getAdminQuestionPage, getQuestionBankFacets, QuestionBa
 
 interface MyQuestionsManagerProps {
   questions: QuestionItem[];
+  initialCompany?: string;
   onDeleteQuestion: (id: string) => void;
   onUpdateQuestion: (q: QuestionItem) => void;
 }
 
 export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
   questions,
+  initialCompany = '',
   onDeleteQuestion,
   onUpdateQuestion,
 }) => {
@@ -30,6 +32,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
   const [selectedTopic, setSelectedTopic] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedCompany, setSelectedCompany] = useState(initialCompany);
   const [bankReviewStatus, setBankReviewStatus] = useState('all');
   const [bankPage, setBankPage] = useState(1);
   const [bankQuestions, setBankQuestions] = useState<QuestionItem[]>([]);
@@ -66,6 +69,7 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
       category: selectedCategory,
       topic: selectedTopic,
       difficulty: selectedDifficulty,
+      company: selectedCompany,
       status: bankReviewStatus,
       mine: activeLibrary === 'custom',
       page: bankPage,
@@ -81,11 +85,15 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
       if (!cancelled) setBankLoading(false);
     });
     return () => { cancelled = true; };
-  }, [activeLibrary, searchQuery, selectedCategory, selectedTopic, selectedDifficulty, bankReviewStatus, bankPage, reload]);
+  }, [activeLibrary, searchQuery, selectedCategory, selectedTopic, selectedDifficulty, selectedCompany, bankReviewStatus, bankPage, reload]);
+
+  useEffect(() => {
+    setSelectedCompany(initialCompany);
+  }, [initialCompany]);
 
   useEffect(() => {
     setBankPage(1);
-  }, [searchQuery, selectedCategory, selectedTopic, selectedDifficulty, bankReviewStatus]);
+  }, [searchQuery, selectedCategory, selectedTopic, selectedDifficulty, selectedCompany, bankReviewStatus]);
 
   // Form State for Creating / Editing Question
   const [prompt, setPrompt] = useState('');
@@ -202,6 +210,12 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto text-xs">
+          {activeLibrary !== 'local' && (
+            <select value={selectedCompany} onChange={(e) => setSelectedCompany(e.target.value)} aria-label="Company filter" className="px-3 py-2 bg-white border border-ink-300 rounded-md text-ink-800 focus:outline-none focus:border-blue-700">
+              <option value="">All Companies (Combined)</option>
+              {bankFacets.companies.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
+            </select>
+          )}
           {activeLibrary !== 'local' && (
             <select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className="px-3 py-2 bg-white border border-ink-300 rounded-md text-ink-800 focus:outline-none focus:border-blue-700">
               <option value="">All Categories</option>

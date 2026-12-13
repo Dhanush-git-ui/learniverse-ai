@@ -78,4 +78,4 @@ Exam start and submit live entirely in the core. A service outage cannot block a
 
 All assessment routes require `verify_api_key` (server API key or valid JWT). Candidate session operations also require a JWT and an owner check. Admin exports, monitoring and writes require an admin JWT. The question-bank and CDC routers require an admin JWT at router level. Analytics requires a verified bearer JWT. Login, root, health/readiness and the topic catalog are public. Service endpoints other than `/health` require the service token.
 
-See `docs/audit/SECURITY_AUDIT.md` for endpoint groups and remaining authorization work.
+See `docs/archive/audits/SECURITY_AUDIT.md` for endpoint groups and remaining authorization work.

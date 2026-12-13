@@ -20,7 +20,7 @@ jobs:
       - name: Scan tracked files and new commits
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/check_repository_secrets.py --base "$BASE_COMMIT"
+        run: python3 scripts/ci/check_repository_secrets.py --base "$BASE_COMMIT"
 
   backend-unit-tests:
     name: Backend Compilation, Unit & Security Tests
@@ -190,11 +190,11 @@ jobs:
       - name: Frontend Unit Tests
         run: npm test -- --reporter=dot
       - name: Verify Vercel environment routing
-        run: node --test scripts/test-vercel-routing.mjs
+        run: node --test scripts/ci/test-vercel-routing.mjs
       - name: Production Build
         run: npm run build
       - name: Check production assets for protected assessment fingerprints
-        run: python3 scripts/check_assessment_asset_fingerprints.py --assets-dir dist
+        run: python3 scripts/ci/check_assessment_asset_fingerprints.py --assets-dir dist
 
   deployment-config:
     name: Deployment Configuration Validation

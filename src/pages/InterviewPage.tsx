@@ -7,7 +7,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HitamLoginModal from '@/components/auth/HitamLoginModal';
-import Navbar from '@/components/Navbar';
+import Navbar from '@/components/layout/Navbar';
 import { InterviewReport } from '@/components/interview/InterviewReport';
 import { InterviewRoom } from '@/components/interview/InterviewRoom';
 import { InterviewSetup } from '@/components/interview/InterviewSetup';

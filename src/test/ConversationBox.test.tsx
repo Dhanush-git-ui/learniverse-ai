@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import ConversationBox from '../components/ConversationBox';
-import { Topic, Question } from '../models/Topic';
+import ConversationBox from '@/components/conversation/ConversationBox';
+import { Topic, Question } from '@/types/topic';
 
 // Mock scrollTo and scrollIntoView which are not implemented in JSDOM
 window.HTMLElement.prototype.scrollIntoView = vi.fn();

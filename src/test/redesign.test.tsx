@@ -8,8 +8,8 @@ import NotFound from '@/pages/NotFound';
 import { getDSATopics } from '@/services/TopicService';
 import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
 
-vi.mock('@/components/Navbar', () => ({ default: () => null }));
-vi.mock('@/components/Footer', () => ({ default: () => null }));
+vi.mock('@/components/layout/Navbar', () => ({ default: () => null }));
+vi.mock('@/components/layout/Footer', () => ({ default: () => null }));
 
 const withRouter = (ui: React.ReactNode, path = '/') => render(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
 

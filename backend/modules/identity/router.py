@@ -35,6 +35,14 @@ def _resolve_google_client_ids() -> list[str]:
     ids = [c_id] if c_id else []
     return [client_id for client_id in ids if client_id]
 
+
+@auth_router.get("/google-config")
+def get_google_client_config():
+    """Expose the public Google Identity Services client ID to the login UI."""
+    ids = _resolve_google_client_ids()
+    return {"client_id": ids[0] if ids else ""}
+
+
 GOOGLE_CLIENT_IDS = _resolve_google_client_ids()
 GOOGLE_ISSUER = "https://accounts.google.com"
 

@@ -4745,7 +4745,7 @@ export default function PlacementAssessment() {
             </div>
 
             {/* Question description */}
-            {currentQuestion.category === 'Coding' ? (
+            {currentQuestion.category === 'Coding' || currentQuestion.question_type === 'coding' ? (
               <div className="flex-1 flex min-h-0 w-full overflow-hidden mt-2">
                 <PanelGroup direction="horizontal">
                   {/* Left: Problem description & Examples */}
@@ -4898,21 +4898,29 @@ export default function PlacementAssessment() {
               </div>
             ) : (currentQuestion.question_type === 'scenario' || currentQuestion.category === 'Real-World Scenarios' || (!currentQuestion.options && currentQuestion.marks >= 10)) ? (
               <div className="flex-1 overflow-y-auto mb-6 pr-2 space-y-5 select-text">
-                {/* Scenario Header Banner */}
+                {/* Scenario / SQL / Written Header Banner */}
                 <div className="bg-[#0B1736] text-white rounded-lg p-5 border border-blue-900">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <span className="bg-blue-950 text-blue-200 border border-blue-700 text-xs font-semibold px-3 py-1 rounded-full">
-                      Real-World Engineering Scenario
+                      {/sql/i.test(`${currentQuestion.section_name || ''} ${currentQuestion.category} ${currentQuestion.topic}`)
+                        ? 'SQL Query Task'
+                        : /essay|written/i.test(`${currentQuestion.section_name || ''} ${currentQuestion.category} ${currentQuestion.topic}`)
+                        ? 'Written Communication'
+                        : /web/i.test(`${currentQuestion.section_name || ''} ${currentQuestion.category} ${currentQuestion.topic}`)
+                        ? 'Frontend Web Task'
+                        : 'Real-World Engineering Scenario'}
                     </span>
                     <span className="bg-blue-900 text-blue-100 border border-blue-700 text-xs font-semibold px-3 py-1 rounded-full font-mono tabular">
-                      {currentQuestion.marks} Marks · Step-by-Step Architecture
+                      {currentQuestion.marks} Marks
                     </span>
                   </div>
                   <h3 className="font-heading text-lg font-semibold text-white tracking-tight">
-                    {currentQuestion.topic || 'Engineering Architecture Challenge'}
+                    {currentQuestion.topic || 'Written Assessment Prompt'}
                   </h3>
                   <p className="text-blue-100 text-xs mt-1 leading-relaxed">
-                    Provide a structured, step-by-step engineering answer (150–400 words recommended). Evaluators score for architecture clarity, edge cases, security, and production observability.
+                    {/sql/i.test(`${currentQuestion.section_name || ''} ${currentQuestion.category} ${currentQuestion.topic}`)
+                      ? 'Write standard SQL matching the provided table schema and column names.'
+                      : 'Provide a clear, structured response covering every requirement in the prompt.'}
                   </p>
                 </div>
 

@@ -266,6 +266,12 @@ class TestSecurityAuditRemediation(unittest.TestCase):
                 verify_google_id_token("header.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIn0.signature")
         self.assertEqual(raised.exception.status_code, 401)
 
+    def test_google_config_endpoint_returns_configured_client_id(self):
+        with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "public-client-123.apps.googleusercontent.com"}):
+            response = self.client.get("/api/auth/google-config")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"client_id": "public-client-123.apps.googleusercontent.com"})
+
     def test_google_login_rejects_unverified_account_email(self):
         verified_claims = {
             "email": "admin@example.org",

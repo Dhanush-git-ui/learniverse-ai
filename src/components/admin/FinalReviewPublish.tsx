@@ -65,7 +65,7 @@ export function FinalReviewPublish({ draftId, roleTitle, sections, onBackToSecti
   const count = sectionsForDraft.reduce((sum, section) => sum + section.questionsCount, 0);
   const validTitle = roleTitle.trim().length >= 2;
   const canSchedule = validTitle && sectionsForDraft.length > 0 && duration >= 1 && duration <= 480
-    && sectionsForDraft.every(section => section.questionsCount > 0 && ['MCQ', 'Coding'].includes(section.type));
+    && sectionsForDraft.every(section => section.questionsCount > 0 && ['MCQ', 'Coding', 'SQL', 'Written'].includes(section.type));
   const assigned = groups.reduce((sum, group) => sum + group.student_count, 0);
 
   const submit = async (publish: boolean) => {

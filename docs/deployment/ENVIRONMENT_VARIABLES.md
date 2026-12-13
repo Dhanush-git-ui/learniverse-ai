@@ -24,8 +24,11 @@ Copy `backend/.env.example` for local development. Production values belong in R
 | `CODE_EXECUTION_SEMAPHORE_LIMIT` | Optional | Per-process execution concurrency cap. |
 | `FRONTEND_URL` | Yes | Production frontend origin for CORS. |
 | `REDIS_URL` | If required by chosen deployment | Redis service URL; usage/availability needs runtime validation. |
-| `CDC_SYNC_ENABLED` | Optional, defaults to `true` | Set to `false` on staging to disable automatic and manual CDC webhook delivery. |
+| `CDC_SYNC_ENABLED` | Optional, defaults to `false` | Set to `true` (with `CDC_API_SECRET_KEY`) to send results to the college portal. Keep `false` on staging. |
 | `CDC_HITAM_URL`, `CDC_TRACKS_BACKEND_URL`, `CDC_HITAM_WEBHOOK_URL`, `CDC_API_SECRET_KEY` | If integration enabled | CDC service endpoints and webhook credential. |
+| `CODE_EXECUTION_ENABLED`, `CODE_RUNNER_ISOLATION_VERIFIED` | Yes for code execution | Code runs only after the runner's isolation has been verified; see [CODE_EXECUTION.md](CODE_EXECUTION.md). |
+| `GEMINI_INTERVIEW_MODEL` | Optional | Gemini model for AI interviews; the code has a default. |
+| `INTERVIEW_AI_TIMEOUT_SECONDS`, `INTERVIEW_DAILY_LIMIT`, `INTERVIEW_AI_CONCURRENCY` | Optional | Interview AI timeout (default 12), practice interviews per student per day (5), and concurrent AI calls per worker (30). |
 | `LEARNIVERSE_STAGING_API_URL` | For Vercel Preview API access | HTTPS origin of the isolated staging backend. Set it on Vercel's Preview environment or the staging custom environment. |
 
 The bundled template contains names and safe placeholders only. Verify the effective names against the selected service’s settings before deployment.

@@ -27,8 +27,8 @@ npm run build
 
 Repository hygiene (from the repository root):
 ```bash
-python3 scripts/check_repository_layout.py
-python3 scripts/check_repository_secrets.py --base <full 40-character commit hash>
+python3 scripts/ci/check_repository_layout.py
+python3 scripts/ci/check_repository_secrets.py --base <full 40-character commit hash>
 ```
 
 ## Rules

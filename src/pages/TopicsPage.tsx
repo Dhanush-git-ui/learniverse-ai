@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
+import Navbar from '@/components/layout/Navbar';
+import Footer from '@/components/layout/Footer';
 import { getDSATopics } from '@/services/TopicService';
 import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
-import type { Topic } from '@/models/Topic';
+import type { Topic } from '@/types/topic';
 
 const rank = (slug: string) => {
   const i = SYLLABUS_ORDER.indexOf(slug);

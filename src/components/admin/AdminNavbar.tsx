@@ -13,8 +13,8 @@ import { Link } from 'react-router-dom';
 interface AdminNavbarProps {
   userName?: string;
   onNavigateHome?: () => void;
-  activeNav?: 'home' | 'questions';
-  onNavChange?: (tab: 'home' | 'questions') => void;
+  activeNav?: 'home' | 'company' | 'questions';
+  onNavChange?: (tab: 'home' | 'company' | 'questions') => void;
 }
 
 export const AdminNavbar: React.FC<AdminNavbarProps> = ({
@@ -82,6 +82,17 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
               }`}
             >
               Home
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavChange?.('company')}
+              className={`min-h-[40px] px-3 rounded-md transition-colors ${
+                activeNav === 'company'
+                  ? 'bg-blue-50 font-semibold text-blue-800'
+                  : 'text-ink-600 hover:bg-blue-50/70 hover:text-blue-800'
+              }`}
+            >
+              Company-Based
             </button>
             <button
               type="button"

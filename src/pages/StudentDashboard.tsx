@@ -22,13 +22,13 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
-import { StudentAssessments } from "@/components/StudentAssessments";
+import { StudentAssessments } from "@/components/dashboard/StudentAssessments";
 import jsPDF from "jspdf";
 import { authorizedFetch, clearAuthSession, hasAuthSession, logoutAuthSession } from "@/utils/apiAuth";
 import { HitamLoginModal } from "@/components/auth/HitamLoginModal";
-import { StudentPriority } from "@/components/StudentPriority";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
+import { StudentPriority } from "@/components/dashboard/StudentPriority";
+import Navbar from "@/components/layout/Navbar";
+import Footer from "@/components/layout/Footer";
 import { displayStudentId } from "@/utils/studentIdentity";
 import type { DashboardAnalytics, LegacyStudentDashboard, StudentProfile } from "@/types/studentDashboard";
 import { assessmentClockOffset, type PublishedAssessment } from "@/utils/scheduledAssessment";

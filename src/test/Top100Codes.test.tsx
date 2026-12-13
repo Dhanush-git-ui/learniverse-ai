@@ -5,7 +5,7 @@ import Top100Codes from '@/pages/Top100Codes';
 import { setAuthSession } from '@/utils/apiAuth';
 import { Toaster } from '@/components/ui/toaster';
 
-vi.mock('@/components/Navbar', () => ({ default: () => null }));
+vi.mock('@/components/layout/Navbar', () => ({ default: () => null }));
 vi.mock('@monaco-editor/react', () => ({
   default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
     <textarea aria-label="Source code" value={value} onChange={event => onChange(event.target.value)} />
