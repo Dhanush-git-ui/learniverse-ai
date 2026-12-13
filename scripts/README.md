@@ -25,7 +25,7 @@ Each script reads source material and writes JSON into `backend/data/`.
 | `build_admin_question_bank.py` | `admin_question_bank.json`, the main MCQ bank |
 | `build_supplemental_question_bank.py` | `admin_supplemental_question_bank.json` |
 | `build_coding_question_bank.py` | `admin_coding_question_bank.json` |
-| `build_company_based_question_bank.py` | `company_based_question_bank.json` (generated, not committed; `tests/test_company_patterns.py` needs it) |
+| `build_company_based_question_bank.py` | `company_based_question_bank.json` (source files live outside the repository; rebuild only when they change) |
 | `build_company_practice_batch.py`, `build_generated_question_batch.py`, `generate_ollama_question_batch.py` | additional generated batches |
 | `parse_markdown_question_bank.py` | Converts a Markdown question repository into JSON |
 | `audit_admin_question_bank.py` | Reports problems in the bank (written to `backend/reports/`, not committed) |
