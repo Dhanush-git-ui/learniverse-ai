@@ -39,8 +39,9 @@ FORBIDDEN_PATTERNS = [
     ("answer-bearing question bank", "backend/data/*.xlsx"),
 ]
 ALLOWED_EXCEPTIONS = {".env.example", "backend/.env.example"}
-# Synthetic banks for the tests carry the real file names on purpose.
-ALLOWED_PREFIXES = ("backend/tests/fixtures/question_bank/",)
+# Synthetic banks for the tests carry the real file names on purpose. The AI tutor
+# eval set is synthetic too: prompts and expected key points, no exam answer keys.
+ALLOWED_PREFIXES = ("backend/tests/fixtures/question_bank/", "backend/services/ai_tutor/eval/")
 
 
 def tracked_files() -> list[str]:

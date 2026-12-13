@@ -166,7 +166,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
             </div>
             <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
               <p>
-                <strong>Role-Based Assessments:</strong> Select from 12+ pre-configured technology roles with curated sections and question banks.
+                <strong>Role-Based Assessments:</strong> Select from 12 pre-configured technology roles with curated sections and question banks.
               </p>
               <p>
                 <strong>Job description templates.</strong> Match the role to a starting template and choose approved questions.

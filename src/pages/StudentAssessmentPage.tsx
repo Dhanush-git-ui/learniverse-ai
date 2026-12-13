@@ -32,6 +32,7 @@ import { QuestionNavigator } from '@/components/exam/QuestionNavigator';
 import { CodingPanel } from '@/components/exam/CodingPanel';
 import { ExamResults } from '@/components/exam/ExamResults';
 import { getDefaultCodeTemplate } from '@/utils/codeTemplates';
+import { loadProctorModels } from '@/utils/proctorModels';
 
 const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
   navigationUI: 'hide',
@@ -951,6 +952,12 @@ export default function StudentAssessmentPage() {
       window.clearTimeout(retry);
     };
   }, [step, noCamera, attemptId]);
+
+  // Fetch the face-presence model while the candidate reads the instructions, so it is ready
+  // by the time the test starts. The detector below still reads it from window.blazeface.
+  useEffect(() => {
+    loadProctorModels().catch(error => console.error('Proctoring model could not load:', error));
+  }, []);
 
   // 5. AI Face Presence Detector Loop
   useEffect(() => {

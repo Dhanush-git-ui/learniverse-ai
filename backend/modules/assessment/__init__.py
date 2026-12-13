@@ -14,6 +14,7 @@ PUBLIC = {
     "get_coding_question_examples": ("question_lookup", "get_coding_question_examples"),
     "get_coding_question_submit_info": ("question_lookup", "get_coding_question_submit_info"),
     "missing_question_bank_files": ("bank_files", "missing_runtime_files"),
+    "student_topic_results": ("topic_results", "student_topic_results"),
 }
 
 __all__ = sorted(PUBLIC)

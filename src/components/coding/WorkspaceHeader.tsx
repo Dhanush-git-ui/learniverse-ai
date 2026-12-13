@@ -1,4 +1,4 @@
-import { Award, ExternalLink, Sparkles, Bookmark, Share2 } from 'lucide-react';
+import { Award, ExternalLink, Sparkles } from 'lucide-react';
 
 const LEETCODE_MAP: Record<string, { id: number; url: string }> = {
   "Two Sum": { id: 1, url: "https://leetcode.com/problems/two-sum/" },
@@ -32,8 +32,8 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
   const leetInfo = LEETCODE_MAP[challenge?.title] || LEETCODE_MAP[challenge?.title?.trim()];
 
   return (
-    <div className="flex justify-between items-center px-6 py-3.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800/80">
-      <div className="flex items-center space-x-3">
+    <div className="flex flex-wrap gap-2 justify-between items-center px-4 lg:px-6 py-3.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800/80">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
         <span className="px-2 py-0.5 text-[10px] font-bold font-mono tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-300 dark:border-slate-700/80">
           ID: {challenge?.id || 'Code'}
         </span>
@@ -62,23 +62,18 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
       </div>
 
       <div className="flex items-center space-x-3.5 text-slate-400">
-        <button className="hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-900 border border-transparent hover:border-slate-300 dark:hover:border-slate-800/85">
-          <Bookmark className="w-4 h-4" />
-        </button>
-        <button className="hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-900 border border-transparent hover:border-slate-300 dark:hover:border-slate-800/85">
-          <Share2 className="w-4 h-4" />
-        </button>
-        <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-        <button 
+        <button
+          type="button"
+          aria-pressed={aiPanelOpen}
           onClick={() => setAiPanelOpen(!aiPanelOpen)}
-          className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
+          className={`hidden lg:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
             aiPanelOpen 
               ? 'bg-blue-600 text-white border-blue-500 hover:bg-blue-700 shadow-[0_0_10px_rgba(37,99,235,0.2)]' 
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-850 dark:hover:text-white'
           }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
-          <span>AI Coach</span>
+          <span>Hints</span>
         </button>
       </div>
     </div>

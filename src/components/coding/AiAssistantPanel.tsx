@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { Sparkles, HelpCircle, Bug, TrendingUp, Lightbulb } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 interface AiAssistantProps {
   challenge: any;
@@ -13,13 +12,11 @@ interface AiAssistantProps {
 }
 
 export default function AiAssistantPanel(props: AiAssistantProps) {
-  const [activeAction, setActiveAction] = useState<string | null>(null);
-  
   return (
     <div className="h-full flex flex-col space-y-4 text-xs font-sans">
       <div className="flex items-center space-x-2 text-blue-600 dark:text-blue-400 font-bold border-b border-slate-205 dark:border-slate-800 pb-2">
         <Sparkles className="w-4 h-4" />
-        <span>Socratic AI Coach</span>
+        <span>Hints</span>
       </div>
 
       {/* AI Modes Selector */}
@@ -76,41 +73,13 @@ export default function AiAssistantPanel(props: AiAssistantProps) {
 
       <div className="h-px bg-slate-200 dark:bg-slate-800" />
 
-      {/* AI Assistant Toolkit */}
+      {/* A generic checklist. Nothing here reads the student's code, so it does not claim to. */}
       <div className="space-y-2 flex-1">
-        <span className="text-[10px] text-slate-450 dark:text-slate-500 uppercase tracking-widest font-bold font-mono">Tutor Actions</span>
-        
-        <div className="grid grid-cols-2 gap-2">
-          <button 
-            onClick={() => setActiveAction('bugs')}
-            className="p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-900/60 rounded-xl flex flex-col items-center gap-1.5 text-center text-[10px] font-semibold text-slate-655 dark:text-slate-300 hover:text-slate-850 dark:hover:text-white transition-colors"
-          >
-            <Bug className="w-4 h-4 text-rose-500 dark:text-rose-400" />
-            <span>Identify Bugs</span>
-          </button>
-          
-          <button 
-            onClick={() => setActiveAction('complexity')}
-            className="p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-900/60 rounded-xl flex flex-col items-center gap-1.5 text-center text-[10px] font-semibold text-slate-655 dark:text-slate-300 hover:text-slate-850 dark:hover:text-white transition-colors"
-          >
-            <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Complexity</span>
-          </button>
-        </div>
-
-        {activeAction === 'bugs' && (
-          <div className="p-3 bg-rose-500/5 border border-rose-200/50 dark:border-rose-500/20 text-slate-700 dark:text-slate-300 rounded-xl leading-relaxed animate-fade-in">
-            <strong className="text-rose-600 dark:text-rose-400 block mb-1">🔍 Bug Spotter:</strong>
-            Let's dry-run your solution with an empty array `nums = []`. Does your loop pointer bounds guard against `IndexOutOfBounds`?
-          </div>
-        )}
-
-        {activeAction === 'complexity' && (
-          <div className="p-3 bg-emerald-500/5 border border-emerald-200/50 dark:border-emerald-500/20 text-slate-700 dark:text-slate-300 rounded-xl leading-relaxed animate-fade-in">
-            <strong className="text-emerald-650 dark:text-emerald-400 block mb-1">📈 Scaling Complexity:</strong>
-            Your solution uses nested loops which takes O(N²) time. Since N can be up to 10⁴, this will time out. Can we use a hash map to look up targets in O(1) time?
-          </div>
-        )}
+        <span className="text-[10px] text-slate-450 dark:text-slate-500 uppercase tracking-widest font-bold font-mono">Before You Submit</span>
+        <ul className="space-y-2 list-disc pl-4 text-slate-600 dark:text-slate-300 leading-relaxed">
+          <li>Dry-run the smallest inputs: empty, one element, all values equal.</li>
+          <li>Count your loops. Two nested passes over n inputs is O(n²); check that against the constraints.</li>
+        </ul>
       </div>
     </div>
   );

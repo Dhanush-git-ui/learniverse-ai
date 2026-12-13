@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import WorkspaceHeader from './WorkspaceHeader';
 import ProblemDescriptionPanel from './ProblemDescriptionPanel';
@@ -34,11 +34,15 @@ interface CodingWorkspaceProps {
 export default function CodingWorkspace(props: CodingWorkspaceProps) {
   const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'output' | 'aiFeedback'>('testcases');
   const [aiPanelOpen, setAiPanelOpen] = useState(true);
+  const wide = useWide();
+  const [pane, setPane] = useState<'problem' | 'code' | 'output' | 'hints'>('problem');
 
   // Automatically navigate to Run Output tab whenever code starts running or a new result arrives
   useEffect(() => {
     if (props.compilationResult || props.runningCode || props.submittingCode) {
       setActiveConsoleTab('output');
+      // On narrow screens, show the result instead of leaving the student on the editor.
+      setPane(current => current === 'code' ? 'output' : current);
     }
   }, [props.compilationResult, props.runningCode, props.submittingCode]);
 
@@ -51,6 +55,53 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
     setActiveConsoleTab('output');
     props.handleSubmitCode();
   };
+
+  if (!wide) {
+    const panes: { key: typeof pane; label: string; body: ReactNode }[] = [
+      { key: 'problem', label: 'Problem', body: (
+        <div className="p-4">
+          <ProblemDescriptionPanel challenge={props.challenge} algorithmText={props.algorithmText} setAlgorithmText={props.setAlgorithmText}
+            timeComplexity={props.timeComplexity} setTimeComplexity={props.setTimeComplexity}
+            spaceComplexity={props.spaceComplexity} setSpaceComplexity={props.setSpaceComplexity} />
+        </div>
+      ) },
+      { key: 'code', label: 'Code', body: (
+        <div className="flex h-[min(70dvh,34rem)] flex-col bg-white dark:bg-slate-950">
+          <CodeEditorPanel userCode={props.userCode} setUserCode={props.setUserCode} selectedLang={props.selectedLang}
+            setSelectedLang={props.setSelectedLang} handleRunCode={onRunCode} handleSubmitCode={onSubmitCode}
+            submittingCode={props.submittingCode} runningCode={props.runningCode} />
+        </div>
+      ) },
+      { key: 'output', label: 'Output', body: (
+        <div className="min-h-[16rem] bg-slate-950 p-4">
+          <OutputConsolePanel result={props.compilationResult} activeTab={activeConsoleTab} setActiveTab={setActiveConsoleTab}
+            challenge={props.challenge} isRunning={props.runningCode || props.submittingCode} />
+        </div>
+      ) },
+      { key: 'hints', label: 'Hints', body: (
+        <div className="p-4">
+          <AiAssistantPanel challenge={props.challenge} userCode={props.userCode} codingHintMode={props.codingHintMode}
+            setCodingHintMode={props.setCodingHintMode} revealCodingHint1={props.revealCodingHint1}
+            setRevealCodingHint1={props.setRevealCodingHint1} revealCodingHint2={props.revealCodingHint2}
+            setRevealCodingHint2={props.setRevealCodingHint2} />
+        </div>
+      ) },
+    ];
+    return (
+      <div className="flex flex-col bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-md overflow-hidden">
+        <WorkspaceHeader challenge={props.challenge} aiPanelOpen={aiPanelOpen} setAiPanelOpen={setAiPanelOpen} />
+        <div role="tablist" aria-label="Workspace" className="flex border-b border-slate-200 dark:border-slate-800">
+          {panes.map(item => (
+            <button key={item.key} type="button" role="tab" aria-selected={pane === item.key} onClick={() => setPane(item.key)}
+              className={`min-h-11 flex-1 border-b-2 text-sm font-semibold ${pane === item.key ? 'border-blue-500 text-blue-600' : 'border-transparent text-slate-500'}`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {panes.find(item => item.key === pane)?.body}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-md">
@@ -143,4 +194,17 @@ export default function CodingWorkspace(props: CodingWorkspaceProps) {
       </div>
     </div>
   );
+}
+
+/** True at 1024px and wider, where the resizable panes have room. */
+function useWide(query = '(min-width: 1024px)') {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(query).matches));
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return wide;
 }

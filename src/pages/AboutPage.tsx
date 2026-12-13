@@ -58,9 +58,9 @@ const AboutPage = () => {
                   <BookOpen className="w-8 h-8 text-indigo-600" />
                 </div>
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2 text-center">Progressive Learning</h3>
+              <h3 className="text-xl font-bold text-slate-900 mb-2 text-center">Guided Practice</h3>
               <p className="text-slate-600 text-center text-sm leading-relaxed">
-                Our system adapts to your level of understanding, progressively increasing difficulty as you improve.
+                Topics come in a suggested order, and your dashboard shows which ones need another pass based on your quiz answers.
               </p>
             </div>
             <div className="bg-white rounded-xl p-6 border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-lg hover:shadow-blue-500/5 transition-all">
@@ -81,18 +81,16 @@ const AboutPage = () => {
           <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-8 flex items-center justify-center order-last md:order-first">
             <div className="w-full max-w-md flex flex-col items-center">
               <Code className="w-20 h-20 text-blue-600 mb-4" />
-              <h3 className="text-2xl font-bold text-slate-900 text-center">Built By Educators & Engineers</h3>
+              <h3 className="text-2xl font-bold text-slate-900 text-center">Built at HITAM, Hyderabad</h3>
             </div>
           </div>
           <div>
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">Our Team</h2>
+            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">Where It Comes From</h2>
             <p className="text-lg text-gray-600 dark:text-gray-300 mb-6">
-              LearnIverse was created by a dedicated team of educators, engineers, and AI researchers 
-              with a shared vision of making education more effective and accessible.
+              LearnIverse was built at HITAM, Hyderabad, for students preparing for campus placements.
             </p>
             <p className="text-lg text-gray-600 dark:text-gray-300">
-              Our experts in Computer Science have designed the curriculum to focus on 
-              the most critical concepts while ensuring the learning experience is engaging and productive.
+              Each topic has an overview to read, a tutor to talk it through with, a practice quiz, and coding challenges you can run in the browser.
             </p>
           </div>
         </section>

@@ -1,9 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight, BookOpen, Brain, Code2, Play, Send,
-  ChevronRight, Zap, CheckCircle2, Clock, Trophy
-} from "lucide-react";
+import { ArrowRight, Brain, Code2, Play, ChevronRight, CheckCircle2, Clock, Trophy } from "lucide-react";
 import { HOME_TOPIC_TILES } from "@/components/home/topicTiles";
 
 // ── Binary Search Visualizer State ────────────────────────
@@ -34,6 +31,21 @@ const TOPIC_COLORS: Record<string, { bg: string; text: string; border: string; h
 };
 
 const STEPS = getBinarySearchSteps();
+
+const TOKEN_CLASS: [RegExp, string][] = [
+  [/^(def|return|while|if|elif|else)$/, "text-violet-400"],
+  [/^(binary_search|len)$/, "text-blue-400"],
+  [/^(list|int)$/, "text-emerald-400"],
+  [/^\d+$/, "text-amber-400"],
+];
+
+/** Colours keywords, names, types and numbers in one line of the sample code. */
+function highlightPython(line: string) {
+  return line.split(/(\b(?:def|return|while|if|elif|else|binary_search|len|list|int)\b|\b\d+\b)/).map((token, i) => {
+    const match = TOKEN_CLASS.find(([pattern]) => pattern.test(token));
+    return match ? <span key={i} className={match[1]}>{token}</span> : token;
+  });
+}
 const COMPLEXITY_CODE = `def binary_search(arr: list, target: int) -> int:
     left, right = 0, len(arr) - 1
     while left <= right:
@@ -46,18 +58,11 @@ const COMPLEXITY_CODE = `def binary_search(arr: list, target: int) -> int:
             right = mid - 1
     return -1`;
 
-const STAT_ITEMS = [
-  { value: "12+", label: "DSA Topics", icon: BookOpen, color: "text-amber-500", bg: "bg-amber-50", border: "border-amber-200" },
-  { value: "607+", label: "Concepts", icon: Brain, color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-200" },
-  { value: "O(log n)", label: "Think Optimal", icon: Zap, color: "text-violet-600", bg: "bg-violet-50", border: "border-violet-200" },
-];
 
 const Hero = () => {
   const [step, setStep] = useState(0);
   const [autoRun, setAutoRun] = useState(false);
   const [running, setRunning] = useState(false);
-  const [chatInput, setChatInput] = useState("");
-  const [chatSent, setChatSent] = useState(false);
 
   useEffect(() => {
     if (!autoRun) return;
@@ -128,37 +133,6 @@ const Hero = () => {
               </Link>
             </div>
 
-            {/* Stats row */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              {STAT_ITEMS.map((s) => {
-                const Icon = s.icon;
-                return (
-                  <div key={s.label} className="flex items-center gap-2.5">
-                    <div className={`w-8 h-8 rounded-xl ${s.bg} border ${s.border} flex items-center justify-center flex-shrink-0`}>
-                      <Icon className={`w-3.5 h-3.5 ${s.color}`} />
-                    </div>
-                    <div>
-                      <div className="text-sm font-extrabold text-slate-800 leading-tight font-mono">{s.value}</div>
-                      <div className="text-[10.5px] font-medium text-slate-500 leading-tight">{s.label}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Social proof */}
-            <div className="flex items-center gap-2 pt-1">
-              <div className="flex -space-x-2">
-                {["#2563eb","#7c3aed","#059669","#dc2626"].map((c, i) => (
-                  <div key={i} className="w-7 h-7 rounded-full border-2 border-white flex items-center justify-center text-white text-[9px] font-bold" style={{ background: c, zIndex: 4 - i }}>
-                    {["D","A","M","R"][i]}
-                  </div>
-                ))}
-              </div>
-              <span className="text-xs text-slate-500 font-medium">
-                <span className="font-bold text-slate-700">240+ HITAM students</span> preparing for placements
-              </span>
-            </div>
           </div>
 
           {/* ── RIGHT: Binary Search Visualizer ──────────── */}
@@ -202,19 +176,7 @@ const Hero = () => {
                     {COMPLEXITY_CODE.split("\n").map((line, i) => (
                       <div key={i} className="flex gap-3">
                         <span className="select-none text-slate-400 w-4 text-right flex-shrink-0">{i + 1}</span>
-                        <span
-                          className="text-slate-300"
-                          dangerouslySetInnerHTML={{
-                            __html: line
-                              .replace(/def /g, '<span class="text-violet-400">def </span>')
-                              .replace(/return /g, '<span class="text-violet-400">return </span>')
-                              .replace(/while /g, '<span class="text-violet-400">while </span>')
-                              .replace(/(if |elif |else:)/g, '<span class="text-violet-400">$1</span>')
-                              .replace(/(\d+)/g, '<span class="text-amber-400">$1</span>')
-                              .replace(/(binary_search|len)/g, '<span class="text-blue-400">$1</span>')
-                              .replace(/(list|int)/g, '<span class="text-emerald-400">$1</span>')
-                          }}
-                        />
+                        <span className="text-slate-300">{highlightPython(line)}</span>
                       </div>
                     ))}
                   </pre>
@@ -352,46 +314,19 @@ const Hero = () => {
                   </div>
                 </div>
 
-                {/* ── AI Chat mini ── */}
-                <div className="border-t border-slate-100 pt-4">
-                  <div className="flex items-center gap-2 mb-2.5">
+                {/* ── Example tutor exchange (illustrative, not a live chat) ── */}
+                <div className="border-t border-slate-100 pt-4 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Example tutor reply</p>
+                  <p className="text-xs font-semibold text-slate-700">Why is binary search faster than linear search?</p>
+                  <div className="flex items-start gap-2">
                     <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center flex-shrink-0">
                       <Brain className="w-3.5 h-3.5 text-white" />
                     </div>
                     <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed">
-                      {chatSent
-                        ? "Binary search eliminates half the search space each step — that's why it's O(log n). Even for 1 million elements, you'd need at most 20 comparisons."
-                        : "Why is Binary Search faster than Linear Search?"}
+                      Binary search discards half of the remaining range at each step, so it needs about log₂ n comparisons. For a million sorted items that is at most 20.
                     </div>
                   </div>
-                  {!chatSent && (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && chatInput.trim() && setChatSent(true)}
-                        placeholder="Ask the AI tutor anything…"
-                        className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100"
-                      />
-                      <button
-                        type="button"
-                        aria-label="Send question"
-                        onClick={() => chatInput.trim() && setChatSent(true)}
-                        className="bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-xl transition-all cursor-pointer shadow-sm shadow-blue-500/30"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                  {chatSent && (
-                    <button
-                      onClick={() => { setChatSent(false); setChatInput(""); }}
-                      className="text-[11px] text-blue-600 hover:underline cursor-pointer"
-                    >
-                      Ask another question →
-                    </button>
-                  )}
+                  <Link to="/topics/searching-algorithms" className="text-[11px] text-blue-600 hover:underline">Ask the real tutor in Searching Algorithms →</Link>
                 </div>
               </div>
             </div>

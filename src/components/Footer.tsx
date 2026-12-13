@@ -76,10 +76,6 @@ const Footer = () => {
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-6 text-xs text-slate-400">
           <span>© {new Date().getFullYear()} LearnIverse. Built at HITAM, Hyderabad.</span>
-          <div className="flex items-center gap-4">
-            <a href="#" className="hover:text-slate-200 transition-colors">Terms</a>
-            <a href="#" className="hover:text-slate-200 transition-colors">Privacy</a>
-          </div>
         </div>
       </div>
     </footer>

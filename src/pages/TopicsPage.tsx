@@ -1,25 +1,25 @@
 
-import { useState } from 'react';
-import { Search, Book, BrainCircuit, Sigma, ArrowUpRight, Lightbulb } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import Navbar from '@/components/Navbar';
 import TopicSection from '@/components/TopicSection';
 import Footer from '@/components/Footer';
-import { getDSATopics, getMathTopics } from '@/services/TopicService';
+import { getDSATopics } from '@/services/TopicService';
 
 const TopicsPage = () => {
-  const [searchQuery, setSearchQuery] = useState('');
-  
-  const mathTopics = getMathTopics();
+  // The query lives in the URL, so the dashboard's search (/topics?search=...) arrives already filtered.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get('search') ?? '';
+  const setSearchQuery = (value: string) => setSearchParams(params => {
+    const next = new URLSearchParams(params);
+    if (value) next.set('search', value); else next.delete('search');
+    return next;
+  }, { replace: true });
+
   const dsaTopics = getDSATopics();
-  
-  const filteredMathTopics = mathTopics.filter(topic => 
-    topic.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    topic.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-  
+
   const filteredDsaTopics = dsaTopics.filter(topic => 
     topic.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     topic.description.toLowerCase().includes(searchQuery.toLowerCase())
@@ -43,39 +43,14 @@ const TopicsPage = () => {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
               <Input
-                type="text"
+                type="search"
+                aria-label="Search topics"
                 placeholder="Search topics..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10 py-2 rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-          </div>
-          
-          <div className="mb-8 flex flex-wrap gap-4 justify-center">
-            <Button
-              variant="outline"
-              className="flex items-center space-x-2 border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 rounded-full px-4 py-2"
-            >
-              <Book className="h-4 w-4" />
-              <span>{dsaTopics.length}+ Topics</span>
-            </Button>
-            
-            <Button
-              variant="outline"
-              className="flex items-center space-x-2 border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 rounded-full px-4 py-2"
-            >
-              <Lightbulb className="h-4 w-4" />
-              <span>AI Teachers</span>
-            </Button>
-            
-            <Button
-              variant="outline"
-              className="flex items-center space-x-2 border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 rounded-full px-4 py-2"
-            >
-              <ArrowUpRight className="h-4 w-4" />
-              <span>Step-by-Step</span>
-            </Button>
           </div>
           
           <div className="space-y-16 animate-fade-in mt-8">

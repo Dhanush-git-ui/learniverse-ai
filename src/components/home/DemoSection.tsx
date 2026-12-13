@@ -35,8 +35,8 @@ const CONVERSATION = [
 
 const PROOF_POINTS = [
   { title: "No spoon-feeding", desc: "Socratic questioning that forces you to reason, not just recall.", check: true },
-  { title: "Dual AI perspectives", desc: "Teacher AI explains. Peer AI challenges. Both improve you.", check: true },
-  { title: "Placement-grade rigor", desc: "Every question is calibrated to actual interview difficulty.", check: true },
+  { title: "Two tutor voices", desc: "The Teacher explains with a worked example. The Peer explains with an analogy.", check: true },
+  { title: "Check yourself", desc: "Every quiz answer comes with an explanation, and your code runs against the examples.", check: true },
 ];
 
 const DemoSection = () => {
@@ -75,21 +75,6 @@ const DemoSection = () => {
                     <div className="text-sm font-bold text-slate-800 mb-0.5">{p.title}</div>
                     <div className="text-sm text-slate-500">{p.desc}</div>
                   </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Stats inline */}
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { v: "5", label: "Learning stages", sub: "per topic" },
-                { v: "2×", label: "Faster mastery", sub: "vs solo study" },
-                { v: "0", label: "Passive reading", sub: "active only" },
-              ].map((s) => (
-                <div key={s.label} className="bg-white border border-slate-200 rounded-2xl p-4 text-center">
-                  <div className="text-2xl font-black text-slate-900 font-mono">{s.v}</div>
-                  <div className="text-[11px] font-bold text-slate-700 mt-0.5">{s.label}</div>
-                  <div className="text-[10px] text-slate-600">{s.sub}</div>
                 </div>
               ))}
             </div>

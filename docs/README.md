@@ -20,6 +20,7 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 - [Remediation progress](audit/REMEDIATION_PROGRESS.md)
 - [Security findings by priority](audit/SECURITY_FIXES_PRIORITY.md)
 - [Security remediation report](audit/SECURITY_REMEDIATION_REPORT.md)
+- [Release readiness audit (2026-12-01)](audit/RELEASE_READINESS_AUDIT_2026-12-01.md)
 - Raw finding lists: [`audit/findings/security_findings.csv`](audit/findings/security_findings.csv), [`audit/findings/security_findings.json`](audit/findings/security_findings.json)
 
 ## Runbooks
@@ -34,8 +35,7 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 - [Environment variables](deployment/ENVIRONMENT_VARIABLES.md)
 - [Question banks (private, QUESTION_BANK_DIR)](deployment/QUESTION_BANKS.md)
 - [Building the AI tutor index (Chroma)](deployment/RAG_INDEX.md)
-- [Deployment readiness checklist](deployment/DEPLOYMENT_READY.md)
-- [Deployment summary](deployment/FINAL_DEPLOYMENT_SUMMARY.md)
+- [Scheduled assessments](deployment/SCHEDULED_ASSESSMENTS.md)
 - [Compiler verification on Vercel](deployment/COMPILER_VERIFICATION_VERCEL_GUIDE.md)
 - [Judge0 Pro setup](deployment/JUDGE0_PRO_SETUP.md)
 - [Judge0 scaling](deployment/JUDGE0_SCALING_GUIDE.md)
@@ -44,14 +44,10 @@ Use this index to find architecture notes, audit findings, deployment runbooks, 
 ## Product and contributor guides
 
 - [Project architecture and technical guide (Word)](guides/PROJECT_ARCHITECTURE.docx)
-- [Quick start](guides/QUICK_START.md)
 - [Quick reference](guides/QUICK_REFERENCE.md)
 - [Top 100 problems integration](guides/TOP_100_PROBLEMS_INTEGRATION.md)
-- [Platform improvements](guides/TESTING_PLATFORM_IMPROVEMENTS.md)
-- [Admin dashboard styling changes](guides/SHADOW_FIX_SUMMARY.md)
 - [Pro version guide](guides/PRO_VERSION_GUIDE.md)
 - [Copyright guide](guides/COPYRIGHT_GUIDE.md)
-- [DIY guide](guides/diy_guide.md)
 
 ## Testing and verification
 
