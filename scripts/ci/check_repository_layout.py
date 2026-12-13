@@ -18,7 +18,7 @@ ALLOWED_ROOT_FILES = {
     "tsconfig.json", "tsconfig.node.json", "vercel.mjs", "vite.config.ts", "vitest.config.ts",
 }
 # Existing files that should leave the repository root. Remove each entry when its file moves.
-LEGACY_ROOT_FILES = {"questions.csv", "questions.json", "questions.xlsx"}
+LEGACY_ROOT_FILES = {"questions.json"}  # loaded by backend/modules/assessment/questions.py
 ALLOWED_ROOT_DIRS = {".agents", ".github", "backend", "data-engine", "docs", "public", "scripts", "src"}
 
 FORBIDDEN_PATTERNS = [
