@@ -51,6 +51,8 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [activeTab, setActiveTab] = useState<"google" | "manual">("google");
+  const [googleClientId, setGoogleClientId] = useState(GOOGLE_CLIENT_ID);
+  const [checkingGoogleConfig, setCheckingGoogleConfig] = useState(false);
   
   // Direct credential login fields inside the Google tab
   const [credUsername, setCredUsername] = useState("");
@@ -82,20 +84,35 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
+  // Resolve public Google Client ID from backend runtime config if omitted at frontend build time
+  useEffect(() => {
+    if (!isOpen || activeTab !== "google" || googleClientId) return;
+    let cancelled = false;
+    setCheckingGoogleConfig(true);
+    fetch("/api/auth/google-config")
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: { client_id?: string } | null) => {
+        if (!cancelled && data?.client_id) setGoogleClientId(data.client_id.trim());
+      })
+      .catch(() => {
+        // Keep the inline fallback message visible when backend config is unavailable.
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingGoogleConfig(false);
+      });
+    return () => { cancelled = true; };
+  }, [isOpen, activeTab, googleClientId]);
+
   // Initialize Google Identity Services
   useEffect(() => {
-    if (!isOpen || activeTab !== "google") return;
+    if (!isOpen || activeTab !== "google" || !googleClientId) return;
 
     const initGoogle = () => {
-      if (!window.google) return;
-      if (!GOOGLE_CLIENT_ID) {
-        console.warn("Google Client ID is missing. Google Sign-In button will not be rendered.");
-        return;
-      }
+      if (!window.google || !googleClientId) return;
 
       try {
         window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
+          client_id: googleClientId,
           callback: handleGoogleCallback,
           hosted_domain: "hitam.org",
           auto_select: false,
@@ -127,7 +144,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       }, 200);
       return () => clearInterval(interval);
     }
-  }, [isOpen, activeTab, adminOnly]);
+  }, [isOpen, activeTab, adminOnly, googleClientId]);
 
   // Process Google OAuth Response
   const handleGoogleCallback = async (response: { credential?: string }) => {
@@ -267,11 +284,11 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={adminOnly ? "HITAM Admin Sign-In" : "HITAM Portal Login"}
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6 bg-ink-950/60 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-[99999] flex items-start justify-center p-4 sm:p-6 bg-ink-950/60 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-[440px] bg-white border border-ink-200 rounded-lg shadow-xl p-6 sm:p-8 space-y-4 my-auto max-h-[92vh] overflow-y-auto overscroll-contain animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-[440px] bg-white border border-ink-200 rounded-lg shadow-xl p-5 sm:p-7 space-y-3.5 my-auto animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
@@ -344,16 +361,22 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
           <div className="space-y-4 pt-1">
             {/* Google OAuth Button */}
             <div className="flex flex-col items-center justify-center min-h-[50px] w-full">
-              {!GOOGLE_CLIENT_ID ? (
-                <div className="text-xs text-mark-900 bg-mark-50 border border-mark-200 rounded-md p-2.5 text-center w-full font-medium">
-                  {adminOnly
-                    ? "Google Sign-In is unavailable because the client ID is missing."
-                    : "Google Sign-In is unavailable because the client ID is missing. Use your credentials below or the Roll Number tab."}
-                </div>
+              {!googleClientId ? (
+                checkingGoogleConfig ? (
+                  <div role="status" className="text-xs font-medium text-ink-600 py-3">
+                    Loading Google Sign-In...
+                  </div>
+                ) : (
+                  <div className="text-xs text-mark-900 bg-mark-50 border border-mark-200 rounded-md p-2.5 text-center w-full font-medium">
+                    {adminOnly
+                      ? "Google Sign-In is unavailable because the client ID is missing."
+                      : "Google Sign-In is unavailable because the client ID is missing. Use your credentials below or the Roll Number tab."}
+                  </div>
+                )
               ) : (
                 <div ref={googleBtnRef} className={isLoading && !credUsername ? "hidden" : "w-full flex justify-center py-0.5"} />
               )}
-              {GOOGLE_CLIENT_ID && isLoading && !credUsername && (
+              {googleClientId && isLoading && !credUsername && (
                 <div role="status" className="text-xs font-semibold text-ink-700 flex items-center gap-2 py-3">
                   <span className="w-3.5 h-3.5 border-2 border-blue-700 border-t-transparent rounded-full animate-spin" />
                   Verifying Google account...

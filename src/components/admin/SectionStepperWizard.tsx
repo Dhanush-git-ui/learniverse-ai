@@ -19,6 +19,7 @@ import {
   ArrowDown
 } from 'lucide-react';
 import { AssessmentSection } from '../../types/adminAssessment';
+import type { SectionAssemblySummary } from '../../services/adminQuestionBankService';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
@@ -26,6 +27,7 @@ interface SectionStepperWizardProps {
   roleTitle: string;
   onTitleChange: (value: string) => void;
   sections: AssessmentSection[];
+  assemblySummary?: SectionAssemblySummary[] | null;
   onBack: () => void;
   onUpdateSections: (sections: AssessmentSection[]) => void;
   onOpenCreateSectionType: () => void;
@@ -40,6 +42,7 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
   roleTitle = 'Full Stack Developer',
   onTitleChange,
   sections,
+  assemblySummary,
   onBack,
   onUpdateSections,
   onOpenCreateSectionType,
@@ -156,6 +159,24 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
 
       {/* Main Section Content */}
       <div className="space-y-6">
+        {assemblySummary && assemblySummary.length > 0 && (
+          <div role="status" className="rounded-lg border border-blue-200 bg-blue-50/70 p-4 text-xs text-ink-900 space-y-2">
+            <p className="font-semibold text-sm text-ink-950">
+              Combined Pool Assembly Summary
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {assemblySummary.map(item => (
+                <div key={item.section_name} className="rounded border border-blue-200 bg-white px-3 py-2">
+                  <div className="font-semibold text-ink-950">{item.section_name}</div>
+                  <div className="mt-0.5 text-ink-700 tabular-nums">
+                    Filled {item.filled_count} / {item.target_count} approved
+                    {item.shortage > 0 && ` (${item.pending_pool_count} pending in pool)`}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {/* Section Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -232,14 +253,21 @@ export const SectionStepperWizard: React.FC<SectionStepperWizardProps> = ({
                       className="font-semibold text-sm text-ink-950 hover:text-blue-700 cursor-pointer transition-colors text-left"
                       title="Click to view & edit Section Details"
                     >
-                      {sec.name}
+                      <span>{sec.name}</span>
+                      {sec.ruleSummary && (
+                        <span className="mt-0.5 block text-xs font-normal text-ink-600">{sec.ruleSummary}</span>
+                      )}
                     </button>
                   </div>
 
                   {/* Number of Questions (col 2) */}
                   <div className="col-span-2 flex items-center justify-center gap-1.5 text-xs text-ink-700 tabular">
                     <HelpCircle className="w-3.5 h-3.5 text-ink-500" aria-hidden="true" />
-                    <span>{sec.questionsCount} Questions</span>
+                    <span>
+                      {sec.targetQuestionsCount
+                        ? `${sec.questionsCount} / ${sec.targetQuestionsCount} Questions`
+                        : `${sec.questionsCount} Questions`}
+                    </span>
                   </div>
 
                   {/* Time (col 2) */}

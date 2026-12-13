@@ -20,7 +20,7 @@ from config import settings
 from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
 from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from modules.assessment import coding_grader, scheduled_tests
+from modules.assessment import coding_grader, company_patterns, scheduled_tests
 
 
 router = APIRouter(
@@ -198,6 +198,7 @@ class QuestionReviewRequest(BaseModel):
     source_status: Optional[str] = None
     expert_review_status: Optional[str] = None
     evidence: Optional[str] = Field(default=None, max_length=4000)
+    correct_option: Optional[str] = Field(default=None, max_length=10)
 
 
 class CreateQuestionRequest(BaseModel):
@@ -340,12 +341,23 @@ def list_questions(
         marks = ",".join(["%s"] * len(exclude_ids))
         where.append(f"q.id NOT IN ({marks})")
         params.extend(exclude_ids)
-    for col, val in (("q.category", category), ("q.topic", topic), ("q.difficulty", difficulty)):
+    if category:
+        cats = [part.strip() for part in category.split(",") if part.strip()]
+        if len(cats) == 1:
+            where.append("q.category = %s")
+            params.append(cats[0])
+        elif len(cats) > 1:
+            marks = ",".join(["%s"] * len(cats))
+            where.append(f"q.category IN ({marks})")
+            params.extend(cats)
+    for col, val in (("q.topic", topic), ("q.difficulty", difficulty)):
         if val:
             where.append(f"{col} = %s")
             params.append(val)
     if question_type.casefold() == "mcq":
         where.append("LOWER(q.question_type) IN ('mcq', 'multiple_choice', 'multiple-choice')")
+    elif question_type.casefold() in {"written", "scenario"}:
+        where.append("LOWER(q.question_type) IN ('scenario', 'written', 'textual')")
     elif question_type:
         where.append("LOWER(q.question_type) = %s")
         params.append(question_type.casefold())
@@ -429,12 +441,26 @@ def review_question(question_id: str, payload: QuestionReviewRequest, user: User
         and payload.evidence and len(payload.evidence.strip()) >= 20
     ):
         raise HTTPException(status_code=422, detail="Approval requires Answer Verified, Expert Reviewed, and at least 20 characters of evidence")
-    db.execute(
-        "UPDATE questions SET review_status=%s, structural_status=COALESCE(%s, structural_status), answer_status=COALESCE(%s, answer_status), source_status=COALESCE(%s, source_status), expert_review_status=COALESCE(%s, expert_review_status), verification_evidence=COALESCE(%s, verification_evidence) WHERE id=%s",
-        (payload.status, payload.structural_status, payload.answer_status, payload.source_status, payload.expert_review_status, payload.evidence.strip() if payload.evidence else None, question_id),
-    )
-    if db.rowcount == 0:
+    db.execute("SELECT question_type, options, correct_option FROM questions WHERE id=%s", (question_id,))
+    existing = db.fetchone()
+    if not existing:
         raise HTTPException(status_code=404, detail="Question not found")
+    updated_correct = None
+    updated_answer = None
+    kind = str(existing.get("question_type") or "mcq").casefold()
+    if kind in {"mcq", "multiple_choice", "multiple-choice"}:
+        options = _decode_json(existing.get("options"), [])
+        candidate_key = (payload.correct_option or existing.get("correct_option") or "").strip().upper()
+        if payload.status == "Approved" or payload.correct_option is not None:
+            if not isinstance(options, list) or candidate_key not in list(LETTERS[:len(options)]):
+                raise HTTPException(status_code=422, detail="Approving an MCQ requires a valid correct option (A-D)")
+            if payload.correct_option is not None:
+                updated_correct = candidate_key
+                updated_answer = str(options[LETTERS.index(candidate_key)])
+    db.execute(
+        "UPDATE questions SET review_status=%s, structural_status=COALESCE(%s, structural_status), answer_status=COALESCE(%s, answer_status), source_status=COALESCE(%s, source_status), expert_review_status=COALESCE(%s, expert_review_status), verification_evidence=COALESCE(%s, verification_evidence), correct_option=COALESCE(%s, correct_option), answer=COALESCE(%s, answer) WHERE id=%s",
+        (payload.status, payload.structural_status, payload.answer_status, payload.source_status, payload.expert_review_status, payload.evidence.strip() if payload.evidence else None, updated_correct, updated_answer, question_id),
+    )
     db.execute(
         "INSERT INTO question_review_events (review_id, question_id, status, reviewer_id, note, structural_status, answer_status, source_status, expert_review_status, evidence) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (str(uuid.uuid4()), question_id, payload.status, user.id, payload.note.strip(), payload.structural_status, payload.answer_status, payload.source_status, payload.expert_review_status, payload.evidence),
@@ -529,6 +555,18 @@ def get_collection(collection_id: str, user: User = Depends(require_admin), db=D
     return collection
 
 
+@router.get("/company-patterns")
+def list_company_patterns(db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    return company_patterns.list_company_patterns_summary(db)
+
+
+@router.post("/company-patterns/{company_slug}/assemble")
+def assemble_company_pattern_draft(company_slug: str, db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    return company_patterns.assemble_company_pattern(db, company_slug)
+
+
 @router.get("/tests")
 def list_trainer_tests(user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
@@ -598,12 +636,17 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
     return {"id": test_id, "title": payload.title.strip(), "status": payload.status, "question_count": len(all_ids)}
 
 
+SUPPORTED_SECTION_TYPES = {"MCQ", "Coding", "SQL", "Written"}
+
+
 def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
     kind = str(row.get("question_type") or "").casefold()
+    timer_meta = {"section_minutes": int(section["timeLimit"])} if section.get("useSectionTimer") else {}
     snapshot = {
         "id": str(row["id"]), "section_id": section["id"], "section_name": section["name"],
         "topic": row.get("topic") or "General", "difficulty": row.get("difficulty") or "Medium",
         "question": str(row.get("question") or "").strip(), "marks": float(marks),
+        **timer_meta,
     }
     if not snapshot["question"]:
         raise HTTPException(422, f"Question {row['id']} has no prompt.")
@@ -620,6 +663,11 @@ def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
         examples = _decode_json(row.get("examples"), [])
         return {**snapshot, "category": "Coding", "question_type": "coding", "options": [],
                 "examples": examples if isinstance(examples, list) else [], "answer": row.get("answer")}
+    if section["type"] in {"SQL", "Written"} and kind in {"sql", "scenario", "written", "textual"}:
+        answer_meta = _decode_json(row.get("answer"), {})
+        rubrics = answer_meta.get("rubrics", []) if isinstance(answer_meta, dict) else []
+        return {**snapshot, "category": section["name"], "question_type": "scenario", "options": [],
+                "rubrics": rubrics, "explanation": row.get("explanation") or ""}
     if section["type"] != "MCQ" or kind not in {"mcq", "multiple_choice", "multiple-choice"}:
         raise HTTPException(422, f"Question {row['id']} does not match its section type.")
     options = _decode_json(row.get("options"), [])
@@ -628,20 +676,17 @@ def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
             or any(not isinstance(option, str) or not option.strip() for option in options)
             or correct not in list(LETTERS[:len(options)])):
         raise HTTPException(422, f"Question {row['id']} needs valid answer options and a verified answer key.")
-    category = str(row.get("category") or "").casefold()
-    grouping = ("Verbal" if "verbal" in category else "Computer_Fundamentals"
-                if any(word in category for word in ("computer", "technical", "fundamental", "core cs")) else "Aptitude")
-    return {**snapshot, "category": grouping, "question_type": "mcq", "options": options,
+    return {**snapshot, "category": section["name"] or "Aptitude", "question_type": "mcq", "options": options,
             "correct_option": correct, "explanation": row.get("explanation") or ""}
 
 
 def _compile_trainer_sections(db, sections: list[dict], test_id: str) -> tuple[list[dict], list[dict]]:
     if not sections or any(
-        not isinstance(section, dict) or section.get("type") not in {"MCQ", "Coding"}
+        not isinstance(section, dict) or section.get("type") not in SUPPORTED_SECTION_TYPES
         or not isinstance(section.get("selectedQuestionIds"), list) or not section["selectedQuestionIds"]
         for section in sections
     ):
-        raise HTTPException(422, "Add approved questions to every MCQ or Coding section before publishing.")
+        raise HTTPException(422, "Add approved questions to every section before publishing.")
     ids = [str(question_id) for section in sections for question_id in section["selectedQuestionIds"]]
     if len(ids) > MAX_QUESTIONS:
         raise HTTPException(422, f"An assessment can contain at most {MAX_QUESTIONS} questions.")

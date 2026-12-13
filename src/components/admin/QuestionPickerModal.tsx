@@ -45,7 +45,13 @@ export const QuestionPickerModal: React.FC<QuestionPickerModalProps> = ({
   const [difficulty, setDifficulty] = useState<string>('');
   const [isDifficultyOpen, setIsDifficultyOpen] = useState(false);
   const [tags, setTags] = useState<string>('');
-  const questionType = sectionType === 'Coding' ? 'coding' : 'mcq';
+  const questionType = sectionType === 'Coding'
+    ? 'coding'
+    : sectionType === 'SQL'
+    ? 'sql'
+    : sectionType === 'Written'
+    ? 'written'
+    : 'mcq';
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
   const [includePendingReview, setIncludePendingReview] = useState(false);

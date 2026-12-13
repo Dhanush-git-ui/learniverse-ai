@@ -20,6 +20,7 @@ BUNDLE = ROOT / "backend" / "data" / "admin_question_bank.json"
 CODING_BUNDLE = ROOT / "backend" / "data" / "admin_coding_question_bank.json"
 SUPPLEMENTAL_BUNDLE = ROOT / "backend" / "data" / "admin_supplemental_question_bank.json"
 COMPANY_BUNDLE = ROOT / "backend" / "data" / "admin_company_practice_batch_001.json"
+COMPANY_BASED_BUNDLE = ROOT / "backend" / "data" / "company_based_question_bank.json"
 GENERATED_BUNDLE = ROOT / "backend" / "data" / "admin_generated_batch_001.json"
 CATEGORIES = [
     "Quantitative Aptitude", "Logical Reasoning", "Verbal Ability", "Computer Fundamentals",
@@ -27,8 +28,9 @@ CATEGORIES = [
     "DBMS and SQL", "Operating Systems", "Computer Networks", "Object-Oriented Programming",
     "Software Engineering", "Web Development", "Artificial Intelligence and Machine Learning",
     "Cloud Computing and DevOps", "Cybersecurity", "System Design", "Mobile Development",
+    "Written Communication",
 ]
-COMPANIES = ["TCS", "Infosys", "Wipro", "Accenture", "Cognizant", "Capgemini", "HCLTech", "Tech Mahindra", "Deloitte", "IBM", "LTIMindtree", "Amazon", "Microsoft", "Google", "Oracle", "Salesforce", "Walmart Global Tech", "Flipkart", "Zoho", "Freshworks"]
+COMPANIES = ["TCS", "Infosys", "Wipro", "Accenture", "Cognizant", "Capgemini", "HCLTech", "Tech Mahindra", "Deloitte", "Birlasoft", "JMAN Group", "IBM", "LTIMindtree", "Amazon", "Microsoft", "Google", "Oracle", "Salesforce", "Walmart Global Tech", "Flipkart", "Zoho", "Freshworks"]
 ROLES = ["Software Engineer", "Graduate Engineer Trainee", "Frontend Developer", "Backend Developer", "Full-Stack Developer", "Data Analyst", "AI/ML Engineer", "Mobile App Developer"]
 
 
@@ -161,6 +163,7 @@ def main() -> None:
     parser.add_argument("--coding-bundle", type=Path, default=CODING_BUNDLE)
     parser.add_argument("--supplemental-bundle", type=Path, default=SUPPLEMENTAL_BUNDLE)
     parser.add_argument("--company-bundle", type=Path, default=COMPANY_BUNDLE)
+    parser.add_argument("--company-based-bundle", type=Path, default=COMPANY_BASED_BUNDLE)
     parser.add_argument("--generated-bundle", type=Path, default=GENERATED_BUNDLE)
     args = parser.parse_args()
     if args.local_sqlite_path is not None and not args.local_sqlite:
@@ -179,7 +182,7 @@ def main() -> None:
     }]
     base_ids = {str(q["id"]) for q in bundle["questions"]}
     supplemental_paths = () if args.only_bundle else (
-        args.coding_bundle, args.supplemental_bundle, args.company_bundle, args.generated_bundle,
+        args.coding_bundle, args.supplemental_bundle, args.company_bundle, args.company_based_bundle, args.generated_bundle,
     )
     for additional_path in supplemental_paths:
         if additional_path.exists():

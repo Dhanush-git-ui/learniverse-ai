@@ -2,6 +2,7 @@ export type SectionType =
   | 'MCQ' 
   | 'Coding' 
   | 'SQL' 
+  | 'Written'
   | 'Textual' 
   | 'Web Coding' 
   | 'Fill in the Blank' 
@@ -22,11 +23,15 @@ export interface AssessmentSection {
   name: string;
   type: SectionType;
   timeLimit: number; // in minutes
+  useSectionTimer?: boolean;
+  targetQuestionsCount?: number;
   questionsCount: number;
   score: number;
   marksPerQuestion?: number;
   questionBreakdown: QuestionBreakdownItem[];
   selectedQuestionIds?: string[];
+  ruleSummary?: string;
+  categories?: string[];
 }
 
 export interface AdminAssessment {

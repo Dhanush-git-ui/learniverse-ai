@@ -1,5 +1,5 @@
 import { authorizedFetch, getAuthHeaders } from '../utils/apiAuth';
-import { AdminAssessment, QuestionItem } from '../types/adminAssessment';
+import { AdminAssessment, AssessmentSection, QuestionItem } from '../types/adminAssessment';
 
 const BASE = '/api/admin/question-bank';
 
@@ -217,12 +217,91 @@ export const createQuestion = (question: {
   body: JSON.stringify(question),
 });
 
-export const reviewQuestion = (questionId: string, status: string, note: string, evidence?: string) =>
+export const reviewQuestion = (questionId: string, status: string, note: string, evidence?: string, correctOption?: string) =>
   request<{ question_id: string; review_status: string }>(`/questions/${encodeURIComponent(questionId)}/review`, {
     method: 'PATCH',
     body: JSON.stringify(status === 'Approved'
-      ? { status, note, structural_status: 'Structurally Validated', answer_status: 'Answer Verified', expert_review_status: 'Expert Reviewed', evidence }
+      ? {
+          status,
+          note,
+          structural_status: 'Structurally Validated',
+          answer_status: 'Answer Verified',
+          expert_review_status: 'Expert Reviewed',
+          evidence,
+          ...(correctOption ? { correct_option: correctOption } : {}),
+        }
       : { status, note }),
+  });
+
+export interface CompanyPatternSectionSummary {
+  key: string;
+  name: string;
+  type: AssessmentSection['type'];
+  question_type: string;
+  target_count: number;
+  count_label: string;
+  time_limit: number;
+  time_label: string;
+  marks_per_question: number;
+  rule_summary: string;
+  categories: string[];
+  approved_available: number;
+  pending_available: number;
+  company_tagged_total: number;
+  company_tagged_approved: number;
+  supports_online_delivery: boolean;
+}
+
+export interface CompanyPatternSummary {
+  slug: string;
+  company: string;
+  title: string;
+  exam_name: string;
+  duration_summary: string;
+  section_timed: boolean;
+  notes: string;
+  advisory_stages: Array<{ stage: string; detail: string }>;
+  total_target_questions: number;
+  total_duration_minutes: number;
+  estimated_approved_coverage: number;
+  sections: CompanyPatternSectionSummary[];
+}
+
+export interface CompanyPatternResponse {
+  combined_pool: {
+    total_questions: number;
+    approved_questions: number;
+    pending_review_questions: number;
+  };
+  patterns: CompanyPatternSummary[];
+}
+
+export interface SectionAssemblySummary {
+  section_name: string;
+  section_type: string;
+  target_count: number;
+  filled_count: number;
+  shortage: number;
+  approved_pool_count: number;
+  pending_pool_count: number;
+  company_matched_count: number;
+}
+
+export interface CompanyPatternAssembly {
+  company_slug: string;
+  company: string;
+  title: string;
+  roleName: string;
+  section_timed: boolean;
+  sections: AssessmentSection[];
+  assembly_summary: SectionAssemblySummary[];
+}
+
+export const listCompanyPatterns = () => request<CompanyPatternResponse>('/company-patterns');
+
+export const assembleCompanyPattern = (companySlug: string) =>
+  request<CompanyPatternAssembly>(`/company-patterns/${encodeURIComponent(companySlug)}/assemble`, {
+    method: 'POST',
   });
 
 export const listTrainerTests = () => request<{ items: AdminAssessment[] }>('/tests');
