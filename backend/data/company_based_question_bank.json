@@ -2815,7 +2815,7 @@
     },
     {
       "id": "comp-sql-birlasoft-03",
-      "prompt": "Employee with Department Name (Birlasoft SQL)\n\nSchema:\n  Employee(emp_id, emp_name, dept_id, salary, join_date)\n  Department(dept_id, dept_name, location)\n\nWrite an SQL query to display emp_name and dept_name for every employee by joining Employee and Department, sorted alphabetically by dept_name then emp_name.",
+      "prompt": "Employee with Department Name (Birlasoft SQL)\n\nSchema:\n  Employee(emp_id, emp_name, dept_id, salary, join_date)\n  Department(dept_id, dept_name, location)\n\nWrite an SQL query to display emp_name and dept_name for every employee who is assigned to a department (an inner join of Employee and Department), sorted alphabetically by dept_name then emp_name.",
       "options": [],
       "correctAnswer": null,
       "answer": "{\"reference_sql\": \"SELECT e.emp_name, d.dept_name FROM Employee e JOIN Department d ON e.dept_id = d.dept_id ORDER BY d.dept_name, e.emp_name;\", \"rubrics\": [{\"criterion\": \"SQL structure & clauses\", \"marks\": 10, \"signals\": [\"SELECT\", \"JOIN\", \"ON\", \"ORDER BY\"]}]}",

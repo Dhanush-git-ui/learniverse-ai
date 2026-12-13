@@ -197,6 +197,48 @@ class TestCompanyPatterns(unittest.TestCase):
         row = self.conn.execute("SELECT correct_option, answer FROM questions WHERE id='unkeyed-tcs-v1'").fetchone()
         self.assertEqual(tuple(row), ("B", "Opt2"))
 
+    def test_legacy_placement_categories_map_to_pattern_categories(self):
+        def cats(category, topic):
+            return company_patterns._row_categories({"category": category, "topic": topic})
+
+        self.assertIn("quantitative aptitude", cats("Aptitude", "Time and Work"))
+        self.assertIn("logical reasoning", cats("Aptitude", "Syllogisms"))
+        self.assertNotIn("quantitative aptitude", cats("Aptitude", "Syllogisms"))
+        self.assertIn("verbal ability", cats("Verbal", "Synonyms"))
+        self.assertIn("dbms and sql", cats("Computer_Fundamentals", "DBMS"))
+        self.assertIn("computer fundamentals", cats("Computer_Fundamentals", "DBMS"))
+        self.assertIn("data structures and algorithms", cats("Coding", "Binary Tree"))
+        self.assertEqual(cats("Quantitative Aptitude", "Percentages"), {"quantitative aptitude"})
+
+        rows = [{
+            "id": "legacy-1", "category": "Verbal", "topic": "Synonyms", "question_type": "mcq",
+            "review_status": "Approved", "correct_option": "A", "_tags": set(), "_companies": set(),
+        }]
+        rows[0]["_publishable"] = company_patterns._publishable(rows[0])
+        rows[0]["_categories"] = company_patterns._row_categories(rows[0])
+        matched = company_patterns._matching_candidates(rows, "mcq", ("Verbal Ability",), status="Approved")
+        self.assertEqual([r["id"] for r in matched], ["legacy-1"])
+
+    def test_only_publishable_questions_count_as_approved(self):
+        base = {"category": "Coding", "topic": "Arrays", "question_type": "coding", "review_status": "Approved",
+                "_tags": set(), "_companies": set()}
+        no_cases = {**base, "id": "coding-no-cases", "test_cases": None}
+        with_cases = {**base, "id": "coding-with-cases",
+                      "test_cases": json.dumps([{"input": "1 2\n", "output": "3\n"}])}
+        unkeyed_mcq = {**base, "id": "mcq-unkeyed", "question_type": "mcq", "category": "Verbal",
+                       "topic": "Synonyms", "correct_option": None}
+        self.assertFalse(company_patterns._publishable(no_cases))
+        self.assertTrue(company_patterns._publishable(with_cases))
+        self.assertFalse(company_patterns._publishable(unkeyed_mcq))
+
+        rows = [no_cases, with_cases]
+        for row in rows:
+            row["_categories"] = company_patterns._row_categories(row)
+            row["_publishable"] = company_patterns._publishable(row)
+        matched = company_patterns._matching_candidates(
+            rows, "coding", ("Programming and Coding", "Data Structures and Algorithms"), status="Approved")
+        self.assertEqual([r["id"] for r in matched], ["coding-with-cases"])
+
     def test_company_based_bundle_integrity(self):
         bundle_path = ROOT / "backend" / "data" / "company_based_question_bank.json"
         self.assertTrue(bundle_path.is_file())

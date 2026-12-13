@@ -975,8 +975,8 @@ SQL_SPECS = [
             "Schema:\n"
             "  Employee(emp_id, emp_name, dept_id, salary, join_date)\n"
             "  Department(dept_id, dept_name, location)\n\n"
-            "Write an SQL query to display emp_name and dept_name for every employee by joining Employee and Department, "
-            "sorted alphabetically by dept_name then emp_name."
+            "Write an SQL query to display emp_name and dept_name for every employee who is assigned to a department "
+            "(an inner join of Employee and Department), sorted alphabetically by dept_name then emp_name."
         ),
         "referenceSql": "SELECT e.emp_name, d.dept_name FROM Employee e JOIN Department d ON e.dept_id = d.dept_id ORDER BY d.dept_name, e.emp_name;",
         "signals": ["SELECT", "JOIN", "ON", "ORDER BY"],
