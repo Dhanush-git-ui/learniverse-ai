@@ -1,4 +1,4 @@
-import { Topic, Question } from "@/models/Topic";
+import { Topic, Question } from "@/types/topic";
 
 // Enhanced questions based on real content from the provided PDFs
 export const getDSATopics = (): Topic[] => {

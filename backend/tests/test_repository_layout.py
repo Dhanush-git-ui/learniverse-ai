@@ -1,7 +1,7 @@
 import importlib.util
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("check_repository_layout", Path(__file__).resolve().parents[2] / "scripts" / "check_repository_layout.py")
+spec = importlib.util.spec_from_file_location("check_repository_layout", Path(__file__).resolve().parents[2] / "scripts" / "ci" / "check_repository_layout.py")
 layout = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(layout)
 

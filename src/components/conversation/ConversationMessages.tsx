@@ -1,7 +1,7 @@
 
 import { useRef, useEffect } from 'react';
-import TeacherMessage from '../TeacherMessage';
-import PeerMessage from '../PeerMessage';
+import TeacherMessage from './TeacherMessage';
+import PeerMessage from './PeerMessage';
 import type { TutorMode } from './ConversationHeader';
 
 interface Source {
