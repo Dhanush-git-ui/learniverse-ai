@@ -7,6 +7,7 @@ from typing import Dict, List, Any
 from difflib import SequenceMatcher
 
 from modules.assessment import rules as _rules
+from modules.assessment import sql_grading as _sql_grading
 
 logger = logging.getLogger("learniverse.assessment")
 
@@ -57,13 +58,49 @@ def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=Fal
     return attempted, passed, total, solved, awarded
 
 
-def _score_scenario_submission(answer: Any, question: dict):
-    """Score only against explicit machine-checkable rubric signals.
+def _question_max_marks(question: dict, fallback: float) -> float:
+    try:
+        return max(0.0, float(question.get("marks", fallback)))
+    except (TypeError, ValueError):
+        return fallback
 
+
+# A SQL answer whose result set is wrong keeps at most this share of the marks
+# from keyword signals, so the rubric never awards full marks to a wrong query.
+SQL_MISMATCH_RUBRIC_CAP = 0.5
+
+
+def _score_scenario_submission(answer: Any, question: dict):
+    """Score SQL answers by their results, then by explicit rubric signals.
+
+    A question carrying ``reference_sql`` runs the candidate's query and the
+    reference in a sandboxed SQLite database (see sql_grading). Matching
+    results earn full marks; a statement that is not a single read-only query
+    earns nothing; otherwise the keyword rubric gives capped partial credit.
     Legacy prose-only rubrics are left unscored for reviewer grading; answer
     length alone never earns marks.
     """
     text = str(answer or "").casefold()
+    attempted = bool(text.strip())
+    if attempted and question.get("reference_sql"):
+        sql_grade = _sql_grading.grade_sql_answer(answer, question)
+        if sql_grade.matched:
+            rubric_total = sum(
+                float(c.get("marks") or 0) for c in (question.get("rubrics") or [])
+                if isinstance(c, dict) and str(c.get("marks") or "0").replace(".", "", 1).isdigit()
+            )
+            return True, round(_question_max_marks(question, rubric_total), 2), True, False
+        if sql_grade.status == "rejected":
+            return True, 0.0, False, False
+        if sql_grade.status != "unavailable":
+            _, rubric_marks, _, unscored = _score_rubric_signals(text, question)
+            cap = _question_max_marks(question, rubric_marks) * SQL_MISMATCH_RUBRIC_CAP
+            return True, round(min(rubric_marks, cap), 2), False, unscored
+        logger.warning("SQL result grading unavailable for %s: %s", question.get("id"), sql_grade.detail)
+    return _score_rubric_signals(text, question)
+
+
+def _score_rubric_signals(text: str, question: dict):
     attempted = bool(text.strip())
     rubrics = question.get("rubrics") or question.get("rubric") or []
     if isinstance(rubrics, dict):
@@ -97,10 +134,7 @@ def _score_scenario_submission(answer: Any, question: dict):
 
     if not has_machine_rules or max_marks <= 0:
         return attempted, 0.0, False, True
-    try:
-        question_max = max(0.0, float(question.get("marks", max_marks)))
-    except (TypeError, ValueError):
-        question_max = max_marks
+    question_max = _question_max_marks(question, max_marks)
     awarded = min(awarded, max_marks, question_max)
     return attempted, round(awarded, 2), awarded > 0, has_unscored_criteria
 
