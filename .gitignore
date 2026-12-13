@@ -116,3 +116,6 @@ data-engine/**/*.har
 # Student data and audit reports must never be committed
 exam-data/
 audit/
+
+# Question review working files hold answer keys; written by scripts/question-bank/build_review_queue.py
+review_queue/

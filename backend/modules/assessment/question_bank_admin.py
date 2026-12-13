@@ -666,8 +666,10 @@ def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
     if section["type"] in {"SQL", "Written"} and kind in {"sql", "scenario", "written", "textual"}:
         answer_meta = _decode_json(row.get("answer"), {})
         rubrics = answer_meta.get("rubrics", []) if isinstance(answer_meta, dict) else []
+        reference_sql = answer_meta.get("reference_sql") if kind == "sql" and isinstance(answer_meta, dict) else None
         return {**snapshot, "category": section["name"], "question_type": "scenario", "options": [],
-                "rubrics": rubrics, "explanation": row.get("explanation") or ""}
+                "rubrics": rubrics, "explanation": row.get("explanation") or "",
+                **({"reference_sql": str(reference_sql)} if reference_sql else {})}
     if section["type"] != "MCQ" or kind not in {"mcq", "multiple_choice", "multiple-choice"}:
         raise HTTPException(422, f"Question {row['id']} does not match its section type.")
     options = _decode_json(row.get("options"), [])

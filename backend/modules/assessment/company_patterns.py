@@ -666,6 +666,50 @@ def _decode_tags(raw: Any) -> set[str]:
     return set()
 
 
+# The placement-test bank files questions under three legacy section keys
+# ("Aptitude", "Verbal", "Computer_Fundamentals") plus "Coding". Those keys drive
+# placement scoring, so they stay in the database; company patterns translate
+# them here, by topic, into the bank's canonical categories.
+_LEGACY_LOGICAL_TOPICS = frozenset(t.casefold() for t in (
+    "Analogies", "Blood Relations", "Coding Decoding", "Direction Sense", "Puzzles",
+    "Seating Arrangement", "Series", "Statement & Conclusion", "Syllogisms",
+))
+_LEGACY_TECHNICAL_TOPICS = {
+    "computer networks": "Computer Networks",
+    "dbms": "DBMS and SQL",
+    "sql": "DBMS and SQL",
+    "operating systems": "Operating Systems",
+    "git & linux": "Operating Systems",
+    "data structures": "Data Structures and Algorithms",
+    "c programming": "Programming and Coding",
+    "c++ programming": "Programming and Coding",
+    "java programming": "Programming and Coding",
+    "python programming": "Programming and Coding",
+    "oop concepts": "Programming and Coding",
+    "software engineering": "Software Engineering",
+}
+
+
+def _row_categories(row: dict[str, Any]) -> set[str]:
+    """Casefolded categories a question counts toward, legacy keys translated."""
+    raw = str(row.get("category") or "").strip()
+    topic = str(row.get("topic") or "").strip().casefold()
+    cats = {raw.casefold()} if raw else set()
+    legacy = raw.casefold()
+    if legacy == "aptitude":
+        cats.add("logical reasoning" if topic in _LEGACY_LOGICAL_TOPICS else "quantitative aptitude")
+    elif legacy == "verbal":
+        cats.add("verbal ability")
+    elif legacy == "computer_fundamentals":
+        cats.add("computer fundamentals")
+        mapped = _LEGACY_TECHNICAL_TOPICS.get(topic)
+        if mapped:
+            cats.add(mapped.casefold())
+    elif legacy == "coding":
+        cats.update({"programming and coding", "data structures and algorithms"})
+    return cats
+
+
 def _matches_question_type(row_type: str, target_type: str) -> bool:
     rt = (row_type or "mcq").strip().casefold()
     tt = target_type.strip().casefold()
@@ -674,11 +718,48 @@ def _matches_question_type(row_type: str, target_type: str) -> bool:
     return rt == tt
 
 
+def _decode_cases(raw: Any) -> Any:
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+    return raw
+
+
+def _publishable(row: dict[str, Any]) -> bool:
+    """Whether publishing would accept this question once approved.
+
+    Mirrors the checks in question_bank_admin._question_snapshot: MCQs need an A-D key,
+    coding questions need test cases the server grader can run.
+    """
+    kind = str(row.get("question_type") or "mcq")
+    if _matches_question_type(kind, "mcq"):
+        return str(row.get("correct_option") or "").strip().upper() in {"A", "B", "C", "D"}
+    if _matches_question_type(kind, "coding"):
+        from modules.assessment import coding_grader
+
+        cases = _decode_cases(row.get("test_cases"))
+        if not isinstance(cases, list) or not all(isinstance(c, dict) for c in cases):
+            return False
+        normalized = [
+            {"stdin": c.get("stdin", c.get("input")),
+             "expected": c.get("expected", c.get("expected_output", c.get("output")))}
+            for c in cases
+        ]
+        return bool(coding_grader.coding_cases({"test_cases": normalized}))
+    return True
+
+
+def _usable_approved(row: dict[str, Any]) -> bool:
+    return row.get("review_status") == "Approved" and row["_publishable"]
+
+
 def _load_pool_snapshot(db) -> tuple[list[dict[str, Any]], dict[str, set[str]]]:
     """Load minimal fields for all bank questions plus company associations."""
     db.execute(
-        "SELECT id, category, question_type, topic, subtopic, difficulty, review_status, correct_option, tags "
-        "FROM questions"
+        "SELECT id, category, question_type, topic, subtopic, difficulty, review_status, correct_option, tags, "
+        "test_cases FROM questions"
     )
     rows = [dict(r) for r in db.fetchall()]
     company_links: dict[str, set[str]] = {}
@@ -688,6 +769,9 @@ def _load_pool_snapshot(db) -> tuple[list[dict[str, Any]], dict[str, set[str]]]:
     for row in rows:
         row["_tags"] = _decode_tags(row.get("tags"))
         row["_companies"] = company_links.get(str(row["id"]), set())
+        row["_categories"] = _row_categories(row)
+        row["_publishable"] = _publishable(row)
+        row.pop("test_cases", None)
     return rows, company_links
 
 
@@ -705,12 +789,11 @@ def _matching_candidates(
             continue
         if not _matches_question_type(str(row.get("question_type") or ""), question_type):
             continue
-        if cat_set and str(row.get("category") or "").strip().casefold() not in cat_set:
+        if cat_set and not (row["_categories"] & cat_set):
             continue
-        # Only usable approved MCQs must carry a valid A-D key; skip unkeyed MCQs if approved check
-        if status == "Approved" and question_type == "mcq":
-            if str(row.get("correct_option") or "").strip().upper() not in {"A", "B", "C", "D"}:
-                continue
+        # Approved means usable: skip unkeyed MCQs and coding questions the grader cannot run.
+        if status == "Approved" and not row["_publishable"]:
+            continue
         out.append(row)
     return out
 
@@ -731,7 +814,7 @@ def list_company_patterns_summary(db) -> dict[str, Any]:
 
         for sec in pattern.sections:
             all_matches = _matching_candidates(rows, sec.question_type, sec.categories, status=None)
-            approved = [r for r in all_matches if r.get("review_status") == "Approved"]
+            approved = [r for r in all_matches if _usable_approved(r)]
             pending = [r for r in all_matches if r.get("review_status") == "Pending Review"]
             company_tagged = [r for r in all_matches if r["_companies"] & company_slug_set]
             approved_company = [r for r in approved if r["_companies"] & company_slug_set]
@@ -823,7 +906,7 @@ def _pick_for_quota(
         r for r in approved_rows
         if str(r["id"]) not in used_ids
         and _matches_question_type(str(r.get("question_type") or ""), question_type)
-        and (not cat_set or str(r.get("category") or "").strip().casefold() in cat_set)
+        and (not cat_set or bool(r["_categories"] & cat_set))
     ]
     eligible.sort(
         key=lambda r: _score_candidate(r, company_slug_set, pref_topic_set, pref_tag_set, excl_tag_set),
@@ -842,14 +925,7 @@ def assemble_company_pattern(db, slug: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"Unknown company pattern: {slug}")
 
     rows, _ = _load_pool_snapshot(db)
-    approved_rows = [
-        r for r in rows
-        if r.get("review_status") == "Approved"
-        and (
-            not _matches_question_type(str(r.get("question_type") or ""), "mcq")
-            or str(r.get("correct_option") or "").strip().upper() in {"A", "B", "C", "D"}
-        )
-    ]
+    approved_rows = [r for r in rows if _usable_approved(r)]
 
     used_ids: set[str] = set()
     company_slug_set = set(pattern.company_slugs)
@@ -926,7 +1002,7 @@ def assemble_company_pattern(db, slug: str) -> dict[str, Any]:
         })
 
         all_sec_matches = _matching_candidates(rows, sec.question_type, sec.categories, status=None)
-        approved_pool = sum(1 for r in all_sec_matches if r.get("review_status") == "Approved")
+        approved_pool = sum(1 for r in all_sec_matches if _usable_approved(r))
         pending_pool = sum(1 for r in all_sec_matches if r.get("review_status") == "Pending Review")
         assembly_summary.append({
             "section_name": sec.name,
