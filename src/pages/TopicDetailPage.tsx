@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Book, Code, Award, MessageSquare, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { prerequisitesOf, trackPosition } from '@/data/syllabus';
@@ -16,6 +16,7 @@ import { ToastAction } from '@/components/ui/toast';
 import MCQSummaryScreen from '@/components/practice/MCQSummaryScreen';
 import { getStableQuestionId, resolveCorrectOption } from '@/utils/mcq';
 import { fetchFeatureReadiness, type FeatureReadinessPayload } from '@/utils/featureReadiness';
+import { recordLessonVisit } from '@/utils/studyPlan';
 
 export const LEETCODE_MAP: Record<string, { id: number; url: string }> = {
   "Two Sum": { id: 1, url: "https://leetcode.com/problems/two-sum/" },
@@ -65,9 +66,14 @@ const TopicDetailPage = () => {
 const TopicLesson = ({ slug }: { slug: string }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
 
   // 1. Declare all Hooks at the very top level
-  const [activeTab, setActiveTab] = useState<'overview' | 'socratic' | 'mcq' | 'coding'>('overview');
+  // ?tab=mcq (or socratic/coding) opens a section directly, e.g. from the Today plan.
+  const [activeTab, setActiveTab] = useState<'overview' | 'socratic' | 'mcq' | 'coding'>(() => {
+    const tab = searchParams.get('tab');
+    return tab === 'socratic' || tab === 'mcq' || tab === 'coding' ? tab : 'overview';
+  });
   const [_overviewMarkdown, _setOverviewMarkdown] = useState('');
   const [topicData, setTopicData] = useState<any>(null);
   const [mcqs, setMcqs] = useState<any[]>([]);
@@ -190,6 +196,12 @@ const TopicLesson = ({ slug }: { slug: string }) => {
     normalize(topicData.overview.core_idea) === 'no description available.' ||
     normalize(topicData.pseudocode).includes('code coming soon')
   ));
+  // Feeds the Today plan and the Continue button. Counts only once the lesson has actually loaded.
+  useEffect(() => {
+    if (!topicData) return;
+    recordLessonVisit(slug, activeTab === 'overview' ? 'overview' : activeTab === 'mcq' ? 'practice' : 'other');
+  }, [slug, activeTab, topicData]);
+
   // Effect to load data from backend preloaded endpoints
   useEffect(() => {
     if (!topicTitle) return;

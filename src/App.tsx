@@ -43,6 +43,7 @@ const AdminAssessmentHub = lazyWithRetry(() => import("./pages/AdminAssessmentHu
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const InterviewPage = lazyWithRetry(() => import("./pages/InterviewPage"));
 const AdminInterviews = lazyWithRetry(() => import("./pages/AdminInterviews"));
+const StartPage = lazyWithRetry(() => import("./pages/StartPage"));
 
 
 const queryClient = new QueryClient();
@@ -57,6 +58,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Suspense fallback={<PageLoading label="Loading..." />}><Index /></Suspense>} />
           <Route path="/topics" element={<Suspense fallback={<PageLoading label="Loading topics..." />}><TopicsPage /></Suspense>} />
+          <Route path="/start" element={<Suspense fallback={<PageLoading label="Loading..." />}><StartPage /></Suspense>} />
           <Route path="/about" element={<Suspense fallback={<PageLoading label="Loading..." />}><AboutPage /></Suspense>} />
           <Route path="/how-it-works" element={<Suspense fallback={<PageLoading label="Loading..." />}><HowItWorksPage /></Suspense>} />
           <Route path="/dashboard" element={<Suspense fallback={<PageLoading label="Loading Dashboard..." />}>
