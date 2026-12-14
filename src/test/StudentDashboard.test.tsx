@@ -40,8 +40,8 @@ it('renders the clean readiness header, multi-insight roadmap, and top navbar de
   expect(screen.getByPlaceholderText('Search topics')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Download report/i })).toBeDisabled();
 
-  // Multi-insight recommended actions section replaces the single-card container
-  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('Recommended actions & gap remediation');
+  // Multi-insight smart next actions section replaces the single-card container
+  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('Smart next actions & gap remediation');
   expect(container.querySelector('#learning-roadmap')).toHaveTextContent('Solve 5 Easy coding problems');
 
   // Top navbar still provides main navigation links
@@ -273,16 +273,17 @@ it('displays prerequisite gap links, AI mock interview snapshot, and CDC placeme
 
   renderDashboard();
 
-  // Prerequisite gap insight for dynamic-programming
+  // Prerequisite gap insight + foundational cue for dynamic-programming
   const focusRegion = await screen.findByRole('region', { name: 'Focus areas & prerequisite gaps' });
   expect(within(focusRegion).getByText('Dynamic Programming')).toBeInTheDocument();
+  expect(within(focusRegion).getByText(/Recursion, overlapping subproblems & memoization/)).toBeInTheDocument();
   expect(within(focusRegion).getByRole('link', { name: 'Sorting Algorithms' })).toHaveAttribute('href', '/topics/sorting-algorithms');
   expect(within(focusRegion).getByRole('link', { name: 'Hash Tables' })).toHaveAttribute('href', '/topics/hash-tables');
   expect(within(focusRegion).getByRole('link', { name: 'Binary Trees' })).toHaveAttribute('href', '/topics/binary-trees');
 
   // AI Tutor & DSA coverage
   expect(screen.getByText('14 AI tutor messages')).toBeInTheDocument();
-  expect(screen.getByText(/4 \/ 10/)).toBeInTheDocument();
+  expect(screen.getByText(/4 \/ 10 topics explored/)).toBeInTheDocument();
 
   // AI Mock Interviews snapshot + Interviews tab
   const interviewRegion = screen.getByRole('region', { name: 'AI Mock Interviews' });
@@ -316,4 +317,76 @@ it('handles partial analytics data safely without NaN or undefined', async () =>
   await screen.findByText('Coding practice completed');
   expect(container.textContent).not.toContain('NaN');
   expect(container.textContent).not.toContain('undefined');
+});
+
+it('shows company-pattern readiness tracks, AI tutor activity, and readiness badge dialog', async () => {
+  setStudentSession();
+  localStorage.setItem('learniverse_streak', JSON.stringify({ current_streak: 4 }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/assessment/published-tests') {
+      return Response.json({
+        items: [
+          {
+            test_id: 'tcs-drive-1',
+            title: 'TCS NQT Mock Drive',
+            role_name: 'TCS',
+            total_time: 60,
+            total_score: 50,
+            question_count: 30,
+          },
+        ],
+      });
+    }
+    if (url === '/api/interview/sessions') return Response.json({ sessions: [], daily_limit: 5 });
+    if (url.startsWith('/api/portfolio/')) {
+      return Response.json({
+        roll_number: 'SCHED0001',
+        student_name: 'Test Student',
+        problems_solved: 12,
+        topics_attempted: 4,
+        placement_tier: 'Tier 2: Dream (7 - 12 LPA)',
+        strongest_topic: 'sorting-algorithms',
+      });
+    }
+    return Response.json({
+      data: {
+        topics_viewed: 4,
+        streak_days: 5,
+        chat_messages_count: 9,
+        code_review_count: 3,
+        mcq_attempts: 5,
+        mcq_accuracy_pct: 80,
+        mcq_by_topic: [{ topic_slug: 'sorting-algorithms', questions_attempted: 5, accuracy_pct: 80 }],
+        top100_solved: 12,
+      },
+    });
+  }));
+
+  renderDashboard();
+
+  // Current streak + active days in readiness strip
+  const readiness = await screen.findByLabelText('Readiness summary');
+  expect(within(readiness).getByText(/4d streak · 5 active days \(30d\)/)).toBeInTheDocument();
+
+  // AI Tutor, RAG & Code Review activity
+  expect(screen.getByText('AI Tutor, RAG & Code Review activity')).toBeInTheDocument();
+  expect(screen.getByText('9 msgs')).toBeInTheDocument();
+  expect(screen.getByText('3 reviews')).toBeInTheDocument();
+
+  // Company-Pattern & Assessment Readiness across the 8 tracks
+  const companySection = screen.getByRole('region', { name: 'Company-pattern & assessment readiness' });
+  for (const exam of ['TCS NQT', 'Infosys', 'Wipro NLTH', 'CTS GenC', 'Deloitte NLA', 'HCLTech OA', 'Birlasoft OA', 'JMAN Group']) {
+    expect(within(companySection).getByRole('heading', { name: exam })).toBeInTheDocument();
+  }
+  expect(within(companySection).getByText('Scheduled test')).toBeInTheDocument();
+
+  // Quick-launch coding problem & DSA syllabus overview
+  expect(screen.getByRole('link', { name: /Quick launch:/i })).toHaveAttribute('href', '/top-100-codes?problem=1');
+  expect(screen.getByText('DSA syllabus overview')).toBeInTheDocument();
+
+  // Portfolio Readiness Badge dialog & SVG badge control
+  fireEvent.click(within(readiness).getByRole('button', { name: /Readiness badge/i }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Student Readiness Badge & Portfolio');
+  expect(screen.getByRole('dialog')).toHaveTextContent('Tier 2: Dream (7 - 12 LPA)');
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Download SVG badge/i })).toBeInTheDocument();
 });

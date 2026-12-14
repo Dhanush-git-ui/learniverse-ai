@@ -14,11 +14,14 @@ import { InterviewSnapshotCard } from '@/components/dashboard/InterviewSnapshotC
 import {
   TOTAL_DSA_TOPICS,
   buildFocusAreas,
+  buildSyllabusOverview,
   formatIstDate,
   formatStudyDuration,
   formatTopicTitle,
+  pickRecommendedProblem,
   safeNumber,
   safePercent,
+  summarizeCodingEfficiency,
 } from '@/components/dashboard/dashboardHelpers';
 import { TOP_100_DIFFICULTY_COUNTS, TOP_100_QUESTION_COUNT } from '@/data/top100Data';
 import type { DashboardAnalytics } from '@/types/studentDashboard';
@@ -82,8 +85,21 @@ export function LearningProgressSection({
 
   const recentTopics = analyticsData?.recent_topics_visited ?? [];
   const tutorVisits = recentTopics.filter(t => t.tab === 'socratic' || t.tab === 'chat').length;
+  const codingTabVisits = recentTopics.filter(t => t.tab === 'coding').length;
   const chatMessagesCount = analyticsData?.chat_messages_count;
   const aiTutorSessions = analyticsData?.ai_tutor_sessions;
+  const codeReviewCount = analyticsData?.code_review_count;
+  const missedMcqTopics = Array.from(
+    new Set(
+      (analyticsData?.recent_mcq_attempts ?? [])
+        .filter(m => !m.is_correct && m.topic_slug)
+        .map(m => m.topic_slug),
+    ),
+  ).slice(0, 3);
+  const masteryPct = safePercent(strongTopics.length, TOTAL_DSA_TOPICS);
+  const syllabusOverview = buildSyllabusOverview(analyticsData);
+  const codingEfficiency = summarizeCodingEfficiency(analyticsData);
+  const recommendedProblem = pickRecommendedProblem(analyticsData);
 
   const tutorEngagementLabel =
     chatMessagesCount != null
@@ -298,6 +314,7 @@ export function LearningProgressSection({
                   <div className="text-xs font-medium text-ink-600 mt-1">Total solved</div>
                   <div className="mt-2 space-y-0.5 text-xs text-ink-600 tabular">
                     <div>Attempted: <strong className="text-ink-950">{top100Attempted}</strong></div>
+                    <div>Efficiency: <strong className="text-ink-950">{codingEfficiency.solveRateLabel}</strong></div>
                     {analyticsData?.top100_summary?.practice_examples_passed_total != null && (
                       <div>Examples passed: <strong className="text-ink-950">{analyticsData.top100_summary.practice_examples_passed_total}</strong></div>
                     )}
@@ -344,6 +361,46 @@ export function LearningProgressSection({
                 </div>
               </div>
             </div>
+
+            <div className="mt-4 pt-3.5 border-t border-ink-100 space-y-2.5">
+              {(codingEfficiency.languages.length > 0 || codingEfficiency.practiceReceipts > 0 || codingEfficiency.verifiedReceipts > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-ink-600 font-medium">Receipts &amp; languages:</span>
+                  {codingEfficiency.languages.map(lang => (
+                    <span
+                      key={lang}
+                      className="rounded border border-ink-200 bg-paper-deep px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-800"
+                    >
+                      {lang}
+                    </span>
+                  ))}
+                  {codingEfficiency.verifiedReceipts > 0 && (
+                    <span className="rounded border border-tick-200 bg-tick-50 px-2 py-0.5 text-[11px] font-semibold text-tick-800 tabular">
+                      {codingEfficiency.verifiedReceipts} verified
+                    </span>
+                  )}
+                  {codingEfficiency.practiceReceipts > 0 && (
+                    <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 tabular">
+                      {codingEfficiency.practiceReceipts} example-passed
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <Link
+                to={`/top-100-codes?problem=${encodeURIComponent(String(recommendedProblem.id))}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 text-xs hover:border-blue-400 hover:bg-blue-50 transition-colors"
+              >
+                <span className="text-ink-800 font-medium truncate">
+                  <strong className="text-blue-800">Quick launch:</strong> #{recommendedProblem.id} {recommendedProblem.title}{' '}
+                  <span className="text-ink-600">({recommendedProblem.difficulty} · {recommendedProblem.category})</span>
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-blue-800 shrink-0">
+                  <span>Solve</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            </div>
           </section>
         )}
 
@@ -366,15 +423,23 @@ export function LearningProgressSection({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 id="mastery-heading" className="font-heading text-base font-semibold text-ink-950">
-                  Strongest topics
+                  Strongest topics &amp; mastery
                 </h2>
-                <p className="text-xs text-ink-600 mt-0.5">
-                  Chapters where you reached 80%+ quiz accuracy (3+ attempts)
+                <p className="text-xs text-ink-600 mt-0.5 tabular">
+                  {strongTopics.length} / {TOTAL_DSA_TOPICS} chapters mastered (80%+ across 3+ quiz attempts)
                 </p>
               </div>
               <Link to="/topics" className="ink-link text-xs font-semibold shrink-0">
                 All chapters
               </Link>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-ink-600 tabular">
+                <span>Topic mastery progress</span>
+                <span className="font-mono font-semibold text-ink-800">{masteryPct}%</span>
+              </div>
+              <Progress value={masteryPct} className="h-2 bg-ink-100 rounded-full [&>div]:bg-tick-700" />
             </div>
 
             {strongTopics.length ? (
@@ -415,6 +480,74 @@ export function LearningProgressSection({
                 </div>
               </div>
             )}
+
+            <div className="pt-2 border-t border-ink-100 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-ink-800">DSA syllabus overview</p>
+                <span className="text-[11px] text-ink-500 tabular">{topicsViewed} / {TOTAL_DSA_TOPICS} explored</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {syllabusOverview.map(chapter => {
+                  const chipStyle =
+                    chapter.status === 'mastered'
+                      ? 'border-tick-200 bg-tick-50 text-tick-800'
+                      : chapter.status === 'developing'
+                        ? 'border-blue-200 bg-blue-50 text-blue-800'
+                        : chapter.status === 'focus'
+                          ? 'border-mark-200 bg-mark-50 text-mark-800'
+                          : chapter.status === 'visited'
+                            ? 'border-ink-300 bg-white text-ink-800'
+                            : 'border-ink-200 bg-paper-deep text-ink-600';
+                  return (
+                    <Link
+                      key={chapter.slug}
+                      to={`/topics/${encodeURIComponent(chapter.slug)}`}
+                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium hover:border-blue-400 transition-colors ${chipStyle}`}
+                    >
+                      <span>{chapter.title}</span>
+                      {chapter.accuracyPct !== null && (
+                        <span className="font-mono text-[10px] opacity-80">{chapter.accuracyPct}%</span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-ink-100 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-ink-800">AI Tutor, RAG &amp; Code Review activity</p>
+                <Link to="/topics" className="ink-link text-xs font-semibold">
+                  Open AI Tutor
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs tabular">
+                <div className="rounded-md border border-ink-200 bg-paper-deep px-2.5 py-2">
+                  <div className="text-[11px] text-ink-500">Chat / RAG</div>
+                  <div className="font-semibold text-ink-950 mt-0.5">
+                    {chatMessagesCount != null
+                      ? `${safeNumber(chatMessagesCount)} msgs`
+                      : aiTutorSessions != null
+                        ? `${safeNumber(aiTutorSessions)} sessions`
+                        : `${tutorVisits} visits`}
+                  </div>
+                </div>
+                <div className="rounded-md border border-ink-200 bg-paper-deep px-2.5 py-2">
+                  <div className="text-[11px] text-ink-500">Tutor modes</div>
+                  <div className="font-semibold text-ink-950 mt-0.5 truncate" title="Chat, Socratic, Peer Debate">
+                    Socratic · Debate
+                  </div>
+                </div>
+                <div className="rounded-md border border-ink-200 bg-paper-deep px-2.5 py-2">
+                  <div className="text-[11px] text-ink-500">Code review</div>
+                  <div className="font-semibold text-ink-950 mt-0.5">
+                    {codeReviewCount != null
+                      ? `${safeNumber(codeReviewCount)} reviews`
+                      : `${totalSubmissions || codingTabVisits} logged`}
+                  </div>
+                </div>
+              </div>
+            </div>
           </section>
 
           <section
@@ -460,21 +593,28 @@ export function LearningProgressSection({
                     </div>
 
                     {area.prerequisites.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-700">
-                        <span className="font-medium text-ink-600">Builds on:</span>
-                        {area.prerequisites.map(prereq => (
-                          <Link
-                            key={prereq.slug}
-                            to={`/topics/${encodeURIComponent(prereq.slug)}`}
-                            className="inline-flex items-center rounded border border-ink-200 bg-white px-2 py-0.5 font-medium text-blue-800 hover:border-blue-400 hover:bg-blue-50 transition-colors"
-                          >
-                            {prereq.title}
-                          </Link>
-                        ))}
+                      <div className="space-y-1 text-xs text-ink-700">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-ink-600">Builds on:</span>
+                          {area.prerequisites.map(prereq => (
+                            <Link
+                              key={prereq.slug}
+                              to={`/topics/${encodeURIComponent(prereq.slug)}`}
+                              title={prereq.cue}
+                              className="inline-flex items-center rounded border border-ink-200 bg-white px-2 py-0.5 font-medium text-blue-800 hover:border-blue-400 hover:bg-blue-50 transition-colors"
+                            >
+                              {prereq.title}
+                            </Link>
+                          ))}
+                        </div>
+                        {area.cue && (
+                          <p className="text-[11px] text-ink-600">Key concepts: {area.cue}</p>
+                        )}
                       </div>
                     ) : (
                       <p className="text-xs text-ink-600">
-                        Foundational chapter — use the Socratic AI Tutor to strengthen core concepts.
+                        {area.cue ? `Foundational concepts (${area.cue}) — ` : 'Foundational chapter — '}
+                        use the Socratic AI Tutor to strengthen fundamentals.
                       </p>
                     )}
                   </li>
@@ -495,6 +635,21 @@ export function LearningProgressSection({
                     <ArrowRight className="w-3 h-3" aria-hidden="true" />
                   </Link>
                 </div>
+              </div>
+            )}
+
+            {missedMcqTopics.length > 0 && (
+              <div className="pt-2 border-t border-ink-100 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-medium text-ink-600">Recent missed quizzes:</span>
+                {missedMcqTopics.map(slug => (
+                  <Link
+                    key={slug}
+                    to={`/topics/${encodeURIComponent(slug)}`}
+                    className="rounded border border-redpen-200 bg-redpen-50 px-2 py-0.5 font-medium capitalize text-redpen-800 hover:bg-redpen-100 transition-colors"
+                  >
+                    {formatTopicTitle(slug)}
+                  </Link>
+                ))}
               </div>
             )}
           </section>

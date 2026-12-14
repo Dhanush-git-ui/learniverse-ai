@@ -120,6 +120,27 @@ export type DashboardAnalytics = {
   ai_recommendations?: string[];
   chat_messages_count?: number;
   ai_tutor_sessions?: number;
+  code_review_count?: number;
+};
+
+export type PortfolioSummary = {
+  roll_number?: string;
+  student_name?: string;
+  branch?: string;
+  role?: string;
+  assessment_score?: number | null;
+  max_marks?: number | null;
+  percentage?: number | null;
+  assessment_status?: string | null;
+  topics_attempted?: number;
+  problems_solved?: number;
+  total_submissions?: number;
+  placement_tier?: string;
+  tier_band?: string;
+  strongest_topic?: string | null;
+  weakest_topic?: string | null;
+  verified_at?: string | null;
+  external_link?: string;
 };
 
 export type LegacyStudentDashboard = Score & {
