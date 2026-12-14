@@ -6,6 +6,7 @@ chosen questions to review_queue/queue.json for answer checking and human sign-o
 
 Usage (from learniverse-redesign/backend):
     python ../scripts/question-bank/build_review_queue.py [--buffer 0.3]
+    python ../scripts/question-bank/build_review_queue.py --batch 150 --dir batch2
 """
 from __future__ import annotations
 
@@ -134,10 +135,32 @@ def build_queue(rows: list[dict], buffer: float) -> tuple[list[dict], dict]:
     return list(queued.values()), {"before": before, "after": after}
 
 
+def top_up(rows: list[dict], queued: list[dict], batch: int) -> list[dict]:
+    """Batch mode: gap-fillers first, then the rest of the usable pending pool, round-robin
+    across category/topic so each batch is varied. Capped at `batch` questions."""
+    queued = queued[:batch]
+    taken = {str(q["row"]["id"]) for q in queued}
+    by_group: dict[tuple, list[dict]] = defaultdict(list)
+    for row in sorted(rows, key=lambda r: str(r["id"])):
+        if str(row["id"]) not in taken and _usable_pending(row):
+            by_group[(str(row.get("category") or ""), str(row.get("topic") or ""))].append(row)
+    groups = sorted(by_group)
+    while len(queued) < batch and any(by_group[g] for g in groups):
+        for g in groups:
+            if by_group[g] and len(queued) < batch:
+                queued.append({"row": by_group[g].pop(0), "fills": "general pool"})
+    return queued
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--buffer", type=float, default=0.3, help="extra fraction queued per gap to absorb rejections")
+    parser.add_argument("--batch", type=int, default=0,
+                        help="queue up to N questions: gap-fillers first, then the rest of the pending pool")
+    parser.add_argument("--dir", default="",
+                        help="write this batch under review_queue/<dir> (e.g. batch2); checks.json stays shared")
     args = parser.parse_args()
+    out_dir = OUT_DIR / args.dir if args.dir else OUT_DIR
 
     conn = psycopg2.connect(os.environ["DATABASE_URL"])
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -160,6 +183,12 @@ def main() -> None:
         print(f"Screened out {screened} pending questions with structural defects; "
               f"{sum(c['verdict'] == 'fail' for c in checks.values())} failed answer checks excluded.")
         queued, summary = build_queue(rows, args.buffer)
+        if args.batch:
+            # Questions that already passed a check sit on an earlier batch's sheet: they still
+            # count toward the gaps above, but are not queued again.
+            queued = top_up(rows, [q for q in queued if q["row"].get("_check") != "pass"], args.batch)
+            left = sum(_usable_pending(r) for r in rows) - sum(q["row"].get("review_status") == "Pending Review" for q in queued)
+            print(f"Batch mode: {len(queued)} queued; about {max(left, 0)} usable pending left for later batches.")
         ids = [str(q["row"]["id"]) for q in queued]
         details: dict[str, dict] = {}
         if ids:
@@ -180,10 +209,19 @@ def main() -> None:
         items.append({**d, "options": opts, "fills": q["fills"], "pool": sorted(q["row"]["_categories"]),
                       "check": q["row"].get("_check", "unchecked")})
 
-    OUT_DIR.mkdir(exist_ok=True)
-    (OUT_DIR / "queue.json").write_text(json.dumps(items, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Keep the previous round's queue and sign-off sheet; checks.json carries over.
+    old = [out_dir / n for n in ("queue.json", "signoff.csv", "review_sheet.md") if (out_dir / n).exists()]
+    if old:
+        from datetime import datetime
+        archive = out_dir / "archive" / datetime.now().strftime("%Y%m%d-%H%M%S")
+        archive.mkdir(parents=True)
+        for path in old:
+            path.rename(archive / path.name)
+        print(f"Archived previous round to {archive}")
+    (out_dir / "queue.json").write_text(json.dumps(items, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
-    print(f"Queued {len(items)} pending questions -> {OUT_DIR / 'queue.json'}\n")
+    print(f"Queued {len(items)} pending questions -> {out_dir / 'queue.json'}\n")
     for slug in cp.PATTERNS_BY_SLUG:
         b = sum(s["filled_count"] for s in summary["before"][slug])
         a = sum(s["filled_count"] for s in summary["after"][slug])

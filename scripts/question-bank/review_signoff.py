@@ -10,6 +10,7 @@
 Usage (from learniverse-redesign/backend):
     python ../scripts/question-bank/review_signoff.py sheet
     python ../scripts/question-bank/review_signoff.py apply [--reviewer-email you@x] [--commit]
+    Add --dir batch2 (before sheet/apply) to work on a batch folder under review_queue.
 """
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(BACKEND / ".env")
 
-QUEUE_DIR = ROOT / "review_queue"
+CHECKS_DIR = ROOT / "review_queue"  # checks.json is shared by every batch
+QUEUE_DIR = CHECKS_DIR  # set per batch with --dir
 SHEET = QUEUE_DIR / "signoff.csv"
 LETTERS = "ABCDEFGH"
 FIELDS = ["decision", "id", "fills", "category", "topic", "difficulty", "question",
@@ -36,7 +38,8 @@ FIELDS = ["decision", "id", "fills", "category", "topic", "difficulty", "questio
 
 
 def _load(name: str):
-    return json.loads((QUEUE_DIR / name).read_text(encoding="utf-8"))
+    base = CHECKS_DIR if name == "checks.json" else QUEUE_DIR
+    return json.loads((base / name).read_text(encoding="utf-8"))
 
 
 def make_sheet(force: bool) -> None:
@@ -123,7 +126,7 @@ def apply(reviewer_email: str | None, commit: bool) -> None:
                     answer_status="Answer Verified",
                     expert_review_status="Expert Reviewed",
                     evidence=f"Answer independently re-derived: {checks[qid]['note']} "
-                             f"Signed off by {reviewer.email} from review_queue/signoff.csv.",
+                             f"Signed off by {reviewer.email} from {SHEET.relative_to(ROOT).as_posix()}.",
                 )
             else:
                 payload = QuestionReviewRequest(
@@ -149,6 +152,7 @@ def apply(reviewer_email: str | None, commit: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dir", default="", help="batch folder under review_queue (e.g. batch2); default: review_queue itself")
     sub = parser.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sheet")
     s.add_argument("--force", action="store_true")
@@ -156,6 +160,10 @@ def main() -> None:
     a.add_argument("--reviewer-email")
     a.add_argument("--commit", action="store_true")
     args = parser.parse_args()
+    global QUEUE_DIR, SHEET
+    if args.dir:
+        QUEUE_DIR = CHECKS_DIR / args.dir
+        SHEET = QUEUE_DIR / "signoff.csv"
     if args.cmd == "sheet":
         make_sheet(args.force)
     else:
