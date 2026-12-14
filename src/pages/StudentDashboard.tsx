@@ -35,6 +35,7 @@ import type { DashboardAnalytics, LegacyStudentDashboard, PortfolioSummary, Stud
 import { authorizedFetch, clearAuthSession, hasAuthSession } from "@/utils/apiAuth";
 import { assessmentClockOffset, type PublishedAssessment } from "@/utils/scheduledAssessment";
 import { displayStudentId } from "@/utils/studentIdentity";
+import { TodayPlan } from "@/components/plan/TodayPlan";
 
 type StudentSession = StudentProfile & { roll_number: string };
 
@@ -76,12 +77,16 @@ export default function StudentDashboard() {
     return (
       <div className="min-h-screen bg-white text-ink-900 flex flex-col">
         <Navbar />
-        <main className="flex-1 flex items-center justify-center px-5 pt-24 pb-20">
-          <div className="max-w-md w-full rounded-xl border border-ink-200 bg-paper-deep p-8 space-y-4">
-            <h1 className="font-display text-3xl font-semibold text-ink-950">Student dashboard</h1>
-            <p className="font-sans text-sm text-ink-600 leading-relaxed">
-              Sign in with your student account to view your assessments and learning progress.
-            </p>
+        <main className="flex-1 mx-auto w-full max-w-[1240px] space-y-8 px-5 pt-28 pb-20 sm:px-8 sm:pt-32">
+          <TodayPlan compact />
+          <div className="rounded-xl border border-ink-200 bg-paper-deep p-6 sm:p-8 grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+            <div>
+              <h1 className="font-display text-3xl font-semibold text-ink-950">Student dashboard</h1>
+              <p className="mt-2 font-sans text-sm text-ink-600 leading-relaxed">
+                Your plan works without an account. Sign in with your college account to also see your placement test
+                results, solved problems and mock interview scores.
+              </p>
+            </div>
             <button type="button" onClick={() => setShowLogin(true)} className="btn-primary">
               Sign in
             </button>
@@ -412,6 +417,8 @@ function DashboardContent({ student }: { student: StudentSession }) {
             )}
           </div>
         </header>
+
+        <TodayPlan compact />
 
         <StudentPriority
           tests={publishedTests}

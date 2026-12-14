@@ -3,6 +3,7 @@ import Hero from "@/components/home/Hero";
 import FeaturesSection from "@/components/home/FeaturesSection";
 import DemoSection from "@/components/home/DemoSection";
 import Footer from "@/components/layout/Footer";
+import { TodayPlan } from "@/components/plan/TodayPlan";
 
 const Index = () => {
   return (
@@ -10,6 +11,7 @@ const Index = () => {
       <Navbar />
       <main>
         <Hero />
+        <TodayPlan />
         <FeaturesSection />
         <DemoSection />
       </main>

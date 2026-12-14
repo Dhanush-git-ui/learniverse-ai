@@ -37,6 +37,7 @@ import { PATTERN_BLUEPRINTS, formatExampleOutput, getQuestionTutorial } from '@/
 import { authorizedFetch, getAuthSessionVersion, hasAuthSession } from '@/utils/apiAuth';
 import { ToastAction } from '@/components/ui/toast';
 import { fetchFeatureReadiness } from '@/utils/featureReadiness';
+import { recordProblemOpened, recordProblemSolved } from '@/utils/studyPlan';
 
 function getCodeDraftStorageKey(signedIn: boolean) {
   if (!signedIn) return 'learniverse_top100_code_drafts:guest';
@@ -97,6 +98,10 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
     workspaceRef.current?.setLayout(mobilePane === 0 ? [100, 0, 0] : mobilePane === 1 ? [0, 100, 0] : [0, 0, 100]);
   }, [isMobile, mobilePane]);
   const [selectedLang, setSelectedLang] = useState<string>('python');
+  // Feeds the Today plan and the Continue button.
+  useEffect(() => {
+    recordProblemOpened(selectedQuestion);
+  }, [selectedQuestion]);
   
   // Filtering states
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
@@ -327,6 +332,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
         const passed = Number(runBody.passed_cases ?? (Array.isArray(runBody.results) ? runBody.results.filter((r: any) => r.passed).length : 0));
         const total = Number(runBody.total_cases ?? (Array.isArray(runBody.results) ? runBody.results.length : selectedQuestion.examples.length));
         const allPassed = Boolean(runBody.passed);
+        if (allPassed) recordProblemSolved(questionId);
         showResult({
           status: runBody.status,
           passed: allPassed,
@@ -394,6 +400,9 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
       // Guest preview path (progress is never recorded server-side without sign-in)
       const result = await runAndEvaluate(currentCode, selectedLang, selectedQuestion.examples);
       showResult(result);
+      if (!result.providerError && result.total_cases && result.passed_cases === result.total_cases) {
+        recordProblemSolved(selectedQuestion.id);
+      }
       if (result.providerError) {
         toast({ title: 'Compiler unavailable', description: result.error, variant: 'destructive' });
         return;
