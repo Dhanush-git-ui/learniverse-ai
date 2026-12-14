@@ -96,10 +96,10 @@ export const QUICK_CHECK: QuickCheckQuestion[] = [
   {
     id: 'qc-coding-1',
     area: 'coding',
-    prompt: 'What is the time complexity of binary search on a sorted array of n elements?',
-    options: ['O(n)', 'O(log n)', 'O(n log n)', 'O(1)'],
+    prompt: 'A sorted list holds 10 lakh roll numbers. In the worst case, about how many comparisons does binary search need to find one?',
+    options: ['About 1,000', 'About 20', 'About 5 lakh', 'About 10 lakh'],
     answer: 1,
-    explanation: 'Each step halves the range that is left, so it takes about log₂ n steps.',
+    explanation: 'Each comparison halves what is left, and 2²⁰ is about 10.5 lakh, so roughly 20 comparisons: O(log n).',
   },
   {
     id: 'qc-coding-2',
