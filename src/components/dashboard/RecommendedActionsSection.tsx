@@ -99,7 +99,7 @@ export function RecommendedActionsSection({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h2 id="learning-roadmap-heading" className="font-heading text-xl font-semibold text-ink-950">
-            Recommended actions &amp; gap remediation
+            Smart next actions &amp; gap remediation
           </h2>
           <p className="text-xs text-ink-600 mt-0.5">
             Prioritized next steps across prerequisite gaps, coding progression, and placement readiness

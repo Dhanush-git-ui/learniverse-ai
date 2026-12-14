@@ -15,20 +15,23 @@ import {
 import jsPDF from "jspdf";
 import { HitamLoginModal } from "@/components/auth/HitamLoginModal";
 import { ActivityLogSection } from "@/components/dashboard/ActivityLogSection";
+import { CompanyPatternReadinessCard } from "@/components/dashboard/CompanyPatternReadinessCard";
 import {
   TOTAL_DSA_TOPICS,
   computeReadinessSummary,
   formatIstDateTime,
+  readLocalCurrentStreak,
   safeNumber,
 } from "@/components/dashboard/dashboardHelpers";
 import { LearningProgressSection } from "@/components/dashboard/LearningProgressSection";
+import { PortfolioBadgeDialog } from "@/components/dashboard/PortfolioBadgeDialog";
 import { RecommendedActionsSection } from "@/components/dashboard/RecommendedActionsSection";
 import { StudentAssessments } from "@/components/dashboard/StudentAssessments";
 import { StudentPriority } from "@/components/dashboard/StudentPriority";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import type { SessionSummary } from "@/types/interview";
-import type { DashboardAnalytics, LegacyStudentDashboard, StudentProfile } from "@/types/studentDashboard";
+import type { DashboardAnalytics, LegacyStudentDashboard, PortfolioSummary, StudentProfile } from "@/types/studentDashboard";
 import { authorizedFetch, clearAuthSession, hasAuthSession } from "@/utils/apiAuth";
 import { assessmentClockOffset, type PublishedAssessment } from "@/utils/scheduledAssessment";
 import { displayStudentId } from "@/utils/studentIdentity";
@@ -105,6 +108,7 @@ function DashboardContent({ student }: { student: StudentSession }) {
   const [interviewSessions, setInterviewSessions] = useState<SessionSummary[]>([]);
   const [interviewDailyLimit, setInterviewDailyLimit] = useState(5);
   const [interviewLoading, setInterviewLoading] = useState(true);
+  const [portfolioData, setPortfolioData] = useState<PortfolioSummary | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [publishedTests, setPublishedTests] = useState<PublishedAssessment[]>([]);
   const [publishedState, setPublishedState] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -178,7 +182,8 @@ function DashboardContent({ student }: { student: StudentSession }) {
         `/api/student/dashboard/${encodeURIComponent(student.roll_number)}?include_analytics=false`,
       ),
       request<{ sessions?: SessionSummary[]; daily_limit?: number }>("/api/interview/sessions"),
-    ]).then(([summary, legacy, interviews]) => {
+      request<PortfolioSummary>(`/api/portfolio/${encodeURIComponent(student.roll_number)}`),
+    ]).then(([summary, legacy, interviews, portfolio]) => {
       if (controller.signal.aborted) return;
       const legacyData = legacy.status === "fulfilled" ? legacy.value : null;
       const primary = summary.status === "fulfilled" ? summary.value.data : undefined;
@@ -199,6 +204,12 @@ function DashboardContent({ student }: { student: StudentSession }) {
         setInterviewSessions([]);
       }
       setInterviewLoading(false);
+
+      if (portfolio.status === "fulfilled" && portfolio.value && typeof portfolio.value === "object") {
+        setPortfolioData(portfolio.value);
+      } else {
+        setPortfolioData(null);
+      }
     });
 
     return () => controller.abort();
@@ -273,6 +284,7 @@ function DashboardContent({ student }: { student: StudentSession }) {
   ].filter(Boolean);
 
   const streakDays = safeNumber(analyticsData?.streak_days, 0);
+  const currentStreak = readLocalCurrentStreak();
   const topicsViewed = safeNumber(analyticsData?.topics_viewed, 0);
   const readiness = computeReadinessSummary(placement, diagnostic, analyticsData, interviewSessions);
 
@@ -355,6 +367,7 @@ function DashboardContent({ student }: { student: StudentSession }) {
             <span className="inline-flex items-center gap-1.5 rounded-md border border-mark-200 bg-mark-50 px-2.5 py-1 font-semibold text-mark-800 tabular">
               <Flame className="w-3.5 h-3.5 shrink-0 text-mark-700" aria-hidden="true" />
               <span>
+                {currentStreak != null ? `${currentStreak}d streak · ` : ""}
                 {streakDays} active {streakDays === 1 ? "day" : "days"} (30d)
               </span>
             </span>
@@ -368,6 +381,17 @@ function DashboardContent({ student }: { student: StudentSession }) {
                 {topicsViewed} / {TOTAL_DSA_TOPICS} topics explored
               </span>
             </Link>
+
+            <PortfolioBadgeDialog
+              profileName={profileName}
+              studentId={studentIdLabel}
+              recordKey={student.roll_number}
+              branch={profileBranch}
+              placement={placement}
+              diagnostic={diagnostic}
+              analyticsData={analyticsData}
+              portfolio={portfolioData}
+            />
 
             {diagnostic ? (
               <a
@@ -423,6 +447,12 @@ function DashboardContent({ student }: { student: StudentSession }) {
         {analyticsData && !analyticsError && (
           <ActivityLogSection analyticsData={analyticsData} interviewSessions={interviewSessions} />
         )}
+
+        <CompanyPatternReadinessCard
+          placement={placement}
+          analyticsData={analyticsData}
+          publishedTests={publishedTests}
+        />
 
         <section
           id="cdc-placement-outcome"
