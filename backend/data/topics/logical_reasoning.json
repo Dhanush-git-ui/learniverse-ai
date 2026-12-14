@@ -1,0 +1,129 @@
+{
+  "topic": "Logical Reasoning",
+  "overview": {
+    "what_is_it": "Puzzles that test structured thinking: number and letter series, coding-decoding, directions, blood relations, syllogisms and seating arrangements.",
+    "why_it_matters": "Every major campus test has a reasoning section. The question types repeat, so learning one method per type turns guessing into a routine.",
+    "core_idea": "Draw before you think. A small diagram (a family tree, a compass, a row of seats, a Venn diagram) turns a wordy puzzle into something you can read off.",
+    "key_facts": [
+      "Series: check differences first, then ratios, then alternating patterns, squares and cubes.",
+      "Letter positions: A = 1 to Z = 26. In reverse, A = 26 to Z = 1, so each pair adds to 27.",
+      "Directions: facing north, a right turn faces east and a left turn faces west.",
+      "Circular seating facing the centre: your left is clockwise, your right is anticlockwise.",
+      "Syllogisms: 'All A are B' does not mean 'All B are A'. Use Venn diagrams and accept only what must be true.",
+      "Blood relations: mark each person's gender, and draw generations as rows."
+    ],
+    "when_to_use": [
+      "Series questions: write the differences under the numbers.",
+      "Direction questions: draw the path on a small compass grid.",
+      "Arrangement questions: fix the most certain clue first, then try the cases left."
+    ],
+    "common_mistakes": [
+      "Mixing up left and right for people facing the centre of a circular table.",
+      "Reversing an 'all' statement in a syllogism.",
+      "Assuming a gender that the question never states.",
+      "Stopping at the first pattern that fits two terms instead of checking every term."
+    ]
+  },
+  "worked_example": "Example 1: Series\n2, 6, 12, 20, 30, ?\n  Differences: 4, 6, 8, 10, so the next difference is 12.\n  Answer: 30 + 12 = 42. (Each term is n(n + 1).)\n\nExample 2: Directions\nRavi walks 4 km north, turns right and walks 3 km. How far is he from the start?\n  He ends 4 km north and 3 km east of the start.\n  Distance = sqrt(4^2 + 3^2) = 5 km, to the north-east.\n\nExample 3: Linear seating\nFive people A to E sit in a row facing north. C is in the middle. A is immediately left of C. B is at the right end. D is not next to B. Who is at the left end?\n  Seats 1 to 5 from the left: C = 3, A = 2, B = 5.\n  D and E take seats 1 and 4. D is not next to B, so D is not in seat 4.\n  D = 1, E = 4. The left end is D.",
+  "real_world_usage": [
+    {"use_case": "Campus reasoning rounds", "description": "TCS, Infosys, Wipro and Capgemini all test series, arrangements and syllogisms."},
+    {"use_case": "Debugging", "description": "Ruling out cases one clue at a time is the same method you use to narrow down a bug."},
+    {"use_case": "Reading requirements", "description": "Telling 'all' from 'some' stops you building a feature for a case the requirement never promised."}
+  ],
+  "recognition_guide": {
+    "keywords": ["next term", "is coded as", "turns right", "facing the centre", "only daughter", "some", "all", "immediate left"],
+    "patterns": [
+      "A sequence of numbers or letters: look for differences, ratios or alternation.",
+      "People placed in a row or around a table: draw seats and fix the surest clue first.",
+      "Statements with 'all', 'some' or 'no': draw a Venn diagram for each statement."
+    ],
+    "constraints": [
+      "Spend at most 2 minutes on an arrangement set before moving on.",
+      "Re-check the final arrangement against every clue.",
+      "Answer only what must be true, not what could be true."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "lr-series-differences",
+      "question": "What comes next in the series 2, 6, 12, 20, 30, ?",
+      "options": ["40", "42", "44", "36"],
+      "answer": "42",
+      "hint_teacher": "Write down the differences between neighbouring terms.",
+      "hint_peer": "The gaps are 4, 6, 8, 10...",
+      "explanation_teacher": "The differences grow by 2 each time, so the next one is 12 and the answer is 42.",
+      "explanation_peer": "Each term is n(n + 1): 6 x 7 = 42."
+    },
+    {
+      "id": "lr-series-alternating",
+      "question": "What comes next in the series 5, 10, 8, 16, 14, ?",
+      "options": ["28", "12", "30", "26"],
+      "answer": "28",
+      "hint_teacher": "Two operations take turns.",
+      "hint_peer": "Look at how 5 becomes 10 and how 10 becomes 8.",
+      "explanation_teacher": "The pattern alternates x2 and -2: 5, 10, 8, 16, 14, 28.",
+      "explanation_peer": "After a -2 step comes a doubling step, and 14 x 2 = 28."
+    },
+    {
+      "id": "lr-coding-shift",
+      "question": "If CAT is written as DBU, how is DOG written in the same code?",
+      "options": ["EPH", "EPG", "CNF", "DPH"],
+      "answer": "EPH",
+      "hint_teacher": "Compare each letter of CAT with the letter below it in DBU.",
+      "hint_peer": "C becomes D, A becomes B...",
+      "explanation_teacher": "Each letter moves one place forward, so D, O, G become E, P, H.",
+      "explanation_peer": "Shift every letter by +1."
+    },
+    {
+      "id": "lr-directions-distance",
+      "question": "Ravi walks 4 km north, turns right and walks 3 km. How far is he from his starting point?",
+      "options": ["5 km", "7 km", "1 km", "4 km"],
+      "answer": "5 km",
+      "hint_teacher": "His two legs are at right angles, so use Pythagoras.",
+      "hint_peer": "Draw it: the path makes a right-angled triangle.",
+      "explanation_teacher": "sqrt(4^2 + 3^2) = sqrt(25) = 5 km.",
+      "explanation_peer": "7 km is the distance walked, not the straight-line distance."
+    },
+    {
+      "id": "lr-directions-turns",
+      "question": "You face north, turn right, turn right again, then turn left. Which way are you facing?",
+      "options": ["East", "West", "South", "North"],
+      "answer": "East",
+      "hint_teacher": "Track one turn at a time on a compass.",
+      "hint_peer": "Two right turns make you face the opposite way.",
+      "explanation_teacher": "North, right to east, right to south, left to east.",
+      "explanation_peer": "Facing south, your left hand points east."
+    },
+    {
+      "id": "lr-blood-only-daughter",
+      "question": "Pointing to a man, Asha says, 'His mother is the only daughter of my mother.' How is Asha related to the man?",
+      "options": ["Mother", "Sister", "Aunt", "Grandmother"],
+      "answer": "Mother",
+      "hint_teacher": "Who is the only daughter of Asha's mother?",
+      "hint_peer": "Asha is herself a daughter of her mother.",
+      "explanation_teacher": "If Asha's mother has only one daughter, that daughter is Asha. So the man's mother is Asha.",
+      "explanation_peer": "'Only daughter of my mother' is a roundabout way of saying 'me'."
+    },
+    {
+      "id": "lr-syllogism-some",
+      "question": "Statements: All roses are flowers. Some flowers fade quickly. Which conclusion definitely follows?",
+      "options": ["Some flowers are roses", "Some roses fade quickly", "All flowers are roses", "No rose fades quickly"],
+      "answer": "Some flowers are roses",
+      "hint_teacher": "Draw the rose circle inside the flower circle, then place 'fade quickly' anywhere that touches flowers.",
+      "hint_peer": "Does the fading part have to touch the roses?",
+      "explanation_teacher": "Since every rose is a flower, some flowers are roses. The fading flowers may or may not include roses, so nothing about roses fading follows.",
+      "explanation_peer": "'All roses are flowers' cannot be reversed to 'all flowers are roses'."
+    },
+    {
+      "id": "lr-linear-seating",
+      "question": "Five people A, B, C, D and E sit in a row facing north. C is in the middle, A is immediately to the left of C, B is at the right end, and D is not next to B. Who sits at the left end?",
+      "options": ["D", "E", "A", "B"],
+      "answer": "D",
+      "hint_teacher": "Number the seats 1 to 5 from the left and place C, A and B first.",
+      "hint_peer": "Only seats 1 and 4 are left for D and E.",
+      "explanation_teacher": "C = 3, A = 2, B = 5. D cannot sit in seat 4 next to B, so D = 1 and E = 4.",
+      "explanation_peer": "Once B is fixed at the right end, seat 4 is next to B, which rules D out of it."
+    }
+  ],
+  "coding_problems": []
+}

@@ -1,0 +1,134 @@
+{
+  "topic": "Verbal Ability",
+  "overview": {
+    "what_is_it": "The English section of placement tests: grammar and error spotting, sentence completion, vocabulary, para jumbles and reading comprehension.",
+    "why_it_matters": "Verbal sections are often the longest part of TCS, Infosys and Wipro tests. They also predict how clearly you will write emails, reports and code reviews at work.",
+    "core_idea": "Answer from rules and from the passage, not from what sounds right. Most questions hinge on a small set of grammar rules or on what the text actually says.",
+    "key_facts": [
+      "'Each', 'every', 'either' and 'neither' take a singular verb: 'Each of the students has...'.",
+      "With 'neither...nor' or 'either...or', the verb agrees with the nearer subject.",
+      "Use 'since' with a point in time (since 2019) and 'for' with a length of time (for five years).",
+      "'Senior', 'junior', 'superior' and 'prior' take 'to', not 'than'.",
+      "In para jumbles, the opening sentence rarely starts with a pronoun or a linking word such as 'However'.",
+      "In reading comprehension, the right option is the one the passage supports, even if you disagree with it."
+    ],
+    "when_to_use": [
+      "Error spotting: find the subject and the verb first, then check agreement and tense.",
+      "Para jumbles: find the opening sentence, then link pairs by pronouns and connectives.",
+      "Reading comprehension: read the questions first, then the passage."
+    ],
+    "common_mistakes": [
+      "Matching the verb to the nearest noun instead of the real subject.",
+      "Choosing an option because it is true in real life rather than stated in the passage.",
+      "Picking the longest or most formal-sounding option.",
+      "Ignoring connectives such as 'however' and 'therefore' in para jumbles."
+    ]
+  },
+  "worked_example": "Example 1: Subject-verb agreement\n'Neither the manager nor the employees ___ aware of the change.'\n  The nearer subject is 'employees' (plural).\n  Answer: were.\n\nExample 2: Para jumble\nP: However, it was expensive to build.\nQ: The first railway in India opened in 1853.\nR: It ran 34 km from Bombay to Thane.\nS: Despite this cost, the network kept growing for decades.\n  Q introduces the topic and has no pronoun, so it opens.\n  R's 'It' refers to the railway in Q.\n  P's 'However' turns from the achievement to the cost.\n  S's 'this cost' needs P right before it.\n  Order: Q R P S.\n\nExample 3: Reading comprehension\nIf a passage says 'Remote work raised output in some teams', an option saying 'Remote work raises output' goes too far. The passage only supports 'in some teams'.",
+  "real_world_usage": [
+    {"use_case": "Campus verbal sections", "description": "TCS, Infosys, Wipro and Accenture each have a timed English section with grammar and reading."},
+    {"use_case": "Workplace writing", "description": "Clear, correct sentences in emails, tickets and code reviews save time and avoid misunderstandings."},
+    {"use_case": "Interviews", "description": "Group discussions and HR rounds judge how clearly you speak as well as what you say."}
+  ],
+  "recognition_guide": {
+    "keywords": ["each of", "neither...nor", "since", "for", "senior to", "however", "according to the passage"],
+    "patterns": [
+      "A blank next to a verb: check the subject and the tense.",
+      "Four shuffled sentences: look for the one without a pronoun or connective to open.",
+      "'According to the passage': the answer must be supported by the text."
+    ],
+    "constraints": [
+      "Spend about 30 seconds on grammar questions and more on reading.",
+      "Eliminate options that are extreme ('always', 'never') unless the passage says so.",
+      "Read every option before choosing."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "verbal-each-singular",
+      "question": "Choose the correct word: 'Each of the students ___ submitted the form.'",
+      "options": ["has", "have", "are", "were"],
+      "answer": "has",
+      "hint_teacher": "What is the real subject: 'each' or 'students'?",
+      "hint_peer": "Ignore 'of the students' and read 'Each ___ submitted'.",
+      "explanation_teacher": "The subject is 'each', which is singular, so the verb is 'has'.",
+      "explanation_peer": "'Students' sits inside the phrase 'of the students' and does not control the verb."
+    },
+    {
+      "id": "verbal-neither-nor",
+      "question": "Choose the correct word: 'Neither the manager nor the employees ___ aware of the change.'",
+      "options": ["were", "was", "is", "has been"],
+      "answer": "were",
+      "hint_teacher": "With neither...nor, the verb agrees with the nearer subject.",
+      "hint_peer": "Which subject is right next to the blank?",
+      "explanation_teacher": "The nearer subject is 'employees', which is plural, and the sentence is in the past, so 'were'.",
+      "explanation_peer": "If it said 'nor the manager', the answer would be 'was'."
+    },
+    {
+      "id": "verbal-senior-to",
+      "question": "Which sentence is correct?",
+      "options": ["He is senior to me.", "He is senior than me.", "He is senior from me.", "He is senior then me."],
+      "answer": "He is senior to me.",
+      "hint_teacher": "Some comparative words come from Latin and take 'to'.",
+      "hint_peer": "Think of 'junior to' and 'prior to'.",
+      "explanation_teacher": "'Senior', 'junior', 'superior', 'inferior' and 'prior' take 'to', not 'than'.",
+      "explanation_peer": "'Then' is about time and is never used for comparisons."
+    },
+    {
+      "id": "verbal-synonym-benevolent",
+      "question": "Choose the word closest in meaning to 'benevolent'.",
+      "options": ["Kind", "Hostile", "Lazy", "Talkative"],
+      "answer": "Kind",
+      "hint_teacher": "The root 'bene' means 'good' or 'well'.",
+      "hint_peer": "Think of 'benefit'.",
+      "explanation_teacher": "Benevolent means well-meaning and kind.",
+      "explanation_peer": "'Bene' (good) + 'volent' (wishing): wishing others well."
+    },
+    {
+      "id": "verbal-antonym-scarce",
+      "question": "Choose the word opposite in meaning to 'scarce'.",
+      "options": ["Abundant", "Rare", "Meagre", "Limited"],
+      "answer": "Abundant",
+      "hint_teacher": "Three options mean nearly the same as 'scarce'.",
+      "hint_peer": "Scarce means there is not enough.",
+      "explanation_teacher": "Scarce means in short supply; abundant means plentiful.",
+      "explanation_peer": "Rare, meagre and limited are all synonyms, so they cannot be the opposite."
+    },
+    {
+      "id": "verbal-since-for",
+      "question": "Choose the correct word: 'She has been working here ___ 2019.'",
+      "options": ["since", "for", "from", "by"],
+      "answer": "since",
+      "hint_teacher": "Is 2019 a point in time or a length of time?",
+      "hint_peer": "Compare 'for five years' with '___ 2019'.",
+      "explanation_teacher": "Use 'since' with a starting point in time and 'for' with a duration.",
+      "explanation_peer": "'Since 2019' and 'for five years' say the same thing in two ways."
+    },
+    {
+      "id": "verbal-para-jumble",
+      "question": "Arrange the sentences in order. P: However, it was expensive to build. Q: The first railway in India opened in 1853. R: It ran 34 km from Bombay to Thane. S: Despite this cost, the network kept growing for decades.",
+      "options": ["QRPS", "QPRS", "RQPS", "PQRS"],
+      "answer": "QRPS",
+      "hint_teacher": "Which sentence can stand first without referring back to anything?",
+      "hint_peer": "'This cost' must come right after the sentence that mentions the cost.",
+      "explanation_teacher": "Q opens; R's 'It' refers to the railway; P's 'However' turns to the cost; S's 'this cost' follows P.",
+      "explanation_peer": "Pronouns and connectives are the glue: follow them."
+    },
+    {
+      "id": "verbal-rc-support",
+      "question": "A passage says: 'In the companies studied, remote work raised output in some teams and lowered it in others.' Which statement does the passage support?",
+      "options": [
+        "The effect of remote work varied between teams.",
+        "Remote work raises output.",
+        "Remote work should be banned.",
+        "Most teams became less productive."
+      ],
+      "answer": "The effect of remote work varied between teams.",
+      "hint_teacher": "Pick the option that says no more than the passage says.",
+      "hint_peer": "Does the passage give any numbers or recommendations?",
+      "explanation_teacher": "The passage reports mixed results only. The other options generalise, recommend or count without support.",
+      "explanation_peer": "'Some teams' and 'others' means the effect varied, nothing more."
+    }
+  ],
+  "coding_problems": []
+}

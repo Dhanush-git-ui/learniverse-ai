@@ -1,0 +1,135 @@
+{
+  "topic": "Computer Networks",
+  "overview": {
+    "what_is_it": "How data moves between computers: the OSI and TCP/IP layers, TCP and UDP, IP addressing and subnets, and everyday protocols such as DNS and HTTP.",
+    "why_it_matters": "Networking is a core technical MCQ subject, and every web or mobile developer depends on it when an API is slow, a connection drops or a domain does not resolve.",
+    "core_idea": "Each layer solves one problem and hands the rest to the layer below: the application layer says what to send, transport makes it reliable (or fast), network routes it, and the link layer moves it across one hop.",
+    "key_facts": [
+      "OSI layers, top to bottom: Application, Presentation, Session, Transport, Network, Data Link, Physical.",
+      "Routers work at the network layer (3), switches at the data link layer (2) and hubs at the physical layer (1).",
+      "TCP is connection-oriented, reliable and ordered, and opens with a three-way handshake: SYN, SYN-ACK, ACK.",
+      "UDP has no connection, no retransmission and no ordering, so it is used where speed matters more than every packet.",
+      "Usable hosts in a subnet = 2^(32 - prefix) - 2. A /24 has 254 usable hosts.",
+      "Well-known ports: HTTP 80, HTTPS 443, DNS 53, SSH 22, SMTP 25.",
+      "DNS maps names to IP addresses; ARP maps IP addresses to MAC addresses on a local network."
+    ],
+    "when_to_use": [
+      "Device questions: match the device to the layer whose addresses it reads.",
+      "Subnet questions: count the host bits, then subtract the network and broadcast addresses.",
+      "Protocol choice: ask whether the application needs every byte in order (TCP) or low delay (UDP)."
+    ],
+    "common_mistakes": [
+      "Forgetting to subtract 2 for the network and broadcast addresses.",
+      "Putting switches at layer 3 (a plain switch is layer 2).",
+      "Thinking UDP is 'unreliable' in the sense of being broken; it simply leaves reliability to the application.",
+      "Mixing up DNS (name to IP) and ARP (IP to MAC)."
+    ]
+  },
+  "worked_example": "Example 1: Subnetting\nHow many usable hosts are in 192.168.10.0/26?\n  Host bits = 32 - 26 = 6, so 2^6 = 64 addresses.\n  Subtract the network and broadcast addresses: 62 usable hosts.\n  The four /26 subnets of a /24 start at .0, .64, .128 and .192.\n\nExample 2: What happens when you open https://example.com\n  1. DNS resolves example.com to an IP address (usually over UDP port 53).\n  2. TCP connects to port 443 with SYN, SYN-ACK, ACK.\n  3. TLS sets up encryption.\n  4. The browser sends an HTTP GET request and receives the page.\n  5. On the local network, ARP finds the MAC address of the default gateway.\n\nExample 3: TCP or UDP?\n  File download: every byte must arrive in order, so TCP.\n  Live video call: a late packet is useless, so UDP with the application hiding losses.",
+  "real_world_usage": [
+    {"use_case": "Debugging APIs", "description": "Knowing DNS, TCP and HTTP tells you whether a failure is a lookup, a connection or a server error."},
+    {"use_case": "Cloud setup", "description": "Configuring virtual networks and firewalls uses subnets, CIDR prefixes and ports."},
+    {"use_case": "Real-time apps", "description": "Games and video calls choose UDP-based protocols to keep delay low."}
+  ],
+  "recognition_guide": {
+    "keywords": ["layer", "router", "switch", "handshake", "port", "subnet mask", "CIDR", "DNS", "ARP"],
+    "patterns": [
+      "A device and a layer: match MAC addresses to layer 2 and IP addresses to layer 3.",
+      "An address with a /prefix: compute the host bits.",
+      "An application description: decide between reliability and low delay."
+    ],
+    "constraints": [
+      "Write powers of two out to avoid slips: 2^6 = 64, 2^8 = 256.",
+      "Remember the two reserved addresses in every IPv4 subnet.",
+      "Read whether the question asks for total or usable addresses."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "cn-router-layer",
+      "question": "At which OSI layer does a router mainly operate?",
+      "options": ["Network layer (3)", "Data link layer (2)", "Transport layer (4)", "Physical layer (1)"],
+      "answer": "Network layer (3)",
+      "hint_teacher": "Which addresses does a router use to forward packets?",
+      "hint_peer": "Routers read IP addresses.",
+      "explanation_teacher": "Routers forward packets between networks using IP addresses, which belong to the network layer.",
+      "explanation_peer": "Switches read MAC addresses at layer 2."
+    },
+    {
+      "id": "cn-tcp-handshake",
+      "question": "What is the order of messages in the TCP three-way handshake?",
+      "options": ["SYN, SYN-ACK, ACK", "ACK, SYN, SYN-ACK", "SYN, ACK, FIN", "HELLO, ACK, SYN"],
+      "answer": "SYN, SYN-ACK, ACK",
+      "hint_teacher": "The client starts by asking to synchronise sequence numbers.",
+      "hint_peer": "The server both acknowledges and sends its own SYN.",
+      "explanation_teacher": "Client sends SYN, server replies SYN-ACK, client confirms with ACK. Then data can flow.",
+      "explanation_peer": "FIN is used to close a connection, not open one."
+    },
+    {
+      "id": "cn-udp-use",
+      "question": "Which application is best suited to UDP?",
+      "options": ["A live video call", "Downloading a software installer", "Sending an email", "Transferring a bank statement"],
+      "answer": "A live video call",
+      "hint_teacher": "Where is a late packet worse than a lost one?",
+      "hint_peer": "Which of these can tolerate a tiny glitch?",
+      "explanation_teacher": "In a live call, retransmitting a late packet is useless, so low delay matters more than perfect delivery.",
+      "explanation_peer": "Files, emails and statements must arrive complete and in order, which is TCP's job."
+    },
+    {
+      "id": "cn-subnet-hosts",
+      "question": "How many usable host addresses does a /26 subnet have?",
+      "options": ["62", "64", "30", "126"],
+      "answer": "62",
+      "hint_teacher": "There are 32 - 26 = 6 host bits.",
+      "hint_peer": "Two addresses in every subnet cannot be given to hosts.",
+      "explanation_teacher": "2^6 = 64 addresses, minus the network and broadcast addresses, leaves 62.",
+      "explanation_peer": "64 is the total; 30 is a /27 and 126 is a /25."
+    },
+    {
+      "id": "cn-arp",
+      "question": "What does ARP do?",
+      "options": [
+        "Finds the MAC address for an IP address on the local network",
+        "Finds the IP address for a domain name",
+        "Assigns IP addresses automatically",
+        "Encrypts traffic between two hosts"
+      ],
+      "answer": "Finds the MAC address for an IP address on the local network",
+      "hint_teacher": "ARP links layer 3 addresses to layer 2 addresses.",
+      "hint_peer": "Before a frame can be sent on Ethernet, it needs a MAC address.",
+      "explanation_teacher": "ARP broadcasts 'who has this IP?' and the owner replies with its MAC address.",
+      "explanation_peer": "DNS finds IPs for names, and DHCP assigns IP addresses."
+    },
+    {
+      "id": "cn-https-port",
+      "question": "What is the default port for HTTPS?",
+      "options": ["443", "80", "53", "22"],
+      "answer": "443",
+      "hint_teacher": "HTTP is 80; its secure version uses a different well-known port.",
+      "hint_peer": "53 is DNS and 22 is SSH.",
+      "explanation_teacher": "HTTPS (HTTP over TLS) listens on port 443 by default.",
+      "explanation_peer": "That is why https:// addresses rarely show a port number."
+    },
+    {
+      "id": "cn-switch-domains",
+      "question": "Which device separates collision domains but not broadcast domains?",
+      "options": ["Switch", "Router", "Hub", "Repeater"],
+      "answer": "Switch",
+      "hint_teacher": "Which device gives each port its own collision domain but still forwards broadcasts?",
+      "hint_peer": "A router stops broadcasts; a hub stops nothing.",
+      "explanation_teacher": "Each switch port is its own collision domain, but a layer 2 switch floods broadcasts to all ports.",
+      "explanation_peer": "Hubs and repeaters share one collision domain across all ports."
+    },
+    {
+      "id": "cn-tcp-only-field",
+      "question": "Which header field is in a TCP segment but not in a UDP datagram?",
+      "options": ["Sequence number", "Source port", "Destination port", "Checksum"],
+      "answer": "Sequence number",
+      "hint_teacher": "Which field does TCP need for ordering and retransmission?",
+      "hint_peer": "Both protocols need ports to reach the right application.",
+      "explanation_teacher": "TCP numbers bytes so it can reorder and resend them; UDP has only ports, length and checksum.",
+      "explanation_peer": "No ordering in UDP means no sequence numbers."
+    }
+  ],
+  "coding_problems": []
+}

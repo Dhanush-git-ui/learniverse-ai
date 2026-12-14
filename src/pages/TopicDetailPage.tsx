@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Book, Code, Award, MessageSquare, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
+import { prerequisitesOf, trackPosition } from '@/data/syllabus';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ConversationBox from '@/components/conversation/ConversationBox';
@@ -544,7 +544,9 @@ const TopicLesson = ({ slug }: { slug: string }) => {
     }
   };
 
-  const isCodingTab = activeTab === 'coding';
+  // Placement lessons (aptitude, SQL, CS fundamentals) are MCQ-only and have no coding challenge.
+  const hasCodingTab = topic.category === 'DSA';
+  const isCodingTab = hasCodingTab && activeTab === 'coding';
 
   return (
     <div className={`bg-white text-ink-950 ${
@@ -566,8 +568,8 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                 Contents
               </button>
               <p className="mt-5 font-mono text-xs font-medium text-blue-700">
-                Topic {String(Math.max(SYLLABUS_ORDER.indexOf(topic.slug), 0) + 1).padStart(2, '0')} · {topic.category}
-                {(BUILDS_ON[topic.slug] || []).length > 0 && <> · builds on {(BUILDS_ON[topic.slug] || []).map(s => s.replace(/-/g, ' ')).join(', ')}</>}
+                Topic {String((trackPosition(topic.slug)?.index ?? 0) + 1).padStart(2, '0')} · {topic.category}
+                {prerequisitesOf(topic.slug).length > 0 && <> · builds on {prerequisitesOf(topic.slug).map(s => s.replace(/-/g, ' ')).join(', ')}</>}
               </p>
               <h1 className="mt-2 font-display text-4xl sm:text-6xl font-semibold tracking-[-0.025em] text-ink-950">{topic.title}</h1>
               <p className="mt-4 max-w-3xl text-lg leading-relaxed text-ink-600">{topic.description}</p>
@@ -630,6 +632,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                 <Award className="w-4 h-4" />
                 <span>3. Socratic Practice</span>
               </button>
+              {hasCodingTab && (
               <button
                 type="button"
                 role="tab"
@@ -643,6 +646,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                 <Code className="w-4 h-4" />
                 <span>4. Coding Challenge</span>
               </button>
+              )}
             </div>
 
             {isCodingTab && (
@@ -688,10 +692,12 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                         <li><strong className="text-ink-950">What is it?</strong> {topicData.overview.what_is_it}</li>
                         <li><strong className="text-ink-950">Why does it matter?</strong> {topicData.overview.why_it_matters}</li>
                         <li><strong className="text-ink-950">Core idea:</strong> {topicData.overview.core_idea}</li>
+                        {topicData.overview.time_complexity && (
                         <li className="flex flex-wrap items-center gap-4 pt-1">
                           <span><strong className="text-ink-950">Time:</strong> <code className="px-2 py-0.5 bg-paper-card border border-ink-200 rounded font-mono font-semibold text-xs text-blue-700">{topicData.overview.time_complexity}</code></span>
                           <span><strong className="text-ink-950">Space:</strong> <code className="px-2 py-0.5 bg-paper-card border border-ink-200 rounded font-mono font-semibold text-xs text-blue-700">{topicData.overview.space_complexity}</code></span>
                         </li>
+                        )}
                       </ul>
                     </div>
                     <div className="space-y-4 md:border-l md:border-ink-200 md:pl-6">
@@ -710,11 +716,23 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                     </div>
                   </div>
 
-                  {/* Pseudocode Container */}
+                  {/* Key facts (placement lessons) */}
+                  {Array.isArray(topicData.overview.key_facts) && topicData.overview.key_facts.length > 0 && (
+                    <div className="bg-white border border-ink-200 p-6 rounded-lg space-y-3">
+                      <h3 className="font-heading text-lg font-semibold text-ink-950">Key facts</h3>
+                      <ul className="list-disc pl-5 text-sm leading-relaxed text-ink-800 space-y-1.5">
+                        {topicData.overview.key_facts.map((fact: string, idx: number) => <li key={idx}>{fact}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Pseudocode (DSA) or worked examples (placement lessons) */}
+                  {(topicData.worked_example || topicData.pseudocode) && (
                   <div className="bg-white border border-ink-200 p-6 rounded-lg space-y-3">
-                    <h3 className="font-heading text-lg font-semibold text-ink-950">Pseudocode</h3>
-                    <pre className="p-4 bg-[#0B1736] text-blue-50 border border-blue-900 rounded-md text-xs overflow-x-auto font-mono leading-relaxed">{topicData.pseudocode}</pre>
+                    <h3 className="font-heading text-lg font-semibold text-ink-950">{topicData.worked_example ? 'Worked examples' : 'Pseudocode'}</h3>
+                    <pre className="p-4 bg-[#0B1736] text-blue-50 border border-blue-900 rounded-md text-xs overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed">{topicData.worked_example || topicData.pseudocode}</pre>
                   </div>
+                  )}
 
                   {/* Real World Usage */}
                   <div className="bg-white border border-ink-200 p-6 rounded-lg space-y-4">
@@ -786,7 +804,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                       setMcqFinished(false);
                       setMcqQuizStartTime(Date.now());
                     }}
-                    onProceedToCoding={() => setActiveTab('coding')}
+                    onProceedToCoding={hasCodingTab ? () => setActiveTab('coding') : undefined}
                   />
                 ) : (
                   <div className="max-w-3xl mx-auto space-y-6">
@@ -984,7 +1002,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               )}
 
               {/* Tab 4: Coding Challenges */}
-              {activeTab === 'coding' && (
+              {isCodingTab && (
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden space-y-4 animate-fade-in pb-4">
                   {/* Problem Selection Selector */}
                   <div className="flex border-b border-ink-200 space-x-6 flex-none overflow-x-auto">

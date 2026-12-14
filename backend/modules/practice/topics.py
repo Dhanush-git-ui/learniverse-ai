@@ -13,18 +13,26 @@ logger = logging.getLogger("learniverse.backend")
 router = APIRouter()
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
+PLACEMENT_TOPICS = [
+    "Quantitative Aptitude", "Logical Reasoning", "Verbal Ability", "SQL Queries",
+    "DBMS Fundamentals", "Operating Systems", "Computer Networks", "OOP Concepts",
+]
+
+
 @router.get("/api/topics")
 def get_topics():
     return {
-        "categories": ["DSA"],
+        "categories": ["DSA", "Placement"],
         "topics": {
-            "DSA": ["Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Sorting", "Searching", "Graph"]
+            "DSA": ["Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Sorting", "Searching", "Graph"],
+            "Placement": PLACEMENT_TOPICS,
         }
     }
 
 VALID_TOPICS = {
     "Array", "Linked List", "Stack", "Queue", "Tree", "BST", "AVL Tree", "Sorting", "Searching", "Graph",
-    "Sorting Algorithms", "Searching Algorithms", "Binary Trees", "Graph Algorithms", "Hash Tables", "Stack & Queue", "Linked Lists", "Dynamic Programming", "Greedy Algorithms", "Complexity Analysis"
+    "Sorting Algorithms", "Searching Algorithms", "Binary Trees", "Graph Algorithms", "Hash Tables", "Stack & Queue", "Linked Lists", "Dynamic Programming", "Greedy Algorithms", "Complexity Analysis",
+    *PLACEMENT_TOPICS,
 }
 
 from utils.cache_manager import topic_cache

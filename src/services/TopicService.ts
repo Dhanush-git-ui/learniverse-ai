@@ -376,8 +376,260 @@ export const getMathTopics = (): Topic[] => {
   return [];
 };
 
+/** The placement-test track. Lesson content for each topic is served by /api/topic/all-content. */
+export const getPlacementTopics = (): Topic[] => [
+  {
+    id: "p1",
+    icon: "Calculator",
+    title: "Quantitative Aptitude",
+    description: "Percentages, profit and loss, ratios, averages, interest, speed and distance, and time and work, the way campus tests ask them.",
+    slug: "quantitative-aptitude",
+    category: "Aptitude",
+    questions: [
+      {
+        id: "quantitative-aptitude-q1",
+        prompt: "A price is raised by 10% and then lowered by 10%. Is the final price the same as the original? Explain with numbers.",
+        difficulty: "easy",
+        solution: "No. Starting from 100, a 10% rise gives 110 and a 10% fall from 110 gives 99, a net decrease of 1%. The second change applies to a larger base. The rule a + b + ab/100 gives 10 - 10 - 1 = -1%.",
+        hints: ["Start from a price of 100.", "The second percentage applies to the new price, not the original.", "Use a + b + ab/100."]
+      },
+      {
+        id: "quantitative-aptitude-q2",
+        prompt: "Why is the average speed of a round trip at 60 km/h out and 40 km/h back not 50 km/h? What is it?",
+        difficulty: "medium",
+        solution: "The car spends more time at the slower speed, so the average is weighted towards 40. Average speed = total distance / total time = 2uv / (u + v) = 2 x 60 x 40 / 100 = 48 km/h.",
+        hints: ["Average speed is total distance over total time.", "Try a distance of 120 km each way.", "Which speed does the car spend longer at?"]
+      },
+      {
+        id: "quantitative-aptitude-q3",
+        prompt: "A can do a job in 12 days and B in 18 days. They work together for 4 days, then A leaves. How long does B take to finish?",
+        difficulty: "hard",
+        solution: "Total work = LCM(12, 18) = 36 units. A does 3 units a day and B does 2, so together 5 a day. In 4 days they finish 20 units, leaving 16. B alone needs 16 / 2 = 8 more days.",
+        hints: ["Take the total work as the LCM of 12 and 18.", "Work out how much is done in the first 4 days.", "Divide what is left by B's daily rate."]
+      }
+    ]
+  },
+  {
+    id: "p2",
+    icon: "Brain",
+    title: "Logical Reasoning",
+    description: "Series, coding-decoding, directions, blood relations, syllogisms and seating arrangements, each with a method you can draw.",
+    slug: "logical-reasoning",
+    category: "Aptitude",
+    questions: [
+      {
+        id: "logical-reasoning-q1",
+        prompt: "Find the next term in 1, 4, 9, 16, 25, ? and explain the pattern in two ways.",
+        difficulty: "easy",
+        solution: "36. The terms are the squares 1^2 to 5^2, so the next is 6^2 = 36. Equivalently, the differences are the odd numbers 3, 5, 7, 9, so the next difference is 11 and 25 + 11 = 36.",
+        hints: ["Look at the differences between terms.", "Are these special numbers?", "Check both patterns give the same answer."]
+      },
+      {
+        id: "logical-reasoning-q2",
+        prompt: "Eight people sit around a circular table facing the centre. Explain which direction is 'left' and how you would place the first person.",
+        difficulty: "medium",
+        solution: "When everyone faces the centre, a person's left is clockwise and their right is anticlockwise. Fix the person with the most definite clue at any seat (rotations of a circle are equivalent), then place the others relative to them, one clue at a time.",
+        hints: ["Imagine sitting at the bottom of the circle facing up.", "In a circle, the first seat can be anywhere.", "Start with the clue that fixes the most."]
+      },
+      {
+        id: "logical-reasoning-q3",
+        prompt: "Statements: All engineers are graduates. No graduate is unemployed. Does 'No engineer is unemployed' follow? Use a Venn diagram.",
+        difficulty: "hard",
+        solution: "Yes. The engineer circle lies inside the graduate circle, and the graduate circle does not overlap the unemployed circle, so no engineer can be unemployed. The conclusion follows definitely.",
+        hints: ["Draw engineers inside graduates.", "Draw unemployed completely outside graduates.", "Can the engineer circle reach the unemployed circle?"]
+      }
+    ]
+  },
+  {
+    id: "p3",
+    icon: "BookOpen",
+    title: "Verbal Ability",
+    description: "Grammar and error spotting, vocabulary, para jumbles and reading comprehension for the English sections of placement tests.",
+    slug: "verbal-ability",
+    category: "Aptitude",
+    questions: [
+      {
+        id: "verbal-ability-q1",
+        prompt: "Correct the sentence: 'One of my friends have gone to Pune.' Explain the rule.",
+        difficulty: "easy",
+        solution: "'One of my friends has gone to Pune.' The subject is 'one', which is singular, so the verb must be singular. 'Of my friends' is a phrase that does not change the subject.",
+        hints: ["Find the real subject of the sentence.", "Ignore the phrase starting with 'of'.", "Is 'one' singular or plural?"]
+      },
+      {
+        id: "verbal-ability-q2",
+        prompt: "How do you find the opening sentence of a para jumble?",
+        difficulty: "medium",
+        solution: "The opening sentence introduces the topic and can stand alone. It usually has no pronoun referring back (it, they, this) and no linking word such as however, therefore or also. Then link the other sentences in pairs using pronouns and connectives.",
+        hints: ["Which sentence makes sense with nothing before it?", "Look for pronouns that need an earlier noun.", "Connectives like 'however' never start a paragraph."]
+      },
+      {
+        id: "verbal-ability-q3",
+        prompt: "In a reading comprehension question, an option is true in real life but is not stated in the passage. Should you choose it? Why?",
+        difficulty: "hard",
+        solution: "No. Reading comprehension asks what the passage says or implies. An option that goes beyond the passage, even if it is true, is not supported by the text. Choose the option the passage supports, and be careful with extreme words like always or never.",
+        hints: ["What is the question really testing?", "Can you point to the line that supports it?", "Watch for options that generalise."]
+      }
+    ]
+  },
+  {
+    id: "p4",
+    icon: "Database",
+    title: "SQL Queries",
+    description: "Filtering, joins, grouping, NULLs, subqueries and window functions for technical MCQs and written SQL rounds.",
+    slug: "sql-queries",
+    category: "CS Fundamentals",
+    questions: [
+      {
+        id: "sql-queries-q1",
+        prompt: "What is the difference between WHERE and HAVING? Give an example of each.",
+        difficulty: "easy",
+        solution: "WHERE filters rows before grouping, so it cannot use aggregates. HAVING filters groups after GROUP BY, so it can. Example: WHERE salary > 30000 keeps rows; GROUP BY dept_id HAVING COUNT(*) > 5 keeps departments with more than five employees.",
+        hints: ["Recall the order FROM, WHERE, GROUP BY, HAVING, SELECT.", "Which clause can see COUNT(*)?", "One filters rows, the other filters groups."]
+      },
+      {
+        id: "sql-queries-q2",
+        prompt: "Write a query to list departments that have no employees. Why is NOT EXISTS safer than NOT IN here?",
+        difficulty: "medium",
+        solution: "SELECT d.dept_name FROM Departments d WHERE NOT EXISTS (SELECT 1 FROM Employees e WHERE e.dept_id = d.dept_id). NOT IN returns no rows at all if the subquery contains a NULL dept_id, because comparing with NULL is never true. NOT EXISTS is not affected by NULLs. A LEFT JOIN with WHERE e.emp_id IS NULL also works.",
+        hints: ["Think of it as an anti-join.", "What does x <> NULL evaluate to?", "Try LEFT JOIN and check for NULL on the right."]
+      },
+      {
+        id: "sql-queries-q3",
+        prompt: "Find the employees with the second-highest distinct salary in each department. Explain how ties are handled.",
+        difficulty: "hard",
+        solution: "Use DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) in a subquery and keep rows where the rank = 2. DENSE_RANK gives tied salaries the same rank with no gaps, so every employee sharing the second-highest distinct salary is returned. RANK would skip a number after a tie, and ROW_NUMBER would pick only one of the tied rows.",
+        hints: ["You need a ranking within each department.", "Compare RANK, DENSE_RANK and ROW_NUMBER on 100, 90, 90, 80.", "Filter the rank in an outer query."]
+      }
+    ]
+  },
+  {
+    id: "p5",
+    icon: "Table",
+    title: "DBMS Fundamentals",
+    description: "Keys, functional dependencies, normal forms, ACID transactions, isolation levels and indexes.",
+    slug: "dbms-fundamentals",
+    category: "CS Fundamentals",
+    questions: [
+      {
+        id: "dbms-fundamentals-q1",
+        prompt: "Explain the four ACID properties with the example of a bank transfer.",
+        difficulty: "easy",
+        solution: "Atomicity: the debit and credit both happen or neither does. Consistency: the total money and constraints such as no negative balance still hold afterwards. Isolation: another transaction never sees the money debited but not yet credited. Durability: once committed, the transfer survives a crash.",
+        hints: ["A transfer is two updates.", "What happens if the system crashes between them?", "What could another user see half-way through?"]
+      },
+      {
+        id: "dbms-fundamentals-q2",
+        prompt: "Enrolment(StudentID, CourseID, StudentName, Grade) has key (StudentID, CourseID). Which normal form does it break, and how do you fix it?",
+        difficulty: "medium",
+        solution: "It breaks 2NF, because StudentName depends only on StudentID, which is part of the composite key (a partial dependency). Fix it by moving StudentName into Student(StudentID, StudentName) and keeping Enrolment(StudentID, CourseID, Grade).",
+        hints: ["Write the functional dependencies.", "Does StudentName depend on the course?", "2NF forbids partial dependencies."]
+      },
+      {
+        id: "dbms-fundamentals-q3",
+        prompt: "Describe dirty reads, non-repeatable reads and phantom reads, and the weakest isolation level that prevents each.",
+        difficulty: "hard",
+        solution: "A dirty read sees another transaction's uncommitted change; Read Committed prevents it. A non-repeatable read gets a different value when re-reading the same row because another transaction committed an update; Repeatable Read prevents it. A phantom read sees new rows appear in a repeated range query; Serializable prevents it.",
+        hints: ["Each anomaly is one transaction seeing another's change at the wrong time.", "List the levels from weakest to strongest.", "Phantoms are about new rows, not changed ones."]
+      }
+    ]
+  },
+  {
+    id: "p6",
+    icon: "Cpu",
+    title: "Operating Systems",
+    description: "Processes and threads, CPU scheduling, synchronisation, deadlocks, paging and virtual memory.",
+    slug: "operating-systems",
+    category: "CS Fundamentals",
+    questions: [
+      {
+        id: "operating-systems-q1",
+        prompt: "What is the difference between a process and a thread?",
+        difficulty: "easy",
+        solution: "A process is a running program with its own address space. Threads are units of execution inside a process: they share its code, heap, globals and open files but each has its own stack and registers. Threads are cheaper to create and switch between, but sharing memory means they need synchronisation.",
+        hints: ["What does each one own?", "What do threads share?", "Why do threads need locks?"]
+      },
+      {
+        id: "operating-systems-q2",
+        prompt: "P1 = 24 ms, P2 = 3 ms and P3 = 3 ms arrive at time 0. Compare the average waiting time under FCFS and SJF.",
+        difficulty: "medium",
+        solution: "FCFS in order P1, P2, P3 gives waiting times 0, 24 and 27, an average of 17 ms. SJF runs P2, P3, P1 with waiting times 0, 3 and 6, an average of 3 ms. Running short jobs first reduces the average waiting time.",
+        hints: ["Draw a Gantt chart for each order.", "Waiting time is the start time when all arrive at 0.", "Average the three waiting times."]
+      },
+      {
+        id: "operating-systems-q3",
+        prompt: "Two threads each need locks A and B and can deadlock. Explain why, and give a fix that breaks one of the four conditions.",
+        difficulty: "hard",
+        solution: "If T1 takes A then waits for B while T2 takes B then waits for A, all four conditions hold: mutual exclusion, hold and wait, no preemption and circular wait. Making every thread acquire the locks in the same global order (A before B) breaks circular wait, so deadlock cannot happen.",
+        hints: ["Write the sequence of lock requests for each thread.", "List the four Coffman conditions.", "Which condition is easiest to break in code?"]
+      }
+    ]
+  },
+  {
+    id: "p7",
+    icon: "Network",
+    title: "Computer Networks",
+    description: "OSI and TCP/IP layers, TCP and UDP, IP addressing and subnets, DNS, HTTP and the devices that connect networks.",
+    slug: "computer-networks",
+    category: "CS Fundamentals",
+    questions: [
+      {
+        id: "computer-networks-q1",
+        prompt: "Compare TCP and UDP and give one application suited to each.",
+        difficulty: "easy",
+        solution: "TCP is connection-oriented, reliable and ordered, with a three-way handshake, acknowledgements and retransmission; it suits file downloads, web pages and email. UDP has no connection or retransmission, so it has lower delay; it suits live video calls, online games and DNS lookups.",
+        hints: ["Which one guarantees delivery and order?", "When is a late packet useless?", "Think about a download versus a video call."]
+      },
+      {
+        id: "computer-networks-q2",
+        prompt: "How many usable hosts are in a /27 subnet, and what are its network and broadcast addresses if it starts at 192.168.1.32?",
+        difficulty: "medium",
+        solution: "A /27 has 32 - 27 = 5 host bits, so 2^5 = 32 addresses and 30 usable hosts. Starting at 192.168.1.32, the network address is 192.168.1.32, the broadcast address is 192.168.1.63, and the usable hosts are .33 to .62.",
+        hints: ["Count the host bits.", "Subtract the network and broadcast addresses.", "The block size is 32, so the range ends at 32 + 31."]
+      },
+      {
+        id: "computer-networks-q3",
+        prompt: "Describe what happens, layer by layer, when you open https://example.com in a browser.",
+        difficulty: "hard",
+        solution: "DNS resolves example.com to an IP address. The browser opens a TCP connection to port 443 with the SYN, SYN-ACK, ACK handshake, then TLS sets up encryption. The browser sends an HTTP GET request and the server returns the page. At the network layer IP routes the packets hop by hop through routers, and on the local network ARP finds the MAC address of the default gateway.",
+        hints: ["Start with turning the name into an address.", "Which transport protocol and port does HTTPS use?", "Where do routers and ARP come in?"]
+      }
+    ]
+  },
+  {
+    id: "p8",
+    icon: "Boxes",
+    title: "OOP Concepts",
+    description: "Encapsulation, abstraction, inheritance and polymorphism in Java, C++ and Python, with the output questions tests like to ask.",
+    slug: "oop-concepts",
+    category: "CS Fundamentals",
+    questions: [
+      {
+        id: "oop-concepts-q1",
+        prompt: "Explain the four pillars of OOP with one example each.",
+        difficulty: "easy",
+        solution: "Encapsulation: a BankAccount keeps its balance private and changes it only through deposit and withdraw. Abstraction: a caller uses a Shape's area() method without knowing the formula. Inheritance: Dog extends Animal and reuses its behaviour. Polymorphism: calling speak() on an Animal reference runs Dog's or Cat's version depending on the object.",
+        hints: ["Hide data, hide details, share behaviour, vary behaviour.", "Use one small class for each.", "Polymorphism is about which method runs."]
+      },
+      {
+        id: "oop-concepts-q2",
+        prompt: "What is the difference between method overloading and method overriding?",
+        difficulty: "medium",
+        solution: "Overloading defines several methods with the same name but different parameter lists in one class; the compiler picks one at compile time. Overriding redefines an inherited method with the same signature in a subclass; the version that runs is chosen at run time from the object's actual type.",
+        hints: ["One is about parameters, the other about subclasses.", "When is each call resolved?", "Which one gives run-time polymorphism?"]
+      },
+      {
+        id: "oop-concepts-q3",
+        prompt: "In C++, Base* p = new Derived(); p->show(); prints 'Base'. Why, and how do you make it print 'Derived'?",
+        difficulty: "hard",
+        solution: "show() is not virtual, so the call is bound at compile time to the pointer's declared type, Base. Declaring show() as virtual in Base (and overriding it in Derived) makes the call go through the vtable at run time, so Derived::show runs. A virtual destructor is also needed when deleting through a base pointer.",
+        hints: ["What decides which function runs for a non-virtual call?", "Which keyword enables dynamic dispatch?", "Think about the vtable."]
+      }
+    ]
+  }
+];
+
 export const getAllTopics = (): Topic[] => {
-  return getDSATopics();
+  return [...getDSATopics(), ...getPlacementTopics()];
 };
 
 export const getTopicBySlug = (slug: string): Topic | undefined => {

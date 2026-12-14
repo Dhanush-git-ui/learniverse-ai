@@ -5,8 +5,8 @@ import { SyllabusGraph } from '@/components/home/SyllabusGraph';
 import { BinarySearchFigure } from '@/components/home/BinarySearchFigure';
 import TopicsPage from '@/pages/TopicsPage';
 import NotFound from '@/pages/NotFound';
-import { getDSATopics } from '@/services/TopicService';
-import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
+import { getAllTopics, getDSATopics } from '@/services/TopicService';
+import { BUILDS_ON, PLACEMENT_ORDER, SYLLABUS_ORDER, TRACKS } from '@/data/syllabus';
 
 vi.mock('@/components/layout/Navbar', () => ({ default: () => null }));
 vi.mock('@/components/layout/Footer', () => ({ default: () => null }));
@@ -59,23 +59,35 @@ describe('binary search figure', () => {
 });
 
 describe('topics contents page', () => {
-  it('lists every topic in teaching order with what it builds on', () => {
+  it('lists every topic of both tracks in teaching order with what it builds on', () => {
     withRouter(<TopicsPage />);
-    const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    const bySlug = Object.fromEntries(getDSATopics().map(t => [t.slug, t.title]));
-    expect(headings).toEqual(SYLLABUS_ORDER.map(slug => bySlug[slug]));
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(TRACKS.map(t => t.title));
+    const headings = screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
+    const bySlug = Object.fromEntries(getAllTopics().map(t => [t.slug, t.title]));
+    expect(headings).toEqual([...SYLLABUS_ORDER, ...PLACEMENT_ORDER].map(slug => bySlug[slug]));
     const graphs = screen.getByRole('heading', { name: 'Graph Algorithms' }).closest('a')!;
     expect(within(graphs).getByText(/Stack & Queue, Binary Trees/)).toBeInTheDocument();
+    const dbms = screen.getByRole('heading', { name: 'DBMS Fundamentals' }).closest('a')!;
+    expect(within(dbms).getByText('SQL Queries')).toBeInTheDocument();
+  });
+
+  it('has a topic for every slug in each track', () => {
+    const slugs = new Set(getAllTopics().map(t => t.slug));
+    for (const track of TRACKS) for (const slug of track.order) expect(slugs.has(slug)).toBe(true);
+    expect(getAllTopics()).toHaveLength(getDSATopics().length + PLACEMENT_ORDER.length);
   });
 
   it('filters by search and recovers from no matches', () => {
     withRouter(<TopicsPage />);
     const search = screen.getByRole('searchbox', { name: 'Search topics' });
     fireEvent.change(search, { target: { value: 'hash' } });
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1);
+    fireEvent.change(search, { target: { value: 'subnet' } });
+    expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Computer Networks']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Aptitude and CS fundamentals']);
     fireEvent.change(search, { target: { value: 'zzzz' } });
     fireEvent.click(screen.getByRole('button', { name: 'Show all topics' }));
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(SYLLABUS_ORDER.length);
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(SYLLABUS_ORDER.length + PLACEMENT_ORDER.length);
   });
 
   it('only references topics that exist', () => {

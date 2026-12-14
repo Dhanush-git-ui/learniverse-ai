@@ -1,0 +1,150 @@
+{
+  "topic": "OOP Concepts",
+  "overview": {
+    "what_is_it": "Object-oriented programming: classes and objects, and the four pillars of encapsulation, abstraction, inheritance and polymorphism, as used in Java, C++ and Python.",
+    "why_it_matters": "OOP questions are in nearly every technical round and interview, and most production code in Java, C#, C++ and Python is organised around classes.",
+    "core_idea": "Bundle data with the methods that act on it, hide the details behind a small public interface, and let related types share or override behaviour.",
+    "key_facts": [
+      "Encapsulation: keep fields private and expose behaviour through methods.",
+      "Abstraction: callers use what an object does, not how it does it (abstract classes and interfaces).",
+      "Overloading (same name, different parameters) is resolved at compile time; overriding (subclass redefines a method) is resolved at run time.",
+      "In C++, run-time polymorphism needs a virtual function called through a base-class pointer or reference; it is implemented with a vtable.",
+      "A Java class can extend one class but implement many interfaces.",
+      "Inheritance models 'is-a' (a Car is a Vehicle); composition models 'has-a' (a Car has an Engine).",
+      "An abstract class cannot be instantiated directly."
+    ],
+    "when_to_use": [
+      "Output questions: find the object's real (run-time) type and check which methods are overridden.",
+      "Design questions: prefer composition unless the 'is-a' relationship is genuinely true.",
+      "Language questions: check the language's rules on multiple inheritance."
+    ],
+    "common_mistakes": [
+      "Confusing overloading with overriding.",
+      "Expecting a non-virtual C++ method to dispatch on the run-time type.",
+      "Using inheritance just to reuse code when composition fits better.",
+      "Assuming Java allows extending two classes."
+    ]
+  },
+  "worked_example": "Example 1: Overriding (Python)\n  class Animal:\n      def speak(self): return 'sound'\n  class Dog(Animal):\n      def speak(self): return 'woof'\n  pet: Animal = Dog()\n  print(pet.speak())   # woof: the run-time type is Dog\n\nExample 2: Virtual functions (C++)\n  struct Base { virtual void show() { cout << \"Base\"; } };\n  struct Derived : Base { void show() override { cout << \"Derived\"; } };\n  Base* p = new Derived();\n  p->show();           // Derived: looked up in the vtable at run time\n  Without 'virtual', p->show() would print Base.\n\nExample 3: Composition\n  A Car has an Engine, so Car holds an Engine field rather than inheriting from Engine.\n  Swapping in an ElectricEngine then needs no change to Car's parent class.",
+  "real_world_usage": [
+    {"use_case": "Frameworks", "description": "Android activities, Spring controllers and Django views are classes you extend or implement."},
+    {"use_case": "Plug-in designs", "description": "Payment gateways or file exporters share one interface so new ones can be added without changing callers."},
+    {"use_case": "Testing", "description": "Encapsulated classes with small interfaces are easy to replace with test doubles."}
+  ],
+  "recognition_guide": {
+    "keywords": ["extends", "implements", "virtual", "override", "abstract", "private", "is-a", "has-a"],
+    "patterns": [
+      "A base reference holding a subclass object: run-time polymorphism.",
+      "Two methods with one name and different parameters: overloading.",
+      "A class that should not be created on its own: abstract class or interface."
+    ],
+    "constraints": [
+      "Check which language the question uses; the rules differ.",
+      "In C++ output questions, look for the 'virtual' keyword.",
+      "Read access modifiers before deciding what code can call a method."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "oop-overloading-time",
+      "question": "When is a call to an overloaded method resolved?",
+      "options": ["At compile time", "At run time", "At link time only", "When the object is garbage collected"],
+      "answer": "At compile time",
+      "hint_teacher": "The compiler can see the argument types at the call site.",
+      "hint_peer": "Compare with overriding, which depends on the object's real type.",
+      "explanation_teacher": "Overloads differ by parameter list, so the compiler picks one from the argument types. This is static polymorphism.",
+      "explanation_peer": "Overriding is the one that waits until run time."
+    },
+    {
+      "id": "oop-cpp-virtual",
+      "question": "In C++, what is needed for a call through a base-class pointer to run the derived class's version of a method?",
+      "options": [
+        "The method must be declared virtual in the base class",
+        "The derived class must be declared static",
+        "The method must be overloaded",
+        "The pointer must be declared const"
+      ],
+      "answer": "The method must be declared virtual in the base class",
+      "hint_teacher": "Which keyword makes the compiler use a vtable?",
+      "hint_peer": "Without it, the pointer's declared type decides.",
+      "explanation_teacher": "Virtual methods are dispatched at run time through the object's vtable, so the derived version runs.",
+      "explanation_peer": "A non-virtual method is bound at compile time to the pointer's type."
+    },
+    {
+      "id": "oop-encapsulation",
+      "question": "Which practice best shows encapsulation?",
+      "options": [
+        "Making fields private and changing them only through methods",
+        "Creating a subclass of an existing class",
+        "Defining two methods with the same name",
+        "Writing all code in one main function"
+      ],
+      "answer": "Making fields private and changing them only through methods",
+      "hint_teacher": "Encapsulation is about protecting an object's state.",
+      "hint_peer": "Who should be allowed to set a bank balance directly?",
+      "explanation_teacher": "Private fields plus methods let the class enforce its own rules, such as never allowing a negative balance.",
+      "explanation_peer": "Subclassing is inheritance and same-name methods are overloading."
+    },
+    {
+      "id": "oop-java-inheritance",
+      "question": "In Java, how many classes can a class extend directly?",
+      "options": ["One", "Two", "Any number", "None"],
+      "answer": "One",
+      "hint_teacher": "Java avoids the diamond problem for classes.",
+      "hint_peer": "Interfaces are the way Java allows several parents.",
+      "explanation_teacher": "A Java class extends exactly one superclass (Object if none is named) but can implement many interfaces.",
+      "explanation_peer": "C++ and Python allow multiple class inheritance; Java does not."
+    },
+    {
+      "id": "oop-composition",
+      "question": "'A Car has an Engine.' Which relationship is this?",
+      "options": ["Composition (has-a)", "Inheritance (is-a)", "Overloading", "Polymorphism"],
+      "answer": "Composition (has-a)",
+      "hint_teacher": "Is a car a kind of engine?",
+      "hint_peer": "'Has a' versus 'is a'.",
+      "explanation_teacher": "The car contains an engine as a part, so Car should hold an Engine field rather than inherit from Engine.",
+      "explanation_peer": "Inheritance would say a Car is an Engine, which is wrong."
+    },
+    {
+      "id": "oop-abstract-class",
+      "question": "Which statement about an abstract class in Java is true?",
+      "options": [
+        "It cannot be instantiated directly",
+        "It cannot have any implemented methods",
+        "It cannot have a constructor",
+        "It cannot be extended"
+      ],
+      "answer": "It cannot be instantiated directly",
+      "hint_teacher": "Abstract classes are meant to be completed by subclasses.",
+      "hint_peer": "Can you write new Shape() if Shape is abstract?",
+      "explanation_teacher": "You cannot create an object of an abstract class, but it can have constructors, fields and implemented methods.",
+      "explanation_peer": "Its whole point is to be extended."
+    },
+    {
+      "id": "oop-python-override",
+      "question": "What does this print?\nclass A:\n    def f(self): return 'A'\nclass B(A):\n    def f(self): return 'B'\nobj = B()\nprint(obj.f())",
+      "options": ["B", "A", "AB", "An error"],
+      "answer": "B",
+      "hint_teacher": "Python looks up the method on the object's own class first.",
+      "hint_peer": "B overrides f.",
+      "explanation_teacher": "obj is a B, and B defines f, so B.f runs and returns 'B'.",
+      "explanation_peer": "It would return 'A' only if B did not define f."
+    },
+    {
+      "id": "oop-diamond",
+      "question": "The 'diamond problem' arises from which feature?",
+      "options": [
+        "Multiple inheritance of implementation",
+        "Method overloading",
+        "Private fields",
+        "Abstract classes"
+      ],
+      "answer": "Multiple inheritance of implementation",
+      "hint_teacher": "Picture D inheriting from B and C, which both inherit from A.",
+      "hint_peer": "Which parent's version of a method should D use?",
+      "explanation_teacher": "If B and C both override A's method, D inherits two conflicting versions. C++ uses virtual inheritance and Python uses the MRO to resolve it.",
+      "explanation_peer": "Java avoids it for classes by allowing only one superclass."
+    }
+  ],
+  "coding_problems": []
+}

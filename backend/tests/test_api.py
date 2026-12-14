@@ -383,7 +383,11 @@ class TestAPI(unittest.TestCase):
         self.assertNotIn("Database connection failure", data["detail"])
 
     def test_all_exposed_and_valid_topics_serve_populated_content_and_mcqs(self):
-        """Every exposed and accepted DSA topic must load real lessons and RAG practice MCQs."""
+        """Every exposed and accepted topic must load a real lesson and RAG practice MCQs.
+
+        DSA lessons must also carry a coding problem; placement lessons (aptitude, SQL, CS
+        fundamentals) are MCQ-only and instead need key facts and a worked example.
+        """
         from modules.practice import topics
         from services.ai_tutor.rag.rag_pipeline import get_topic_questions
 
@@ -391,6 +395,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(topics_res.status_code, 200)
         exposed = topics_res.json()["topics"]["DSA"]
         self.assertNotIn("Red-Black Tree", exposed)
+        self.assertEqual(topics_res.json()["topics"]["Placement"], topics.PLACEMENT_TOPICS)
 
         all_topics = sorted(set(exposed) | set(topics.VALID_TOPICS))
         prev_limiter_enabled = app.state.limiter.enabled
@@ -406,7 +411,11 @@ class TestAPI(unittest.TestCase):
                         "Topic data is currently being preloaded.",
                     )
                     self.assertTrue(lesson.get("mcqs"))
-                    self.assertTrue(lesson.get("coding_problems"))
+                    if topic in topics.PLACEMENT_TOPICS:
+                        self.assertTrue(lesson.get("overview", {}).get("key_facts"))
+                        self.assertTrue(lesson.get("worked_example"))
+                    else:
+                        self.assertTrue(lesson.get("coding_problems"))
                     self.assertTrue(get_topic_questions(topic))
         finally:
             app.state.limiter.enabled = prev_limiter_enabled

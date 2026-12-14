@@ -1,0 +1,145 @@
+{
+  "topic": "DBMS Fundamentals",
+  "overview": {
+    "what_is_it": "How relational databases are designed and kept correct: keys, functional dependencies, normalisation, transactions, isolation levels and indexes.",
+    "why_it_matters": "DBMS is one of the most asked technical subjects in placement MCQs and interviews, and good schema design prevents bugs that no amount of application code can fix.",
+    "core_idea": "Store each fact once (normalisation), protect related changes with transactions (ACID), and add indexes for the queries you actually run.",
+    "key_facts": [
+      "A superkey identifies a row; a candidate key is a minimal superkey; the primary key is the candidate key you choose.",
+      "1NF: atomic values. 2NF: no non-key attribute depends on part of a composite key. 3NF: no non-key attribute depends on another non-key attribute.",
+      "BCNF: the left side of every functional dependency is a superkey.",
+      "ACID: Atomicity (all or nothing), Consistency (rules hold), Isolation (transactions do not interfere), Durability (committed data survives crashes).",
+      "Read Committed prevents dirty reads; Repeatable Read also prevents non-repeatable reads; Serializable also prevents phantoms.",
+      "In a one-to-many relationship, the foreign key goes in the table on the 'many' side.",
+      "Indexes speed up lookups and joins but slow down inserts and updates and use extra storage."
+    ],
+    "when_to_use": [
+      "Normal form questions: list the functional dependencies and the candidate keys first.",
+      "Concurrency questions: name the anomaly, then the weakest isolation level that prevents it.",
+      "Design questions: find the entities, then place foreign keys on the 'many' side."
+    ],
+    "common_mistakes": [
+      "Calling any unique column the primary key without checking minimality.",
+      "Confusing 2NF (partial dependency) with 3NF (transitive dependency).",
+      "Thinking an index always helps: it costs time on every write.",
+      "Putting the foreign key on the 'one' side of a one-to-many relationship."
+    ]
+  },
+  "worked_example": "Example 1: Normal form\nR(A, B, C, D) with key A and dependencies A -> B, B -> C, C -> D.\n  The key is a single attribute, so there are no partial dependencies: 2NF holds.\n  B -> C and C -> D are dependencies between non-key attributes (transitive), so 3NF fails.\n  Highest normal form: 2NF. Fix: split into R1(A, B), R2(B, C), R3(C, D).\n\nExample 2: Partial dependency\nEnrolment(StudentID, CourseID, StudentName, Grade), key (StudentID, CourseID).\n  StudentID -> StudentName depends on only part of the key, so 2NF fails.\n  Fix: Student(StudentID, StudentName) and Enrolment(StudentID, CourseID, Grade).\n\nExample 3: Transactions\nTransfer Rs 500 from account X to account Y:\n  BEGIN;\n  UPDATE accounts SET balance = balance - 500 WHERE id = 'X';\n  UPDATE accounts SET balance = balance + 500 WHERE id = 'Y';\n  COMMIT;\n  Atomicity means a crash between the two updates cannot lose the money.",
+  "real_world_usage": [
+    {"use_case": "Banking and payments", "description": "Transfers rely on atomic, durable transactions so money is never lost or created."},
+    {"use_case": "College systems", "description": "Student, course and enrolment tables are the classic example of normalisation."},
+    {"use_case": "Performance tuning", "description": "Adding the right index can turn a slow report into an instant one."}
+  ],
+  "recognition_guide": {
+    "keywords": ["functional dependency", "candidate key", "normal form", "ACID", "isolation level", "dirty read", "index", "foreign key"],
+    "patterns": [
+      "A relation with dependencies: find the keys, then test 2NF, 3NF and BCNF in order.",
+      "Two transactions reading and writing the same row: identify the anomaly.",
+      "'Which is faster' questions: think about indexes and full scans."
+    ],
+    "constraints": [
+      "Always find every candidate key before judging a normal form.",
+      "Remember that normalisation trades fewer anomalies for more joins.",
+      "Isolation levels trade correctness for concurrency."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "dbms-normal-form",
+      "question": "R(A, B, C) has key A and dependencies A -> B and B -> C. What is the highest normal form R satisfies?",
+      "options": ["1NF", "2NF", "3NF", "BCNF"],
+      "answer": "2NF",
+      "hint_teacher": "With a single-attribute key there can be no partial dependency.",
+      "hint_peer": "Is B -> C a dependency between two non-key attributes?",
+      "explanation_teacher": "2NF holds because the key is a single attribute. B -> C is transitive (A -> B -> C), so 3NF fails.",
+      "explanation_peer": "Split into (A, B) and (B, C) to reach 3NF."
+    },
+    {
+      "id": "dbms-partial-dependency",
+      "question": "Enrolment(StudentID, CourseID, StudentName, Grade) has key (StudentID, CourseID) and StudentID -> StudentName. Which normal form does it violate?",
+      "options": ["2NF", "1NF", "3NF but not 2NF", "None: it is in BCNF"],
+      "answer": "2NF",
+      "hint_teacher": "StudentName depends on only part of the composite key.",
+      "hint_peer": "Does a student's name depend on the course?",
+      "explanation_teacher": "A non-key attribute depending on part of a composite key is a partial dependency, which breaks 2NF.",
+      "explanation_peer": "Move StudentName into a separate Student table."
+    },
+    {
+      "id": "dbms-durability",
+      "question": "Which ACID property guarantees that a committed transaction survives a power failure?",
+      "options": ["Durability", "Atomicity", "Consistency", "Isolation"],
+      "answer": "Durability",
+      "hint_teacher": "Which property is about lasting after commit?",
+      "hint_peer": "Databases use a write-ahead log for this.",
+      "explanation_teacher": "Durability means committed changes are stored permanently, usually through a log written before the commit is acknowledged.",
+      "explanation_peer": "Atomicity is about all-or-nothing, not about surviving crashes."
+    },
+    {
+      "id": "dbms-read-committed",
+      "question": "Which isolation level prevents dirty reads but still allows non-repeatable reads?",
+      "options": ["Read Committed", "Read Uncommitted", "Repeatable Read", "Serializable"],
+      "answer": "Read Committed",
+      "hint_teacher": "List the levels from weakest to strongest and the anomaly each one removes.",
+      "hint_peer": "It is the default in PostgreSQL and Oracle.",
+      "explanation_teacher": "Read Committed only shows committed data (no dirty reads), but a row read twice may change in between.",
+      "explanation_peer": "Repeatable Read is the next level up and removes non-repeatable reads."
+    },
+    {
+      "id": "dbms-candidate-key",
+      "question": "What is a candidate key?",
+      "options": [
+        "A minimal set of attributes that uniquely identifies a row",
+        "Any set of attributes that includes the primary key",
+        "A key that refers to another table",
+        "A column with an index on it"
+      ],
+      "answer": "A minimal set of attributes that uniquely identifies a row",
+      "hint_teacher": "Compare it with a superkey.",
+      "hint_peer": "Can you drop any attribute and still identify rows?",
+      "explanation_teacher": "A candidate key is a superkey with no unnecessary attributes. The primary key is one chosen candidate key.",
+      "explanation_peer": "The second option describes a superkey; the third describes a foreign key."
+    },
+    {
+      "id": "dbms-foreign-key-side",
+      "question": "A department has many employees, and each employee belongs to one department. Where should the foreign key go?",
+      "options": [
+        "A dept_id column in the Employees table",
+        "An emp_id column in the Departments table",
+        "Both tables",
+        "A third table is always required"
+      ],
+      "answer": "A dept_id column in the Employees table",
+      "hint_teacher": "The foreign key goes on the 'many' side.",
+      "hint_peer": "Could a single department row hold many employee IDs in one column?",
+      "explanation_teacher": "Each employee row stores the one department it belongs to. A junction table is needed only for many-to-many.",
+      "explanation_peer": "Putting emp_id in Departments would break 1NF."
+    },
+    {
+      "id": "dbms-index-tradeoff",
+      "question": "What is the main cost of adding an index to a table?",
+      "options": [
+        "Inserts and updates become slower and more storage is used",
+        "SELECT queries become slower",
+        "The table can no longer have a primary key",
+        "Rows are returned in random order"
+      ],
+      "answer": "Inserts and updates become slower and more storage is used",
+      "hint_teacher": "What must happen to the index every time a row changes?",
+      "hint_peer": "An index is a second structure kept in sync with the table.",
+      "explanation_teacher": "Every write must also update the index, and the index takes space. Reads that use it get faster.",
+      "explanation_peer": "That is why you index the columns you search on, not every column."
+    },
+    {
+      "id": "dbms-drop-truncate",
+      "question": "Which command removes a table's data and its structure?",
+      "options": ["DROP TABLE", "TRUNCATE TABLE", "DELETE FROM", "ALTER TABLE"],
+      "answer": "DROP TABLE",
+      "hint_teacher": "Which command makes the table itself disappear?",
+      "hint_peer": "After TRUNCATE you can still insert into the table.",
+      "explanation_teacher": "DROP removes the table definition and data. TRUNCATE empties it but keeps the structure, and DELETE removes chosen rows.",
+      "explanation_peer": "DELETE can have a WHERE clause; TRUNCATE and DROP cannot."
+    }
+  ],
+  "coding_problems": []
+}

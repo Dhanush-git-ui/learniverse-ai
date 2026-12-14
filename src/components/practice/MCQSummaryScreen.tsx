@@ -21,7 +21,8 @@ interface MCQSummaryScreenProps {
   selectedAnswers: Record<string, string>;
   timeTakenSeconds?: number;
   onRetry: () => void;
-  onProceedToCoding: () => void;
+  /** Omitted for lessons that have no coding challenge. */
+  onProceedToCoding?: () => void;
 }
 
 export default function MCQSummaryScreen({
@@ -210,6 +211,7 @@ export default function MCQSummaryScreen({
           Retry All Questions
         </Button>
 
+        {onProceedToCoding && (
         <Button
           onClick={onProceedToCoding}
           className="flex items-center gap-2"
@@ -217,6 +219,7 @@ export default function MCQSummaryScreen({
           <span>Next: Try Coding Challenge</span>
           <ArrowRight className="w-4 h-4" />
         </Button>
+        )}
       </div>
 
       {/* 5. Detailed Question Review */}
