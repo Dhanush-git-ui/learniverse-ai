@@ -23,21 +23,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers distinct destinations for learning, practice, the topic catalog, and CDC Explorer', async () => {
+it('renders the clean readiness header, multi-insight roadmap, and top navbar destinations', async () => {
   setStudentSession();
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [], data: { mcq_by_topic: [] } })));
   const { container } = renderDashboard();
   await screen.findByText('Start a practice session');
   expect(screen.getByRole('heading', { name: /CDC Placement Assessment · Not attempted/ })).toBeInTheDocument();
-  const sidebar = within(screen.getByRole('navigation', { name: 'Student dashboard' }));
 
-  expect(sidebar.getByRole('link', { name: 'My assessments' })).toHaveAttribute('href', '#my-assessments');
-  expect(sidebar.getByRole('link', { name: 'Learn' })).toHaveAttribute('href', '#learning-roadmap');
-  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('What to practice next');
-  expect(sidebar.getByRole('link', { name: 'Coding practice' })).toHaveAttribute('href', '/top-100-codes');
-  expect(sidebar.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
+  // Redundant horizontal link row inside the header card is removed
+  expect(screen.queryByRole('navigation', { name: 'Student dashboard' })).not.toBeInTheDocument();
 
-  const explorer = sidebar.getByRole('link', { name: 'CDC Explorer (opens another site)' });
+  // Readiness strip and search/report controls are present in the header
+  const readiness = screen.getByLabelText('Readiness summary');
+  expect(within(readiness).getByText(/0 active days \(30d\)/)).toBeInTheDocument();
+  expect(within(readiness).getByRole('link', { name: /0 \/ 10 topics explored/ })).toHaveAttribute('href', '/topics');
+  expect(screen.getByPlaceholderText('Search topics')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Download report/i })).toBeDisabled();
+
+  // Multi-insight recommended actions section replaces the single-card container
+  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('Recommended actions & gap remediation');
+  expect(container.querySelector('#learning-roadmap')).toHaveTextContent('Solve 5 Easy coding problems');
+
+  // Top navbar still provides main navigation links
+  const mainNav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(mainNav.getByRole('link', { name: 'Learn' })).toHaveAttribute('href', '/topics');
+  expect(mainNav.getByRole('link', { name: 'Coding practice' })).toHaveAttribute('href', '/top-100-codes');
+  const explorer = mainNav.getByRole('link', { name: 'CDC Explorer (opens another site)' });
   expect(explorer).toHaveAttribute('href', 'https://cdc-hitam.onrender.com/');
   expect(explorer).toHaveAttribute('target', '_blank');
 });
@@ -57,6 +68,7 @@ it('prioritizes open tests, shows IST windows, and filters assessments by status
         ],
       });
     }
+    if (url === '/api/interview/sessions') return Response.json({ sessions: [], daily_limit: 5 });
     return Response.json({ data: { mcq_by_topic: [] } });
   }));
   renderDashboard();
@@ -89,7 +101,9 @@ it('keeps the assessments section visible and lets students retry or refresh', a
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockImplementation(async () => Response.json({ items: [] }));
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    return url === '/api/assessment/published-tests' ? loadAssessments() : Response.json({ data: { mcq_by_topic: [] } });
+    if (url === '/api/assessment/published-tests') return loadAssessments();
+    if (url === '/api/interview/sessions') return Response.json({ sessions: [], daily_limit: 5 });
+    return Response.json({ data: { mcq_by_topic: [] } });
   }));
   renderDashboard();
   const assessments = within(screen.getByRole('region', { name: 'My assessments' }));
@@ -113,7 +127,7 @@ it('guards student data without a session and removes all saved identity on sign
   localStorage.setItem('learniverse_user', '{"token":"other-token"}');
   renderDashboard();
   await screen.findByText('Start a practice session');
-  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Log out of Learniverse' }));
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   for (const key of ['learniverse_token', 'learniverse_student', 'learniverse_user', 'learniverse_roll_number']) {
     expect(localStorage.getItem(key)).toBeNull();
@@ -133,7 +147,9 @@ it('offers to continue the last topic and recommends practice using recorded qui
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/assessment/published-tests'
     ? Response.json({ items: [] })
-    : Response.json({ data })));
+    : url === '/api/interview/sessions'
+      ? Response.json({ sessions: [], daily_limit: 5 })
+      : Response.json({ data })));
   renderDashboard();
   expect(await screen.findByRole('link', { name: 'Continue learning' })).toHaveAttribute('href', '/topics/sorting-algorithms');
   expect(screen.getByRole('link', { name: /Review linked lists/i })).toHaveAttribute('href', '/topics/linked-lists');
@@ -157,7 +173,9 @@ it('shows the saved practice solution and links to the completed question', asyn
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/assessment/published-tests'
     ? Response.json({ items: [] })
-    : Response.json({ data })));
+    : url === '/api/interview/sessions'
+      ? Response.json({ sessions: [], daily_limit: 5 })
+      : Response.json({ data })));
   renderDashboard();
   const submission = within((await screen.findByText('Even or Odd Number')).closest('article')!);
   expect(submission.getByText('Completed')).toBeVisible();
@@ -182,6 +200,7 @@ it('distinguishes 503 unavailable analytics from valid empty analytics and retri
     }));
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/assessment/published-tests') return Response.json({ items: [] });
+    if (url === '/api/interview/sessions') return Response.json({ sessions: [], daily_limit: 5 });
     if (url === '/api/analytics/dashboard') return loadSummary();
     return new Response(null, { status: 503 });
   }));
@@ -191,4 +210,110 @@ it('distinguishes 503 unavailable analytics from valid empty analytics and retri
   fireEvent.click(screen.getByRole('button', { name: 'Retry progress' }));
   expect(await screen.findByText('Coding practice completed')).toBeVisible();
   expect(screen.queryByText('Couldn’t load your learning progress.')).not.toBeInTheDocument();
+});
+
+it('displays prerequisite gap links, AI mock interview snapshot, and CDC placement outcome details', async () => {
+  setStudentSession();
+  const data = {
+    topics_viewed: 4,
+    streak_days: 5,
+    total_study_seconds: 1850,
+    chat_messages_count: 14,
+    mcq_attempts: 10,
+    mcq_topics_attempted: 2,
+    mcq_accuracy_pct: 60,
+    mcq_by_topic: [
+      { topic_slug: 'sorting-algorithms', questions_attempted: 5, accuracy_pct: 80 },
+      { topic_slug: 'dynamic-programming', questions_attempted: 5, accuracy_pct: 40 },
+    ],
+    top100_solved: 12,
+    top100_summary: {
+      solved_total: 12,
+      attempted_total: 16,
+      easy_solved: 8,
+      medium_solved: 4,
+      hard_solved: 0,
+    },
+    placement: {
+      total_marks: 16,
+      max_marks: 20,
+      percentage: 80,
+      placement_tier: 'Tier 1: Super Dream (12+ LPA)',
+      readiness_band: 'Product & AI High-Frequency Engineering',
+      target_recruiters: ['Google', 'Amazon'],
+      proctoring_clearance: 'PASSED',
+      violations_count: 0,
+      total_questions: 20,
+      attempted: 19,
+      correct_count: 16,
+      wrong_count: 3,
+      unanswered_count: 1,
+      role: 'Software Engineer',
+      submitted_at: '2026-12-10T10:00:00Z',
+    },
+  };
+  const sessions = [
+    {
+      session_id: 'int-abc',
+      type: 'technical',
+      company: 'Amazon',
+      role: 'SDE Intern',
+      difficulty: 'medium',
+      status: 'reported',
+      overall_score: 78,
+      started_at: '2026-12-12T09:30:00Z',
+      round_title: null,
+    },
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/assessment/published-tests') return Response.json({ items: [] });
+    if (url === '/api/interview/sessions') return Response.json({ sessions, daily_limit: 5 });
+    return Response.json({ data });
+  }));
+
+  renderDashboard();
+
+  // Prerequisite gap insight for dynamic-programming
+  const focusRegion = await screen.findByRole('region', { name: 'Focus areas & prerequisite gaps' });
+  expect(within(focusRegion).getByText('Dynamic Programming')).toBeInTheDocument();
+  expect(within(focusRegion).getByRole('link', { name: 'Sorting Algorithms' })).toHaveAttribute('href', '/topics/sorting-algorithms');
+  expect(within(focusRegion).getByRole('link', { name: 'Hash Tables' })).toHaveAttribute('href', '/topics/hash-tables');
+  expect(within(focusRegion).getByRole('link', { name: 'Binary Trees' })).toHaveAttribute('href', '/topics/binary-trees');
+
+  // AI Tutor & DSA coverage
+  expect(screen.getByText('14 AI tutor messages')).toBeInTheDocument();
+  expect(screen.getByText(/4 \/ 10/)).toBeInTheDocument();
+
+  // AI Mock Interviews snapshot + Interviews tab
+  const interviewRegion = screen.getByRole('region', { name: 'AI Mock Interviews' });
+  expect(within(interviewRegion).getByText(/1 total session · 1 evaluated/)).toBeInTheDocument();
+  expect(within(interviewRegion).getByText('78/100')).toBeInTheDocument();
+  expect(within(interviewRegion).getByRole('link', { name: 'View report' })).toHaveAttribute('href', '/interview?session=int-abc');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Interviews (1)' }));
+  expect(screen.getByRole('link', { name: 'Open report' })).toHaveAttribute('href', '/interview?session=int-abc');
+
+  // CDC placement outcome details
+  const cdcRegion = screen.getByRole('region', { name: 'HITAM CDC Placement Assessment' });
+  expect(within(cdcRegion).getByText('80% Diagnostic Score')).toBeInTheDocument();
+  expect(within(cdcRegion).getByText('0 proctoring flags')).toBeInTheDocument();
+  expect(within(cdcRegion).getByText('16 correct')).toBeInTheDocument();
+  expect(within(cdcRegion).getByText('3 wrong')).toBeInTheDocument();
+  expect(within(cdcRegion).getByText('Google')).toBeInTheDocument();
+  expect(within(cdcRegion).getByRole('button', { name: /Download Official CDC Report/i })).toBeEnabled();
+  expect(within(cdcRegion).getByRole('link', { name: /Review Assessment Breakdown/i })).toHaveAttribute('href', '/assessment');
+});
+
+it('handles partial analytics data safely without NaN or undefined', async () => {
+  setStudentSession();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/assessment/published-tests') return Response.json({ items: [] });
+    if (url === '/api/interview/sessions') return new Response(null, { status: 503 });
+    return Response.json({ data: { empty: true } });
+  }));
+
+  const { container } = renderDashboard();
+  await screen.findByText('Coding practice completed');
+  expect(container.textContent).not.toContain('NaN');
+  expect(container.textContent).not.toContain('undefined');
 });
