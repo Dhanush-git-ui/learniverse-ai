@@ -25,12 +25,29 @@ export type Placement = Score & {
   proctoring_clearance: 'PASSED' | 'FLAGGED' | 'DISQUALIFIED';
   violations_count: number;
   submitted_at?: string;
+  role?: string;
+  branch?: string;
+  session_id?: string;
+  status?: string;
+  total_questions?: number;
+  attempted?: number;
+  correct_count?: number;
+  wrong_count?: number;
+  unanswered_count?: number;
 };
 
-type TopicPerformance = {
+export type TopicPerformance = {
   topic_slug: string;
   accuracy_pct: number;
   questions_attempted: number;
+  correct_count?: number;
+  last_attempted?: string;
+};
+
+export type WeakTopic = {
+  topic_slug: string;
+  accuracy_pct: number;
+  questions_attempted?: number;
 };
 
 export type RecentTopic = {
@@ -41,55 +58,68 @@ export type RecentTopic = {
   started_at?: string;
 };
 
+export type RecentCodingSubmission = {
+  id?: number;
+  problem_id: string;
+  problem_title?: string;
+  topic_slug?: string;
+  language?: string;
+  code?: string | null;
+  verdict: string;
+  completion_type?: string;
+  executed_at?: string;
+  passed?: number;
+  total?: number;
+  ts?: string;
+  runtime_ms?: number;
+};
+
+export type RecentMcqAttempt = {
+  topic_slug: string;
+  question_id?: string;
+  is_correct: boolean;
+  selected_answer?: string;
+  correct_answer?: string;
+  question_text?: string;
+  explanation?: string;
+  ts?: string;
+};
+
+export type Top100Summary = {
+  solved_total: number;
+  verified_solved_total?: number;
+  practice_examples_passed_total?: number;
+  self_reported_total?: number;
+  attempted_total: number;
+  easy_solved: number;
+  medium_solved: number;
+  hard_solved: number;
+};
+
 export type DashboardAnalytics = {
   empty?: boolean;
   placement?: Placement | null;
   topics_viewed?: number;
+  total_study_seconds?: number;
+  last_active_at?: string | null;
   streak_days?: number;
   mcq_accuracy_pct?: number;
   mcq_topics_attempted?: number;
   mcq_attempts?: number;
   mcq_by_topic?: TopicPerformance[];
+  weak_topics?: WeakTopic[];
   coding_solved?: number;
+  coding_submissions?: number;
   verified_coding_solved?: number;
   practice_examples_passed_total?: number;
   top100_solved?: number;
-  top100_summary?: {
-    solved_total: number;
-    verified_solved_total?: number;
-    practice_examples_passed_total?: number;
-    self_reported_total?: number;
-    attempted_total: number;
-    easy_solved: number;
-    medium_solved: number;
-    hard_solved: number;
-  };
-  recent_submissions?: {
-    id?: number;
-    problem_id: string;
-    problem_title?: string;
-    topic_slug?: string;
-    language?: string;
-    code?: string | null;
-    verdict: string;
-    completion_type?: string;
-    executed_at?: string;
-    passed?: number;
-    total?: number;
-    ts?: string;
-    runtime_ms?: number;
-  }[];
-  recent_mcq_attempts?: {
-    topic_slug: string;
-    question_id?: string;
-    is_correct: boolean;
-    selected_answer?: string;
-    correct_answer?: string;
-    question_text?: string;
-    explanation?: string;
-    ts?: string;
-  }[];
+  top100_summary?: Top100Summary;
+  recent_submissions?: RecentCodingSubmission[];
+  recent_mcq_attempts?: RecentMcqAttempt[];
   recent_topics_visited?: RecentTopic[];
+  ai_recommendations?: string[];
+  chat_messages_count?: number;
+  ai_tutor_sessions?: number;
 };
 
 export type LegacyStudentDashboard = Score & {
