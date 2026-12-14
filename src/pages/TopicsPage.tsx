@@ -3,14 +3,10 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
-import { getDSATopics } from '@/services/TopicService';
-import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
+import { getAllTopics } from '@/services/TopicService';
+import { TRACKS } from '@/data/syllabus';
 import type { Topic } from '@/types/topic';
 
-const rank = (slug: string) => {
-  const i = SYLLABUS_ORDER.indexOf(slug);
-  return i === -1 ? SYLLABUS_ORDER.length : i;
-};
 
 function Difficulty({ topic }: { topic: Topic }) {
   const count = (level: string) => topic.questions.filter(q => q.difficulty === level).length;
@@ -67,11 +63,17 @@ function chapterAccent(index: number) {
 
 const TopicsPage = () => {
   const [query, setQuery] = useState('');
-  const topics = useMemo(() => [...getDSATopics()].sort((a, b) => rank(a.slug) - rank(b.slug)), []);
+  const topics = useMemo(() => getAllTopics(), []);
   const titleOf = useMemo(() => Object.fromEntries(topics.map(t => [t.slug, t.title])), [topics]);
 
   const q = query.trim().toLowerCase();
-  const shown = q ? topics.filter(t => `${t.title} ${t.description}`.toLowerCase().includes(q)) : topics;
+  const matches = (t: Topic) => !q || `${t.title} ${t.description}`.toLowerCase().includes(q);
+  const sections = TRACKS.map(track => ({
+    track,
+    topics: track.order
+      .map(slug => topics.find(t => t.slug === slug))
+      .filter((t): t is Topic => Boolean(t) && matches(t as Topic)),
+  })).filter(section => section.topics.length > 0);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-100/50 via-white to-blue-50/20 text-ink-950">
@@ -79,10 +81,10 @@ const TopicsPage = () => {
       <main className="mx-auto max-w-[1340px] px-5 sm:px-8 pt-28 sm:pt-32 pb-24">
         <header className="grid gap-8 md:grid-cols-[1fr_auto] md:items-end border-b-2 border-blue-700 pb-6">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-200 px-3 py-0.5 font-mono text-xs font-semibold text-blue-800">Curriculum sequence · {topics.length} chapters</p>
+            <p className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-200 px-3 py-0.5 font-mono text-xs font-semibold text-blue-800">Curriculum sequence · {TRACKS.reduce((n, t) => n + t.order.length, 0)} chapters in {TRACKS.length} tracks</p>
             <h1 className="mt-3 font-display text-5xl sm:text-6xl font-semibold text-ink-950 tracking-[-0.025em]">Topics</h1>
             <p className="mt-4 max-w-2xl text-ink-700 leading-relaxed">
-              Read them in this order if you're starting out. Each chapter includes an explanation, practice questions, and an AI tutor, and lists the chapters it builds on.
+              Two tracks cover the whole placement test. Read each in order if you're starting out. Every chapter has an explanation, practice questions and an AI tutor, and lists the chapters it builds on.
             </p>
           </div>
           <label className="relative block w-full md:w-80">
@@ -108,18 +110,24 @@ const TopicsPage = () => {
           </label>
         </header>
 
-        {shown.length === 0 ? (
+        {sections.length === 0 ? (
           <div className="my-12 rounded-xl border border-ink-200 bg-paper-card px-6 py-16 text-center">
             <p className="font-heading text-2xl font-semibold text-ink-900">Nothing matches "{query}"</p>
             <p className="mt-2 text-sm text-ink-600">Try a broader keyword or reset to see the full curriculum sequence.</p>
             <button type="button" onClick={() => setQuery('')} className="btn-primary mt-6">Show all topics</button>
           </div>
         ) : (
-          <ol className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {shown.map(topic => {
-              const idx = rank(topic.slug);
+          sections.map(({ track, topics: trackTopics }) => (
+          <section key={track.id} aria-labelledby={`track-${track.id}`} className="mt-10">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-200 pb-3">
+              <h2 id={`track-${track.id}`} className="font-heading text-2xl font-semibold text-ink-950">{track.title}</h2>
+              <p className="text-sm text-ink-600 max-w-2xl">{track.description}</p>
+            </div>
+          <ol className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {trackTopics.map(topic => {
+              const idx = track.order.indexOf(topic.slug);
               const accent = chapterAccent(idx);
-              const builds = (BUILDS_ON[topic.slug] || []).map(s => titleOf[s]).filter(Boolean);
+              const builds = (track.buildsOn[topic.slug] || []).map(s => titleOf[s]).filter(Boolean);
               return (
                 <li key={topic.slug} className="h-full">
                   <Link
@@ -138,9 +146,9 @@ const TopicsPage = () => {
                       </div>
 
                       <div className="p-4 sm:p-5">
-                        <h2 className="font-heading text-lg font-semibold text-ink-950 leading-snug group-hover:text-blue-700 transition-colors">
+                        <h3 className="font-heading text-lg font-semibold text-ink-950 leading-snug group-hover:text-blue-700 transition-colors">
                           {topic.title}
-                        </h2>
+                        </h3>
                         <p className="mt-2 text-sm text-ink-600 leading-relaxed line-clamp-3">
                           {topic.description}
                         </p>
@@ -170,6 +178,8 @@ const TopicsPage = () => {
               );
             })}
           </ol>
+          </section>
+          ))
         )}
       </main>
       <Footer />

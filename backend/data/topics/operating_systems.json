@@ -1,0 +1,135 @@
+{
+  "topic": "Operating Systems",
+  "overview": {
+    "what_is_it": "How an operating system shares one machine between many programs: processes and threads, CPU scheduling, synchronisation, deadlocks and memory management.",
+    "why_it_matters": "OS questions appear in almost every technical MCQ round, and the ideas explain real problems you will debug, such as race conditions, hangs and slow, swapping machines.",
+    "core_idea": "The OS gives each program the illusion of its own CPU and memory, and uses scheduling, locks and virtual memory to make that illusion safe and fast.",
+    "key_facts": [
+      "Threads of one process share code, heap, global data and open files; each thread has its own stack and registers.",
+      "Deadlock needs all four conditions: mutual exclusion, hold and wait, no preemption and circular wait.",
+      "Waiting time = turnaround time - burst time. Turnaround time = completion time - arrival time.",
+      "Shortest Job First gives the lowest average waiting time but can starve long jobs; aging prevents starvation.",
+      "Round Robin with a very large time quantum behaves like FCFS.",
+      "Number of pages = size of the logical address space / page size.",
+      "Thrashing: processes have too few frames, so the CPU spends most of its time handling page faults."
+    ],
+    "when_to_use": [
+      "Scheduling questions: draw a Gantt chart and compute waiting times from it.",
+      "Deadlock questions: check the four conditions, or run the Banker's safety check.",
+      "Paging questions: split the address into page number and offset bits."
+    ],
+    "common_mistakes": [
+      "Saying threads share their stacks.",
+      "Forgetting arrival times when computing waiting time.",
+      "Confusing deadlock (everyone waits forever) with starvation (one process keeps losing).",
+      "Thinking more processes always means more throughput, which ignores thrashing."
+    ]
+  },
+  "worked_example": "Example 1: FCFS scheduling\nP1 = 24 ms, P2 = 3 ms and P3 = 3 ms all arrive at time 0, in that order.\n  Gantt chart: P1 0-24, P2 24-27, P3 27-30.\n  Waiting times: 0, 24, 27. Average = 51 / 3 = 17 ms.\n  With SJF (P2, P3, P1): waiting times 0, 3, 6. Average = 3 ms.\n\nExample 2: Paging\nA 32-bit logical address and a 4 KB (2^12 byte) page size.\n  Offset bits = 12, page-number bits = 32 - 12 = 20.\n  Number of pages = 2^20 = 1,048,576.\n\nExample 3: Deadlock\nThread T1 holds lock A and waits for B; T2 holds B and waits for A.\n  All four conditions hold, so they wait forever.\n  Fix: make every thread take the locks in the same order (A, then B). This breaks circular wait.",
+  "real_world_usage": [
+    {"use_case": "Web servers", "description": "Servers handle many requests at once with threads or processes and must avoid race conditions."},
+    {"use_case": "Mobile apps", "description": "The UI thread must never block, so slow work runs on background threads."},
+    {"use_case": "Cloud capacity", "description": "A machine that is swapping (thrashing) looks busy but gets little done; adding memory fixes it."}
+  ],
+  "recognition_guide": {
+    "keywords": ["burst time", "Gantt chart", "time quantum", "deadlock", "semaphore", "page fault", "thrashing", "context switch"],
+    "patterns": [
+      "A table of processes with burst times: draw the Gantt chart.",
+      "Two threads waiting on each other's locks: deadlock.",
+      "Address size and page size given: count pages with powers of two."
+    ],
+    "constraints": [
+      "Note whether the scheduling is preemptive.",
+      "Check arrival times before ordering jobs.",
+      "Keep sizes as powers of two to avoid arithmetic slips."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "os-thread-stack",
+      "question": "Which of these do threads of the same process NOT share?",
+      "options": ["Their stack", "The heap", "Global variables", "Open files"],
+      "answer": "Their stack",
+      "hint_teacher": "Each thread needs its own record of function calls.",
+      "hint_peer": "If two threads shared a stack, their local variables would collide.",
+      "explanation_teacher": "Threads share the process's address space (code, heap, globals, files) but each has a private stack and registers.",
+      "explanation_peer": "Sharing the heap is exactly why threads need locks."
+    },
+    {
+      "id": "os-deadlock-conditions",
+      "question": "Which of these is NOT one of the four necessary conditions for deadlock?",
+      "options": ["Starvation", "Mutual exclusion", "Hold and wait", "Circular wait"],
+      "answer": "Starvation",
+      "hint_teacher": "The four conditions are mutual exclusion, hold and wait, no preemption and circular wait.",
+      "hint_peer": "Which option describes one process losing out, rather than everyone stuck?",
+      "explanation_teacher": "Starvation is a different problem: a process waits indefinitely while others keep running.",
+      "explanation_peer": "Break any one of the four conditions and deadlock is impossible."
+    },
+    {
+      "id": "os-fcfs-waiting",
+      "question": "P1 (24 ms), P2 (3 ms) and P3 (3 ms) arrive at time 0 in that order. What is the average waiting time under FCFS?",
+      "options": ["17 ms", "3 ms", "10 ms", "27 ms"],
+      "answer": "17 ms",
+      "hint_teacher": "Draw the Gantt chart in arrival order.",
+      "hint_peer": "P2 waits for all of P1, and P3 waits for P1 and P2.",
+      "explanation_teacher": "Waiting times are 0, 24 and 27, so the average is 51 / 3 = 17 ms.",
+      "explanation_peer": "3 ms is the SJF answer for the same jobs: short jobs first."
+    },
+    {
+      "id": "os-sjf-starvation",
+      "question": "Which scheduling algorithm can make a long job wait indefinitely if short jobs keep arriving?",
+      "options": ["Shortest Job First", "First Come First Served", "Round Robin", "Multilevel queue with aging"],
+      "answer": "Shortest Job First",
+      "hint_teacher": "Which algorithm always prefers the shortest job available?",
+      "hint_peer": "Aging is the fix for this problem, not the cause.",
+      "explanation_teacher": "SJF always picks the shortest job, so a stream of short jobs can keep a long job waiting forever.",
+      "explanation_peer": "FCFS and Round Robin serve every job eventually."
+    },
+    {
+      "id": "os-thrashing",
+      "question": "What is thrashing?",
+      "options": [
+        "The system spends most of its time handling page faults instead of running programs",
+        "Two processes wait for each other's locks forever",
+        "The CPU runs too many instructions per second",
+        "The disk is defragmented while programs run"
+      ],
+      "answer": "The system spends most of its time handling page faults instead of running programs",
+      "hint_teacher": "It happens when processes do not have enough frames for their working sets.",
+      "hint_peer": "Pages are swapped in and immediately pushed out again.",
+      "explanation_teacher": "When frames are too few, nearly every access faults, so the CPU waits on the disk and throughput collapses.",
+      "explanation_peer": "The second option describes deadlock."
+    },
+    {
+      "id": "os-page-count",
+      "question": "A system has a 32-bit logical address and a 4 KB page size. How many pages can a process have?",
+      "options": ["2^20", "2^12", "2^32", "2^10"],
+      "answer": "2^20",
+      "hint_teacher": "4 KB is 2^12 bytes, which uses 12 offset bits.",
+      "hint_peer": "Subtract the offset bits from the address bits.",
+      "explanation_teacher": "32 - 12 = 20 bits for the page number, so 2^20 pages.",
+      "explanation_peer": "2^12 is the number of bytes in one page, not the number of pages."
+    },
+    {
+      "id": "os-counting-semaphore",
+      "question": "A counting semaphore is initialised to 3. How many threads can hold it at the same time?",
+      "options": ["3", "1", "Unlimited", "0"],
+      "answer": "3",
+      "hint_teacher": "Each wait() decrements the count; a thread blocks when it would go below zero.",
+      "hint_peer": "Think of 3 identical printers shared by many users.",
+      "explanation_teacher": "The count starts at 3, so three wait() calls succeed and the fourth blocks until someone calls signal().",
+      "explanation_peer": "A binary semaphore or mutex would allow only 1."
+    },
+    {
+      "id": "os-rr-large-quantum",
+      "question": "How does Round Robin behave when the time quantum is larger than every burst time?",
+      "options": ["Like FCFS", "Like SJF", "Like priority scheduling", "It never finishes"],
+      "answer": "Like FCFS",
+      "hint_teacher": "Will any process be preempted?",
+      "hint_peer": "Every job finishes within its first turn.",
+      "explanation_teacher": "No job is ever interrupted, so jobs run to completion in arrival order, which is FCFS.",
+      "explanation_peer": "A tiny quantum, on the other hand, wastes time on context switches."
+    }
+  ],
+  "coding_problems": []
+}

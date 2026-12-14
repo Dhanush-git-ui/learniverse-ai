@@ -6,7 +6,8 @@ function token(claims: Record<string, unknown>) {
 }
 
 beforeEach(() => {
-  setAuthSession({ token: 'test-session' });
+  // Start every test signed in with an already-expired token, i.e. no usable access token.
+  setAuthSession({ token: token({ exp: 1 }) });
   sessionStorage.clear();
 });
 
@@ -30,15 +31,17 @@ it('clears all stored copies of a pre-cutover student token', () => {
 it('leaves valid current student and administrator sessions available', () => {
   for (const claims of [{ role: 'student', student_identity_version: 2 }, { role: 'admin' }]) {
     const current = token(claims);
+    setAuthSession({ token: token({ exp: 1 }) }); // a fresh page load: nothing usable in memory
     sessionStorage.clear();
     localStorage.setItem('learniverse_token', current);
     expect(getAuthToken()).toBe(current);
     expect(localStorage.getItem('learniverse_token')).toBeNull();
-    expect(sessionStorage.getItem('learniverse_token')).toBe(current);
+    // Moved into memory: no copy is left in either storage area.
+    expect(sessionStorage.getItem('learniverse_token')).toBeNull();
   }
 });
 
-it('stores short-lived access tokens in sessionStorage rather than localStorage and revokes on logout', async () => {
+it('keeps short-lived access tokens in memory, never in browser storage, and revokes on logout', async () => {
   const access = token({ role: 'student', student_identity_version: 2, sid: 'sid-1' });
   setAuthSession({
     token: access,
@@ -47,7 +50,7 @@ it('stores short-lived access tokens in sessionStorage rather than localStorage 
     user: { id: 'principal-1', role: 'student' },
   });
 
-  expect(sessionStorage.getItem('learniverse_token')).toBe(access);
+  expect(sessionStorage.getItem('learniverse_token')).toBeNull();
   expect(localStorage.getItem('learniverse_token')).toBeNull();
   expect(JSON.parse(localStorage.getItem('learniverse_student')!)).not.toHaveProperty('token');
   expect(getAuthToken()).toBe(access);
@@ -107,4 +110,22 @@ it('does not restore access when a pending refresh finishes after logout', async
   expect(await refreshing).toBeNull();
   expect(getAuthToken()).toBeNull();
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/refresh', '/api/auth/logout']);
+});
+
+it('renews the in-memory token from the cookie after a page reload', async () => {
+  setAuthSession({ token: token({ sub: 'student', sid: 'test-sid' }), csrf_token: 'csrf' });
+  // Simulate a reload: memory is gone, only the CSRF value and the HttpOnly cookie survive.
+  vi.resetModules();
+  const reloaded = await import('@/utils/apiAuth');
+  expect(reloaded.getAuthToken()).toBeNull();
+  const renewed = token({ sub: 'student', sid: 'test-sid' });
+  const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+    if (url === '/api/auth/refresh') return Response.json({ token: renewed });
+    return new Response(null, { status: new Headers(init.headers).get('Authorization') === `Bearer ${renewed}` ? 200 : 401 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  expect((await reloaded.authorizedFetch('/api/protected')).status).toBe(200);
+  expect(sessionStorage.getItem('learniverse_token')).toBeNull();
+  expect(localStorage.getItem('learniverse_token')).toBeNull();
+  reloaded.clearAuthSession();
 });

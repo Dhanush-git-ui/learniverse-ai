@@ -1,6 +1,8 @@
 /**
  * Centralized API authentication & session lifecycle helper (LEV-011).
- * - Short-lived access JWT + CSRF metadata kept in sessionStorage (ephemeral tab storage).
+ * - Short-lived access JWT kept in memory only: never written to localStorage or sessionStorage,
+ *   so injected scripts cannot read it from storage. A page reload renews it from the cookie.
+ * - CSRF metadata kept in sessionStorage (it is useless without the HttpOnly refresh cookie).
  * - Long-lived rotating refresh credentials stay inside HttpOnly cookie (/api/auth).
  * - Moves existing access tokens out of persistent storage when restoring older sessions.
  */
@@ -23,6 +25,7 @@ const SESSION_LOCK = 'learniverse-auth-session';
 let inflightRefresh: Promise<string | null> | null = null;
 let sessionVersion = 0;
 let sessionCleared = false;
+let memoryToken: string | null = null;
 
 function readStorage(storage: Storage | undefined, key: string): string | null {
   try {
@@ -82,22 +85,25 @@ function takeLegacyProfileToken(storage: Storage, key: string): string | null {
   }
 }
 
+/** Move any token an older version of the app left in browser storage into memory, and delete it there. */
+function takeStoredTokens(): string | null {
+  let found: string | null = null;
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    const raw = readStorage(storage, TOKEN_KEY);
+    removeStorage(storage, TOKEN_KEY);
+    if (raw && !isTokenExpired(raw)) found ??= raw;
+    for (const key of PROFILE_KEYS) found ??= takeLegacyProfileToken(storage, key);
+  }
+  return found;
+}
+
 export function getAuthToken(): string | null {
   try {
-    const sessionToken = readStorage(window.sessionStorage, TOKEN_KEY);
-    let legacyToken = readStorage(window.localStorage, TOKEN_KEY);
-    removeStorage(window.localStorage, TOKEN_KEY);
-    if (isTokenExpired(legacyToken)) legacyToken = null;
-    for (const storage of [window.sessionStorage, window.localStorage]) {
-      for (const key of PROFILE_KEYS) {
-        const candidate = takeLegacyProfileToken(storage, key);
-        legacyToken ??= candidate;
-      }
-    }
+    const stored = takeStoredTokens();
     if (sessionCleared) return null;
-    if (sessionToken && !isTokenExpired(sessionToken)) return sessionToken;
-    if (legacyToken) writeStorage(window.sessionStorage, TOKEN_KEY, legacyToken);
-    return legacyToken;
+    if (memoryToken && !isTokenExpired(memoryToken)) return memoryToken;
+    memoryToken = stored;
+    return memoryToken;
   } catch {
     return null;
   }
@@ -136,7 +142,8 @@ export function setAuthSession(data: AuthSessionPayload): void {
   sessionVersion++;
   sessionCleared = false;
   if (!data.csrf_token) removeStorage(window.sessionStorage, CSRF_KEY);
-  writeStorage(window.sessionStorage, TOKEN_KEY, data.token);
+  memoryToken = data.token;
+  removeStorage(window.sessionStorage, TOKEN_KEY);
   if (data.csrf_token) {
     writeStorage(window.sessionStorage, CSRF_KEY, data.csrf_token);
   }
@@ -173,7 +180,7 @@ export async function refreshAuthSession(): Promise<string | null> {
   if (inflightRefresh) return inflightRefresh;
   if (sessionCleared || !getCsrfToken()) return null;
   const version = sessionVersion;
-  const previous = readTokenClaims(readStorage(window.sessionStorage, TOKEN_KEY));
+  const previous = readTokenClaims(memoryToken);
   const refresh = withSessionLock(async () => {
     if (version !== sessionVersion) return null;
     const csrf = getCsrfToken();
@@ -195,7 +202,7 @@ export async function refreshAuthSession(): Promise<string | null> {
       clearAuthSession();
       return null;
     }
-    writeStorage(window.sessionStorage, TOKEN_KEY, body.token);
+    memoryToken = body.token;
     if (body.csrf_token) writeStorage(window.sessionStorage, CSRF_KEY, body.csrf_token);
     window.dispatchEvent(new Event('learniverse_auth_change'));
     return body.token as string;
@@ -247,10 +254,18 @@ export async function authorizedFetch(input: RequestInfo | URL, init: RequestIni
   return refreshed ? send(retryInput, refreshed) : retryableError();
 }
 
+/** Tests only: forget the in-memory session, as a fresh page load would. */
+export function resetAuthStateForTests(): void {
+  memoryToken = null;
+  inflightRefresh = null;
+  sessionCleared = false;
+}
+
 export function clearAuthSession(): void {
   sessionVersion++;
   sessionCleared = true;
   inflightRefresh = null;
+  memoryToken = null;
   for (const key of ALL_AUTH_KEYS) {
     removeStorage(window.sessionStorage, key);
     removeStorage(window.localStorage, key);
@@ -259,7 +274,7 @@ export function clearAuthSession(): void {
 }
 
 export function logoutAuthSession(): Promise<void> {
-  const token = readStorage(window.sessionStorage, TOKEN_KEY) ?? getAuthToken();
+  const token = memoryToken ?? getAuthToken();
   const csrf = getCsrfToken();
   const previousRefresh = inflightRefresh;
   clearAuthSession();

@@ -5,7 +5,7 @@ export interface Topic {
   title: string;
   description: string;
   slug: string;
-  category: 'DSA';
+  category: 'DSA' | 'Aptitude' | 'CS Fundamentals';
   questions: Question[];
 }
 

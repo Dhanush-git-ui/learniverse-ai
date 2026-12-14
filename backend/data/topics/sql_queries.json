@@ -1,0 +1,137 @@
+{
+  "topic": "SQL Queries",
+  "overview": {
+    "what_is_it": "Writing SELECT queries that filter, join, group and rank rows: the SQL asked in technical MCQs and written SQL rounds.",
+    "why_it_matters": "Almost every software, data and analyst role uses SQL, and companies such as Cognizant, Deloitte and JMAN test it directly with written queries.",
+    "core_idea": "Think in sets, and in the order the database evaluates a query: FROM and JOIN build rows, WHERE filters rows, GROUP BY forms groups, HAVING filters groups, SELECT picks columns, ORDER BY sorts.",
+    "key_facts": [
+      "Evaluation order: FROM -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY.",
+      "WHERE filters rows before grouping; HAVING filters groups after aggregation.",
+      "COUNT(*) counts rows; COUNT(column) skips NULLs. SUM, AVG, MIN and MAX also ignore NULLs.",
+      "Compare with NULL using IS NULL or IS NOT NULL; 'column = NULL' is never true.",
+      "LEFT JOIN keeps every row of the left table and fills missing right-side columns with NULL.",
+      "NOT IN returns no rows if the subquery contains a NULL; use NOT EXISTS instead.",
+      "RANK leaves gaps after ties (1, 2, 2, 4); DENSE_RANK does not (1, 2, 2, 3)."
+    ],
+    "when_to_use": [
+      "Totals or counts per category: GROUP BY with an aggregate.",
+      "Rows with no match in another table: LEFT JOIN ... WHERE right.key IS NULL, or NOT EXISTS.",
+      "Top N per group: DENSE_RANK() OVER (PARTITION BY ... ORDER BY ...)."
+    ],
+    "common_mistakes": [
+      "Using a SELECT alias in WHERE, which runs before SELECT.",
+      "Putting an aggregate condition in WHERE instead of HAVING.",
+      "Writing '= NULL' instead of 'IS NULL'.",
+      "Using NOT IN against a column that can be NULL.",
+      "Turning a LEFT JOIN into an inner join by filtering the right table in WHERE."
+    ]
+  },
+  "worked_example": "Tables: Employees(emp_id, emp_name, dept_id, salary), Departments(dept_id, dept_name)\n\n1. Departments with an average salary above 50,000\n   SELECT d.dept_name, AVG(e.salary) AS avg_salary\n   FROM Employees e\n   JOIN Departments d ON d.dept_id = e.dept_id\n   GROUP BY d.dept_name\n   HAVING AVG(e.salary) > 50000;\n   -- The condition is on an aggregate, so it goes in HAVING.\n\n2. Departments with no employees\n   SELECT d.dept_name\n   FROM Departments d\n   WHERE NOT EXISTS (\n     SELECT 1 FROM Employees e WHERE e.dept_id = d.dept_id\n   );\n   -- NOT IN (SELECT dept_id FROM Employees) returns nothing if any dept_id is NULL.\n\n3. The top 2 distinct salaries in each department\n   SELECT dept_id, emp_name, salary\n   FROM (\n     SELECT dept_id, emp_name, salary,\n            DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rnk\n     FROM Employees\n   ) ranked\n   WHERE rnk <= 2;",
+  "real_world_usage": [
+    {"use_case": "Reports and dashboards", "description": "Sales per region, active users per day and revenue per product are GROUP BY queries."},
+    {"use_case": "Data quality checks", "description": "Anti-joins find orders with no customer or employees with no department."},
+    {"use_case": "Leaderboards", "description": "Window functions rank students, players or products within each group."},
+    {"use_case": "Backend development", "description": "Most web APIs read and write a relational database, often through hand-written SQL."}
+  ],
+  "recognition_guide": {
+    "keywords": ["for each", "per", "at least", "no matching", "highest in each", "second highest", "include all"],
+    "patterns": [
+      "'For each X' or 'per X': GROUP BY X.",
+      "'Include all X, even without Y': LEFT JOIN from X.",
+      "'Top N in each group': a window function partitioned by the group."
+    ],
+    "constraints": [
+      "Check how your query behaves with NULLs and with ties.",
+      "Name the columns the question asks for, in that order.",
+      "Prefer NOT EXISTS over NOT IN when the subquery column can be NULL."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "sql-having",
+      "question": "Which clause filters groups after aggregation, for example 'departments with more than 5 employees'?",
+      "options": ["HAVING", "WHERE", "ORDER BY", "GROUP BY"],
+      "answer": "HAVING",
+      "hint_teacher": "WHERE runs before groups exist.",
+      "hint_peer": "The condition uses COUNT(*), which only exists per group.",
+      "explanation_teacher": "HAVING is evaluated after GROUP BY, so it can test aggregates such as COUNT(*) > 5.",
+      "explanation_peer": "WHERE filters rows; HAVING filters groups."
+    },
+    {
+      "id": "sql-count-nulls",
+      "question": "Table T has a column x with the values 1, NULL and 3. What do COUNT(*) and COUNT(x) return?",
+      "options": ["3 and 2", "3 and 3", "2 and 2", "2 and 3"],
+      "answer": "3 and 2",
+      "hint_teacher": "COUNT(*) counts rows; COUNT(column) counts non-NULL values.",
+      "hint_peer": "How many rows are there, and how many of them have a value?",
+      "explanation_teacher": "There are 3 rows, and 2 of them have a non-NULL x.",
+      "explanation_peer": "COUNT(x) skips the NULL."
+    },
+    {
+      "id": "sql-avg-nulls",
+      "question": "Table T has a column x with the values 1, NULL and 3. What does SELECT AVG(x) FROM T return?",
+      "options": ["2", "1.33", "NULL", "4"],
+      "answer": "2",
+      "hint_teacher": "AVG ignores NULLs in both the sum and the count.",
+      "hint_peer": "Average the values that are actually there.",
+      "explanation_teacher": "AVG(x) = (1 + 3) / 2 = 2. The NULL is not treated as 0.",
+      "explanation_peer": "1.33 is what you would get by wrongly counting the NULL as a zero."
+    },
+    {
+      "id": "sql-left-join-rows",
+      "question": "Employees has 3 rows. Two have a dept_id that matches exactly one row in Departments; the third has dept_id NULL. How many rows does Employees LEFT JOIN Departments ON Employees.dept_id = Departments.dept_id return?",
+      "options": ["3", "2", "1", "6"],
+      "answer": "3",
+      "hint_teacher": "A LEFT JOIN keeps every row from the left table.",
+      "hint_peer": "What happens to the employee with no department?",
+      "explanation_teacher": "All 3 employees appear; the one without a match gets NULL department columns. An INNER JOIN would return 2.",
+      "explanation_peer": "Left join = keep all of the left side."
+    },
+    {
+      "id": "sql-not-in-null",
+      "question": "Employees.dept_id contains a NULL. What does SELECT dept_name FROM Departments WHERE dept_id NOT IN (SELECT dept_id FROM Employees) return?",
+      "options": ["No rows", "The departments with no employees", "Every department", "An error"],
+      "answer": "No rows",
+      "hint_teacher": "x NOT IN (a, NULL) means x <> a AND x <> NULL.",
+      "hint_peer": "What is the result of comparing anything with NULL?",
+      "explanation_teacher": "x <> NULL is unknown, never true, so the whole condition is never true. Use NOT EXISTS instead.",
+      "explanation_peer": "One NULL in the list silently empties a NOT IN query."
+    },
+    {
+      "id": "sql-dense-rank",
+      "question": "Salaries are 100, 90, 90 and 80. What is DENSE_RANK() OVER (ORDER BY salary DESC) for the salary 80?",
+      "options": ["3", "4", "2", "1"],
+      "answer": "3",
+      "hint_teacher": "DENSE_RANK does not skip numbers after a tie.",
+      "hint_peer": "100 is 1 and both 90s are 2.",
+      "explanation_teacher": "The ranks are 1, 2, 2, 3. RANK() would give 80 the rank 4.",
+      "explanation_peer": "Dense means no gaps."
+    },
+    {
+      "id": "sql-alias-in-where",
+      "question": "Why does SELECT salary * 12 AS annual FROM Employees WHERE annual > 600000 fail in most databases?",
+      "options": [
+        "WHERE is evaluated before SELECT, so the alias does not exist yet",
+        "Aliases cannot contain arithmetic",
+        "WHERE cannot compare numbers",
+        "AS is only allowed in ORDER BY"
+      ],
+      "answer": "WHERE is evaluated before SELECT, so the alias does not exist yet",
+      "hint_teacher": "Recall the order: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY.",
+      "hint_peer": "Where in that order is the alias 'annual' created?",
+      "explanation_teacher": "The alias is created in SELECT, which runs after WHERE. Repeat the expression (WHERE salary * 12 > 600000) or use a subquery.",
+      "explanation_peer": "ORDER BY runs after SELECT, which is why aliases do work there."
+    },
+    {
+      "id": "sql-count-distinct",
+      "question": "A column dept holds 'A', 'B', 'A' and NULL. What does SELECT COUNT(DISTINCT dept) return?",
+      "options": ["2", "3", "4", "1"],
+      "answer": "2",
+      "hint_teacher": "COUNT(DISTINCT ...) counts different non-NULL values.",
+      "hint_peer": "List the distinct values, then drop the NULL.",
+      "explanation_teacher": "The distinct non-NULL values are 'A' and 'B', so the result is 2.",
+      "explanation_peer": "Like every COUNT of a column, it ignores NULL."
+    }
+  ],
+  "coding_problems": []
+}

@@ -1,0 +1,130 @@
+{
+  "topic": "Quantitative Aptitude",
+  "overview": {
+    "what_is_it": "The arithmetic that placement aptitude rounds test: percentages, profit and loss, ratios, averages, interest, speed and distance, and time and work.",
+    "why_it_matters": "Aptitude is usually the first filter in campus drives. The questions are short but timed at about a minute each, so a reliable method matters more than clever tricks.",
+    "core_idea": "Turn every word problem into one base quantity (often 100 or the LCM of the given numbers), write one equation, and estimate before calculating so you can rule out options.",
+    "key_facts": [
+      "Successive changes of a% and b% give a net change of a + b + ab/100 percent.",
+      "Profit % = (SP - CP) / CP x 100. Profit and loss are always on cost price.",
+      "Average speed over equal distances at u and v is 2uv / (u + v), not (u + v) / 2.",
+      "Simple interest = P x R x T / 100. Compound amount = P(1 + R/100)^T.",
+      "If A finishes a job in a days and B in b days, together they take ab / (a + b) days.",
+      "To convert km/h to m/s multiply by 5/18; to convert m/s to km/h multiply by 18/5."
+    ],
+    "when_to_use": [
+      "Percentage, discount, profit and loss questions: assume a base of 100.",
+      "Work and pipe questions: take total work as the LCM of the given days.",
+      "Speed questions with two legs: write total distance over total time."
+    ],
+    "common_mistakes": [
+      "Taking profit or loss as a percentage of the selling price instead of the cost price.",
+      "Averaging two speeds directly when the distances, not the times, are equal.",
+      "Adding successive percentage changes without the ab/100 term.",
+      "Mixing units, such as km/h with metres and seconds."
+    ]
+  },
+  "worked_example": "Example 1: Marked price and discount\nA shirt is marked 25% above cost and sold at a 10% discount. Find the profit %.\n  Let CP = 100. Marked price = 125.\n  SP = 125 x 0.90 = 112.5.\n  Profit = 12.5 on a cost of 100, so profit = 12.5%.\n  Check: 25 + (-10) + (25 x -10)/100 = 15 - 2.5 = 12.5%.\n\nExample 2: Time and work\nA finishes a job in 12 days and B in 18 days. How long together?\n  Total work = LCM(12, 18) = 36 units.\n  A does 3 units a day, B does 2 units a day, together 5 units a day.\n  Time = 36 / 5 = 7.2 days.\n\nExample 3: Average speed\nA car goes 60 km/h out and 40 km/h back on the same road.\n  Average speed = 2 x 60 x 40 / (60 + 40) = 4800 / 100 = 48 km/h.",
+  "real_world_usage": [
+    {"use_case": "Campus aptitude rounds", "description": "TCS, Infosys, Wipro, Accenture and Cognizant tests all open with a timed quantitative section."},
+    {"use_case": "Pricing and discounts", "description": "Successive discounts and markups are the same successive-percentage rule used in shops and e-commerce."},
+    {"use_case": "Loans and savings", "description": "Comparing simple and compound interest tells you what a loan or deposit really costs or earns."},
+    {"use_case": "Planning work", "description": "Time and work reasoning estimates how long a team takes when people join or leave a task."}
+  ],
+  "recognition_guide": {
+    "keywords": ["% more than", "marked price", "discount", "together", "per annum", "km/h", "average", "ratio"],
+    "patterns": [
+      "A change followed by another change: use the successive-percentage rule.",
+      "Two people or pipes working together: convert to work per day and add.",
+      "The same distance at two speeds: use the harmonic mean 2uv / (u + v)."
+    ],
+    "constraints": [
+      "About a minute per question: estimate first and eliminate options.",
+      "Most tests have negative marking only in some sections, so read the instructions.",
+      "Keep units consistent before calculating."
+    ]
+  },
+  "mcqs": [
+    {
+      "id": "quant-successive-change",
+      "question": "A price rises by 20% and then falls by 20%. What is the net change?",
+      "options": ["No change", "4% decrease", "4% increase", "2% decrease"],
+      "answer": "4% decrease",
+      "hint_teacher": "Use a + b + ab/100 with a = 20 and b = -20.",
+      "hint_peer": "Start from 100 and apply each change in turn.",
+      "explanation_teacher": "20 + (-20) + (20 x -20)/100 = -4, so the price falls by 4%.",
+      "explanation_peer": "100 becomes 120, and 20% off 120 is 96: a 4% drop."
+    },
+    {
+      "id": "quant-profit-on-cost",
+      "question": "An item bought for Rs 400 is sold for Rs 500. What is the profit percentage?",
+      "options": ["20%", "25%", "30%", "125%"],
+      "answer": "25%",
+      "hint_teacher": "Profit percentage is always calculated on the cost price.",
+      "hint_peer": "The profit is Rs 100. What fraction of 400 is that?",
+      "explanation_teacher": "Profit = 500 - 400 = 100, and 100 / 400 x 100 = 25%.",
+      "explanation_peer": "20% is the profit as a share of the selling price, which is the usual trap."
+    },
+    {
+      "id": "quant-ratio-chain",
+      "question": "If A : B = 2 : 3 and B : C = 4 : 5, what is A : B : C?",
+      "options": ["8 : 12 : 15", "2 : 3 : 5", "8 : 12 : 5", "6 : 9 : 10"],
+      "answer": "8 : 12 : 15",
+      "hint_teacher": "Make the B terms equal: the LCM of 3 and 4 is 12.",
+      "hint_peer": "Scale the first ratio by 4 and the second by 3.",
+      "explanation_teacher": "A : B = 8 : 12 and B : C = 12 : 15, so A : B : C = 8 : 12 : 15.",
+      "explanation_peer": "Once both ratios share B = 12, read off A = 8 and C = 15."
+    },
+    {
+      "id": "quant-average-remove",
+      "question": "The average of 5 numbers is 20. If the number 30 is removed, what is the average of the remaining numbers?",
+      "options": ["17.5", "18", "20", "22.5"],
+      "answer": "17.5",
+      "hint_teacher": "Work with the total: average times count.",
+      "hint_peer": "The five numbers add up to 100.",
+      "explanation_teacher": "Total = 5 x 20 = 100. Without 30 the total is 70 over 4 numbers, so the average is 17.5.",
+      "explanation_peer": "Removing a number above the average pulls the average down."
+    },
+    {
+      "id": "quant-average-speed",
+      "question": "A car travels to a town at 60 km/h and returns on the same road at 40 km/h. What is its average speed for the round trip?",
+      "options": ["50 km/h", "48 km/h", "45 km/h", "52 km/h"],
+      "answer": "48 km/h",
+      "hint_teacher": "The distances are equal, so use 2uv / (u + v).",
+      "hint_peer": "Try a distance of 120 km and add up the hours.",
+      "explanation_teacher": "2 x 60 x 40 / 100 = 48 km/h. The car spends longer at the slower speed, so the average is below 50.",
+      "explanation_peer": "120 km takes 2 h out and 3 h back: 240 km in 5 h is 48 km/h."
+    },
+    {
+      "id": "quant-compound-interest",
+      "question": "What is the compound interest on Rs 1,000 for 2 years at 10% per annum, compounded yearly?",
+      "options": ["Rs 200", "Rs 210", "Rs 220", "Rs 121"],
+      "answer": "Rs 210",
+      "hint_teacher": "Amount = P(1 + R/100)^T. Interest is amount minus principal.",
+      "hint_peer": "The second year earns interest on the first year's interest too.",
+      "explanation_teacher": "1000 x 1.1 x 1.1 = 1210, so the interest is 210.",
+      "explanation_peer": "Rs 200 is the simple interest; compounding adds Rs 10 of interest on interest."
+    },
+    {
+      "id": "quant-speed-units",
+      "question": "A train runs at 54 km/h. What is its speed in metres per second?",
+      "options": ["15 m/s", "18 m/s", "12 m/s", "30 m/s"],
+      "answer": "15 m/s",
+      "hint_teacher": "Multiply km/h by 5/18 to get m/s.",
+      "hint_peer": "54 km in 3,600 seconds is 54,000 m in 3,600 s.",
+      "explanation_teacher": "54 x 5 / 18 = 15 m/s.",
+      "explanation_peer": "54,000 / 3,600 = 15."
+    },
+    {
+      "id": "quant-work-together",
+      "question": "A can finish a job in 10 days and B in 15 days. Working together, how many days do they take?",
+      "options": ["6 days", "12.5 days", "5 days", "7.5 days"],
+      "answer": "6 days",
+      "hint_teacher": "Take the total work as LCM(10, 15) = 30 units.",
+      "hint_peer": "Add what each person finishes in one day.",
+      "explanation_teacher": "A does 3 units a day and B does 2, so together 5 units a day: 30 / 5 = 6 days.",
+      "explanation_peer": "Check with ab / (a + b) = 150 / 25 = 6."
+    }
+  ],
+  "coding_problems": []
+}
