@@ -8,6 +8,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test/setup.ts',
+    // Tests decide for themselves whether a Google client ID is configured; ignore the local .env.
+    env: { VITE_GOOGLE_CLIENT_ID: '' },
   },
   resolve: {
     alias: {

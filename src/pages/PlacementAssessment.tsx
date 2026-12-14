@@ -1,4 +1,4 @@
-import { authorizedFetch, clearAuthSession, getAuthHeaders, getAuthToken, hasAuthSession, logoutAuthSession } from '@/utils/apiAuth';
+import { authorizedFetch, clearAuthSession, getAuthHeaders, getAuthToken, hasAuthSession, logoutAuthSession, refreshAuthSession } from '@/utils/apiAuth';
 import { linkCandidate } from '@/utils/linkCandidate';
 import { examRuleLines } from '@/utils/examRules';
 import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
@@ -1184,6 +1184,7 @@ export default function PlacementAssessment() {
     let fallbackPoll: ReturnType<typeof setInterval> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let polling = false;
+    let cancelled = false;
     const poll = async () => {
       if (polling) return;
       polling = true;
@@ -1205,10 +1206,12 @@ export default function PlacementAssessment() {
       watchdog = setTimeout(startPolling, 15000);
     };
 
-    try {
+    const connect = async () => { try {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const host = window.location.port === '8080' ? `${window.location.hostname}:8000` : window.location.host;
-      const token = getAuthToken();
+      // The access token lives in memory only, so after a reload it must be renewed first.
+      const token = getAuthToken() ?? await refreshAuthSession();
+      if (cancelled) return;
       if (!token) throw new Error('Administrator authentication is required for live monitoring.');
       ws = new WebSocket(`${protocol}//${host}/ws/test-monitor/${encodeURIComponent(testId)}`, ['learniverse.admin', `bearer.${token}`]);
       expectNextSnapshot();
@@ -1231,10 +1234,12 @@ export default function PlacementAssessment() {
       ws.onerror = startPolling;
       ws.onclose = startPolling;
     } catch {
-      startPolling();
-    }
+      if (!cancelled) startPolling();
+    } };
+    void connect();
 
     return () => {
+      cancelled = true;
       latestMonitorRequest.current += 1;
       liveFeedTest.current = null;
       clearTimeout(watchdog);

@@ -12,7 +12,7 @@
  *  3. Results are displayed per test case in the OutputConsolePanel.
  */
 
-import { getAuthHeaders } from '../utils/apiAuth';
+import { authorizedFetch, getAuthHeaders } from '../utils/apiAuth';
 
 const EXECUTE_API = '/api/code/execute-raw';
 
@@ -961,7 +961,7 @@ async function executeCodeOnBackend(code: string, lang: string, stdin?: string) 
     stdin,
   };
 
-  const res = await fetch(EXECUTE_API, {
+  const res = await authorizedFetch(EXECUTE_API, {
     method: 'POST',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
