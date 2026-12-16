@@ -165,6 +165,33 @@ def test_too_few_questions_names_the_week_before_any_test_is_built():
     assert messages == ["Week 3 needs 5 questions but the bank has only 1 for its topics (Blood Relations)."]
 
 
+def test_overlapping_bank_topics_still_give_every_plan_topic_a_question():
+    # "Mixed" draws on both bank topics; "Narrow" has a single question that "Mixed" could also take.
+    pool = [{"id": f"m{n}", "category": "Placement", "topic": "Mixed", "difficulty": "Easy",
+             "question": f"Mixed {n}?", "options": ["A", "B", "C", "D"], "correct_option": "A", "marks": 1}
+            for n in range(4)]
+    pool.append({**pool[0], "id": "n0", "topic": "Narrow", "question": "Narrow?"})
+    week = PlanWeek(week=1, topics=[
+        PlanTopic(name="Mixed", category="Placement", bank_topics=["Mixed", "Narrow"]),
+        PlanTopic(name="Narrow", category="Placement", bank_topics=["Narrow"]),
+    ])
+    for seed in range(40):
+        selection = weekly_tests.select_questions([week], pool, current=None, seed=str(seed))
+        assert selection["problems"] == []
+        assert {q["topic"] for q in selection["questions"]} == {"Mixed", "Narrow"}
+        assert next(q["id"] for q in selection["questions"] if q["topic"] == "Narrow") == "n0"
+
+
+def test_student_release_leaves_the_commit_to_the_request(monkeypatch):
+    # The test list runs this inside a savepoint; a commit there would end the savepoint's
+    # transaction and break the request on PostgreSQL.
+    calls = []
+    monkeypatch.setattr(weekly_tests, "plan_for_student", lambda db, roll: ({"plan_id": "p"}, {"timezone": "UTC"}))
+    monkeypatch.setattr(weekly_tests, "release_plan", lambda *args, **kwargs: calls.append(kwargs))
+    weekly_tests.release_for_student(object(), "WEEK00001", datetime.now(timezone.utc))
+    assert calls == [{"rolls": ["WEEK00001"], "commit": False}]
+
+
 # ── Scheduled weekend test ──────────────────────────────────────────────────
 
 def test_week_4_weekend_release_covers_weeks_1_to_4_once(env):

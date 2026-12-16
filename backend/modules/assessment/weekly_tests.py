@@ -269,23 +269,36 @@ def select_questions(weeks: list[PlanWeek], pool: list[dict], *, current: int | 
                              f"Week {week.week} needs {need} questions but the bank has only {available} "
                              f"for its topics ({names})."})
         chosen = []
+
+        def take(topic: PlanTopic, cands: list[dict]) -> bool:
+            while cands and str(cands[0]["id"]) in used:
+                cands.pop(0)
+            if not cands:
+                return False
+            question = cands.pop(0)
+            used.add(str(question["id"]))
+            chosen.append({
+                **question,
+                "id": str(question["id"]),
+                "category": f"Week {week.week}",
+                "topic": topic.name,
+                "week": week.week,
+                "marks": 1.0,
+                "question_type": "mcq",
+            })
+            return True
+
+        # First one question per topic, scarcest topic first, so a topic whose bank topics
+        # overlap a broader one cannot have its only questions taken by the broader topic.
+        for topic, cands in sorted(pools, key=lambda pool: len(pool[1])):
+            if cands and not take(topic, cands):
+                problems.append({"week": week.week, "message":
+                                 f"Week {week.week}: every question for “{topic.name}” is already "
+                                 f"used by another topic."})
         while len(chosen) < need and any(cands for _, cands in pools):
             for topic, cands in pools:
-                while cands and str(cands[0]["id"]) in used:
-                    cands.pop(0)
-                if not cands or len(chosen) >= need:
-                    continue
-                question = cands.pop(0)
-                used.add(str(question["id"]))
-                chosen.append({
-                    **question,
-                    "id": str(question["id"]),
-                    "category": f"Week {week.week}",
-                    "topic": topic.name,
-                    "week": week.week,
-                    "marks": 1.0,
-                    "question_type": "mcq",
-                })
+                if len(chosen) < need:
+                    take(topic, cands)
         picked.extend(chosen)
         summary.append({"week": week.week, "title": week.title, "topics": [t.name for t in week.topics],
                         "question_count": need})
@@ -383,11 +396,14 @@ def _coverage_label(weeks: list[int]) -> str:
     return ("Week " if len(weeks) == 1 else "Weeks ") + ", ".join(map(str, weeks))
 
 
-def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str] | None = None) -> dict:
+def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str] | None = None,
+                 *, commit: bool = True) -> dict:
     """Publish this week's cumulative test for a plan, once, and assign it to the plan's students.
 
     Safe to call any number of times: the test id is fixed by plan and week, and an
     existing test is only given to students who were added to the plan since.
+    With commit=False the caller owns the transaction (for example a request that runs
+    this inside a savepoint): committing there would end the savepoint's transaction.
     """
     weeks = _plan_weeks(plan)
     week = current_week(calendar, now)
@@ -421,7 +437,8 @@ def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str]
             f"Covers {_coverage_label(covered)} of {plan['title']}.", selection, starts_at, ends_at, metadata,
         )
     _assign(db, test_id, rolls)
-    db.commit()
+    if commit:
+        db.commit()
     return {"plan_id": plan["plan_id"], "status": "released" if created else "exists", "week": week,
             "test_id": test_id}
 
@@ -443,12 +460,16 @@ def release_due_tests(db, now: datetime | None = None) -> list[dict]:
 
 
 def release_for_student(db, roll: str, now: datetime) -> None:
-    """Make sure the student's current weekly test exists and is assigned to them."""
+    """Make sure the student's current weekly test exists and is assigned to them.
+
+    Does not commit: the caller runs this inside a savepoint and commits with its own
+    transaction (get_db_cursor commits when the request finishes).
+    """
     loaded = plan_for_student(db, roll)
     if not loaded:
         return
     _db._lock_sqlite_writes(db)
-    release_plan(db, *loaded, now, rolls=[roll])
+    release_plan(db, *loaded, now, rolls=[roll], commit=False)
 
 
 def run_release_job() -> list[dict]:
