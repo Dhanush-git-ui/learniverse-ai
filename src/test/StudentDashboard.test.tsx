@@ -10,7 +10,7 @@ function setStudentSession() {
 
 function renderDashboard() {
   return render(
-    <MemoryRouter initialEntries={['/dashboard']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={['/dashboard']}>
       <StudentDashboard />
     </MemoryRouter>,
   );

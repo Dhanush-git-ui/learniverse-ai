@@ -29,7 +29,7 @@ describe('ErrorBoundary', () => {
 
 describe('AdminRoute', () => {
   const renderGuard = () => render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <AdminRoute><p>Admin tools</p></AdminRoute>
     </MemoryRouter>,
   );

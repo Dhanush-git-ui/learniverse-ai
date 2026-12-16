@@ -14,7 +14,7 @@ vi.mock('@monaco-editor/react', () => ({
 
 function renderPractice() {
   render(
-    <MemoryRouter initialEntries={['/top-100-codes?problem=2']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={['/top-100-codes?problem=2']}>
       <Top100Codes />
       <Toaster />
     </MemoryRouter>,
