@@ -623,17 +623,25 @@ export default function AdminAssessmentConsole() {
                     : id === 'students'
                     ? catalogSubTab === 'students' || catalogSubTab === 'leaderboard'
                     : catalogSubTab === id;
+                  const tabClass = `-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                    active ? 'border-blue-700 text-blue-800 font-semibold' : 'border-transparent text-ink-600 hover:text-ink-950'
+                  }`;
+                  // Students opens the teacher dashboard, which matches each student's records by id and roll number.
+                  if (id === 'students') {
+                    return (
+                      <a key={id} href="/admin/students" className={tabClass}
+                         onClick={(event) => { if (!canLeaveAdminDraft()) event.preventDefault(); }}>
+                        {label}
+                      </a>
+                    );
+                  }
                   return (
                     <button
                       key={id}
                       type="button"
                       aria-current={active ? 'page' : undefined}
-                      onClick={() => {
-                        if (switchAdminTab(id) && id === 'students') fetchStudents();
-                      }}
-                      className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
-                        active ? 'border-blue-700 text-blue-800 font-semibold' : 'border-transparent text-ink-600 hover:text-ink-950'
-                      }`}
+                      onClick={() => switchAdminTab(id)}
+                      className={tabClass}
                     >
                       {label}
                       {id === 'live_monitor' && viewingMonitor && monitorSync.status === 'Live' && (

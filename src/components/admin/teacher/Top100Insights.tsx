@@ -99,7 +99,7 @@ export default function Top100Insights() {
     <TeacherShell title="Top-100 coding" intro="How the class is working through the 175-problem coding catalog. Click a problem to see who solved it.">
       {error ? <ErrorNote error={error} /> : isLoading || !data ? <Loading /> : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile label="Problems tried" value={`${175 - data.untouched}`} detail={`of 175 by at least one student · ${data.untouched} untouched`} />
             <StatTile label="Solves" value={totalSolves.toLocaleString('en-IN')} detail={`Across ${data.cohort_size} students`} />
             <StatTile label="Solve rate" value={fmtPct(totalTried ? (100 * totalSolves) / totalTried : null)}
@@ -107,7 +107,7 @@ export default function Top100Insights() {
             <StatTile label="Per student" value={data.cohort_size ? (totalSolves / data.cohort_size).toFixed(1) : '–'} detail="Average problems solved" />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <Panel title="By difficulty" subtitle="Solves out of attempts">
               <ul className="space-y-3">
                 {data.by_difficulty.map(g => (
@@ -148,7 +148,7 @@ export default function Top100Insights() {
                    </div>
                  )}>
             {problems.length === 0 ? <Empty>No problems match.</Empty> : (
-              <div className="-mx-5 -my-5 max-h-[640px] overflow-auto">
+              <div className="-mx-4 -my-4 max-h-[640px] overflow-auto">
                 <table className="w-full min-w-[760px]">
                   <thead className="sticky top-0 border-b border-ink-200 bg-ink-50"><tr>
                     <th className={th}>#</th><th className={th}>Problem</th><th className={th}>Difficulty</th>

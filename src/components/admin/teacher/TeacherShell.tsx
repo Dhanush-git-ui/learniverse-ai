@@ -82,25 +82,25 @@ export function TeacherShell({ title, intro, children, showFilters = true, eyebr
   return (
     <div className="min-h-screen bg-paper-deep text-ink-950">
       <AdminNavbar userName={name} activeNav="students" onNavChange={() => navigate('/admin')} />
-      <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 pb-20">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 pt-5 pb-12">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <p className="font-mono text-xs font-medium text-blue-700">{eyebrow}</p>
-            <h1 className="mt-2 font-display text-4xl sm:text-[44px] font-semibold tracking-[-0.025em] text-ink-950">{title}</h1>
-            {intro && <p className="mt-2 max-w-2xl text-ink-600">{intro}</p>}
+            <h1 className="mt-1 font-display text-3xl font-semibold tracking-[-0.025em] text-ink-950">{title}</h1>
+            {intro && <p className="mt-1 max-w-2xl text-sm text-ink-600">{intro}</p>}
           </div>
           {showFilters && <CohortFilterBar />}
         </header>
-        <nav aria-label="Teacher sections" className="mt-6 flex flex-wrap gap-1 border-b border-ink-200">
+        <nav aria-label="Teacher sections" className="mt-4 flex flex-wrap gap-1 border-b border-ink-200">
           {TABS.map(tab => (
             <NavLink key={tab.to} to={`${tab.to}${query}`} end={tab.end}
-                     className={({ isActive }) => `-mb-px border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                     className={({ isActive }) => `-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
                        isActive ? 'border-blue-700 text-blue-800 font-semibold' : 'border-transparent text-ink-600 hover:text-blue-800'}`}>
               {tab.label}
             </NavLink>
           ))}
         </nav>
-        <main className="mt-6 space-y-6">{children}</main>
+        <main className="mt-4 space-y-4">{children}</main>
       </div>
     </div>
   );

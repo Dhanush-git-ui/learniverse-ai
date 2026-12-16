@@ -40,7 +40,7 @@ export default function QuizzesAndTests() {
                      ))}
                    </div>
                  )}>
-            <div className="-mx-5 -my-5 overflow-x-auto">
+            <div className="-mx-4 -my-4 overflow-x-auto">
               <table className="w-full min-w-[820px]">
                 <thead className="border-b border-ink-200 bg-ink-50"><tr>
                   <th className={th}>Topic</th><th className={th}>Started</th><th className={th}>Practised</th><th className={th}>Accuracy</th>
@@ -70,7 +70,7 @@ export default function QuizzesAndTests() {
 
           <Panel title="Tests" subtitle={`Scheduled and weekly tests. Pass mark ${data.pass_mark}%.`}>
             {data.tests.length === 0 ? <Empty>No test results for this group yet.</Empty> : (
-              <div className="-mx-5 -my-5 overflow-x-auto">
+              <div className="-mx-4 -my-4 overflow-x-auto">
                 <table className="w-full min-w-[920px]">
                   <thead className="border-b border-ink-200 bg-ink-50"><tr>
                     <th className={th}>Test</th><th className={th}>Taken</th><th className={th}>Average</th><th className={th}>Median</th>

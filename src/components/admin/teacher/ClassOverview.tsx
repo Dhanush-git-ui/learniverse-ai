@@ -25,7 +25,7 @@ function ActivityChart({ days }: { days: ActivityDay[] }) {
           <span className="text-ink-500">Hover a day to see what the class did.</span>
         )}
       </div>
-      <div className="flex h-40 items-end gap-[2px] border-b border-ink-200" onMouseLeave={() => setHover(null)}>
+      <div className="flex h-28 items-end gap-[2px] border-b border-ink-200" onMouseLeave={() => setHover(null)}>
         {days.map((d, i) => (
           <button key={d.day} type="button" aria-label={`${label(d.day)}: ${d.active_students} active students`}
                   className="group relative flex h-full flex-1 items-end focus:outline-none"
@@ -56,7 +56,7 @@ export default function ClassOverview() {
         <Empty>No students match this filter yet. Students appear here after they sign in for the first time.</Empty>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-4 xl:grid-cols-8">
             <StatTile label="Students" value={fmtNum(k.students)}
                       detail={<>{k.active_7d} active in the last 7 days ({fmtPct(k.students ? (100 * k.active_7d) / k.students : null)})</>} />
             <StatTile label="Top-100 solved" value={fmtNum(k.avg_top100_solved, 1)} detail={`Average per student, out of ${k.top100_total}`} />
@@ -72,34 +72,15 @@ export default function ClassOverview() {
                       detail="Slowing down or below 50% on quizzes" />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-5">
-            <Panel title="Activity, last 30 days" className="lg:col-span-3">
+          <div className="grid items-start gap-4 lg:grid-cols-5">
+            <div className="space-y-4 lg:col-span-3">
+            <Panel title="Activity, last 30 days">
               <ActivityChart days={data.activity} />
             </Panel>
-            <Panel title="Weakest topics" subtitle="Lowest class quiz accuracy" className="lg:col-span-2"
-                   action={<Link to={`/admin/students/quizzes${query}`} className="text-sm font-medium text-blue-700 hover:underline">All topics</Link>}>
-              {data.weakest_topics.length === 0 ? <Empty>Not enough quiz answers yet.</Empty> : (
-                <ul className="space-y-4">
-                  {data.weakest_topics.map(t => (
-                    <li key={t.slug}>
-                      <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <span className="font-medium text-ink-950">{t.title}</span>
-                        <span className={`font-semibold tabular ${scoreTone(t.accuracy)}`}>{fmtPct(t.accuracy)}</span>
-                      </div>
-                      <Meter value={t.accuracy} label={`${t.title} accuracy`} tone={t.accuracy !== null && t.accuracy < 50 ? 'bg-redpen-600' : 'bg-mark-500'} />
-                      <p className="mt-1 text-xs text-ink-600">{t.students_struggling} struggling · {t.students_practised} practised · {t.answered} answers</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-5">
-            <Panel title="Needs attention" subtitle="Students to follow up with, most urgent first" className="lg:col-span-3"
+            <Panel title="Needs attention" subtitle="Students to follow up with, most urgent first"
                    action={<Link to={`/admin/students/roster${query}${query ? '&' : '?'}risk=attention`} className="text-sm font-medium text-blue-700 hover:underline">See everyone</Link>}>
               {data.needs_attention.length === 0 ? <Empty>Everyone is on track.</Empty> : (
-                <div className="-mx-5 -my-5 overflow-x-auto">
+                <div className="-mx-4 -my-4 overflow-x-auto">
                   <table className="w-full">
                     <thead className="border-b border-ink-100 bg-ink-50/60"><tr>
                       <th className={th}>Student</th><th className={th}>Why</th><th className={th}>Last active</th><th className={th}><span className="sr-only">Open</span></th>
@@ -123,7 +104,25 @@ export default function ClassOverview() {
                 </div>
               )}
             </Panel>
-            <div className="space-y-6 lg:col-span-2">
+            </div>
+            <div className="space-y-4 lg:col-span-2">
+            <Panel title="Weakest topics" subtitle="Lowest class quiz accuracy"
+                   action={<Link to={`/admin/students/quizzes${query}`} className="text-sm font-medium text-blue-700 hover:underline">All topics</Link>}>
+              {data.weakest_topics.length === 0 ? <Empty>Not enough quiz answers yet.</Empty> : (
+                <ul className="space-y-4">
+                  {data.weakest_topics.map(t => (
+                    <li key={t.slug}>
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="font-medium text-ink-950">{t.title}</span>
+                        <span className={`font-semibold tabular ${scoreTone(t.accuracy)}`}>{fmtPct(t.accuracy)}</span>
+                      </div>
+                      <Meter value={t.accuracy} label={`${t.title} accuracy`} tone={t.accuracy !== null && t.accuracy < 50 ? 'bg-redpen-600' : 'bg-mark-500'} />
+                      <p className="mt-1 text-xs text-ink-600">{t.students_struggling} struggling · {t.students_practised} practised · {t.answered} answers</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
               <Panel title="Top-100 by difficulty" subtitle="Solved out of attempted, whole class">
                 {data.top100_by_difficulty.length === 0 ? <Empty>No Top-100 attempts yet.</Empty> : (
                   <ul className="space-y-3">

@@ -44,7 +44,7 @@ function CodingPanel({ roll }: { roll: string }) {
   return (
     <Panel title="Recent code" subtitle={flagged ? `${flagged} submission${flagged > 1 ? 's' : ''} look very similar to another student's` : 'Last 30 runs and submissions, with similarity to other students'}>
       {error ? <ErrorNote error={error} /> : isLoading ? <Loading label="Loading code history…" /> : !data?.length ? <Empty>No code submitted yet.</Empty> : (
-        <div className="-mx-5 -my-5 max-h-[420px] overflow-auto">
+        <div className="-mx-4 -my-4 max-h-[420px] overflow-auto">
           <table className="w-full min-w-[640px]">
             <thead className="sticky top-0 border-b border-ink-200 bg-ink-50"><tr>
               <th className={th}>Problem</th><th className={th}>Language</th><th className={th}>Result</th><th className={th}>Similarity</th><th className={th}>When</th>
@@ -100,7 +100,7 @@ function ReportBody({ report }: { report: Report }) {
         )}
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <StatTile label="Top-100" value={s.top100_solved} detail={`solved of ${report.top100.total} · ${s.top100_attempted} tried`} />
         <StatTile label="Topics" value={s.topics_covered} detail={`covered of ${s.topics_total}`} />
         <StatTile label="Quiz accuracy" value={fmtPct(s.quiz_accuracy)} tone={scoreTone(s.quiz_accuracy)} detail={`${s.quiz_answered} answers`} />
@@ -109,7 +109,7 @@ function ReportBody({ report }: { report: Report }) {
         <StatTile label="Tutor" value={s.tutor_messages} detail={`questions · ${s.study_minutes} min reading`} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <Panel title="Weakest areas" subtitle="Below 60% in quizzes or tests">
           {report.weakest_topics.length === 0 ? <Empty>No weak spots yet, or not enough answers to tell.</Empty> : (
             <ul className="space-y-3.5">
@@ -125,7 +125,7 @@ function ReportBody({ report }: { report: Report }) {
           )}
         </Panel>
         <Panel title="Top-100 progress" subtitle={`${report.top100.solved} of ${report.top100.total} solved`} className="lg:col-span-2">
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid items-start gap-4 md:grid-cols-2">
             <ul className="space-y-3">
               {report.top100.by_difficulty.map(g => (
                 <li key={g.name}>
@@ -161,7 +161,7 @@ function ReportBody({ report }: { report: Report }) {
       </div>
 
       <Panel title="Topic coverage" subtitle={`${s.topics_covered} of ${s.topics_total} topics opened or practised`}>
-        <div className="space-y-6">
+        <div className="space-y-4">
           <TopicGrid topics={report.topics} track="dsa" />
           <TopicGrid topics={report.topics} track="placement" />
         </div>
@@ -169,7 +169,7 @@ function ReportBody({ report }: { report: Report }) {
 
       <Panel title="Tests" subtitle={`Pass mark ${report.pass_mark}%. Click a test for its sections.`}>
         {report.tests.length === 0 ? <Empty>No tests taken yet.</Empty> : (
-          <div className="-mx-5 -my-5 overflow-x-auto">
+          <div className="-mx-4 -my-4 overflow-x-auto">
             <table className="w-full min-w-[820px]">
               <thead className="border-b border-ink-200 bg-ink-50"><tr>
                 <th className={th}>Test</th><th className={th}>Score</th><th className={th}>Correct</th><th className={th}>Time</th>
@@ -232,7 +232,7 @@ function ReportBody({ report }: { report: Report }) {
         )}
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title="AI interviews" subtitle="Mock interviews and scheduled rounds">
           {report.interviews.length === 0 ? <Empty>No interviews yet.</Empty> : (
             <ul className="divide-y divide-ink-100">
@@ -283,11 +283,11 @@ function ReportBody({ report }: { report: Report }) {
         </Panel>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <CodingPanel roll={s.roll_number} />
         <Panel title="Recent quiz answers" subtitle="Last 40 topic practice questions">
           {report.quizzes.length === 0 ? <Empty>No quiz answers yet.</Empty> : (
-            <div className="-mx-5 -my-5 max-h-[420px] overflow-auto">
+            <div className="-mx-4 -my-4 max-h-[420px] overflow-auto">
               <table className="w-full">
                 <thead className="sticky top-0 border-b border-ink-200 bg-ink-50"><tr>
                   <th className={th}>Topic</th><th className={th}>Result</th><th className={th}>Time</th><th className={th}>When</th>
