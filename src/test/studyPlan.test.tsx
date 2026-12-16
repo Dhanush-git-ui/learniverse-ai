@@ -32,7 +32,7 @@ const goal = (over: Partial<StudyGoal> = {}): StudyGoal => ({
   setAt: '2026-12-01T00:00:00.000Z',
   ...over,
 });
-const wrap = (ui: React.ReactNode) => render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{ui}</MemoryRouter>);
+const wrap = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 afterEach(() => localStorage.clear());
 

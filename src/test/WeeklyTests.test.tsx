@@ -47,7 +47,7 @@ function renderAssessments(tests: PublishedAssessment[], now = '2026-12-12T05:00
   vi.setSystemTime(new Date(now));
   setAuthSession({ token: 'test-token', student: { roll_number: 'WEEK00001', name: 'Test Student' } });
   return render(
-    <MemoryRouter initialEntries={['/dashboard']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={['/dashboard']}>
       <Routes>
         <Route path="/dashboard" element={<StudentAssessments tests={tests} state="ready" clockOffset={0} onRefresh={() => {}} />} />
         <Route path="/assessment" element={<Location />} />
