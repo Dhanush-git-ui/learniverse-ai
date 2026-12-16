@@ -1,4 +1,4 @@
-"""Admin module: institutional administration and backup verification.
+"""Admin module: governed backup export, restore and verification.
 
 Exposes nothing to other modules yet.
 

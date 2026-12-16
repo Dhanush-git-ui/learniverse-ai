@@ -5,7 +5,7 @@ import json
 import random
 import re
 from typing import Dict, List, Optional
-from modules.assessment import coding_grader
+from modules.assessment import bank_files, coding_grader
 
 from modules.assessment import db as _db
 
@@ -19,15 +19,10 @@ logger = logging.getLogger("learniverse.assessment")
 _IN_MEMORY_QUESTIONS = None
 
 def _load_local_json_fallback_questions() -> List[Dict]:
-    possible_paths = [
-        os.path.join(os.path.dirname(__file__), "../../../../questions.json"),
-        os.path.join(os.path.dirname(__file__), "../../../questions.json"),
-        os.path.join(os.path.dirname(__file__), "../../questions.json"),
-        "questions.json",
-        os.path.join(os.path.dirname(__file__), "../../../placement_assessment_mongodb_dataset.json"),
+    # Answer-bearing banks are read only from QUESTION_BANK_DIR (bank_files.py).
+    path = bank_files.optional_bank_file("questions.json") or bank_files.optional_bank_file(
         "placement_assessment_mongodb_dataset.json"
-    ]
-    path = next((p for p in possible_paths if os.path.exists(p)), None)
+    )
     if not path:
         return []
     try:
@@ -88,8 +83,8 @@ def _load_local_json_fallback_questions() -> List[Dict]:
                     flat_qs.append(q_dict)
 
         # Load Placement Coding Problems (TCS CodeVita, HackWithInfy, Placement Sets)
-        placement_coding_path = os.path.join(os.path.dirname(__file__), "../../data/placement_coding_questions.json")
-        if os.path.exists(placement_coding_path):
+        placement_coding_path = bank_files.optional_bank_file("placement_coding_questions.json")
+        if placement_coding_path:
             try:
                 with open(placement_coding_path, "r", encoding="utf-8") as pcf:
                     pc_data = json.load(pcf)

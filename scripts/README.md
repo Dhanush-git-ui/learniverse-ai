@@ -18,7 +18,9 @@ check yourself before committing.
 
 ## `question-bank/`: building the question banks
 
-Each script reads source material and writes JSON into `backend/data/`.
+The banks hold answer keys, so they are not in git: the scripts read and write them in the folder named by
+`QUESTION_BANK_DIR` (see `docs/deployment/QUESTION_BANKS.md`; `question_bank_dir.py` resolves it). The
+company-based bundle is the exception and is written to `backend/data/`.
 
 | Script | Builds or does |
 |---|---|

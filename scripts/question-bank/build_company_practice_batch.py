@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from question_bank_dir import bank_path
+
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = ROOT / "backend" / "data" / "admin_company_practice_batch_001.json"
+OUTPUT = bank_path("admin_company_practice_batch_001.json")
 
 # Questions are authored as generic practice tied to a relevant role/company
 # context. The associations do not claim that a company asked these questions.

@@ -12,3 +12,9 @@ data/topin
 modules/assessment/*.db
 *.db
 *.log
+# Question banks hold answer keys: never bake them into an image (QUESTION_BANK_DIR)
+data/*.json
+!data/top100_catalog.json
+data/*.xlsx
+data/*.csv
+modules/assessment/assessment_coding_suite.json

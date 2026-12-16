@@ -10,9 +10,11 @@ import json
 import re
 from pathlib import Path
 
+from question_bank_dir import bank_path, existing_bank_file
+
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "backend" / "data" / "placement_coding_questions.json"
-OUTPUT = ROOT / "backend" / "data" / "admin_coding_question_bank.json"
+SOURCE = existing_bank_file("placement_coding_questions.json")
+OUTPUT = bank_path("admin_coding_question_bank.json")
 
 COMPANIES = {
     "TCS": ("tcs", "TCS", "Software Engineer", "Coding Practice"),
@@ -101,7 +103,7 @@ def build() -> dict:
             "timeComplexity": answer["time_complexity"], "spaceComplexity": answer.get("space_complexity"),
             "supportedLanguages": ["Python"], "associations": associations,
         })
-    return {"metadata": {"source": str(SOURCE.relative_to(ROOT)), "source_count": len(rows), "accepted_count": len(questions), "rejected_count": rejected, "review_status": "Pending Review", "solutions_executed": 0}, "questions": questions}
+    return {"metadata": {"source": SOURCE.name, "source_count": len(rows), "accepted_count": len(questions), "rejected_count": rejected, "review_status": "Pending Review", "solutions_executed": 0}, "questions": questions}
 
 
 if __name__ == "__main__":

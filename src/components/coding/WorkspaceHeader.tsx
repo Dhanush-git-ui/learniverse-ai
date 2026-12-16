@@ -1,4 +1,4 @@
-import { Award, ExternalLink, MessageSquare, Bookmark, Share2 } from 'lucide-react';
+import { Award, ExternalLink, Sparkles } from 'lucide-react';
 
 const LEETCODE_MAP: Record<string, { id: number; url: string }> = {
   "Two Sum": { id: 1, url: "https://leetcode.com/problems/two-sum/" },
@@ -32,8 +32,8 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
   const leetInfo = LEETCODE_MAP[challenge?.title] || LEETCODE_MAP[challenge?.title?.trim()];
 
   return (
-    <div className="flex flex-wrap justify-between items-center gap-3 px-5 py-3 bg-paper-card border-b border-ink-200">
-      <div className="flex flex-wrap items-center gap-2.5">
+    <div className="flex flex-wrap justify-between items-center gap-3 px-4 lg:px-5 py-3 bg-paper-card border-b border-ink-200">
+      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
         <span className="px-2 py-0.5 text-xs font-semibold font-mono bg-white text-ink-700 rounded border border-ink-200">
           #{challenge?.id || 'Code'}
         </span>
@@ -62,25 +62,18 @@ export default function WorkspaceHeader({ challenge, aiPanelOpen, setAiPanelOpen
       </div>
 
       <div className="flex items-center gap-2 text-ink-600">
-        <button type="button" aria-label="Bookmark problem" className="hover:text-ink-950 transition-colors p-1.5 rounded-md hover:bg-white border border-transparent hover:border-ink-200">
-          <Bookmark className="w-4 h-4" />
-        </button>
-        <button type="button" aria-label="Share problem" className="hover:text-ink-950 transition-colors p-1.5 rounded-md hover:bg-white border border-transparent hover:border-ink-200">
-          <Share2 className="w-4 h-4" />
-        </button>
-        <div className="h-4 w-px bg-ink-200" />
         <button
           type="button"
           aria-pressed={aiPanelOpen}
           onClick={() => setAiPanelOpen(!aiPanelOpen)}
-          className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors ${
+          className={`hidden lg:flex items-center space-x-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors ${
             aiPanelOpen
               ? 'bg-blue-700 text-white border-blue-700 hover:bg-blue-800'
               : 'bg-white text-ink-700 border-ink-300 hover:bg-blue-50 hover:text-blue-700'
           }`}
         >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>AI Coach</span>
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Hints</span>
         </button>
       </div>
     </div>

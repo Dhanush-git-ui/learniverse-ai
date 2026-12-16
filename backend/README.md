@@ -20,7 +20,8 @@ backend/
 ├── services/           code_runner and ai_tutor (below)
 ├── utils/              cache_manager.py (in-memory cache), http_client.py (shared HTTP client)
 ├── migrations/         schema changes, applied automatically on start: see migrations/README.md
-├── data/               question banks (JSON) and DSA topic content (data/topics/)
+├── data/               DSA topic content (data/topics/), the practice catalog, the company-based bundle;
+│                       the answer-bearing banks are read from QUESTION_BANK_DIR (docs/deployment/QUESTION_BANKS.md)
 ├── scripts/            operator scripts run by hand (below)
 └── tests/              pytest tests
 ```
@@ -34,7 +35,7 @@ Each module is one feature. A module may import another module only through that
 |---|---|---|
 | `identity/` | Google and password sign-in, tokens, sessions, admin checks | `router.py`, `auth.py` |
 | `assessment/` | The placement test: starting, answering, grading and submitting attempts; scheduled tests; question bank admin; live monitor; results export | `router.py`, then `start.py`, `submit.py`, `grading.py` |
-| `practice/` | Topic content, practice code runs, the AI tutor routes, Top 100 problems | `topics.py`, `code_routes.py`, `tutor_routes.py` |
+| `practice/` | Topic content, practice code runs, the AI tutor routes, "practise next" suggestions, Top 100 problems | `topics.py`, `code_routes.py`, `tutor_routes.py` |
 | `interview/` | AI mock interviews and admin-scheduled interview rounds | `routes.py` |
 | `analytics/` | Student dashboard data and portfolio | `router.py` |
 | `college_sync/` | Sends results to the college portal (CDC HITAM) through an outbox | `cdc.py`, `outbox.py` |

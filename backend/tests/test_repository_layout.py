@@ -7,8 +7,19 @@ spec.loader.exec_module(layout)
 
 
 def test_clean_layout_passes():
-    files = ["README.md", "src/main.tsx", "backend/app.py", "backend/.env.example", ".env.example", "docs/README.md", "questions.json"]
+    files = ["README.md", "src/main.tsx", "backend/app.py", "backend/.env.example", ".env.example", "docs/README.md",
+             "backend/tests/fixtures/question_bank/questions.json"]
     assert layout.check(files) == []
+
+
+def test_answer_bearing_question_banks_are_rejected():
+    files = ["questions.json", "questions.csv", "questions.xlsx", "backend/data/admin_question_bank.json",
+             "backend/data/admin_generated_batch_001.json", "backend/data/assessment_question_templates.json",
+             "backend/data/placement_coding_questions.json", "backend/modules/assessment/assessment_coding_suite.json",
+             "backend/data/DevOps_Questions.xlsx"]
+    problems = layout.check(files)
+    for name in files:
+        assert any(p.startswith(name) and "question bank" in p for p in problems), name
 
 
 def test_new_root_file_and_unknown_folder_are_rejected():
