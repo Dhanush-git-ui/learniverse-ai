@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { MessageSquare, Bug, TrendingUp } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 interface AiAssistantProps {
   challenge: any;
@@ -13,13 +12,11 @@ interface AiAssistantProps {
 }
 
 export default function AiAssistantPanel(props: AiAssistantProps) {
-  const [activeAction, setActiveAction] = useState<string | null>(null);
-
   return (
     <div className="h-full flex flex-col space-y-4 text-xs font-sans">
       <div className="flex items-center space-x-2 text-blue-700 font-heading font-semibold text-sm border-b border-ink-200 pb-2.5">
-        <MessageSquare className="w-4 h-4" aria-hidden="true" />
-        <span>Socratic AI Coach</span>
+        <Sparkles className="w-4 h-4" aria-hidden="true" />
+        <span>Hints</span>
       </div>
 
       {/* AI Modes Selector */}
@@ -82,43 +79,13 @@ export default function AiAssistantPanel(props: AiAssistantProps) {
 
       <div className="h-px bg-ink-200" />
 
-      {/* AI Assistant Toolkit */}
-      <div className="space-y-2.5 flex-1">
-        <span className="text-xs text-ink-700 font-semibold block">Tutor Actions</span>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveAction('bugs')}
-            className="p-2.5 border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 rounded-md flex flex-col items-center gap-1.5 text-center text-xs font-semibold text-ink-800 transition-colors"
-          >
-            <Bug className="w-4 h-4 text-redpen-600" aria-hidden="true" />
-            <span>Identify Bugs</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveAction('complexity')}
-            className="p-2.5 border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 rounded-md flex flex-col items-center gap-1.5 text-center text-xs font-semibold text-ink-800 transition-colors"
-          >
-            <TrendingUp className="w-4 h-4 text-tick-700" aria-hidden="true" />
-            <span>Complexity</span>
-          </button>
-        </div>
-
-        {activeAction === 'bugs' && (
-          <div className="p-3 bg-redpen-50 border border-redpen-200 text-ink-900 rounded-md leading-relaxed animate-fade-in">
-            <strong className="text-redpen-800 block mb-1">Bug Spotter:</strong>
-            Let's dry-run your solution with an empty array `nums = []`. Does your loop pointer bounds guard against `IndexOutOfBounds`?
-          </div>
-        )}
-
-        {activeAction === 'complexity' && (
-          <div className="p-3 bg-tick-50 border border-tick-200 text-ink-900 rounded-md leading-relaxed animate-fade-in">
-            <strong className="text-tick-800 block mb-1">Scaling Complexity:</strong>
-            Your solution uses nested loops which takes O(N²) time. Since N can be up to 10⁴, this will time out. Can we use a hash map to look up targets in O(1) time?
-          </div>
-        )}
+      {/* A generic checklist. Nothing here reads the student's code, so it does not claim to. */}
+      <div className="space-y-2 flex-1">
+        <span className="text-xs text-ink-700 font-semibold block">Before you submit</span>
+        <ul className="space-y-2 list-disc pl-4 text-ink-700 leading-relaxed">
+          <li>Dry-run the smallest inputs: empty, one element, all values equal.</li>
+          <li>Count your loops. Two nested passes over n inputs is O(n²); check that against the constraints.</li>
+        </ul>
       </div>
     </div>
   );

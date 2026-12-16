@@ -9,12 +9,13 @@ This is the map of the repository: what lives where, what each backend module is
 | `src/` | React + Vite + TypeScript frontend | Deployed to Vercel |
 | `backend/` | FastAPI backend and Python services | Deployed to Render (`rootDir: backend`) |
 | `data-engine/` | Astra data integration and synthetic tests | Isolated from the app; has its own ignore rules |
-| `docs/` | Architecture, design, deployment, runbooks, guides; past reports in `docs/archive/` | Index: `docs/README.md` |
+| `docs/` | Architecture, design, deployment, runbooks, guides, testing guides; past reports in `docs/archive/` | Index: `docs/README.md` |
+| `e2e/` | Playwright end-to-end tests (`npm run test:e2e`) | Synthetic data only; see `docs/testing/E2E.md` |
 | `scripts/` | Repository tooling: `ci/`, `question-bank/`, `deploy/`, `testing/` | Guide: `scripts/README.md`. CI calls `scripts/ci/*` by path |
 | `public/` | Static assets served by Vite | |
 | `.github/workflows/` | CI pipeline (`ci.yml`) | |
 | `.agents/` | Local AI-assistant skills and rules | Not part of the product |
-| Root config | `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `tailwind.config.ts`, `postcss.config.js`, `vitest.config.ts`, `components.json`, `vercel.mjs`, `nginx.conf`, `docker-compose.prod.yml`, `render.staging.yaml`, `pyrightconfig.json` | Tooling files must stay at the root |
+| Root config | `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `tailwind.config.ts`, `postcss.config.js`, `vitest.config.ts`, `playwright.config.ts`, `components.json`, `vercel.mjs`, `nginx.conf`, `docker-compose.prod.yml`, `render.staging.yaml`, `pyrightconfig.json` | Tooling files must stay at the root |
 
 Things that are intentionally **not** in the repository: student data, secrets, local databases, audit reports from the working folder (`exam-data/`, `audit/`), and anything in `.env*`. The ignore rules for these are in `.gitignore`, and `scripts/ci/check_repository_layout.py` reports any that are committed.
 
@@ -42,9 +43,9 @@ Each module's `__init__.py` lists its public names in `PUBLIC`. Other modules im
   - `admin_routes.py` and `monitor.py` - admin routes and live monitoring.
   - `db.py` - the assessment database connection.
   - `api.py` - a compatibility facade.
-- `practice/` - topic material (`topics.py`), practice code runs (`code_routes.py`, `receipts.py`, `test_cases.py`), tutor routes (`tutor_routes.py`), weakness tracking (`weakness.py`, `prereq_dag.py`). `top_100_problems*.py` is legacy and not mounted.
-- `analytics/` - analytics routes and persistence (`router.py`, `service.py`), portfolio pages (`portfolio.py`).
-- `admin/` - governed backup/restore (`backup.py`).
+- `practice/` - topic material (`topics.py`), practice code runs (`code_routes.py`, `receipts.py`, `test_cases.py`), tutor routes (`tutor_routes.py`), weakness tracking (`weakness.py`, `prereq_dag.py`), "practise next" suggestions (`practise_next.py`). `top_100_problems.py` and `top_100_problems_api.py` are not mounted; they stay because `tests/test_top_100_problems.py` and `scripts/deploy/setup-problems.{sh,ps1}` use them.
+- `analytics/` - analytics routes and persistence (`router.py`, `service.py`), portfolio pages (`portfolio.py`), teacher dashboard (`teacher.py`).
+- `admin/` - governed backup/restore (`backup.py`). Not mounted as routes.
 - `interview/` - AI mock interviews and admin-scheduled rounds (`routes.py`), storage (`store.py`), resume reading (`resume.py`).
 - `college_sync/` - CDC HITAM integration (`cdc.py`) and the post-submit outbox (`outbox.py`).
 
@@ -52,7 +53,7 @@ Each module's `__init__.py` lists its public names in `PUBLIC`. Other modules im
 A service never imports `modules/`, `db_pool`, `app` or a database driver. The core reaches it through its `client.py`.
 
 - `code_runner/` - `engine.py` (Judge0, Piston, local execution), `policy.py` (production gate), `harness.py` and `compare.py`. `app.py` is the service, `client.py` is the core's client, and the folder has its own `Dockerfile` and `requirements.txt`.
-- `ai_tutor/` - `tutor.py` (chat, debate, genealogy, topic material, code review), `interviewer.py` (the AI interviewer), `rag/` (retrieval and generation) and `scraper/` (textbook ingestion and the vector index). `app.py` is the service, `client.py` is the core's client, `errors.py` holds `TutorUnavailable`, and the folder has its own `Dockerfile` and `requirements.txt`.
+- `ai_tutor/` - `tutor.py` (chat, debate, genealogy, topic material, code review), `interviewer.py` (the AI interviewer), `rag/` (retrieval and generation), `scraper/` (textbook ingestion and the vector index; run it with `backend/scripts/build_rag_index.py`) and `eval/` (the quality check: 40 synthetic questions and a runner that needs an API key; never run in CI). `app.py` is the service, `client.py` is the core's client, `errors.py` holds `TutorUnavailable`, and the folder has its own `Dockerfile` and `requirements.txt`.
 - `service_auth.py` - the shared service-token check.
 
 ### Other folders
@@ -60,14 +61,16 @@ A service never imports `modules/`, `db_pool`, `app` or a database driver. The c
 - `migrations/` - database migrations; see `backend/migrations/README.md`.
 - `tests/` - backend tests.
 - `scripts/` - operator scripts that are run by hand, never imported by the app; listed in `backend/README.md`.
-- `data/` - question banks and local data files. Most `*.json` here is ignored by git on purpose; only the question banks listed in `.gitignore` are tracked.
+- `data/` - topic material (`topics/`), the practice catalog (`top100_catalog.json`), the committed company-based bundle and local data files. The answer-bearing question banks are not here: they are read from `QUESTION_BANK_DIR` (`docs/deployment/QUESTION_BANKS.md`).
+- `tests/fixtures/question_bank/` - small synthetic question banks; the tests point `QUESTION_BANK_DIR` at them.
 
 ## Frontend (`src/`)
 
 See `src/README.md` for the page list and what each folder holds.
 
-- `pages/` - one component per route; routes are in `App.tsx`.
-- `components/` - grouped by feature: `layout/`, `home/`, `conversation/`, `practice/`, `coding/`, `dashboard/`, `interview/`, `admin/`, `auth/`, `brand/`, `app/`, and `ui/` for shared basics.
+- `pages/` - one component per route; routes are in `App.tsx`. `PlacementAssessment.tsx` only chooses the view: `StudentAssessmentPage.tsx` (the exam) or, with `?admin=true`, `AdminAssessmentConsole.tsx`.
+- `components/` - grouped by feature: `layout/`, `home/`, `conversation/`, `practice/`, `coding/`, `dashboard/`, `interview/`, `admin/`, `auth/`, `brand/`, `app/`, `exam/` (pieces of the student exam: `QuestionContent.tsx`, `QuestionNavigator.tsx`, `CodingPanel.tsx`, `ExamResults.tsx`), and `ui/` for shared basics.
+- `hooks/exam/` - exam logic: `useExamTimer` (countdown, section clock, expiry), `useDraftAutosave` (server draft sync and retry), `useSubmitAssessment` (submit once, retry, recover a lost response).
 - `services/`, `utils/`, `hooks/`, `lib/` - API clients and helpers.
 - `data/`, `types/` - static content and type definitions.
 - `test/` - frontend tests.
@@ -93,11 +96,9 @@ See `src/README.md` for the page list and what each folder holds.
 1. Never commit real student data (names, emails, phone numbers, roll numbers, responses, rosters). Use synthetic data in tests.
 2. Never commit secrets, keys, tokens or database passwords. Use environment variables and the hosting provider's secret files.
 3. Never commit local databases (`*.db`, `*.sqlite3`).
-4. Question banks contain answer keys. The ones currently tracked are listed in `.gitignore`; new banks should be loaded from private storage at deploy time and not added to git.
+4. Question banks contain answer keys. They are never committed: the core and the bank scripts read them from `QUESTION_BANK_DIR` (`docs/deployment/QUESTION_BANKS.md`), and `scripts/ci/check_repository_layout.py` fails if one is tracked. The one exception is `backend/data/company_based_question_bank.json`, committed so CI can check it. Tests use the synthetic banks in `backend/tests/fixtures/question_bank/`.
 
 ## Still open
 
-1. Split the exam page (`src/pages/PlacementAssessment.tsx`, over 5,000 lines) into a student exam view and a separate admin view.
-2. Move `questions.json` out of the repository root once the backend reads question banks from private storage.
-3. Decide whether to delete `modules/practice/top_100_problems*.py` (not mounted, but still tested).
-4. Split `modules/assessment/` (30 files) into smaller sub-packages.
+1. Decide whether to remove `modules/practice/top_100_problems_api.py` together with its test and the `scripts/deploy/setup-problems.*` installers. The other unmounted legacy files were deleted.
+2. Split `modules/assessment/` (30 files) into smaller sub-packages.

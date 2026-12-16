@@ -22,6 +22,8 @@ The guides for each part of the code sit next to the code:
 - [Environment variables](deployment/ENVIRONMENT_VARIABLES.md)
 - [Code execution (Judge0 and the code runner)](deployment/CODE_EXECUTION.md)
 - [Scheduled assessments](deployment/SCHEDULED_ASSESSMENTS.md)
+- [Question banks (private, QUESTION_BANK_DIR)](deployment/QUESTION_BANKS.md)
+- [Building the AI tutor index (Chroma)](deployment/RAG_INDEX.md)
 
 ## Runbooks (steps to follow on the day)
 
@@ -33,6 +35,11 @@ The guides for each part of the code sit next to the code:
 
 - [Copyright guide](guides/COPYRIGHT_GUIDE.md)
 - [Project abstract (Word)](project/Abstract_Learniverse_AI_HITAM.docx)
+
+## Testing
+
+- [End-to-end exam test (Playwright)](testing/E2E.md)
+- [AI tutor quality check](testing/TUTOR_EVAL.md)
 
 ## Archive
 

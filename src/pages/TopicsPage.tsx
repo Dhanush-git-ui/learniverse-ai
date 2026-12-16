@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -62,7 +62,14 @@ function chapterAccent(index: number) {
 }
 
 const TopicsPage = () => {
-  const [query, setQuery] = useState('');
+  // The query lives in the URL, so the dashboard's search (/topics?search=...) arrives already filtered.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('search') ?? '';
+  const setQuery = (value: string) => setSearchParams(params => {
+    const next = new URLSearchParams(params);
+    if (value) next.set('search', value); else next.delete('search');
+    return next;
+  }, { replace: true });
   const topics = useMemo(() => getAllTopics(), []);
   const titleOf = useMemo(() => Object.fromEntries(topics.map(t => [t.slug, t.title])), [topics]);
 

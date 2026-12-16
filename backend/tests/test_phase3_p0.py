@@ -37,11 +37,31 @@ def test_candidate_frontend_does_not_contain_answer_bearing_question_bank():
     )
     for bank_name in protected_banks:
         assert not (ROOT / "src/data" / bank_name).exists()
-        assert (ROOT / "backend/data" / bank_name).is_file()
+
+
+def test_answer_bearing_banks_are_not_tracked_in_git():
+    import subprocess
+
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode("utf-8").split("\0")
+    answer_banks = {
+        "questions.json", "questions.csv", "questions.xlsx",
+        "admin_question_bank.json", "admin_supplemental_question_bank.json", "admin_coding_question_bank.json",
+        "admin_company_practice_batch_001.json", "admin_generated_batch_001.json",
+        "assessment_question_templates.json", "placement_coding_questions.json", "assessment_coding_suite.json",
+    }
+    leaked = [
+        name for name in tracked
+        # The AI tutor eval set (services/ai_tutor/eval/) is synthetic: prompts and key points, no answer keys.
+        if name and not name.startswith(("backend/tests/fixtures/", "backend/services/ai_tutor/eval/"))
+        and (name.rsplit("/", 1)[-1] in answer_banks or (name.startswith("backend/data/") and name.endswith(".xlsx")))
+    ]
+    assert leaked == []
 
 
 def test_assessment_question_templates_are_selected_server_side():
-    bank = json.loads((ROOT / "backend/data/assessment_question_templates.json").read_text(encoding="utf-8"))
+    from modules.assessment.bank_files import bank_file
+
+    bank = json.loads(bank_file("assessment_question_templates.json").read_text(encoding="utf-8"))
     react_questions = multi_tenant_service._load_server_question_template("React Native Developer")
     ai_questions = multi_tenant_service._load_server_question_template("AI Engineer")
 
@@ -81,8 +101,13 @@ def test_create_assessment_ignores_client_supplied_question_answers():
         if "INSERT INTO test_questions" in sql:
             inserted_question_rows.append(call.args[1])
 
+    from modules.assessment.bank_files import bank_file
+
+    # Every server template question is inserted (22 in the private bank) and nothing else.
+    template = json.loads(bank_file("assessment_question_templates.json").read_text(encoding="utf-8"))
     assert result["status"] == "success"
-    assert len(inserted_question_rows) == 22
+    assert len(inserted_question_rows) == len(template["AI_ENGINEER_QUESTIONS"])
+    assert {row[2] for row in inserted_question_rows} == {q["id"] for q in template["AI_ENGINEER_QUESTIONS"]}
     assert all(row[2] != "client-controlled" for row in inserted_question_rows)
     assert all(json.loads(row[6]).get("correct_option") != "Z" for row in inserted_question_rows)
 

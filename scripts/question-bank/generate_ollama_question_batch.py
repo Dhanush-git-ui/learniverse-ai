@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 from collections import deque
 from pathlib import Path
@@ -62,7 +63,13 @@ def normalize_prompt(text: str) -> str:
 
 
 def known_prompts(additional: list[Path]) -> set[str]:
-    paths = [*(ROOT / "backend" / "data").glob("admin_*.json"), *additional]
+    # The admin bundles live in QUESTION_BANK_DIR (not in git); the company-based bundle is committed.
+    bank_dir = os.environ.get("QUESTION_BANK_DIR", "").strip()
+    paths = [
+        *((Path(bank_dir).glob("admin_*.json")) if bank_dir and Path(bank_dir).is_dir() else ()),
+        *(ROOT / "backend" / "data").glob("company_based_question_bank.json"),
+        *additional,
+    ]
     return {
         normalize_prompt(question["prompt"])
         for path in paths

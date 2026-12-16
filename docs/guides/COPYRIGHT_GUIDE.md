@@ -22,7 +22,7 @@
 | Database schema & migrations | `backend/migrations/`, `db_schema_integration.py` | ✅ YES | Your schema design |
 | UI design / glassmorphism theme | `tailwind.config.ts`, `components/ui/` | ⚠️ PARTIAL | Custom CSS configurations = YES; base Shadcn components = NO |
 | Custom scripts | `parse.py`, `qa_pipeline.py`, `generate_abstract_docx.py` | ✅ YES | Your Python scripts |
-| Documentation | `README.md`, `diy_guide.md`, `judge0-setup.md` | ✅ YES | Your original writing |
+| Documentation | `README.md`, `judge0-setup.md` | ✅ YES | Your original writing |
 
 ### What is NOT copyrightable / has issues:
 | Component | Issue | Fix Needed? |
@@ -197,7 +197,7 @@ Step 18: If you update significantly, file a new registration for the new versio
 ### Already Strong in Your Project:
 - ✅ Clear original code structure (`App.tsx`, `TopicDetailPage.tsx`, `ConversationBox.tsx`)
 - ✅ Custom backend logic (`services/ai_tutor/rag/generator.py`, `auth.py`, `app.py` routing)
-- ✅ Original documentation (`README.md`, `diy_guide.md`)
+- ✅ Original documentation (`README.md`)
 - ✅ Distinctive UI design (glassmorphism, dark mode, dual-persona layout)
 - ✅ Original feature concepts (AI debate, dual-persona RAG, coding workspace)
 

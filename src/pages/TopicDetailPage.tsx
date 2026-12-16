@@ -562,11 +562,11 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
   return (
     <div className={`bg-white text-ink-950 ${
-      isCodingTab ? 'h-screen flex flex-col overflow-hidden' : 'min-h-screen'
+      isCodingTab ? 'min-h-screen flex flex-col lg:h-screen lg:overflow-hidden' : 'min-h-screen'
     }`}>
       <Navbar />
-      <main className={`transition-all duration-300 ${isCodingTab ? 'pt-16 pb-0 flex-1 flex flex-col min-h-0 overflow-hidden' : 'pt-28 sm:pt-32 pb-20'}`}>
-        <div className={`mx-auto h-full ${isCodingTab ? 'w-full max-w-full px-4 sm:px-6 flex-1 flex flex-col min-h-0 overflow-hidden' : 'max-w-[1100px] px-5 sm:px-8'}`}>
+      <main className={`transition-all duration-300 ${isCodingTab ? 'pt-16 pb-4 lg:pb-0 flex-1 flex flex-col lg:min-h-0 lg:overflow-hidden' : 'pt-28 sm:pt-32 pb-20'}`}>
+        <div className={`mx-auto h-full ${isCodingTab ? 'w-full max-w-full px-4 sm:px-6 flex-1 flex flex-col lg:min-h-0 lg:overflow-hidden' : 'max-w-[1100px] px-5 sm:px-8'}`}>
 
           {/* Topic header, hidden on the coding tab to give the editor room. */}
           {!isCodingTab && (
@@ -680,7 +680,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
               <p className="text-ink-600 font-medium">Loading topic content…</p>
             </div>
           ) : (
-            <div className={isCodingTab ? 'flex-1 flex flex-col min-h-0 overflow-hidden' : ''}>
+            <div className={isCodingTab ? 'flex-1 flex flex-col lg:min-h-0 lg:overflow-hidden' : ''}>
               {contentLoadError && (
                 <div role="alert" className="mb-4 rounded-md border border-mark-300 bg-mark-50 px-4 py-3 text-sm text-ink-900">
                   Topic content could not be loaded. Refresh this page to retry; your locally saved code drafts remain available.
@@ -1015,7 +1015,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
               {/* Tab 4: Coding Challenges */}
               {isCodingTab && (
-                <div className="flex-1 flex flex-col min-h-0 overflow-hidden space-y-4 animate-fade-in pb-4">
+                <div className="flex-1 flex flex-col lg:min-h-0 lg:overflow-hidden space-y-4 animate-fade-in pb-4">
                   {/* Problem Selection Selector */}
                   <div className="flex border-b border-ink-200 space-x-6 flex-none overflow-x-auto">
                     {codingChallenges.map((challenge, idx) => (
@@ -1038,7 +1038,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                   </div>
 
                   {/* Redesigned Workspace taking remaining height */}
-                  <div className="flex-1 min-h-0">
+                  <div className="flex-1 lg:min-h-0">
                     {codingChallenges.length > 0 && (
                       <CodingWorkspace
                         challenge={codingChallenges[selectedProblemIdx]}

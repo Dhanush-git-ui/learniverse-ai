@@ -1,0 +1,876 @@
+{
+  "version": 1,
+  "about": "Synthetic DSA questions for the AI tutor quality check. Each key point is a list of accepted phrasings; a point counts as covered when any phrasing appears in the answer (case-insensitive).",
+  "questions": [
+    {
+      "id": "stack-01",
+      "topic": "Stack",
+      "category": "DSA",
+      "question": "What is a stack and what order does it remove elements in?",
+      "key_points": [
+        [
+          "lifo",
+          "last in, first out",
+          "last-in first-out",
+          "last in first out"
+        ],
+        [
+          "push"
+        ],
+        [
+          "pop"
+        ]
+      ]
+    },
+    {
+      "id": "stack-02",
+      "topic": "Stack",
+      "category": "DSA",
+      "question": "How can a stack check whether brackets in an expression are balanced?",
+      "key_points": [
+        [
+          "push",
+          "opening"
+        ],
+        [
+          "pop",
+          "closing"
+        ],
+        [
+          "empty"
+        ]
+      ]
+    },
+    {
+      "id": "stack-03",
+      "topic": "Stack",
+      "category": "DSA",
+      "question": "What are the time complexities of push and pop on an array-based stack?",
+      "key_points": [
+        [
+          "o(1)",
+          "constant"
+        ],
+        [
+          "amortized",
+          "resiz",
+          "dynamic array",
+          "doubl"
+        ]
+      ]
+    },
+    {
+      "id": "stack-04",
+      "topic": "Stack",
+      "category": "DSA",
+      "question": "How does the call stack relate to recursion?",
+      "key_points": [
+        [
+          "call stack",
+          "stack frame",
+          "activation record"
+        ],
+        [
+          "recurs"
+        ],
+        [
+          "stack overflow",
+          "overflow",
+          "depth"
+        ]
+      ]
+    },
+    {
+      "id": "queue-01",
+      "topic": "Queue",
+      "category": "DSA",
+      "question": "What is a queue and how is it different from a stack?",
+      "key_points": [
+        [
+          "fifo",
+          "first in, first out",
+          "first-in first-out",
+          "first in first out"
+        ],
+        [
+          "enqueue"
+        ],
+        [
+          "dequeue"
+        ],
+        [
+          "stack",
+          "lifo"
+        ]
+      ]
+    },
+    {
+      "id": "queue-02",
+      "topic": "Queue",
+      "category": "DSA",
+      "question": "How does a circular queue avoid wasted space in an array?",
+      "key_points": [
+        [
+          "wrap",
+          "circular",
+          "modulo",
+          "% "
+        ],
+        [
+          "front",
+          "head"
+        ],
+        [
+          "rear",
+          "tail"
+        ]
+      ]
+    },
+    {
+      "id": "queue-03",
+      "topic": "Queue",
+      "category": "DSA",
+      "question": "What is a priority queue and which data structure usually implements it?",
+      "key_points": [
+        [
+          "priority"
+        ],
+        [
+          "heap"
+        ],
+        [
+          "o(log n)",
+          "log n",
+          "logarithmic"
+        ]
+      ]
+    },
+    {
+      "id": "queue-04",
+      "topic": "Queue",
+      "category": "DSA",
+      "question": "How can you implement a queue using two stacks?",
+      "key_points": [
+        [
+          "two stacks",
+          "2 stacks"
+        ],
+        [
+          "amortized",
+          "o(1)"
+        ],
+        [
+          "reverse",
+          "transfer",
+          "move"
+        ]
+      ]
+    },
+    {
+      "id": "list-01",
+      "topic": "Linked List",
+      "category": "DSA",
+      "question": "What is the difference between an array and a linked list for insertion and access?",
+      "key_points": [
+        [
+          "o(1)",
+          "constant"
+        ],
+        [
+          "o(n)",
+          "linear"
+        ],
+        [
+          "random access",
+          "index"
+        ],
+        [
+          "pointer",
+          "node",
+          "next"
+        ]
+      ]
+    },
+    {
+      "id": "list-02",
+      "topic": "Linked List",
+      "category": "DSA",
+      "question": "How do you detect a cycle in a linked list?",
+      "key_points": [
+        [
+          "floyd",
+          "tortoise",
+          "hare",
+          "slow and fast",
+          "fast and slow"
+        ],
+        [
+          "o(1) space",
+          "constant space",
+          "o(1) extra",
+          "no extra"
+        ],
+        [
+          "meet"
+        ]
+      ]
+    },
+    {
+      "id": "list-03",
+      "topic": "Linked List",
+      "category": "DSA",
+      "question": "How do you reverse a singly linked list?",
+      "key_points": [
+        [
+          "prev",
+          "previous"
+        ],
+        [
+          "next"
+        ],
+        [
+          "o(n)",
+          "linear"
+        ]
+      ]
+    },
+    {
+      "id": "list-04",
+      "topic": "Linked List",
+      "category": "DSA",
+      "question": "What advantage does a doubly linked list have over a singly linked list?",
+      "key_points": [
+        [
+          "prev",
+          "previous",
+          "backward",
+          "both directions"
+        ],
+        [
+          "delete",
+          "remov"
+        ],
+        [
+          "memory",
+          "extra pointer",
+          "space"
+        ]
+      ]
+    },
+    {
+      "id": "hash-01",
+      "topic": "Hash Table",
+      "category": "DSA",
+      "question": "How does a hash table achieve average O(1) lookup?",
+      "key_points": [
+        [
+          "hash function",
+          "hash"
+        ],
+        [
+          "bucket",
+          "index",
+          "slot"
+        ],
+        [
+          "o(1)",
+          "constant"
+        ]
+      ]
+    },
+    {
+      "id": "hash-02",
+      "topic": "Hash Table",
+      "category": "DSA",
+      "question": "What are collisions in a hash table and how are they handled?",
+      "key_points": [
+        [
+          "collision"
+        ],
+        [
+          "chaining",
+          "linked list",
+          "separate chaining"
+        ],
+        [
+          "open addressing",
+          "linear probing",
+          "probing"
+        ]
+      ]
+    },
+    {
+      "id": "hash-03",
+      "topic": "Hash Table",
+      "category": "DSA",
+      "question": "What is the load factor and why does it matter?",
+      "key_points": [
+        [
+          "load factor"
+        ],
+        [
+          "resiz",
+          "rehash",
+          "grow"
+        ],
+        [
+          "collision",
+          "performance"
+        ]
+      ]
+    },
+    {
+      "id": "tree-01",
+      "topic": "Binary Tree",
+      "category": "DSA",
+      "question": "What are the in-order, pre-order and post-order traversals of a binary tree?",
+      "key_points": [
+        [
+          "in-order",
+          "inorder"
+        ],
+        [
+          "pre-order",
+          "preorder"
+        ],
+        [
+          "post-order",
+          "postorder"
+        ],
+        [
+          "left",
+          "right",
+          "root"
+        ]
+      ]
+    },
+    {
+      "id": "tree-02",
+      "topic": "Binary Tree",
+      "category": "DSA",
+      "question": "What is the height of a binary tree and how is it computed?",
+      "key_points": [
+        [
+          "height",
+          "depth"
+        ],
+        [
+          "recurs",
+          "max"
+        ],
+        [
+          "leaf",
+          "null",
+          "empty"
+        ]
+      ]
+    },
+    {
+      "id": "tree-03",
+      "topic": "Binary Tree",
+      "category": "DSA",
+      "question": "What is a level-order traversal and which data structure does it use?",
+      "key_points": [
+        [
+          "level-order",
+          "level order",
+          "breadth"
+        ],
+        [
+          "queue"
+        ]
+      ]
+    },
+    {
+      "id": "bst-01",
+      "topic": "Binary Search Tree",
+      "category": "DSA",
+      "question": "What property does a binary search tree maintain?",
+      "key_points": [
+        [
+          "left"
+        ],
+        [
+          "right"
+        ],
+        [
+          "smaller",
+          "less"
+        ],
+        [
+          "greater",
+          "larger"
+        ]
+      ]
+    },
+    {
+      "id": "bst-02",
+      "topic": "Binary Search Tree",
+      "category": "DSA",
+      "question": "Why can a binary search tree degrade to O(n) search and how is that avoided?",
+      "key_points": [
+        [
+          "o(n)",
+          "linear"
+        ],
+        [
+          "skewed",
+          "sorted",
+          "unbalanced",
+          "degenerat"
+        ],
+        [
+          "balanced",
+          "avl",
+          "red-black",
+          "self-balancing"
+        ]
+      ]
+    },
+    {
+      "id": "bst-03",
+      "topic": "Binary Search Tree",
+      "category": "DSA",
+      "question": "How do you delete a node with two children from a binary search tree?",
+      "key_points": [
+        [
+          "successor",
+          "predecessor"
+        ],
+        [
+          "replace",
+          "copy"
+        ],
+        [
+          "two children"
+        ]
+      ]
+    },
+    {
+      "id": "avl-01",
+      "topic": "AVL Tree",
+      "category": "DSA",
+      "question": "What is the balance factor in an AVL tree?",
+      "key_points": [
+        [
+          "balance factor"
+        ],
+        [
+          "height"
+        ],
+        [
+          "-1",
+          "1",
+          "0"
+        ]
+      ]
+    },
+    {
+      "id": "avl-02",
+      "topic": "AVL Tree",
+      "category": "DSA",
+      "question": "What rotations restore balance in an AVL tree?",
+      "key_points": [
+        [
+          "rotation",
+          "rotate"
+        ],
+        [
+          "left"
+        ],
+        [
+          "right"
+        ],
+        [
+          "double",
+          "left-right",
+          "right-left",
+          "lr",
+          "rl"
+        ]
+      ]
+    },
+    {
+      "id": "heap-01",
+      "topic": "Heap",
+      "category": "DSA",
+      "question": "What is a binary heap and how is it stored?",
+      "key_points": [
+        [
+          "complete binary tree",
+          "complete tree",
+          "complete"
+        ],
+        [
+          "array"
+        ],
+        [
+          "parent",
+          "child"
+        ],
+        [
+          "min-heap",
+          "max-heap",
+          "min heap",
+          "max heap"
+        ]
+      ]
+    },
+    {
+      "id": "heap-02",
+      "topic": "Heap",
+      "category": "DSA",
+      "question": "How does heapsort work and what is its complexity?",
+      "key_points": [
+        [
+          "build",
+          "heapify"
+        ],
+        [
+          "extract",
+          "remove the max",
+          "remove the min",
+          "swap"
+        ],
+        [
+          "o(n log n)",
+          "n log n"
+        ]
+      ]
+    },
+    {
+      "id": "graph-01",
+      "topic": "Graph",
+      "category": "DSA",
+      "question": "What is the difference between an adjacency list and an adjacency matrix?",
+      "key_points": [
+        [
+          "adjacency list"
+        ],
+        [
+          "adjacency matrix"
+        ],
+        [
+          "sparse"
+        ],
+        [
+          "dense",
+          "o(v^2)",
+          "v^2",
+          "v\u00b2"
+        ]
+      ]
+    },
+    {
+      "id": "graph-02",
+      "topic": "Graph",
+      "category": "DSA",
+      "question": "How does breadth-first search work and what does it find in an unweighted graph?",
+      "key_points": [
+        [
+          "queue"
+        ],
+        [
+          "level",
+          "layer"
+        ],
+        [
+          "shortest path",
+          "shortest"
+        ],
+        [
+          "visited"
+        ]
+      ]
+    },
+    {
+      "id": "graph-03",
+      "topic": "Graph",
+      "category": "DSA",
+      "question": "How does depth-first search work and what can it be used for?",
+      "key_points": [
+        [
+          "stack",
+          "recurs"
+        ],
+        [
+          "visited"
+        ],
+        [
+          "cycle",
+          "topological",
+          "connected component",
+          "path"
+        ]
+      ]
+    },
+    {
+      "id": "graph-04",
+      "topic": "Graph",
+      "category": "DSA",
+      "question": "How does Dijkstra's algorithm find shortest paths?",
+      "key_points": [
+        [
+          "priority queue",
+          "min-heap",
+          "heap"
+        ],
+        [
+          "relax",
+          "distance"
+        ],
+        [
+          "non-negative",
+          "negative"
+        ]
+      ]
+    },
+    {
+      "id": "graph-05",
+      "topic": "Graph",
+      "category": "DSA",
+      "question": "What is a topological sort and when does it exist?",
+      "key_points": [
+        [
+          "topological"
+        ],
+        [
+          "dag",
+          "directed acyclic"
+        ],
+        [
+          "in-degree",
+          "indegree",
+          "kahn",
+          "dfs"
+        ]
+      ]
+    },
+    {
+      "id": "graph-06",
+      "topic": "Graph",
+      "category": "DSA",
+      "question": "What is a minimum spanning tree and name an algorithm to find it.",
+      "key_points": [
+        [
+          "spanning tree"
+        ],
+        [
+          "minimum",
+          "total weight"
+        ],
+        [
+          "kruskal",
+          "prim"
+        ]
+      ]
+    },
+    {
+      "id": "dp-01",
+      "topic": "Dynamic Programming",
+      "category": "DSA",
+      "question": "What two properties make a problem suitable for dynamic programming?",
+      "key_points": [
+        [
+          "overlapping subproblems",
+          "overlapping sub-problems"
+        ],
+        [
+          "optimal substructure"
+        ]
+      ]
+    },
+    {
+      "id": "dp-02",
+      "topic": "Dynamic Programming",
+      "category": "DSA",
+      "question": "What is the difference between memoization and tabulation?",
+      "key_points": [
+        [
+          "memoiz",
+          "top-down",
+          "top down"
+        ],
+        [
+          "tabulation",
+          "bottom-up",
+          "bottom up"
+        ],
+        [
+          "cache",
+          "table",
+          "store"
+        ]
+      ]
+    },
+    {
+      "id": "dp-03",
+      "topic": "Dynamic Programming",
+      "category": "DSA",
+      "question": "How do you solve the 0/1 knapsack problem with dynamic programming?",
+      "key_points": [
+        [
+          "capacity",
+          "weight"
+        ],
+        [
+          "table",
+          "dp["
+        ],
+        [
+          "include",
+          "exclude",
+          "take",
+          "skip"
+        ],
+        [
+          "o(n",
+          "n*w",
+          "nw"
+        ]
+      ]
+    },
+    {
+      "id": "dp-04",
+      "topic": "Dynamic Programming",
+      "category": "DSA",
+      "question": "How is the longest common subsequence computed?",
+      "key_points": [
+        [
+          "table",
+          "dp["
+        ],
+        [
+          "match",
+          "equal",
+          "same character"
+        ],
+        [
+          "max"
+        ],
+        [
+          "o(mn)",
+          "o(m*n)",
+          "m x n",
+          "m*n",
+          "mn"
+        ]
+      ]
+    },
+    {
+      "id": "dp-05",
+      "topic": "Dynamic Programming",
+      "category": "DSA",
+      "question": "Why is naive recursive Fibonacci slow and how does dynamic programming fix it?",
+      "key_points": [
+        [
+          "exponential",
+          "o(2^n)",
+          "2^n"
+        ],
+        [
+          "memoiz",
+          "table",
+          "store",
+          "cache"
+        ],
+        [
+          "o(n)",
+          "linear"
+        ]
+      ]
+    },
+    {
+      "id": "sort-01",
+      "topic": "Sorting",
+      "category": "DSA",
+      "question": "Compare merge sort and quicksort.",
+      "key_points": [
+        [
+          "divide and conquer",
+          "divide"
+        ],
+        [
+          "o(n log n)",
+          "n log n"
+        ],
+        [
+          "o(n^2)",
+          "n^2",
+          "n\u00b2",
+          "worst"
+        ],
+        [
+          "stable",
+          "in-place",
+          "in place",
+          "extra space"
+        ]
+      ]
+    },
+    {
+      "id": "sort-02",
+      "topic": "Sorting",
+      "category": "DSA",
+      "question": "Why is insertion sort good for nearly sorted data?",
+      "key_points": [
+        [
+          "nearly sorted",
+          "almost sorted"
+        ],
+        [
+          "o(n)",
+          "linear"
+        ],
+        [
+          "shift",
+          "insert"
+        ]
+      ]
+    },
+    {
+      "id": "search-01",
+      "topic": "Searching",
+      "category": "DSA",
+      "question": "How does binary search work and what does it require?",
+      "key_points": [
+        [
+          "sorted"
+        ],
+        [
+          "middle",
+          "mid"
+        ],
+        [
+          "o(log n)",
+          "log n",
+          "logarithmic"
+        ]
+      ]
+    },
+    {
+      "id": "greedy-01",
+      "topic": "Greedy",
+      "category": "DSA",
+      "question": "What is a greedy algorithm and when does it give the optimal answer?",
+      "key_points": [
+        [
+          "local",
+          "locally optimal",
+          "best choice"
+        ],
+        [
+          "greedy choice property",
+          "greedy-choice",
+          "exchange argument"
+        ],
+        [
+          "optimal substructure",
+          "proof",
+          "counterexample",
+          "not always"
+        ]
+      ]
+    }
+  ]
+}

@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from validator import validate_and_enrich_question
 from question_keys import map_category, resolve_correct_option
+from bank_files import QuestionBankMissing, bank_file
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
@@ -24,15 +25,11 @@ def seed_database():
         print("[WARNING] DATABASE_URL not set. Skipping DB seed execution.")
         return
 
-    possible_paths = [
-        os.path.join(os.path.dirname(__file__), "../../../../questions.json"),
-        os.path.join(os.path.dirname(__file__), "../../../questions.json"),
-        "questions.json"
-    ]
-    dataset_path = next((p for p in possible_paths if os.path.exists(p)), None)
-    if not dataset_path:
-        print("Dataset file questions.json not found.")
-        return
+    # The bank holds answer keys, so it is read from QUESTION_BANK_DIR, never from git.
+    try:
+        dataset_path = bank_file("questions.json")
+    except QuestionBankMissing as exc:
+        raise SystemExit(f"Cannot seed questions: {exc}") from None
 
     with open(dataset_path, "r", encoding="utf-8") as f:
         data = json.load(f)

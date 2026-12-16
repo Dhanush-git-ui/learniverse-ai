@@ -4,7 +4,7 @@ to identify prerequisite gaps."""
 import os
 import sqlite3
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 
 _DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "weakness.sqlite3")
 os.makedirs(os.path.dirname(_DB_PATH), exist_ok=True)
@@ -23,6 +23,7 @@ def _conn():
     return c
 
 def record_failure(student_id: str, concept: str):
+    now = datetime.now(timezone.utc).isoformat()
     with _lock:
         c = _conn()
         try:
@@ -30,7 +31,7 @@ def record_failure(student_id: str, concept: str):
                          VALUES (?, ?, 1, ?)
                          ON CONFLICT(student_id, concept) DO UPDATE
                          SET fail_count = fail_count + 1, last_failed = ?''',
-                      (student_id, concept, datetime.utcnow().isoformat(), datetime.utcnow().isoformat()))
+                      (student_id, concept, now, now))
             c.commit()
         finally:
             c.close()
@@ -43,6 +44,18 @@ def get_weakest_concept(student_id: str) -> str | None:
                                 WHERE student_id=? ORDER BY fail_count DESC LIMIT 1''',
                              (student_id,)).fetchone()
             return row[0] if row else None
+        finally:
+            c.close()
+
+def get_concept_failures(student_id: str) -> list[tuple[str, int]]:
+    """Every concept this student has failed, with its count, most failures first."""
+    with _lock:
+        c = _conn()
+        try:
+            rows = c.execute('''SELECT concept, fail_count FROM concept_failures
+                                 WHERE student_id=? ORDER BY fail_count DESC, concept''',
+                              (student_id,)).fetchall()
+            return [(str(concept), int(count)) for concept, count in rows]
         finally:
             c.close()
 

@@ -1,0 +1,1298 @@
+[
+  {
+    "id": "synthetic-apt-000",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 80 + 48?",
+    "options": [
+      "133",
+      "125",
+      "128",
+      "136"
+    ],
+    "answer": "128",
+    "solution": "80 + 48 = 128.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-000",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'amber' forwards?",
+    "options": [
+      "mbera",
+      "amber",
+      "AMBERX",
+      "rebma"
+    ],
+    "answer": "amber",
+    "solution": "The word is amber.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-000",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 9 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "16",
+      "13",
+      "18",
+      "19"
+    ],
+    "answer": "18",
+    "solution": "9 x 2 = 18.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-001",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 10 + 59?",
+    "options": [
+      "70",
+      "74",
+      "75",
+      "69"
+    ],
+    "answer": "69",
+    "solution": "10 + 59 = 69.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-001",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'birch' forwards?",
+    "options": [
+      "BIRCHX",
+      "irchb",
+      "birch",
+      "hcrib"
+    ],
+    "answer": "birch",
+    "solution": "The word is birch.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-001",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 6 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "16",
+      "13",
+      "12",
+      "14"
+    ],
+    "answer": "12",
+    "solution": "6 x 2 = 12.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-002",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 35 + 32?",
+    "options": [
+      "67",
+      "59",
+      "64",
+      "69"
+    ],
+    "answer": "67",
+    "solution": "35 + 32 = 67.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-002",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'cobalt' forwards?",
+    "options": [
+      "COBALTX",
+      "obaltc",
+      "tlaboc",
+      "cobalt"
+    ],
+    "answer": "cobalt",
+    "solution": "The word is cobalt.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-002",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 10 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "14",
+      "21",
+      "17",
+      "20"
+    ],
+    "answer": "20",
+    "solution": "10 x 2 = 20.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-003",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 98 + 27?",
+    "options": [
+      "125",
+      "116",
+      "127",
+      "129"
+    ],
+    "answer": "125",
+    "solution": "98 + 27 = 125.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-003",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'delta' forwards?",
+    "options": [
+      "DELTAX",
+      "atled",
+      "delta",
+      "eltad"
+    ],
+    "answer": "delta",
+    "solution": "The word is delta.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-003",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 2 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "4",
+      "7",
+      "9",
+      "1"
+    ],
+    "answer": "4",
+    "solution": "2 x 2 = 4.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-004",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 30 + 72?",
+    "options": [
+      "104",
+      "95",
+      "100",
+      "102"
+    ],
+    "answer": "102",
+    "solution": "30 + 72 = 102.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-004",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'ember' forwards?",
+    "options": [
+      "ember",
+      "EMBERX",
+      "rebme",
+      "mbere"
+    ],
+    "answer": "ember",
+    "solution": "The word is ember.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-004",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 6 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "11",
+      "10",
+      "18",
+      "12"
+    ],
+    "answer": "12",
+    "solution": "6 x 2 = 12.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-005",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 67 + 13?",
+    "options": [
+      "82",
+      "80",
+      "87",
+      "83"
+    ],
+    "answer": "80",
+    "solution": "67 + 13 = 80.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-005",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'fjord' forwards?",
+    "options": [
+      "drojf",
+      "jordf",
+      "FJORDX",
+      "fjord"
+    ],
+    "answer": "fjord",
+    "solution": "The word is fjord.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-005",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 4 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "13",
+      "9",
+      "14",
+      "8"
+    ],
+    "answer": "8",
+    "solution": "4 x 2 = 8.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-006",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 75 + 73?",
+    "options": [
+      "148",
+      "146",
+      "150",
+      "147"
+    ],
+    "answer": "148",
+    "solution": "75 + 73 = 148.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-006",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'garnet' forwards?",
+    "options": [
+      "garnet",
+      "tenrag",
+      "arnetg",
+      "GARNETX"
+    ],
+    "answer": "garnet",
+    "solution": "The word is garnet.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-006",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 6 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "9",
+      "16",
+      "12",
+      "15"
+    ],
+    "answer": "12",
+    "solution": "6 x 2 = 12.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-007",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 53 + 18?",
+    "options": [
+      "71",
+      "66",
+      "65",
+      "63"
+    ],
+    "answer": "71",
+    "solution": "53 + 18 = 71.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-007",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'harbor' forwards?",
+    "options": [
+      "HARBORX",
+      "arborh",
+      "robrah",
+      "harbor"
+    ],
+    "answer": "harbor",
+    "solution": "The word is harbor.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-007",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 4 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "7",
+      "8",
+      "9",
+      "2"
+    ],
+    "answer": "8",
+    "solution": "4 x 2 = 8.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-008",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 72 + 80?",
+    "options": [
+      "143",
+      "161",
+      "152",
+      "159"
+    ],
+    "answer": "152",
+    "solution": "72 + 80 = 152.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-008",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'indigo' forwards?",
+    "options": [
+      "ogidni",
+      "ndigoi",
+      "INDIGOX",
+      "indigo"
+    ],
+    "answer": "indigo",
+    "solution": "The word is indigo.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-008",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 4 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "12",
+      "5",
+      "6",
+      "8"
+    ],
+    "answer": "8",
+    "solution": "4 x 2 = 8.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-009",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 90 + 13?",
+    "options": [
+      "103",
+      "109",
+      "112",
+      "106"
+    ],
+    "answer": "103",
+    "solution": "90 + 13 = 103.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-009",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'juniper' forwards?",
+    "options": [
+      "JUNIPERX",
+      "juniper",
+      "repinuj",
+      "uniperj"
+    ],
+    "answer": "juniper",
+    "solution": "The word is juniper.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-009",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 8 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "17",
+      "13",
+      "16",
+      "14"
+    ],
+    "answer": "16",
+    "solution": "8 x 2 = 16.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-010",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 52 + 25?",
+    "options": [
+      "85",
+      "82",
+      "80",
+      "77"
+    ],
+    "answer": "77",
+    "solution": "52 + 25 = 77.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-010",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'kestrel' forwards?",
+    "options": [
+      "estrelk",
+      "kestrel",
+      "KESTRELX",
+      "lertsek"
+    ],
+    "answer": "kestrel",
+    "solution": "The word is kestrel.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-010",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 11 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "22",
+      "27",
+      "21",
+      "20"
+    ],
+    "answer": "22",
+    "solution": "11 x 2 = 22.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-011",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 36 + 52?",
+    "options": [
+      "88",
+      "94",
+      "83",
+      "97"
+    ],
+    "answer": "88",
+    "solution": "36 + 52 = 88.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-011",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'lantern' forwards?",
+    "options": [
+      "anternl",
+      "lantern",
+      "LANTERNX",
+      "nretnal"
+    ],
+    "answer": "lantern",
+    "solution": "The word is lantern.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-011",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 7 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "14",
+      "13",
+      "12",
+      "8"
+    ],
+    "answer": "14",
+    "solution": "7 x 2 = 14.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-012",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 46 + 69?",
+    "options": [
+      "106",
+      "112",
+      "110",
+      "115"
+    ],
+    "answer": "115",
+    "solution": "46 + 69 = 115.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-012",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'meadow' forwards?",
+    "options": [
+      "wodaem",
+      "meadow",
+      "eadowm",
+      "MEADOWX"
+    ],
+    "answer": "meadow",
+    "solution": "The word is meadow.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-012",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 11 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "22",
+      "24",
+      "19",
+      "27"
+    ],
+    "answer": "22",
+    "solution": "11 x 2 = 22.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-013",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 43 + 96?",
+    "options": [
+      "139",
+      "144",
+      "146",
+      "138"
+    ],
+    "answer": "139",
+    "solution": "43 + 96 = 139.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-013",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'nectar' forwards?",
+    "options": [
+      "ectarn",
+      "ratcen",
+      "nectar",
+      "NECTARX"
+    ],
+    "answer": "nectar",
+    "solution": "The word is nectar.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-013",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 11 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "22",
+      "25",
+      "27",
+      "18"
+    ],
+    "answer": "22",
+    "solution": "11 x 2 = 22.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-014",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 30 + 88?",
+    "options": [
+      "124",
+      "118",
+      "114",
+      "126"
+    ],
+    "answer": "118",
+    "solution": "30 + 88 = 118.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-014",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'orchid' forwards?",
+    "options": [
+      "orchid",
+      "dihcro",
+      "rchido",
+      "ORCHIDX"
+    ],
+    "answer": "orchid",
+    "solution": "The word is orchid.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-014",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 2 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "9",
+      "2",
+      "4",
+      "10"
+    ],
+    "answer": "4",
+    "solution": "2 x 2 = 4.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-015",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 95 + 33?",
+    "options": [
+      "128",
+      "126",
+      "120",
+      "131"
+    ],
+    "answer": "128",
+    "solution": "95 + 33 = 128.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-015",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'pebble' forwards?",
+    "options": [
+      "PEBBLEX",
+      "elbbep",
+      "ebblep",
+      "pebble"
+    ],
+    "answer": "pebble",
+    "solution": "The word is pebble.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-015",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 9 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "21",
+      "18",
+      "19",
+      "15"
+    ],
+    "answer": "18",
+    "solution": "9 x 2 = 18.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-016",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 63 + 83?",
+    "options": [
+      "137",
+      "146",
+      "141",
+      "153"
+    ],
+    "answer": "146",
+    "solution": "63 + 83 = 146.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-016",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'quartz' forwards?",
+    "options": [
+      "QUARTZX",
+      "quartz",
+      "uartzq",
+      "ztrauq"
+    ],
+    "answer": "quartz",
+    "solution": "The word is quartz.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-016",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 10 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "18",
+      "20",
+      "15",
+      "19"
+    ],
+    "answer": "20",
+    "solution": "10 x 2 = 20.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-017",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 20 + 50?",
+    "options": [
+      "70",
+      "75",
+      "73",
+      "77"
+    ],
+    "answer": "70",
+    "solution": "20 + 50 = 70.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-017",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'raven' forwards?",
+    "options": [
+      "RAVENX",
+      "avenr",
+      "nevar",
+      "raven"
+    ],
+    "answer": "raven",
+    "solution": "The word is raven.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-017",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 11 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "16",
+      "22",
+      "23",
+      "25"
+    ],
+    "answer": "22",
+    "solution": "11 x 2 = 22.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-018",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 64 + 42?",
+    "options": [
+      "98",
+      "105",
+      "106",
+      "103"
+    ],
+    "answer": "106",
+    "solution": "64 + 42 = 106.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-018",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'saffron' forwards?",
+    "options": [
+      "saffron",
+      "affrons",
+      "norffas",
+      "SAFFRONX"
+    ],
+    "answer": "saffron",
+    "solution": "The word is saffron.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-018",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 3 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "6",
+      "11",
+      "9",
+      "3"
+    ],
+    "answer": "6",
+    "solution": "3 x 2 = 6.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-019",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 97 + 97?",
+    "options": [
+      "200",
+      "185",
+      "188",
+      "194"
+    ],
+    "answer": "194",
+    "solution": "97 + 97 = 194.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-019",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'thistle' forwards?",
+    "options": [
+      "THISTLEX",
+      "thistle",
+      "eltsiht",
+      "histlet"
+    ],
+    "answer": "thistle",
+    "solution": "The word is thistle.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-019",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 4 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "7",
+      "4",
+      "8",
+      "3"
+    ],
+    "answer": "8",
+    "solution": "4 x 2 = 8.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-020",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 96 + 42?",
+    "options": [
+      "131",
+      "139",
+      "138",
+      "130"
+    ],
+    "answer": "138",
+    "solution": "96 + 42 = 138.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-020",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'umber' forwards?",
+    "options": [
+      "mberu",
+      "umber",
+      "rebmu",
+      "UMBERX"
+    ],
+    "answer": "umber",
+    "solution": "The word is umber.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-020",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 2 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "4",
+      "3",
+      "-2",
+      "-1"
+    ],
+    "answer": "4",
+    "solution": "2 x 2 = 4.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-021",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "basic",
+    "question": "Synthetic item: what is 25 + 19?",
+    "options": [
+      "42",
+      "47",
+      "39",
+      "44"
+    ],
+    "answer": "44",
+    "solution": "25 + 19 = 44.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-021",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "basic",
+    "question": "Synthetic item: which option spells the word 'violet' forwards?",
+    "options": [
+      "violet",
+      "VIOLETX",
+      "ioletv",
+      "teloiv"
+    ],
+    "answer": "violet",
+    "solution": "The word is violet.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-021",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "basic",
+    "question": "Synthetic item: a loop runs 7 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "9",
+      "15",
+      "14",
+      "12"
+    ],
+    "answer": "14",
+    "solution": "7 x 2 = 14.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-022",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: what is 32 + 85?",
+    "options": [
+      "117",
+      "125",
+      "110",
+      "109"
+    ],
+    "answer": "117",
+    "solution": "32 + 85 = 117.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-022",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: which option spells the word 'willow' forwards?",
+    "options": [
+      "WILLOWX",
+      "illoww",
+      "willow",
+      "wolliw"
+    ],
+    "answer": "willow",
+    "solution": "The word is willow.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-022",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "intermediate",
+    "question": "Synthetic item: a loop runs 3 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "11",
+      "2",
+      "10",
+      "6"
+    ],
+    "answer": "6",
+    "solution": "3 x 2 = 6.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-apt-023",
+    "category": "quantitative-aptitude",
+    "category_label": "Quantitative Aptitude (Numerical Ability)",
+    "topic": "Synthetic Arithmetic",
+    "difficulty": "advanced",
+    "question": "Synthetic item: what is 32 + 72?",
+    "options": [
+      "104",
+      "109",
+      "97",
+      "107"
+    ],
+    "answer": "104",
+    "solution": "32 + 72 = 104.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-verbal-023",
+    "category": "verbal-ability",
+    "category_label": "Verbal Ability (English Comprehension)",
+    "topic": "Synthetic Spelling",
+    "difficulty": "advanced",
+    "question": "Synthetic item: which option spells the word 'zephyr' forwards?",
+    "options": [
+      "ZEPHYRX",
+      "zephyr",
+      "ephyrz",
+      "ryhpez"
+    ],
+    "answer": "zephyr",
+    "solution": "The word is zephyr.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  },
+  {
+    "id": "synthetic-cs-023",
+    "category": "technical-aptitude",
+    "category_label": "Technical Aptitude (Basic Programming and AIML Concepts)",
+    "topic": "Synthetic Loops",
+    "difficulty": "advanced",
+    "question": "Synthetic item: a loop runs 11 times and adds 2 each time to a counter that starts at 0. What is the counter?",
+    "options": [
+      "22",
+      "20",
+      "17",
+      "26"
+    ],
+    "answer": "22",
+    "solution": "11 x 2 = 22.",
+    "source_repo": "synthetic",
+    "source_file": "synthetic"
+  }
+]

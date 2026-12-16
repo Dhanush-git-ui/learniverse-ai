@@ -11,8 +11,10 @@ import ipaddress
 import json
 from pathlib import Path
 
+from question_bank_dir import bank_path
+
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "backend" / "data" / "admin_generated_batch_001.json"
+OUT = bank_path("admin_generated_batch_001.json")
 
 
 def make_question(index, category, topic, prompt, answer, distractors, explanation, wrong_reasons, role, evidence):

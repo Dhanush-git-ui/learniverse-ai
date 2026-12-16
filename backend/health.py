@@ -71,6 +71,15 @@ def readiness():
     """
     import readiness_service
 
+    # Every standard attempt needs the private question bank (QUESTION_BANK_DIR).
+    # Without it exams cannot start, so it is critical like the database.
+    if readiness_service.probe_question_bank()["status"] != "ok":
+        logger.warning("Readiness check failed because the question bank is unavailable")
+        return JSONResponse(
+            content={"status": "not_ready", "checks": {"question_bank": "missing"}},
+            status_code=503,
+        )
+
     if settings.IS_DEV and not db_pool.DB_URL:
         return {"status": "ok", "checks": {"database": "not-required-in-development", "assessments": "ok"}}
     if not db_pool.DB_URL:

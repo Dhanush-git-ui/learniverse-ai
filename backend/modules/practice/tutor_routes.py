@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from config import settings
-from modules.identity import verify_api_key
+from modules.identity import decode_access_token, verify_api_key
 from rate_limiter import limiter
 
 logger = logging.getLogger("learniverse.backend")
@@ -170,9 +170,28 @@ class GenealogyResponse(BaseModel):
     link: str
     micro_lesson: str
 
-@router.post("/api/genealogy", response_model=GenealogyResponse, dependencies=[Depends(verify_api_key)])
+def _failure_owner(request: Request, principal: str, requested: str) -> str:
+    """Whose weakness record a genealogy failure belongs to.
+
+    A signed-in student or admin is always recorded under their own record key
+    (the roll number for students), whatever student_id the page sent. Only a
+    trusted service caller with the API key may name the student.
+    """
+    if principal == "service":
+        return requested
+    token = request.headers.get("authorization", "").partition(" ")[2].strip()
+    try:
+        payload = decode_access_token(token)
+    except Exception:
+        return principal
+    record_key = str(payload.get("student_record_key") or "").strip().upper()
+    return record_key or str(payload.get("sub") or principal)
+
+
+@router.post("/api/genealogy", response_model=GenealogyResponse)
 @limiter.limit("10/minute")
-async def genealogy(request: Request, req: GenealogyRequest):
+async def genealogy(request: Request, req: GenealogyRequest, principal: str = Depends(verify_api_key)):
+    owner = _failure_owner(request, principal, req.student_id)
     try:
         from services.ai_tutor import client as tutor
         from modules.practice.prereq_dag import PREREQ_DAG
@@ -180,14 +199,14 @@ async def genealogy(request: Request, req: GenealogyRequest):
         result = await tutor.genealogy(req.topic, req.expected, req.actual)
         # Record failure
         concept = result.get("core_concept") or req.topic
-        record_failure(req.student_id, concept)
+        record_failure(owner, concept)
         # Try prereq graph fallback for missing_prereq
         prereq = result.get("missing_prereq", "")
         if not prereq and concept in PREREQ_DAG:
             prereq = PREREQ_DAG[concept][0] if PREREQ_DAG[concept] else ""
         # If still empty, use tracked weakest concept
         if not prereq:
-            weakest = get_weakest_concept(req.student_id)
+            weakest = get_weakest_concept(owner)
             if weakest:
                 prereq = weakest
         result["missing_prereq"] = prereq or concept

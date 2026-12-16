@@ -1,0 +1,76 @@
+[
+  {
+    "id": "synthetic-latest-time",
+    "category": "Coding",
+    "question_type": "coding",
+    "topic": "Digits",
+    "difficulty": "Medium",
+    "marks": 10,
+    "question": "### Synthetic: latest time\n\nNine comma-separated digits are given. Using six of them (each at most once), print the latest valid 24-hour time HH:MM:SS other than 00:00:00, or Impossible.",
+    "examples": [
+      {
+        "input": "3,3,3,6,7,1,4,1,8",
+        "output": "18:47:36"
+      }
+    ],
+    "test_cases": [
+      {
+        "stdin": "5,4,5,8,4,5,6,6,5\n",
+        "expected": "Impossible"
+      },
+      {
+        "stdin": "3,9,6,0,9,6,4,7,4\n",
+        "expected": "09:49:47"
+      },
+      {
+        "stdin": "6,5,6,0,2,8,4,3,1\n",
+        "expected": "23:58:46"
+      },
+      {
+        "stdin": "6,0,8,6,1,7,8,0,1\n",
+        "expected": "18:18:07"
+      },
+      {
+        "stdin": "3,6,0,9,8,0,5,4,0\n",
+        "expected": "09:58:46"
+      }
+    ]
+  },
+  {
+    "id": "synthetic-merge-boxes",
+    "category": "Coding",
+    "question_type": "coding",
+    "topic": "Greedy",
+    "difficulty": "Medium",
+    "marks": 10,
+    "question": "### Synthetic: merge boxes\n\nThe first number is N, followed by N box sizes. Merging two boxes costs their total size. Print the least total cost to merge all boxes into one.",
+    "examples": [
+      {
+        "input": "4 14 20 13 16",
+        "output": "126"
+      }
+    ],
+    "test_cases": [
+      {
+        "stdin": "8 37 20 14 39 48 39 31 25\n",
+        "expected": "745"
+      },
+      {
+        "stdin": "7 43 36 31 28 10 3 40\n",
+        "expected": "503"
+      },
+      {
+        "stdin": "6 47 46 3 31 14 2\n",
+        "expected": "310"
+      },
+      {
+        "stdin": "5 1 9 13 13 11\n",
+        "expected": "104"
+      },
+      {
+        "stdin": "4 25 44 10 49\n",
+        "expected": "242"
+      }
+    ]
+  }
+]
