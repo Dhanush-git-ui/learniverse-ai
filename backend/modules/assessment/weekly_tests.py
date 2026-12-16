@@ -269,23 +269,58 @@ def select_questions(weeks: list[PlanWeek], pool: list[dict], *, current: int | 
                              f"Week {week.week} needs {need} questions but the bank has only {available} "
                              f"for its topics ({names})."})
         chosen = []
+
+        def add(topic: PlanTopic, question: dict) -> None:
+            used.add(str(question["id"]))
+            chosen.append({
+                **question,
+                "id": str(question["id"]),
+                "category": f"Week {week.week}",
+                "topic": topic.name,
+                "week": week.week,
+                "marks": 1.0,
+                "question_type": "mcq",
+            })
+
+        def take(topic: PlanTopic, cands: list[dict]) -> None:
+            while cands and str(cands[0]["id"]) in used:
+                cands.pop(0)
+            if cands:
+                add(topic, cands.pop(0))
+
+        # First one question per topic. Topics can share bank questions, so this is a
+        # matching (augmenting paths): a topic may take a shared question only if every
+        # topic it displaces can be given another one. Only a topic left out by a
+        # maximum matching is a real coverage problem.
+        options = [[q for q in cands if str(q["id"]) not in used] for _, cands in pools]
+        owner: dict[str, int] = {}
+
+        def match(i: int, seen: set[str]) -> bool:
+            for question in options[i]:
+                qid = str(question["id"])
+                if qid in seen:
+                    continue
+                seen.add(qid)
+                if qid not in owner or match(owner[qid], seen):
+                    owner[qid] = i
+                    return True
+            return False
+
+        for i in sorted(range(len(pools)), key=lambda i: len(options[i])):
+            if options[i] and not match(i, set()):
+                problems.append({"week": week.week, "message":
+                                 f"Week {week.week}: “{pools[i][0].name}” has no question of its own; its "
+                                 f"questions are all needed by other topics."})
+        reserved = {i: qid for qid, i in owner.items()}
+        for i, (topic, cands) in enumerate(pools):
+            if i in reserved:
+                question = next(q for q in cands if str(q["id"]) == reserved[i])
+                cands.remove(question)
+                add(topic, question)
         while len(chosen) < need and any(cands for _, cands in pools):
             for topic, cands in pools:
-                while cands and str(cands[0]["id"]) in used:
-                    cands.pop(0)
-                if not cands or len(chosen) >= need:
-                    continue
-                question = cands.pop(0)
-                used.add(str(question["id"]))
-                chosen.append({
-                    **question,
-                    "id": str(question["id"]),
-                    "category": f"Week {week.week}",
-                    "topic": topic.name,
-                    "week": week.week,
-                    "marks": 1.0,
-                    "question_type": "mcq",
-                })
+                if len(chosen) < need:
+                    take(topic, cands)
         picked.extend(chosen)
         summary.append({"week": week.week, "title": week.title, "topics": [t.name for t in week.topics],
                         "question_count": need})
@@ -383,11 +418,14 @@ def _coverage_label(weeks: list[int]) -> str:
     return ("Week " if len(weeks) == 1 else "Weeks ") + ", ".join(map(str, weeks))
 
 
-def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str] | None = None) -> dict:
+def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str] | None = None,
+                 *, commit: bool = True) -> dict:
     """Publish this week's cumulative test for a plan, once, and assign it to the plan's students.
 
     Safe to call any number of times: the test id is fixed by plan and week, and an
     existing test is only given to students who were added to the plan since.
+    With commit=False the caller owns the transaction (for example a request that runs
+    this inside a savepoint): committing there would end the savepoint's transaction.
     """
     weeks = _plan_weeks(plan)
     week = current_week(calendar, now)
@@ -421,7 +459,8 @@ def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str]
             f"Covers {_coverage_label(covered)} of {plan['title']}.", selection, starts_at, ends_at, metadata,
         )
     _assign(db, test_id, rolls)
-    db.commit()
+    if commit:
+        db.commit()
     return {"plan_id": plan["plan_id"], "status": "released" if created else "exists", "week": week,
             "test_id": test_id}
 
@@ -443,12 +482,16 @@ def release_due_tests(db, now: datetime | None = None) -> list[dict]:
 
 
 def release_for_student(db, roll: str, now: datetime) -> None:
-    """Make sure the student's current weekly test exists and is assigned to them."""
+    """Make sure the student's current weekly test exists and is assigned to them.
+
+    Does not commit: the caller runs this inside a savepoint and commits with its own
+    transaction (get_db_cursor commits when the request finishes).
+    """
     loaded = plan_for_student(db, roll)
     if not loaded:
         return
     _db._lock_sqlite_writes(db)
-    release_plan(db, *loaded, now, rolls=[roll])
+    release_plan(db, *loaded, now, rolls=[roll], commit=False)
 
 
 def run_release_job() -> list[dict]:
