@@ -53,6 +53,26 @@ from utils.http_client import http_client
 BACKGROUND_LOCK_ID = 724901
 
 
+WEEKLY_RELEASE_INTERVAL_SECONDS = 300
+_last_weekly_release = 0.0
+
+
+def _release_weekly_tests():
+    """Publish each plan's weekly cumulative test. Idempotent, so a repeat run creates nothing."""
+    global _last_weekly_release
+    import time
+
+    from modules.assessment.weekly_tests import run_release_job
+
+    if time.monotonic() - _last_weekly_release < WEEKLY_RELEASE_INTERVAL_SECONDS and _last_weekly_release:
+        return
+    _last_weekly_release = time.monotonic()
+    try:
+        run_release_job()
+    except Exception:
+        logger.exception("Weekly test release failed")
+
+
 def _run_background_worker_cycle():
     """Expire finished exam windows and deliver queued post-submit events, on one worker at a time."""
     from modules.assessment.submit import expire_scheduled_attempts
@@ -71,6 +91,7 @@ def _run_background_worker_cycle():
                     return
                 expire_scheduled_attempts()
                 reconcile_pending_outbox(limit=25)
+                _release_weekly_tests()
                 return
         finally:
             if conn:
@@ -83,6 +104,7 @@ def _run_background_worker_cycle():
                 db_pool.release_db_conn(conn)
     expire_scheduled_attempts()
     reconcile_pending_outbox(limit=25)
+    _release_weekly_tests()
 
 
 @asynccontextmanager

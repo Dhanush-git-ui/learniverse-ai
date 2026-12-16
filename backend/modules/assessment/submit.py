@@ -660,6 +660,10 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             "report": detailed_report
         }
         if str(session.get("test_id") or "").startswith("scheduled-"):
+            from modules.assessment import weekly_tests
+
+            if weekly_tests.is_weekly_test(session.get("test_id")):
+                result["weekly"] = weekly_tests.result_summary(detailed_report, section_breakdown)
             result["report"] = []
             result["scheduled_assessment"] = True
             result["score"]["max_marks"] = round(max_marks, 2)

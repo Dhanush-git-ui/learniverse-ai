@@ -52,6 +52,7 @@ from modules.assessment.start import (  # noqa: F401
     _attempt_response, published_tests_route, list_published_trainer_tests, start_attempt,
     _start_attempt, resume_attempt,
 )
+from modules.assessment import weekly_tests  # noqa: F401  (registers the /weekly endpoints)
 from modules.assessment.retake import (  # noqa: F401
     _latest_finished_attempt, _open_retake_grant, grant_retake, reset_candidate_attempt,
 )
