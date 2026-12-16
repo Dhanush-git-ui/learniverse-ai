@@ -34,9 +34,8 @@ function optionButtons(page: Page) {
 
 test('a student signs in, answers, resumes after a reload and submits', async ({ page }) => {
   // 1. Sign in through the development-only test path.
+  // The whole app is behind the sign-in card, so sign in before the assessment page shows.
   await page.goto('/assessment');
-  await fillCandidate(page);
-  await page.getByRole('button', { name: /Begin Assessment Setup/ }).click();
   await page.getByTestId('dev-test-login').getByLabel('Test roll number').fill(ROLL);
   // Signing in reloads the page (same URL), as the Google sign-in does.
   const reloaded = page.waitForEvent('load');
