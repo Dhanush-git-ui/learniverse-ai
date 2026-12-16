@@ -182,6 +182,35 @@ def test_overlapping_bank_topics_still_give_every_plan_topic_a_question():
         assert next(q["id"] for q in selection["questions"] if q["topic"] == "Narrow") == "n0"
 
 
+def test_coverage_uses_a_full_matching_when_topics_share_several_questions():
+    # Candidates per topic: {b,d,e}, {e,g}, {c,d}, {b,d}. Only d,e,c,b (or similar) covers all four.
+    pool = [{"id": qid, "category": "Placement", "topic": f"bank-{qid}", "difficulty": "Easy",
+             "question": f"{qid}?", "options": ["A", "B", "C", "D"], "correct_option": "A", "marks": 1}
+            for qid in "bcdeg"]
+    week = PlanWeek(week=1, topics=[
+        PlanTopic(name=name, category="Placement", bank_topics=[f"bank-{q}" for q in ids])
+        for name, ids in (("One", "bde"), ("Two", "eg"), ("Three", "cd"), ("Four", "bd"))
+    ])
+    for seed in range(300):
+        selection = weekly_tests.select_questions([week], pool, current=None, seed=str(seed))
+        assert selection["problems"] == []
+        assert {q["topic"] for q in selection["questions"]} == {"One", "Two", "Three", "Four"}
+    assert weekly_tests.select_questions([week], pool, current=None, seed="1677")["problems"] == []
+
+
+def test_a_topic_whose_questions_all_belong_to_others_is_named():
+    pool = [{"id": "x", "category": "Placement", "topic": "bank-x", "difficulty": "Easy", "question": "x?",
+             "options": ["A", "B", "C", "D"], "correct_option": "A", "marks": 1}]
+    pool += [{**pool[0], "id": f"y{n}", "topic": "bank-y", "question": f"y{n}?"} for n in range(5)]
+    week = PlanWeek(week=1, topics=[
+        PlanTopic(name="First", category="Placement", bank_topics=["bank-x"]),
+        PlanTopic(name="Second", category="Placement", bank_topics=["bank-x"]),
+        PlanTopic(name="Third", category="Placement", bank_topics=["bank-y"]),
+    ])
+    messages = [p["message"] for p in weekly_tests.select_questions([week], pool, current=None, seed="s")["problems"]]
+    assert len(messages) == 1 and "has no question of its own" in messages[0]
+
+
 def test_student_release_leaves_the_commit_to_the_request(monkeypatch):
     # The test list runs this inside a savepoint; a commit there would end the savepoint's
     # transaction and break the request on PostgreSQL.

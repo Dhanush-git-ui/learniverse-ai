@@ -270,12 +270,7 @@ def select_questions(weeks: list[PlanWeek], pool: list[dict], *, current: int | 
                              f"for its topics ({names})."})
         chosen = []
 
-        def take(topic: PlanTopic, cands: list[dict]) -> bool:
-            while cands and str(cands[0]["id"]) in used:
-                cands.pop(0)
-            if not cands:
-                return False
-            question = cands.pop(0)
+        def add(topic: PlanTopic, question: dict) -> None:
             used.add(str(question["id"]))
             chosen.append({
                 **question,
@@ -286,15 +281,42 @@ def select_questions(weeks: list[PlanWeek], pool: list[dict], *, current: int | 
                 "marks": 1.0,
                 "question_type": "mcq",
             })
-            return True
 
-        # First one question per topic, scarcest topic first, so a topic whose bank topics
-        # overlap a broader one cannot have its only questions taken by the broader topic.
-        for topic, cands in sorted(pools, key=lambda pool: len(pool[1])):
-            if cands and not take(topic, cands):
+        def take(topic: PlanTopic, cands: list[dict]) -> None:
+            while cands and str(cands[0]["id"]) in used:
+                cands.pop(0)
+            if cands:
+                add(topic, cands.pop(0))
+
+        # First one question per topic. Topics can share bank questions, so this is a
+        # matching (augmenting paths): a topic may take a shared question only if every
+        # topic it displaces can be given another one. Only a topic left out by a
+        # maximum matching is a real coverage problem.
+        options = [[q for q in cands if str(q["id"]) not in used] for _, cands in pools]
+        owner: dict[str, int] = {}
+
+        def match(i: int, seen: set[str]) -> bool:
+            for question in options[i]:
+                qid = str(question["id"])
+                if qid in seen:
+                    continue
+                seen.add(qid)
+                if qid not in owner or match(owner[qid], seen):
+                    owner[qid] = i
+                    return True
+            return False
+
+        for i in sorted(range(len(pools)), key=lambda i: len(options[i])):
+            if options[i] and not match(i, set()):
                 problems.append({"week": week.week, "message":
-                                 f"Week {week.week}: every question for “{topic.name}” is already "
-                                 f"used by another topic."})
+                                 f"Week {week.week}: “{pools[i][0].name}” has no question of its own; its "
+                                 f"questions are all needed by other topics."})
+        reserved = {i: qid for qid, i in owner.items()}
+        for i, (topic, cands) in enumerate(pools):
+            if i in reserved:
+                question = next(q for q in cands if str(q["id"]) == reserved[i])
+                cands.remove(question)
+                add(topic, question)
         while len(chosen) < need and any(cands for _, cands in pools):
             for topic, cands in pools:
                 if len(chosen) < need:
