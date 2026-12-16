@@ -25,6 +25,8 @@ export interface AssessmentSection {
   timeLimit: number; // in minutes
   useSectionTimer?: boolean;
   targetQuestionsCount?: number;
+  /** Topic and difficulty mix a role template asks for; Auto-fill draws from the bank to match it. */
+  targetBreakdown?: QuestionBreakdownItem[];
   questionsCount: number;
   score: number;
   marksPerQuestion?: number;

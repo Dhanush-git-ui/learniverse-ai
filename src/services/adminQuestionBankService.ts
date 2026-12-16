@@ -60,6 +60,12 @@ export type DraftSchedule = {
   groups: Pick<StudentCohort, 'department' | 'section'>[];
 };
 
+/** Schedule for a question-bank draft: cohorts, or an open registration link instead. */
+export type BankDraftSchedule = DraftSchedule & {
+  open_registration?: boolean;
+  negative_marks?: string;
+};
+
 export type ScheduledTestDraft = DraftSchedule & {
   open_registration?: boolean;
   request_id: string;
@@ -317,6 +323,8 @@ export interface CandidatePreviewQuestion {
   section_name: string;
   question: string;
   question_type: string;
+  topic?: string;
+  difficulty?: string;
   marks: number;
   options: string[];
   examples?: Array<{ input?: unknown; output?: unknown; expected?: unknown }>;
@@ -327,7 +335,7 @@ export const previewTrainerTest = (assessment: AdminAssessment, signal: AbortSig
     method: 'POST', body: JSON.stringify(assessment), signal,
   });
 
-export const publishTrainerDraft = (draftId: string, schedule: DraftSchedule) =>
+export const publishTrainerDraft = (draftId: string, schedule: BankDraftSchedule) =>
   request<CreatedScheduledTest>(`/tests/${encodeURIComponent(draftId)}/publish`, {
     method: 'POST',
     body: JSON.stringify(schedule),

@@ -28,7 +28,7 @@ export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelect
           )}
           <Button variant="outline" onClick={onSelectRoleBased} className="h-20 flex-col gap-2"><Layers className="h-5 w-5" />Role template</Button>
           <Button variant="outline" onClick={onSelectCustom} className="h-20 flex-col gap-2"><PencilRuler className="h-5 w-5" />Blank assessment</Button>
-          <Button variant="outline" onClick={onSelectAIPowered} className="h-20 flex-col gap-2"><ClipboardList className="h-5 w-5" />Job description template</Button>
+          <Button variant="outline" onClick={onSelectAIPowered} className="h-20 flex-col gap-2"><ClipboardList className="h-5 w-5" />Match a job description</Button>
           <Button variant="outline" onClick={onSelectWorkbook} className="h-20 flex-col gap-2"><FileSpreadsheet className="h-5 w-5" />Import Excel</Button>
         </div>
       </DialogContent>

@@ -34,6 +34,21 @@ class DraftScheduleInput(BaseModel):
     shuffle_options: bool = False
 
 
+class BankDraftScheduleInput(DraftScheduleInput):
+    """Schedule for a question-bank draft: assigned cohorts or an open registration link."""
+    academic_year: str = Field(default="", max_length=40)
+    groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
+    open_registration: bool = False
+    # Marks taken away for a wrong multiple-choice answer; unanswered questions cost nothing.
+    negative_marks: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=2)
+
+    @model_validator(mode="after")
+    def _require_audience(self):
+        if not self.open_registration and not (self.academic_year.strip() and self.groups):
+            raise ValueError("Select the students, or let them register through a link.")
+        return self
+
+
 class ScheduledTestInput(DraftScheduleInput):
     request_id: uuid.UUID
     title: str = Field(min_length=2, max_length=200)
@@ -153,17 +168,26 @@ def _schedule_metadata(start: datetime, end: datetime, now: datetime) -> dict:
     }
 
 
-def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: DraftScheduleInput,
+def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: BankDraftScheduleInput,
                        sections: list[dict], questions: list[dict], now: datetime) -> dict:
     duration = sum(section["timeLimit"] for section in sections)
     if not 1 <= duration <= 480:
         raise HTTPException(422, "The combined section duration must be between 1 and 480 minutes.")
     start, end = _schedule_window(payload, now, duration, fit_duration=True)
-    members = _audience_members(db, payload.academic_year, payload.groups)
+    penalty = payload.negative_marks
+    if penalty:
+        mcq_marks = [Decimal(str(q["marks"])) for q in questions if q.get("question_type") == "mcq"]
+        if not mcq_marks:
+            raise HTTPException(422, "Negative marking applies to multiple-choice questions. Add an MCQ section or set it to 0.")
+        if penalty > min(mcq_marks):
+            raise HTTPException(422, "A wrong answer cannot cost more than a correct answer earns.")
+        questions = [{**q, "penalty": float(penalty)} if q.get("question_type") == "mcq" else q for q in questions]
+    members = [] if payload.open_registration else _audience_members(db, payload.academic_year, payload.groups)
     metadata = {
         **_schedule_metadata(start, end, now),
         "scheduled": True,
         "sourceDraftId": draft["test_id"],
+        "openRegistration": payload.open_registration,
         "assignedCount": len(members),
     }
     db.execute("""
@@ -180,7 +204,8 @@ def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: Dr
               section["questionsCount"], section["score"], position, json.dumps(section, ensure_ascii=False)))
     _save_schedule(db, test_id, payload, start, end, questions, members)
     db.execute("UPDATE trainer_tests SET status='Archived', updated_at=CURRENT_TIMESTAMP WHERE test_id=%s", (draft["test_id"],))
-    return {"id": test_id, "title": draft["title"], "question_count": len(questions), "assigned_count": len(members)}
+    return {"id": test_id, "title": draft["title"], "question_count": len(questions), "assigned_count": len(members),
+            **({"open_registration": True} if payload.open_registration else {})}
 
 
 def _coding_marks() -> list[int]:

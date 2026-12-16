@@ -742,7 +742,7 @@ def preview_trainer_test(payload: TrainerTestRequest, db=Depends(get_db_cursor))
 
 
 @router.post("/tests/{draft_id}/publish", status_code=201)
-def publish_trainer_draft(draft_id: str, payload: scheduled_tests.DraftScheduleInput,
+def publish_trainer_draft(draft_id: str, payload: scheduled_tests.BankDraftScheduleInput,
                           user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
     _lock_sqlite_writes(db)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, Copy, ExternalLink, MoreVertical, Plus, RotateCw, Search, Trash2 } from 'lucide-react';
+import { Archive, Copy, CopyPlus, ExternalLink, MoreVertical, Plus, RotateCw, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { AdminAssessment } from '../../types/adminAssessment';
 import { trainerTestLink } from '../../utils/trainerTestLink';
+import { canDuplicateAssessment } from '../../utils/adminAssessment';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { JoinLinkCard } from './JoinLinkCard';
 
@@ -31,12 +32,14 @@ interface Props {
   loading?: boolean;
   onCreateClick: () => void;
   onEditAssessment: (assessment: AdminAssessment) => void;
+  /** Starts a new draft from a published or archived test's questions. */
+  onDuplicateAssessment?: (assessment: AdminAssessment) => void;
   onDeleteAssessment: (id: string) => void | Promise<void>;
   onArchiveAssessment: (id: string) => void | Promise<void>;
   onRefresh?: () => void | Promise<void>;
 }
 
-export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, onEditAssessment, onDeleteAssessment, onArchiveAssessment, onRefresh }: Props) {
+export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, onEditAssessment, onDuplicateAssessment, onDeleteAssessment, onArchiveAssessment, onRefresh }: Props) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<(typeof tabs)[number]['label']>('Active');
   const [now, setNow] = useState(Date.now);
@@ -52,7 +55,11 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
     return () => window.clearInterval(interval);
   }, [hasSchedule]);
 
-  const tests = assessments.map(test => ({ test, status: assessmentStatus(test, now) }));
+  // Publishing archives the draft behind the scheduled copy; listing both would show every test twice.
+  const publishedDrafts = new Set(assessments.map(test => test.sourceDraftId).filter(Boolean));
+  const tests = assessments
+    .filter(test => !(test.status === 'Archived' && publishedDrafts.has(test.id)))
+    .map(test => ({ test, status: assessmentStatus(test, now) }));
   const visible = tests.filter(({ test, status }) => tabs.find(tab => tab.label === selected)?.statuses.some(value => value === status)
     && `${test.title} ${test.roleName ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -123,7 +130,8 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
             {visible.map(({ test, status }) => {
               const scheduled = test.scheduled || test.scheduledUpload || test.id.startsWith('scheduled-');
               const monitor = `/assessment?admin=true&monitorTestId=${encodeURIComponent(test.id)}`;
-              const canEdit = status === 'Draft' || (!scheduled && status !== 'Archived' && status !== 'Completed');
+              const canEdit = status === 'Draft';
+              const canDuplicate = !!onDuplicateAssessment && status !== 'Draft' && canDuplicateAssessment(test);
               return <tr key={test.id}>
                 <td className="px-4 py-3">
                   <p className="font-medium">{test.title}</p>
@@ -136,7 +144,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                 <td className="px-4 py-3 tabular-nums">{test.openRegistration ? 'By link' : test.assignedCount ?? '—'}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
-                    {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>{status === 'Draft' ? 'Continue editing' : 'Edit'}</Button>}
+                    {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>Continue editing</Button>}
                     {test.openRegistration && status !== 'Archived' && status !== 'Completed'
                       && <Button variant="outline" size="sm" onClick={() => setShareTarget(test)}>Link & QR</Button>}
                     {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
@@ -153,6 +161,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                           </a></DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => void copyStudentLink(test)}><Copy className="mr-2 h-4 w-4" />Copy student link</DropdownMenuItem>
                         </>}
+                        {canDuplicate && <DropdownMenuItem onSelect={() => onDuplicateAssessment?.(test)}>
+                          <CopyPlus className="mr-2 h-4 w-4" />Duplicate as new draft
+                        </DropdownMenuItem>}
                         {status !== 'Archived' && status !== 'Live' && <DropdownMenuItem onSelect={() => void mutate(test.id,onArchiveAssessment)}>
                           <Archive className="mr-2 h-4 w-4" />Archive Assessment
                         </DropdownMenuItem>}

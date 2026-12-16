@@ -128,10 +128,10 @@ it('navigates to Company-Based section, displays patterns, and assembles a draft
   fireEvent.click(screen.getByRole('button', { name: 'Use JMAN Group Pattern' }));
   await waitFor(() => expect(assembleSpy).toHaveBeenCalledTimes(1));
 
-  expect(await screen.findByText('Combined Pool Assembly Summary')).toBeInTheDocument();
+  expect(await screen.findByText('Pattern fill:')).toBeInTheDocument();
   expect(screen.getByDisplayValue('JMAN Group Recruitment Pattern Assessment')).toBeInTheDocument();
-  expect(screen.getByText('10 / 10 Questions')).toBeInTheDocument();
-  expect(screen.getByText('4 / 4 Questions')).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '10 / 10' })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '4 / 4' })).toBeInTheDocument();
 });
 
 it('requires picking a verified correct option when approving an unkeyed MCQ', async () => {
