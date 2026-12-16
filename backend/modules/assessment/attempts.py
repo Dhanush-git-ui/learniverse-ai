@@ -146,6 +146,13 @@ def _check_proctor_token(session, token):
 
 
 def _candidate_result(session, result):
+    from modules.assessment import weekly_tests
+
+    if weekly_tests.is_weekly_test(session.get("test_id")):
+        # Weekly and practice tests are for the student's own revision: show the marks.
+        return {"status": result.get("status"), "assessment_status": result.get("assessment_status"),
+                "violation_count": result.get("violation_count"), "scheduled_assessment": True, "report": [],
+                "weekly_assessment": True, **weekly_tests.candidate_view(result)}
     if str(session.get("test_id") or "").startswith("scheduled-"):
         # Marks of a scheduled test are for the placement team only.
         score = result.get("score") or {}

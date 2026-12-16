@@ -361,3 +361,61 @@ it('retries an overloaded submission and recovers the saved result after a lost 
   expect(submittedBodies[1]).toBe(submittedBodies[0]);
   expect(recover).toHaveBeenCalledTimes(1);
 });
+
+it('shows the score, marks per week and topics to revise after a practice test', async () => {
+  const testId = 'scheduled-practice-synthetic';
+  const roll = 'WEEK00001';
+  window.history.replaceState(null, '', `/assessment?trainerTestId=${testId}`);
+  allowProctoredBrowser();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  const urls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    urls.push(url);
+    if (url.startsWith('/api/assessment/published-tests')) {
+      return Response.json({
+        server_time: new Date().toISOString(),
+        items: [{
+          test_id: testId, title: 'Practice · Weeks 1, 3', role_name: 'Placement core', total_time: 15,
+          question_count: 10, total_score: 10, starts_at: new Date(Date.now() - 60_000).toISOString(),
+          ends_at: new Date(Date.now() + 86_400_000).toISOString(), submitted: false,
+          weekly: { kind: 'practice', plan_id: 'placement-core', plan_title: 'Placement core', timezone: 'Asia/Kolkata',
+                    weeks: [{ week: 1, topics: ['Percentages', 'Averages'], question_count: 5 },
+                            { week: 3, topics: ['Syllogisms', 'Blood Relations'], question_count: 5 }] },
+        }],
+      });
+    }
+    if (url === '/api/assessment/start') {
+      return Response.json({ ...activeAttempt(JSON.parse(String(options?.body)).attempt_id, roll), test_id: testId });
+    }
+    if (url === '/api/assessment/submit') {
+      return Response.json({
+        status: 'success', assessment_status: 'completed', violation_count: 0, report: [], scheduled_assessment: true,
+        weekly_assessment: true,
+        score: { total: 5, max_marks: 10, percentage: 50, attempted: 5, question_count: 10 },
+        weeks: [{ week: 1, questions: 5, correct: 5, wrong: 0, marks: 5, max_marks: 5, percentage: 100 },
+                { week: 3, questions: 5, correct: 0, wrong: 2, marks: 0, max_marks: 5, percentage: 0 }],
+        revise_topics: [{ week: 3, topic: 'Syllogisms', missed: 3, questions: 3 }],
+      });
+    }
+    return Response.json({});
+  }));
+
+  render(<PlacementAssessment />);
+  expect(await screen.findByText('Weeks and topics covered · 10 marks')).toBeInTheDocument();
+  expect(urls).toContain(`/api/assessment/published-tests?test_id=${testId}`);
+  fireEvent.change(screen.getByPlaceholderText('Enter your roll number or college email'), { target: { value: roll } });
+  fireEvent.change(screen.getByPlaceholderText('Enter your Full Name'), { target: { value: 'Synthetic Student' } });
+  fireEvent.click(screen.getByRole('button', { name: /continue to test instructions/i }));
+  fireEvent.click(screen.getByRole('button', { name: /i agree, run compatibility check/i }));
+  fireEvent.click(screen.getByRole('button', { name: /activate proctor webcam/i }));
+  fireEvent.click(await screen.findByRole('button', { name: /verify camera & proceed/i }));
+  fireEvent.click(screen.getByRole('button', { name: /lock screen & start exam/i }));
+  await screen.findByText('Synthetic assessment question');
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Assessment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, Submit Final' }));
+
+  const result = await screen.findByRole('region', { name: 'Your result' });
+  expect(result).toHaveTextContent('5 / 10');
+  expect(result).toHaveTextContent('Week 3');
+  expect(result).toHaveTextContent('Syllogisms (Week 3, missed 3 of 3)');
+});

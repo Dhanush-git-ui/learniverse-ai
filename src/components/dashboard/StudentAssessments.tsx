@@ -11,6 +11,8 @@ import {
   type PublishedAssessment,
 } from '@/utils/scheduledAssessment';
 import { trainerTestLink } from '@/utils/trainerTestLink';
+import { coverageLabel } from '@/utils/weeklyTests';
+import { PracticeTests, WeekCoverageList, WeeklyResultToggle } from './WeeklyTests';
 
 const filters = [
   { key: 'all', label: 'All' },
@@ -40,6 +42,11 @@ export function StudentAssessments({
   onRefresh: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
+  const [refreshes, setRefreshes] = useState(0);
+  const refresh = () => {
+    setRefreshes(count => count + 1);
+    onRefresh();
+  };
   const now = useAssessmentClock(tests.some(test => Boolean(test.starts_at) && !test.submitted), clockOffset);
   const rows = tests.map(test => ({ test, status: publishedStatus(test, now) }));
   const open = rows
@@ -82,7 +89,7 @@ export function StudentAssessments({
           </div>
         </div>
         {(state === 'ready' || state === 'loading') && (
-          <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={state === 'loading'}>
+          <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={state === 'loading'}>
             <RefreshCw aria-hidden="true" />
             <span>Refresh</span>
           </Button>
@@ -103,7 +110,7 @@ export function StudentAssessments({
           className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-mark-200 bg-mark-100 px-4 py-3 text-sm text-mark-800"
         >
           <p className="font-medium">Couldn’t load your assessments.</p>
-          <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
+          <Button type="button" variant="outline" size="sm" onClick={refresh}>
             Retry
           </Button>
         </div>
@@ -143,6 +150,7 @@ export function StudentAssessments({
                 const badge = status === 'Completed' ? (test.submitted ? 'Submitted' : 'Closed') : status;
                 const deadline = status === 'Upcoming' ? test.starts_at : status === 'Live' ? test.ends_at : null;
                 const description = test.description || test.role_name;
+                const weekly = test.weekly;
 
                 const ruleNotes: string[] = [];
                 if (test.sections?.length) ruleNotes.push(`${test.sections.length} timed sections`);
@@ -187,6 +195,18 @@ export function StudentAssessments({
                       </span>
                     </div>
 
+                    {weekly && weekly.weeks.length > 0 && (
+                      <details className="group rounded-md border border-ink-200 bg-white px-3 py-2" open={canStart}>
+                        <summary className="cursor-pointer text-xs font-semibold text-ink-900">
+                          Covers {coverageLabel(weekly.weeks.map(w => w.week))} ·{' '}
+                          {weekly.weeks.reduce((sum, w) => sum + w.topics.length, 0)} topics
+                        </summary>
+                        <div className="mt-2">
+                          <WeekCoverageList weeks={weekly.weeks} current={weekly.week} />
+                        </div>
+                      </details>
+                    )}
+
                     {ruleNotes.length > 0 && (
                       <p className="flex items-center gap-1.5 text-xs text-ink-600">
                         <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-ink-500" aria-hidden="true" />
@@ -198,7 +218,7 @@ export function StudentAssessments({
                       <div className="space-y-1.5 border-t border-ink-200 pt-3 text-sm text-ink-700">
                         <p className="flex items-start gap-2">
                           <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden="true" />
-                          <span>{formatAssessmentSchedule(test.starts_at, test.ends_at)}</span>
+                          <span>{formatAssessmentSchedule(test.starts_at, test.ends_at, weekly?.timezone)}</span>
                         </p>
                         {deadline && (
                           <p className="flex items-center gap-2 font-semibold tabular text-blue-800">
@@ -211,7 +231,13 @@ export function StudentAssessments({
                       </div>
                     )}
 
-                    {status === 'Completed' && (
+                    {status === 'Completed' && weekly && test.submitted && (
+                      <div className="mt-auto">
+                        <WeeklyResultToggle testId={test.test_id} />
+                      </div>
+                    )}
+
+                    {status === 'Completed' && !(weekly && test.submitted) && (
                       <p className="mt-auto text-xs font-medium text-ink-600">
                         {test.submitted
                           ? 'Response recorded in your assessment history.'
@@ -234,6 +260,7 @@ export function StudentAssessments({
           )}
         </>
       )}
+      <PracticeTests enabled={state === 'ready'} reloadKey={refreshes} />
     </section>
   );
 }

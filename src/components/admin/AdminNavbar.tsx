@@ -13,7 +13,7 @@ import { Link } from 'react-router-dom';
 interface AdminNavbarProps {
   userName?: string;
   onNavigateHome?: () => void;
-  activeNav?: 'home' | 'company' | 'questions';
+  activeNav?: 'home' | 'company' | 'questions' | 'students';
   onNavChange?: (tab: 'home' | 'company' | 'questions') => void;
 }
 
@@ -105,6 +105,17 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
             >
               My Questions
             </button>
+            <Link
+              to="/admin/students"
+              aria-current={activeNav === 'students' ? 'page' : undefined}
+              className={`inline-flex items-center min-h-[40px] px-3 rounded-md transition-colors ${
+                activeNav === 'students'
+                  ? 'bg-blue-50 font-semibold text-blue-800'
+                  : 'text-ink-600 hover:bg-blue-50/70 hover:text-blue-800'
+              }`}
+            >
+              Students
+            </Link>
             <Link
               to="/admin/interviews"
               className="inline-flex items-center min-h-[40px] px-3 rounded-md text-ink-600 hover:bg-blue-50/70 hover:text-blue-800 transition-colors"

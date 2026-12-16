@@ -12,6 +12,8 @@ import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, Cart
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import AdminAssessmentHub from './AdminAssessmentHub';
 import { TOP_100_QUESTION_COUNT } from '@/data/top100Data';
+import { WeekCoverageList, WeeklyResultPanel } from '@/components/dashboard/WeeklyTests';
+import { isWeeklyTestId, type WeeklyResult } from '@/utils/weeklyTests';
 import {
   getProctorToken, hasExtendedDisplay, lockAssessmentTab, readProctorEvents, storeProctorEvents,
   type ProctorEvent,
@@ -55,6 +57,10 @@ interface AssessmentResult {
   violation_count: number;
   score: Record<string, number>;
   report: Record<string, unknown>[];
+  /** Weekly and practice tests: marks per week and topics to revise. */
+  weekly_assessment?: boolean;
+  weeks?: WeeklyResult['weeks'];
+  revise_topics?: WeeklyResult['revise_topics'];
 }
 
 interface ActiveAttempt {
@@ -307,6 +313,7 @@ const getDefaultCodeTemplate = (q: Question, lang: string): string => {
 export default function PlacementAssessment() {
   const trainerTestId = new URLSearchParams(window.location.search).get('trainerTestId');
   const isUploadedAssessment = Boolean(trainerTestId?.startsWith('scheduled-'));
+  const isWeeklyTest = isWeeklyTestId(trainerTestId);
   const [guest] = useState(() => linkCandidate(trainerTestId));
   const [publishedTest, setPublishedTest] = useState<PublishedAssessment | null>(null);
   const [publishedClockOffset, setPublishedClockOffset] = useState(0);
@@ -371,6 +378,7 @@ export default function PlacementAssessment() {
   
   // Final Results
   const [resultsData, setResultsData] = useState<any>(null);
+  const [weeklyResult, setWeeklyResult] = useState<WeeklyResult | null>(null);
   const [model, setModel] = useState<any>(null);
   const [reportData, setReportData] = useState<any[]>([]);
   const [proctorWarning, setProctorWarning] = useState<string | null>(null);
@@ -848,7 +856,11 @@ export default function PlacementAssessment() {
     } catch {
       // Candidate can still enter identity manually if local profile data is unavailable.
     }
-    authorizedFetch('/api/assessment/published-tests', { headers: getAuthHeaders() })
+    // Practice tests are listed only when asked for by id.
+    const listUrl = trainerTestId.startsWith('scheduled-practice-')
+      ? `/api/assessment/published-tests?test_id=${encodeURIComponent(trainerTestId)}`
+      : '/api/assessment/published-tests';
+    authorizedFetch(listUrl, { headers: getAuthHeaders() })
       .then(response => response.ok ? response.json() : Promise.reject(new Error('Could not load this published test.')))
       .then(data => {
         const test = (data.items || []).find((item: PublishedAssessment) => item.test_id === trainerTestId) || null;
@@ -1591,6 +1603,9 @@ export default function PlacementAssessment() {
     if (resultReceivedRef.current) return;
     resultReceivedRef.current = true;
     setResultsData(result.score);
+    setWeeklyResult(result.weekly_assessment
+      ? { score: result.score as WeeklyResult['score'], weeks: result.weeks ?? [], revise_topics: result.revise_topics ?? [] }
+      : null);
     setReportData(result.report || []);
     setAssessmentStatus(result.assessment_status);
     setViolations(result.violation_count);
@@ -4188,7 +4203,8 @@ export default function PlacementAssessment() {
                     : 'You have 120 minutes for aptitude, verbal, computer fundamentals and coding.'}</p>
                   {examRuleLines(publishedTest).map(line => <p key={line}>{line}</p>)}
                   <p>Submit before time runs out. At the deadline, the test submits the answers saved on the server.</p>
-                  {isUploadedAssessment && <p>The placement team receives your result.</p>}
+                  {isUploadedAssessment && !isWeeklyTest && <p>The placement team receives your result.</p>}
+                  {isWeeklyTest && <p>You see your score, marks per week and the topics to revise as soon as you submit.</p>}
                 </div>
               </section>
               <section aria-labelledby="exam-rules" className="space-y-3 rounded-lg border border-ink-200 bg-paper-card p-5">
@@ -4308,9 +4324,17 @@ export default function PlacementAssessment() {
                   {publishedTest ? `${publishedTest.role_name || 'Assessment'} · ${publishedTest.question_count} questions · ${publishedTest.total_time} minutes` : 'This test will open here after its details load.'}
                 </p>
                 {publishedTest?.description && <p className="mt-2 text-sm text-ink-800">{publishedTest.description}</p>}
+                {publishedTest?.weekly && (
+                  <div className="mt-3 rounded-md border border-blue-200 bg-white p-3">
+                    <p className="mb-2 text-xs font-semibold text-ink-900">
+                      Weeks and topics covered · {publishedTest.total_score} marks
+                    </p>
+                    <WeekCoverageList weeks={publishedTest.weekly.weeks} current={publishedTest.weekly.week} />
+                  </div>
+                )}
                 {publishedTest?.starts_at && publishedTest.ends_at && (
                   <div className="mt-2 text-xs font-medium text-ink-700">
-                    <p>{formatAssessmentSchedule(publishedTest.starts_at, publishedTest.ends_at)}</p>
+                    <p>{formatAssessmentSchedule(publishedTest.starts_at, publishedTest.ends_at, publishedTest.weekly?.timezone)}</p>
                     {scheduledStatus === 'Upcoming' || scheduledStatus === 'Live' ? (
                       <p className="mt-1 font-semibold tabular-nums">{scheduledStatus === 'Upcoming' ? 'Starts in' : 'Closes in'}{' '}
                         {assessmentCountdown(scheduledStatus === 'Upcoming' ? publishedTest.starts_at : publishedTest.ends_at, publishedNow)}
@@ -5259,11 +5283,20 @@ export default function PlacementAssessment() {
                 {assessmentStatus === 'auto_submitted' ? 'Time Expired · Saved Answers Submitted' : 'Assessment Submitted'}
               </h2>
               <p className="text-sm text-ink-600 max-w-md mx-auto leading-relaxed">
-                {isUploadedAssessment
+                {isWeeklyTest
+                  ? 'Your answers are saved. Your marks for each week are below.'
+                  : isUploadedAssessment
                   ? 'Your responses have been recorded for your instructor.'
                   : 'Thank you for completing the Fixly Technical Assessment. Your responses and security telemetry have been recorded securely.'}
               </p>
             </div>
+          )}
+
+          {weeklyResult && (
+            <section aria-labelledby="weekly-result-heading" className="rounded-md border border-blue-200 bg-blue-50/40 p-5 text-left">
+              <h3 id="weekly-result-heading" className="mb-3 font-heading text-base font-semibold text-ink-950">Your result</h3>
+              <WeeklyResultPanel result={weeklyResult} />
+            </section>
           )}
 
           {/* Candidate Submission Confirmation Cards (No Marks / Scores Shown) */}
@@ -5295,7 +5328,9 @@ export default function PlacementAssessment() {
               <span>Next Steps & Evaluation</span>
             </div>
             <p className="text-ink-700 leading-relaxed">
-              {isUploadedAssessment
+              {isWeeklyTest
+                ? 'Revise the topics listed above, then build a practice test on those weeks from My assessments.'
+                : isUploadedAssessment
                 ? 'Contact your instructor if you have questions about this assessment.'
                 : 'Your test responses and code submissions are securely stored in the evaluation database. The Fixly recruitment team and college placement coordinators will assess results and contact shortlisted candidates directly.'}
             </p>

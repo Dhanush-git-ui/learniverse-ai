@@ -121,6 +121,13 @@ def _apply_question_bank_schema(db, target: str) -> None:
         "CREATE INDEX IF NOT EXISTS idx_retake_grants_open ON assessment_retake_grants (test_id, roll_number, used_at)",
         "CREATE TABLE IF NOT EXISTS candidate_feedback (feedback_id TEXT PRIMARY KEY, attempt_id TEXT, roll_number TEXT NOT NULL, rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5), tags TEXT NOT NULL DEFAULT '[]', comments TEXT, submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         "CREATE INDEX IF NOT EXISTS idx_trainer_tests_owner ON trainer_tests(owner_id, updated_at)",
+        # Weekly cumulative tests (weekly_tests.py): calendars, plans and who follows each plan.
+        "CREATE TABLE IF NOT EXISTS academic_calendars (calendar_id TEXT PRIMARY KEY, name TEXT NOT NULL, timezone TEXT NOT NULL, week1_starts_on TEXT NOT NULL, window_opens TEXT NOT NULL, window_closes TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE TABLE IF NOT EXISTS learning_plans (plan_id TEXT PRIMARY KEY, calendar_id TEXT NOT NULL REFERENCES academic_calendars(calendar_id), title TEXT NOT NULL, weeks TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE TABLE IF NOT EXISTS learning_plan_students (roll_number TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES learning_plans(plan_id) ON DELETE CASCADE, assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE INDEX IF NOT EXISTS idx_learning_plan_students_plan ON learning_plan_students (plan_id, roll_number)",
+        "CREATE TABLE IF NOT EXISTS practice_tests (test_id TEXT PRIMARY KEY REFERENCES trainer_tests(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, plan_id TEXT NOT NULL, weeks TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE INDEX IF NOT EXISTS idx_practice_tests_roll ON practice_tests (roll_number, created_at)",
     ]
     for statement in ddl:
         db.execute(statement)

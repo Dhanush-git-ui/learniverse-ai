@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { ExamRules } from './examRules';
+import type { WeeklyInfo } from './weeklyTests';
 
 export type PublishedAssessment = ExamRules & {
   test_id: string;
@@ -13,6 +14,8 @@ export type PublishedAssessment = ExamRules & {
   ends_at?: string | null;
   description?: string | null;
   submitted?: boolean;
+  /** Set on weekly cumulative tests: the weeks and topics covered. */
+  weekly?: WeeklyInfo;
 };
 
 export function useAssessmentClock(enabled: boolean, offset: number) {
@@ -43,11 +46,40 @@ export function assessmentCountdown(date: string, now: number) {
   return values.map(value => String(value).padStart(2, '0')).join(':');
 }
 
-const istDateTime = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short',
-});
-const istTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', timeStyle: 'short' });
+const IST = 'Asia/Kolkata';
+const formatters = new Map<string, { dateTime: Intl.DateTimeFormat; time: Intl.DateTimeFormat; label: string }>();
 
-export function formatAssessmentSchedule(start: string, end: string) {
-  return `${istDateTime.format(Date.parse(start))} – ${istTime.format(Date.parse(end))} IST`;
+function formattersFor(timeZone: string) {
+  let found = formatters.get(timeZone);
+  if (!found) {
+    const zone = (() => {
+      try {
+        new Intl.DateTimeFormat('en-IN', { timeZone });
+        return timeZone;
+      } catch {
+        return IST;
+      }
+    })();
+    const label = zone === IST
+      ? 'IST'
+      : new Intl.DateTimeFormat('en-IN', { timeZone: zone, timeZoneName: 'short' })
+          .formatToParts(new Date())
+          .find(part => part.type === 'timeZoneName')?.value ?? zone;
+    found = {
+      dateTime: new Intl.DateTimeFormat('en-IN', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }),
+      time: new Intl.DateTimeFormat('en-IN', { timeZone: zone, timeStyle: 'short' }),
+      label,
+    };
+    formatters.set(timeZone, found);
+  }
+  return found;
+}
+
+/** The window in the institution's timezone (IST unless the test says otherwise). */
+export function formatAssessmentSchedule(start: string, end: string, timeZone: string = IST) {
+  const { dateTime, time, label } = formattersFor(timeZone);
+  const startDate = Date.parse(start);
+  const endDate = Date.parse(end);
+  const sameDay = dateTime.format(startDate).split(',')[0] === dateTime.format(endDate).split(',')[0];
+  return `${dateTime.format(startDate)} – ${sameDay ? time.format(endDate) : dateTime.format(endDate)} ${label}`;
 }

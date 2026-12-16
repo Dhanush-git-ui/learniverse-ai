@@ -69,26 +69,36 @@ def _attempt_response(db, session, background_tasks, proctor_token=None, *, bind
 
 
 @router.get("/published-tests")
-def published_tests_route(current_user: User = Depends(get_current_user)):
+def published_tests_route(test_id: str | None = None, current_user: User = Depends(get_current_user)):
     # Use the cursor inside one worker thread so a connection is never held while
     # the request waits for another thread.
     with contextmanager(_db.get_db_cursor)() as db:
-        return list_published_trainer_tests(current_user, db)
+        return list_published_trainer_tests(current_user, db, include_test_id=test_id)
 
 
-def list_published_trainer_tests(current_user: User, db):
+def list_published_trainer_tests(current_user: User, db, include_test_id: str | None = None):
+    """The student's test cards. Practice tests have their own history and are listed
+    here only when asked for by id (the runner page of that practice test)."""
     from modules.assessment.open_registration import GUEST_KEY
     from modules.assessment.question_bank_admin import ensure_question_bank_schema
     from modules.assessment.scheduled_tests import as_utc, exam_rules, schedule_status
 
     if current_user.role == "admin":
         raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
+    from modules.assessment import weekly_tests
+
     ensure_question_bank_schema(db)
     now = datetime.now(timezone.utc)
     roll = current_user.record_key.strip().upper()
+    try:
+        # This week's cumulative test appears even if the release job has not run yet.
+        with _db._statement_savepoint(db, "weekly_release"):
+            weekly_tests.release_for_student(db, roll, now)
+    except Exception:
+        logger.exception("Could not release the weekly test for a student")
     db.execute("""
         SELECT t.test_id, t.title, t.role_name, t.total_time, t.total_score, s.starts_at, s.ends_at, s.description,
-               s.questions AS saved_questions,
+               s.questions AS saved_questions, t.test_data,
                COALESCE(s.question_count, (SELECT COUNT(DISTINCT q.question_id) FROM trainer_test_questions q
                                          WHERE q.test_id=t.test_id)) AS question_count,
                (EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id
@@ -99,16 +109,20 @@ def list_published_trainer_tests(current_user: User, db):
                 AND NOT EXISTS(SELECT 1 FROM test_sessions ts WHERE ts.test_id=t.test_id
                                AND ts.student_roll_number=%s AND ts.status='started')) AS submitted
         FROM trainer_tests t LEFT JOIN trainer_test_schedules s ON s.test_id=t.test_id
-        WHERE t.status IN ('Published', 'In Progress')
+        WHERE t.status IN ('Published', 'In Progress') AND (SUBSTR(t.test_id, 1, 19) <> 'scheduled-practice-' OR t.test_id=%s)
           AND (s.test_id IS NULL OR EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id AND a.roll_number=%s))
         ORDER BY t.updated_at DESC
-    """, (roll, roll, roll, roll))
+    """, (roll, roll, roll, include_test_id or "", roll))
     items = [dict(row) for row in db.fetchall()]
     if GUEST_KEY.fullmatch(roll):
         items = [item for item in items if item["starts_at"] is not None]
     for item in items:
         item["submitted"] = bool(item["submitted"])
         item.update(exam_rules(item.pop("saved_questions")))
+        data = item.pop("test_data", None)
+        data = json.loads(data) if isinstance(data, str) else (data or {})
+        if isinstance(data, dict) and data.get("weekly"):
+            item["weekly"] = data["weekly"]
         if item["starts_at"] is not None:
             item["status"] = schedule_status(item["starts_at"], item["ends_at"], now)
             item["starts_at"] = as_utc(item["starts_at"]).isoformat()
