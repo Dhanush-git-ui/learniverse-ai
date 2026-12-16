@@ -1,0 +1,1078 @@
+{
+ "_note": "Suggested answers for the company-based MCQs (source papers have no answer key). Drafted 2026-12-16; confirm during admin review. 'options'/'prompt' override the parsed text where the original question had no correct option.",
+ "answers": {
+  "comp-tcs-verbal-001": {
+   "correctAnswer": "A",
+   "explanation": "'Steadfast in' a commitment and 'on schedule' are the correct collocations."
+  },
+  "comp-tcs-verbal-002": {
+   "correctAnswer": "B",
+   "explanation": "'Compatible with' and scaling 'in' cloud environments are the standard prepositions."
+  },
+  "comp-tcs-verbal-003": {
+   "correctAnswer": "C",
+   "explanation": "'Hardly ... when' is the fixed correlative pair."
+  },
+  "comp-tcs-verbal-004": {
+   "correctAnswer": "A",
+   "explanation": "Something is omitted 'from' a document."
+  },
+  "comp-tcs-verbal-005": {
+   "correctAnswer": "C",
+   "explanation": "'Riddled with' is the correct collocation."
+  },
+  "comp-tcs-verbal-006": {
+   "correctAnswer": "B",
+   "explanation": "A sentence opening with 'Not only' takes inversion: 'did they meet'."
+  },
+  "comp-tcs-verbal-007": {
+   "correctAnswer": "C",
+   "explanation": "'Insist on' + gerund is the correct usage."
+  },
+  "comp-tcs-verbal-008": {
+   "correctAnswer": "C",
+   "explanation": "Third conditional (Had + past participle) pairs with 'would have been'."
+  },
+  "comp-tcs-verbal-009": {
+   "correctAnswer": "B",
+   "explanation": "A hypothesis is corroborated 'by' evidence or experiments."
+  },
+  "comp-tcs-verbal-010": {
+   "correctAnswer": "C",
+   "explanation": "'Prohibited from' + gerund is the correct construction."
+  },
+  "comp-tcs-verbal-011": {
+   "correctAnswer": "A",
+   "explanation": "'Scarcely' at the start takes inversion with past perfect: 'had the directors'."
+  },
+  "comp-tcs-verbal-012": {
+   "correctAnswer": "C",
+   "explanation": "People are divided 'in' their opinions."
+  },
+  "comp-tcs-verbal-013": {
+   "correctAnswer": "B",
+   "explanation": "After 'unless' (first conditional) use simple present: 'overhauls'."
+  },
+  "comp-tcs-verbal-014": {
+   "correctAnswer": "B",
+   "explanation": "'Lucid' (clear) explains why non-technical people understood it."
+  },
+  "comp-tcs-verbal-015": {
+   "correctAnswer": "C",
+   "explanation": "'Attributed to' is the correct collocation."
+  },
+  "comp-tcs-verbal-016": {
+   "correctAnswer": "C",
+   "explanation": "'Neither of' takes a singular verb: 'is'."
+  },
+  "comp-tcs-verbal-017": {
+   "correctAnswer": "C",
+   "explanation": "Past perfect continuous/past perfect for a state lasting up to a past point: 'had been out of'."
+  },
+  "comp-tcs-verbal-018": {
+   "correctAnswer": "B",
+   "explanation": "'Associated with' is the correct collocation."
+  },
+  "comp-tcs-verbal-019": {
+   "correctAnswer": "A",
+   "explanation": "'Not deterred' fits engineers who immediately began redesigning."
+  },
+  "comp-tcs-verbal-020": {
+   "correctAnswer": "A",
+   "explanation": "Defer something 'until' a later time."
+  },
+  "comp-tcs-verbal-021": {
+   "correctAnswer": "B",
+   "explanation": "'Who' refers to 'those rare leaders' (plural), so the verb is 'lead'."
+  },
+  "comp-tcs-verbal-022": {
+   "correctAnswer": "C",
+   "explanation": "'Overview of' is the standard collocation."
+  },
+  "comp-tcs-verbal-023": {
+   "correctAnswer": "C",
+   "explanation": "'No sooner ... than' is the fixed correlative pair."
+  },
+  "comp-tcs-verbal-024": {
+   "correctAnswer": "B",
+   "explanation": "'Compliance with' is the correct collocation."
+  },
+  "comp-tcs-verbal-025": {
+   "correctAnswer": "C",
+   "explanation": "Hypothetical (subjunctive) condition uses 'were'."
+  },
+  "comp-tcs-verbal-026": {
+   "correctAnswer": "B",
+   "explanation": "With 'neither ... nor', the verb agrees with the nearer subject 'developers': 'were aware'."
+  },
+  "comp-tcs-verbal-027": {
+   "correctAnswer": "C",
+   "explanation": "'The number of' takes a singular verb: 'has increased'."
+  },
+  "comp-tcs-verbal-028": {
+   "correctAnswer": "A",
+   "explanation": "'Senior' takes 'to', not 'than': 'senior to me'."
+  },
+  "comp-tcs-verbal-029": {
+   "correctAnswer": "A",
+   "explanation": "'One of' takes a plural noun: 'one of my closest friends'."
+  },
+  "comp-tcs-verbal-030": {
+   "correctAnswer": "B",
+   "explanation": "'Each of' takes a singular verb: 'was given'."
+  },
+  "comp-tcs-verbal-031": {
+   "correctAnswer": "A",
+   "explanation": "'Discuss' is transitive; 'discussed about' is wrong."
+  },
+  "comp-tcs-verbal-032": {
+   "correctAnswer": "A",
+   "explanation": "'Despite' takes no 'of'; use 'despite working' or 'in spite of'."
+  },
+  "comp-tcs-verbal-033": {
+   "correctAnswer": "B",
+   "explanation": "'Furniture' is uncountable and singular: 'needs to be replaced'."
+  },
+  "comp-tcs-verbal-034": {
+   "correctAnswer": "A",
+   "explanation": "Dangling modifier: the dog was not walking through the park; the participle phrase needs 'he' as its subject.",
+   "uncertain": true
+  },
+  "comp-tcs-verbal-035": {
+   "correctAnswer": "C",
+   "explanation": "'Scarcely ... when' is the correct pair, not 'than'."
+  },
+  "comp-tcs-verbal-036": {
+   "correctAnswer": "D",
+   "explanation": "Faulty parallelism: 'improving ..., reducing ..., and boosting'."
+  },
+  "comp-tcs-verbal-037": {
+   "correctAnswer": "C",
+   "explanation": "Use 'for' with a period of time: 'for five hours'."
+  },
+  "comp-tcs-verbal-038": {
+   "correctAnswer": "A",
+   "explanation": "'Unless' already means 'if not'; 'unless you do not' is a double negative."
+  },
+  "comp-tcs-verbal-039": {
+   "correctAnswer": "C",
+   "explanation": "'Along with' does not make the subject plural: 'The CEO ... is attending'."
+  },
+  "comp-tcs-verbal-040": {
+   "correctAnswer": "A",
+   "explanation": "Object pronoun after a preposition: 'between you and me'."
+  },
+  "comp-tcs-verbal-041": {
+   "correctAnswer": "A",
+   "explanation": "'Data ... is' is the accepted standard in modern English; 'datas' is wrong.",
+   "uncertain": true
+  },
+  "comp-tcs-verbal-042": {
+   "correctAnswer": "B",
+   "explanation": "'Deny' is followed by a gerund: 'denied having stolen'."
+  },
+  "comp-tcs-verbal-043": {
+   "correctAnswer": "B",
+   "explanation": "'Supposing' already means 'if'; it should not be paired with 'if' or 'in case'."
+  },
+  "comp-tcs-verbal-044": {
+   "correctAnswer": "B",
+   "explanation": "'Who' refers to the plural 'engineers', so 'have ever worked'."
+  },
+  "comp-tcs-verbal-045": {
+   "correctAnswer": "B",
+   "explanation": "'Hardly anyone' is negative, so the tag is positive; 'anyone' takes 'they'."
+  },
+  "comp-tcs-verbal-046": {
+   "correctAnswer": "A",
+   "explanation": "'Luggage' is uncountable and singular: 'The luggage was'."
+  },
+  "comp-tcs-verbal-047": {
+   "correctAnswer": "C",
+   "explanation": "'Every ... and every ...' takes a singular verb: 'has been placed'."
+  },
+  "comp-tcs-verbal-048": {
+   "correctAnswer": "A",
+   "explanation": "'Refrain from' + gerund: 'refrained from commenting'."
+  },
+  "comp-tcs-verbal-049": {
+   "correctAnswer": "A",
+   "explanation": "For countable nouns use 'no fewer than'.",
+   "uncertain": true
+  },
+  "comp-tcs-verbal-050": {
+   "correctAnswer": "C",
+   "explanation": "'The reason ... is because' is redundant; use 'is that'."
+  },
+  "comp-tcs-verbal-051": {
+   "correctAnswer": "B",
+   "explanation": "Pragmatic means practical."
+  },
+  "comp-tcs-verbal-052": {
+   "correctAnswer": "B",
+   "explanation": "Meticulous means thorough and careful."
+  },
+  "comp-tcs-verbal-053": {
+   "correctAnswer": "B",
+   "explanation": "Ephemeral means short-lived, transient."
+  },
+  "comp-tcs-verbal-054": {
+   "correctAnswer": "B",
+   "explanation": "Ubiquitous means present everywhere, omnipresent."
+  },
+  "comp-tcs-verbal-055": {
+   "correctAnswer": "B",
+   "explanation": "Ameliorate means to improve."
+  },
+  "comp-tcs-verbal-056": {
+   "correctAnswer": "B",
+   "explanation": "Candid means frank and open."
+  },
+  "comp-tcs-verbal-057": {
+   "correctAnswer": "B",
+   "explanation": "Obstinate means stubborn."
+  },
+  "comp-tcs-verbal-058": {
+   "correctAnswer": "B",
+   "explanation": "Benevolent means kind and charitable."
+  },
+  "comp-tcs-verbal-059": {
+   "correctAnswer": "B",
+   "explanation": "Vindicate means to clear of blame, exonerate."
+  },
+  "comp-tcs-verbal-060": {
+   "correctAnswer": "B",
+   "explanation": "Concise means brief, succinct."
+  },
+  "comp-tcs-verbal-061": {
+   "correctAnswer": "B",
+   "explanation": "Mitigate means to lessen; its opposite is aggravate."
+  },
+  "comp-tcs-verbal-062": {
+   "correctAnswer": "B",
+   "explanation": "Arduous means very difficult; its opposite is effortless."
+  },
+  "comp-tcs-verbal-063": {
+   "correctAnswer": "B",
+   "explanation": "Gregarious means sociable; its opposite is introverted."
+  },
+  "comp-tcs-verbal-064": {
+   "correctAnswer": "B",
+   "explanation": "Fluent means smooth; its opposite is halting."
+  },
+  "comp-tcs-verbal-065": {
+   "correctAnswer": "B",
+   "explanation": "Affluent means wealthy; its opposite is impoverished."
+  },
+  "comp-tcs-verbal-066": {
+   "correctAnswer": "B",
+   "explanation": "Opaque means not see-through; its opposite is transparent."
+  },
+  "comp-tcs-verbal-067": {
+   "correctAnswer": "B",
+   "explanation": "Perilous means dangerous; its opposite is secure."
+  },
+  "comp-tcs-verbal-068": {
+   "correctAnswer": "C",
+   "explanation": "Dormant means inactive; its opposite is active."
+  },
+  "comp-tcs-verbal-069": {
+   "correctAnswer": "B",
+   "explanation": "To bite the bullet is to face something painful with courage."
+  },
+  "comp-tcs-verbal-070": {
+   "correctAnswer": "B",
+   "explanation": "To burn the midnight oil is to work or study late into the night."
+  },
+  "comp-tcs-verbal-071": {
+   "correctAnswer": "B",
+   "explanation": "A blessing in disguise is a misfortune that turns out well."
+  },
+  "comp-tcs-verbal-072": {
+   "correctAnswer": "B",
+   "explanation": "To cut corners is to do something cheaply or carelessly to save time or money."
+  },
+  "comp-tcs-verbal-073": {
+   "correctAnswer": "B",
+   "explanation": "A polyglot speaks many languages."
+  },
+  "comp-tcs-verbal-074": {
+   "correctAnswer": "B",
+   "explanation": "A panacea is a remedy for all ills."
+  },
+  "comp-tcs-verbal-075": {
+   "correctAnswer": "B",
+   "explanation": "Obsolete means out of date or no longer used."
+  },
+  "comp-tcs-verbal-076": {
+   "correctAnswer": "A",
+   "explanation": "Q introduces automation, S gives the example, P the consequence, R the warning: QSPR."
+  },
+  "comp-tcs-verbal-077": {
+   "correctAnswer": "A",
+   "explanation": "Q introduces remote tools, S expands, P the 'however' drawback, R the 'therefore' conclusion: QSPR."
+  },
+  "comp-tcs-verbal-078": {
+   "correctAnswer": "A",
+   "explanation": "Q topic, P how it works, R the benefit, S the 'nevertheless' caveat: QPRS."
+  },
+  "comp-tcs-verbal-079": {
+   "correctAnswer": "A",
+   "explanation": "Q general statement, then First (P), Next (S), Finally (R): QPSR."
+  },
+  "comp-tcs-verbal-080": {
+   "correctAnswer": "A",
+   "explanation": "Q thesis, P falling costs, S 'as a result', R remaining hurdle: QPSR."
+  },
+  "comp-tcs-verbal-081": {
+   "correctAnswer": "A",
+   "explanation": "'Edge computing processes data closer to the source to minimize latency rather than relying solely on centralized cloud servers': QRPS."
+  },
+  "comp-tcs-verbal-082": {
+   "correctAnswer": "A",
+   "explanation": "'Despite facing severe supply chain disruptions, the semiconductor manufacturer managed to achieve record revenue in the fourth fiscal quarter': PRQS.",
+   "uncertain": true
+  },
+  "comp-tcs-verbal-083": {
+   "correctAnswer": "A",
+   "explanation": "'Employers actively seek candidates who consistently demonstrate adaptability and strong analytical skills in rapidly evolving technical environments': QPSR."
+  },
+  "comp-tcs-verbal-084": {
+   "correctAnswer": "A",
+   "explanation": "'Security protocols mandate thorough vulnerability testing before deploying any patch to the live production environment': QRPS."
+  },
+  "comp-tcs-verbal-085": {
+   "correctAnswer": "A",
+   "explanation": "'Automated workflows streamline repetitive administrative processes across enterprise departments while reducing human error': QRSP."
+  },
+  "comp-tcs-verbal-086": {
+   "correctAnswer": "B",
+   "explanation": "With remote access, the traditional perimeter has 'dissolved'."
+  },
+  "comp-tcs-verbal-087": {
+   "correctAnswer": "B",
+   "explanation": "Phishing aims to 'deceive' users into revealing credentials."
+  },
+  "comp-tcs-verbal-088": {
+   "correctAnswer": "B",
+   "explanation": "The Zero Trust principle is 'never trust, always verify'."
+  },
+  "comp-tcs-verbal-089": {
+   "correctAnswer": "A",
+   "explanation": "'Regardless of whether' is the correct phrase."
+  },
+  "comp-tcs-verbal-090": {
+   "correctAnswer": "C",
+   "explanation": "Training remains 'indispensable' to a resilient security culture."
+  },
+  "comp-tcs-verbal-091": {
+   "correctAnswer": "B",
+   "explanation": "The passage says qubits can be 0 and 1 at once via superposition, while bits are strictly 0 or 1."
+  },
+  "comp-tcs-verbal-092": {
+   "correctAnswer": "C",
+   "explanation": "Entanglement keeps distant qubits instantaneously connected."
+  },
+  "comp-tcs-verbal-093": {
+   "correctAnswer": "B",
+   "explanation": "Nascent means just coming into existence."
+  },
+  "comp-tcs-verbal-094": {
+   "correctAnswer": "C",
+   "explanation": "The passage names extreme sensitivity to environmental noise as the constraint."
+  },
+  "comp-tcs-verbal-095": {
+   "correctAnswer": "D",
+   "explanation": "Only cryptography, drug discovery and supply-chain optimization are listed."
+  },
+  "comp-tcs-verbal-096": {
+   "correctAnswer": "B",
+   "explanation": "Agile replaces rigid sequential phases with iterative sprints and feedback."
+  },
+  "comp-tcs-verbal-097": {
+   "correctAnswer": "B",
+   "explanation": "'Not a silver bullet' means it is not a magic solution that works without discipline."
+  },
+  "comp-tcs-verbal-098": {
+   "correctAnswer": "C",
+   "explanation": "The passage says clear product ownership and disciplined backlog management are needed."
+  },
+  "comp-tcs-verbal-099": {
+   "correctAnswer": "B",
+   "explanation": "Formal salutation, clear request and a reason make B the professional opening."
+  },
+  "comp-tcs-verbal-100": {
+   "correctAnswer": "B",
+   "explanation": "'Yours sincerely' is the formal business sign-off."
+  },
+  "comp-tcs-quant-001": {
+   "correctAnswer": "D",
+   "explanation": "A:B = 1000:900 and B:C = 900:855, so A:C = 1000:855; A beats C by 145 m."
+  },
+  "comp-tcs-quant-002": {
+   "correctAnswer": "C",
+   "explanation": "Buying equal quantities at each place, the average rate is the harmonic mean 4/(1+1/2+1/3+1/4) = 48/25 = 1.92 kg per rupee. (If he spent equal money at each place it would be 2.5.)",
+   "uncertain": true
+  },
+  "comp-tcs-quant-003": {
+   "correctAnswer": "A",
+   "explanation": "5^(1/4) x 125^(1/4) = 5^(1/4) x 5^(3/4) = 5."
+  },
+  "comp-tcs-quant-004": {
+   "correctAnswer": "D",
+   "explanation": "At simple interest, doubling in 7 years means 100% interest per 7 years; four-fold needs 300%, i.e. 21 years. (At compound interest it would be 14 years.)",
+   "uncertain": true
+  },
+  "comp-tcs-quant-005": {
+   "correctAnswer": "C",
+   "explanation": "600/(v-10) - 600/v = 3 gives v^2 - 10v - 2000 = 0, v = 50; speeds 40 and 50 km/h."
+  },
+  "comp-tcs-quant-006": {
+   "correctAnswer": "B",
+   "explanation": "0.75n + 75 = n gives n = 300."
+  },
+  "comp-tcs-quant-007": {
+   "correctAnswer": "D",
+   "explanation": "One spider catches one fly in 5 minutes, so 20 flies in 100 minutes; 100 spiders catch 2000."
+  },
+  "comp-tcs-quant-008": {
+   "correctAnswer": "C",
+   "explanation": "500/b - 500/(b+25) = 10 gives b = 25; car = 50 km/h."
+  },
+  "comp-tcs-quant-009": {
+   "correctAnswer": "B",
+   "explanation": "Gain = 150 on 600 = 25%."
+  },
+  "comp-tcs-quant-010": {
+   "correctAnswer": "C",
+   "explanation": "P:Q = 15:20 and Q:R = 20:24, so P:Q:R = 15:20:24."
+  },
+  "comp-tcs-quant-011": {
+   "correctAnswer": "B",
+   "explanation": "|x| is a V-shaped graph with its vertex at the origin."
+  },
+  "comp-tcs-quant-012": {
+   "correctAnswer": "A",
+   "explanation": "Both trains take 3 hours. By 7:00 the first has covered 1/3; the remaining 2/3 closes at a combined 2/3 per hour, so they meet at 8:00 AM."
+  },
+  "comp-tcs-quant-013": {
+   "correctAnswer": "B",
+   "explanation": "0.7M + 10 = 0.8M - 20 gives M = 300."
+  },
+  "comp-tcs-quant-014": {
+   "correctAnswer": "B",
+   "explanation": "24 hours is two doublings, so 8000 / 4 = 2000."
+  },
+  "comp-tcs-quant-015": {
+   "correctAnswer": "C",
+   "explanation": "Rohan takes 180/12 = 15 s, Sohan 20 s, so Sohan's speed is 180/20 = 9 m/s."
+  },
+  "comp-tcs-quant-016": {
+   "correctAnswer": "C",
+   "explanation": "36 defective out of 120. 36 / (120 - k) = 0.4 gives 120 - k = 90, so k = 30."
+  },
+  "comp-tcs-quant-017": {
+   "correctAnswer": "C",
+   "explanation": "60 x (5/6)^3 = 34.7, about 35 litres."
+  },
+  "comp-tcs-quant-018": {
+   "correctAnswer": "A",
+   "explanation": "The drips form a geometric series with total 10 / 0.2 = 50 ml, which never reaches 100 ml."
+  },
+  "comp-tcs-quant-019": {
+   "correctAnswer": "A",
+   "explanation": "h = v^2 / 2g = 10000 / 19.6 = 510.2 m."
+  },
+  "comp-tcs-quant-020": {
+   "correctAnswer": "A",
+   "explanation": "By 9 AM the first train has gone 180 km; the remaining 660 km closes at 135 km/h in about 4.9 h, so about 1:53 PM, roughly 2 PM."
+  },
+  "comp-tcs-quant-021": {
+   "correctAnswer": "A",
+   "explanation": "(7 x 5) / C(12,2) = 35/66."
+  },
+  "comp-tcs-quant-022": {
+   "correctAnswer": "B",
+   "explanation": "f(-2) = 8 - 2n - 12 = 6 gives n = -5."
+  },
+  "comp-tcs-quant-023": {
+   "correctAnswer": "B",
+   "explanation": "48 L = 48000 cm^3; 48000 / (60 x 40) = 20 cm."
+  },
+  "comp-tcs-quant-024": {
+   "correctAnswer": "B",
+   "explanation": "300/v - 300/(v+10) = 1 gives v^2 + 10v - 3000 = 0, v = 50."
+  },
+  "comp-tcs-quant-025": {
+   "correctAnswer": "A",
+   "explanation": "Milk left after n replacements = 80 x (1 - 8/80)^3."
+  },
+  "comp-tcs-quant-026": {
+   "correctAnswer": "C",
+   "explanation": "Leak rate = 1/20 - 1/24 = 1/120, so 120 hours."
+  },
+  "comp-tcs-quant-027": {
+   "correctAnswer": "B",
+   "explanation": "2(X+Y+Z) = 1/12 + 1/15 + 1/20 = 1/5, so X+Y+Z = 1/10; X = 1/10 - 1/15 = 1/30, i.e. 30 days."
+  },
+  "comp-tcs-quant-028": {
+   "correctAnswer": "B",
+   "explanation": "Average speed = 2 x 40 x 60 / (40 + 60) = 48 km/h."
+  },
+  "comp-tcs-quant-029": {
+   "correctAnswer": "A",
+   "explanation": "Terms are n^3 - 1 (2^3-1, 3^3-1, ...); next is 6^3 - 1 = 215."
+  },
+  "comp-tcs-quant-030": {
+   "correctAnswer": "A",
+   "explanation": "F = 4S and F + 10 = 2(S + 10) give S = 5; in 5 years the son is 10."
+  },
+  "comp-tcs-quant-031": {
+   "correctAnswer": "D",
+   "explanation": "Neither alone is enough, but together: sister 20, so brother 15 (II) and Sarah 25 (I).",
+   "correctedOptions": true,
+   "evidence": "Original options had no correct answer; one option replaced with the correct value on 2026-12-16 at the admin's request.",
+   "prompt": "What is the present age of Sarah? Statements: I. Sarah is 10 years older than her brother. II. Sarah’s brother is 5 years younger than their sister, who is currently 20 years old.",
+   "options": [
+    "If the data in statement I alone are sufficient to answer the question, while the data in statement II alone are not sufficient to answer the question",
+    "If the data in statement II alone are sufficient to answer the question, while the data in statement I alone are not sufficient to answer the question",
+    "If the data either in statement I alone or in statement II alone are sufficient to answer the question",
+    "If the data given in both statements I and II together are sufficient to answer the question"
+   ]
+  },
+  "comp-tcs-quant-032": {
+   "correctAnswer": "D",
+   "explanation": "Neither alone is enough, but together R - S = 5 and R + S = 35 give Rohan = 20.",
+   "correctedOptions": true,
+   "evidence": "Original options had no correct answer; one option replaced with the correct value on 2026-12-16 at the admin's request.",
+   "options": [
+    "If the data in statement I alone are sufficient to answer the question, while the data in statement II alone are not sufficient to answer the question",
+    "If the data in statement II alone are sufficient to answer the question, while the data in statement I alone are not sufficient to answer the question",
+    "If the data either in statement I alone or in statement II alone are sufficient to answer the question",
+    "If the data given in both statements I and II together are sufficient to answer the question"
+   ]
+  },
+  "comp-tcs-quant-033": {
+   "correctAnswer": "D",
+   "explanation": "Neither alone is enough, but together J - M = 5 and J + M = 35 give J = 20."
+  },
+  "comp-tcs-quant-034": {
+   "correctAnswer": "B",
+   "explanation": "56700^499 ends in 998 zeros, so the 999th digit is the last digit of 567^499 = last digit of 7^499; 499 mod 4 = 3, 7^3 ends in 3."
+  },
+  "comp-tcs-quant-035": {
+   "correctAnswer": "B",
+   "explanation": "111111111 = 3^2 x 37 x 333667; it is divisible by 3, 37 and 111 but not by 11 or 1001."
+  },
+  "comp-tcs-quant-036": {
+   "correctAnswer": "B",
+   "explanation": "For x <= 2: x^2 + 2 - x = 2 gives x = 0 or 1; for x > 2 there is no integer root."
+  },
+  "comp-tcs-quant-037": {
+   "correctAnswer": "B",
+   "explanation": "floor(130/11) + floor(130/121) = 11 + 1 = 12."
+  },
+  "comp-tcs-quant-038": {
+   "correctAnswer": "D",
+   "explanation": "Powers of 7 cycle 7, 9, 3, 1; 6712 mod 4 = 0, so the last digit is 1."
+  },
+  "comp-tcs-quant-039": {
+   "correctAnswer": "A",
+   "explanation": "Scale to 1440, 21600, 324 (/1000); their LCM is 64800, so 64.8."
+  },
+  "comp-tcs-quant-040": {
+   "correctAnswer": "C",
+   "explanation": "A = (x+2)(x+6), B = (x+6)(x-4), C = (x+6)(x+9). LCM = (x+6)(x+2)(x-4)(x+9), HCF = (x+6), so only I is true."
+  },
+  "comp-tcs-quant-041": {
+   "correctAnswer": "B",
+   "explanation": "LCM(20, 28, 36) = 1260."
+  },
+  "comp-tcs-quant-042": {
+   "correctAnswer": "B",
+   "explanation": "LCM(40, 50, 70) = 1400; add 20 to get 1420."
+  },
+  "comp-tcs-quant-043": {
+   "correctAnswer": "A",
+   "explanation": "1.7 m = 5.58 ft; (5.2 + 5.58) / 2 = 5.39, about 5.4 ft."
+  },
+  "comp-tcs-quant-044": {
+   "correctAnswer": "A",
+   "explanation": "Total 612 - 90 = 522 with 9 members after twins (age 0); in 5 years 522 + 45 = 567, average 63."
+  },
+  "comp-tcs-quant-045": {
+   "correctAnswer": "B",
+   "explanation": "Income 7000; expenses 5000 + 70 x 30/7 = 5300; profit 1700."
+  },
+  "comp-tcs-quant-046": {
+   "correctAnswer": "C",
+   "explanation": "x = 0.0625, y = 1, z = 1.5625, so z is largest."
+  },
+  "comp-tcs-quant-047": {
+   "correctAnswer": "C",
+   "explanation": "sqrt(97357689) = 9867, which has 4 digits."
+  },
+  "comp-tcs-quant-048": {
+   "correctAnswer": "B",
+   "explanation": "6^6 x 6^3 / 6^2 = 6^7, so log base 6 is 7."
+  },
+  "comp-tcs-quant-049": {
+   "correctAnswer": "D",
+   "explanation": "(2x + 10)/(x + 10) = 3/2 gives x = 10, so ages 20 and 10."
+  },
+  "comp-tcs-quant-050": {
+   "correctAnswer": "A",
+   "explanation": "Total words = 13 x 11 x 3 x 20 = 8580; 1440/8580 = 16.78%."
+  },
+  "comp-tcs-quant-051": {
+   "correctAnswer": "A",
+   "explanation": "0.4a = 0.5b, so a/b = 0.5/0.4 = 5/4, i.e. a : b = 5 : 4.",
+   "correctedOptions": true,
+   "evidence": "Original options had no correct answer; one option replaced with the correct value on 2026-12-16 at the admin's request.",
+   "options": [
+    "5 : 4",
+    "1 : 5",
+    "3 : 5",
+    "2 : 3"
+   ]
+  },
+  "comp-tcs-quant-052": {
+   "correctAnswer": "D",
+   "explanation": "The sum is 1 + 2 + ... + n = n(n+1)/2."
+  },
+  "comp-tcs-quant-053": {
+   "correctAnswer": "A",
+   "explanation": "90 passed, 18 with distinction, 72 without; 90:72 = 5:4."
+  },
+  "comp-tcs-quant-054": {
+   "correctAnswer": "D",
+   "explanation": "1.2^4 = 2.0736, an increase of 107.36%."
+  },
+  "comp-tcs-quant-055": {
+   "correctAnswer": "B",
+   "explanation": "Loss = 0.35/1.35 = 25.9%."
+  },
+  "comp-tcs-quant-056": {
+   "correctAnswer": "B",
+   "explanation": "SP = 1.25 x CP, so profit is 25%."
+  },
+  "comp-tcs-quant-057": {
+   "correctAnswer": "D",
+   "explanation": "Numbers are 33, 44, 44; adding 11 gives 44, 55, 55 = 4:5:5."
+  },
+  "comp-tcs-quant-058": {
+   "correctAnswer": "C",
+   "explanation": "72 km in 60 min = 72 km/h and 48 km in 40 min = 72 km/h, so the maximum speed is 72 km/h = 20 m/s.",
+   "correctedOptions": true,
+   "evidence": "Original options had no correct answer; one option replaced with the correct value on 2026-12-16 at the admin's request.",
+   "options": [
+    "20.2 m / s",
+    "20.24 m / s",
+    "20 m / s",
+    "22.2 m / s"
+   ]
+  },
+  "comp-tcs-quant-059": {
+   "correctAnswer": "D",
+   "explanation": "5 men = 10 boys, so 20 boys x 8 days = 160 boy-days; 160 / 12 = 13.33 days."
+  },
+  "comp-tcs-quant-060": {
+   "correctAnswer": "B",
+   "explanation": "63 km/h = 17.5 m/s; 17.5 x 89.7 = 1569.75 m, about 1.57 km."
+  },
+  "comp-tcs-quant-061": {
+   "correctAnswer": "A",
+   "explanation": "Equal capital, so profit is in the ratio of time: 25:120 = 5:24."
+  },
+  "comp-tcs-quant-062": {
+   "correctAnswer": "D",
+   "explanation": "Combined speed 6 + 10 = 16 m/s; 455 + 16 x 34 = 999 m."
+  },
+  "comp-tcs-quant-063": {
+   "correctAnswer": "C",
+   "explanation": "Relative speed 66 km/h = 18.33 m/s; 18.33 x 32 = 586.7, about 587 m."
+  },
+  "comp-tcs-quant-064": {
+   "correctAnswer": "B",
+   "explanation": "Interest = 6.2x = x x 0.12 x y, so y = 51.67."
+  },
+  "comp-tcs-quant-065": {
+   "correctAnswer": "C",
+   "explanation": "Interest = 1.71x = x x 0.075 x y, so y = 22.8."
+  },
+  "comp-tcs-quant-066": {
+   "correctAnswer": "A",
+   "explanation": "144 km/h = 40 m/s; 40 x 25 = 1000 m, minus 500 m train = 500 m."
+  },
+  "comp-tcs-quant-067": {
+   "correctAnswer": "C",
+   "explanation": "125000 = x x 0.025 x 5, so x = 10,00,000."
+  },
+  "comp-tcs-quant-068": {
+   "correctAnswer": "A",
+   "explanation": "Area = base x height = 11 x 12 = 132 cm^2."
+  },
+  "comp-tcs-quant-069": {
+   "correctAnswer": "C",
+   "explanation": "Side 77 m so wire length 308 = 2(22/7)r gives r = 49; area = (22/7) x 49^2 = 7546."
+  },
+  "comp-tcs-quant-070": {
+   "correctAnswer": "C",
+   "explanation": "Amount = x(1 + 0.08 x 7) = 1.56x = 46,80,000, so x = 30,00,000 rupees.",
+   "correctedOptions": true,
+   "evidence": "Original question had no correct option; amount changed from 46,00,000 to 46,80,000 on 2026-12-16 at the admin's request so 30,00,000 is correct.",
+   "prompt": "A man invested x rupees for 7 years at a rate of 8% simple interest. If the amount he received after 7 years was 46,80,000 rupees, find the amount he invested."
+  },
+  "comp-tcs-quant-071": {
+   "correctAnswer": "A",
+   "explanation": "Area of a regular octagon = 2(1 + sqrt 2)a^2."
+  },
+  "comp-tcs-quant-072": {
+   "correctAnswer": "D",
+   "explanation": "Interest = 2.6x = x x 13r/100, so r = 20%."
+  },
+  "comp-tcs-quant-073": {
+   "correctAnswer": "D",
+   "explanation": "2 November 1998 was a Monday."
+  },
+  "comp-tcs-quant-074": {
+   "correctAnswer": "C",
+   "explanation": "February 1992 (leap year, 29 days) has 1 odd day; May (31 days) has 3."
+  },
+  "comp-tcs-quant-075": {
+   "correctAnswer": "A",
+   "explanation": "Any 3 distinct digits have exactly one descending order: C(6,3) = 20."
+  },
+  "comp-tcs-quant-076": {
+   "correctAnswer": "B",
+   "explanation": "Curved surface area of a cone = pi r l."
+  },
+  "comp-tcs-quant-077": {
+   "correctAnswer": "A",
+   "explanation": "Numbered cards (2-10) are 36 of 52 = 9/13; with replacement (9/13)^2 = 81/169."
+  },
+  "comp-tcs-quant-078": {
+   "correctAnswer": "D",
+   "explanation": "1 - 0.39 = 0.61."
+  },
+  "comp-tcs-quant-079": {
+   "correctAnswer": "C",
+   "explanation": "Sums of 9: (3,6),(4,5),(5,4),(6,3) = 4/36 = 1/9."
+  },
+  "comp-tcs-quant-080": {
+   "correctAnswer": "D",
+   "explanation": "tan 30 = 2000/d, so d = 2000 sqrt 3."
+  },
+  "comp-tcs-quant-081": {
+   "correctAnswer": "B",
+   "explanation": "Fix A first; arrange the other 7 letters with I repeated: 7!/2!."
+  },
+  "comp-cts-verbal-001": {
+   "correctAnswer": "B",
+   "explanation": "With 'neither ... nor', the verb agrees with the nearer subject 'members': 'were aware'."
+  },
+  "comp-cts-verbal-002": {
+   "correctAnswer": "B",
+   "explanation": "'Information' is uncountable: 'much information'."
+  },
+  "comp-cts-verbal-003": {
+   "correctAnswer": "C",
+   "explanation": "'Would have' takes a past participle: 'would have left'."
+  },
+  "comp-cts-verbal-004": {
+   "correctAnswer": "C",
+   "explanation": "'Each of' takes a singular verb: 'has submitted'."
+  },
+  "comp-cts-verbal-005": {
+   "correctAnswer": "B",
+   "explanation": "'Scarcely ... when' is the correct pair, not 'than'."
+  },
+  "comp-cts-verbal-006": {
+   "correctAnswer": "A",
+   "explanation": "'Despite' takes no 'of'."
+  },
+  "comp-cts-verbal-007": {
+   "correctAnswer": "B",
+   "explanation": "'One of' takes a singular verb: 'is relocating'."
+  },
+  "comp-cts-verbal-008": {
+   "correctAnswer": "D",
+   "explanation": "'Committee' used for members holding different opinions can take a plural verb, so there is no error.",
+   "uncertain": true
+  },
+  "comp-cts-verbal-009": {
+   "correctAnswer": "A",
+   "explanation": "Parallel structure: 'not only faster but also more reliable'."
+  },
+  "comp-cts-verbal-010": {
+   "correctAnswer": "A",
+   "explanation": "Action completed before a future time takes future perfect: 'will have completed'."
+  },
+  "comp-cts-verbal-011": {
+   "correctAnswer": "A",
+   "explanation": "Hypothetical condition uses the subjunctive 'were'."
+  },
+  "comp-cts-verbal-012": {
+   "correctAnswer": "A",
+   "explanation": "'Look forward to' + gerund: 'to meeting'."
+  },
+  "comp-cts-verbal-013": {
+   "correctAnswer": "A",
+   "explanation": "Fixes the dangling modifier by naming the engineer as the one walking."
+  },
+  "comp-cts-verbal-014": {
+   "correctAnswer": "A",
+   "explanation": "'No sooner ... than' is the correct pair."
+  },
+  "comp-cts-verbal-015": {
+   "correctAnswer": "B",
+   "explanation": "Defer = postpone until vulnerabilities are patched."
+  },
+  "comp-cts-verbal-016": {
+   "correctAnswer": "B",
+   "explanation": "'Comply with' is the correct collocation."
+  },
+  "comp-cts-verbal-017": {
+   "correctAnswer": "B",
+   "explanation": "'Although ... flaws' sets up a contrast: they remained sanguine (optimistic)."
+  },
+  "comp-cts-verbal-018": {
+   "correctAnswer": "A",
+   "explanation": "Obviated = removed the need for."
+  },
+  "comp-cts-verbal-019": {
+   "correctAnswer": "A",
+   "explanation": "Notwithstanding = despite, matching the contrast."
+  },
+  "comp-cts-verbal-020": {
+   "correctAnswer": "A",
+   "explanation": "Commend someone 'on' something."
+  },
+  "comp-cts-verbal-021": {
+   "correctAnswer": "B",
+   "explanation": "A pragmatic (practical) approach lets teams adapt."
+  },
+  "comp-cts-verbal-022": {
+   "correctAnswer": "B",
+   "explanation": "Analysts needed clarification, so it was ambiguously written."
+  },
+  "comp-cts-verbal-023": {
+   "correctAnswer": "B",
+   "explanation": "Mitigate means to alleviate."
+  },
+  "comp-cts-verbal-024": {
+   "correctAnswer": "B",
+   "explanation": "Meticulous means thorough."
+  },
+  "comp-cts-verbal-025": {
+   "correctAnswer": "B",
+   "explanation": "Ubiquitous means omnipresent."
+  },
+  "comp-cts-verbal-026": {
+   "correctAnswer": "B",
+   "explanation": "Candid means frank."
+  },
+  "comp-cts-verbal-027": {
+   "correctAnswer": "C",
+   "explanation": "Ephemeral means short-lived; its opposite is perpetual."
+  },
+  "comp-cts-verbal-028": {
+   "correctAnswer": "B",
+   "explanation": "Prudent means careful; its opposite is reckless."
+  },
+  "comp-cts-verbal-029": {
+   "correctAnswer": "B",
+   "explanation": "Amplify means increase; its opposite is diminish."
+  },
+  "comp-cts-verbal-030": {
+   "correctAnswer": "C",
+   "explanation": "Benevolent means kind; its opposite is malevolent."
+  },
+  "comp-cts-verbal-031": {
+   "correctAnswer": "A",
+   "explanation": "Q (AI reshaping work), S (the shift demands new skills), R (without training employees fall behind), P (consequently organizations invest): QSRP."
+  },
+  "comp-cts-verbal-032": {
+   "correctAnswer": "B",
+   "explanation": "Q (problem), S (better strategy), R (example), P (these micro-habits compound): QSRP."
+  },
+  "comp-cts-verbal-033": {
+   "correctAnswer": "A",
+   "explanation": "Q (convenience), P (however, privacy cost), S (data collection detail), R (therefore users must act): QPSR."
+  },
+  "comp-cts-verbal-034": {
+   "correctAnswer": "A",
+   "explanation": "Q (lifecycle), S (implementation phase), P (during this phase), R (once integration is verified): QSPR."
+  },
+  "comp-cts-verbal-035": {
+   "correctAnswer": "A",
+   "explanation": "Future simple active 'will review' becomes 'will be reviewed'."
+  },
+  "comp-cts-verbal-036": {
+   "correctAnswer": "A",
+   "explanation": "Yes/no question in reported speech uses 'if/whether' and backshifts to past perfect: 'had completed'."
+  },
+  "comp-cts-verbal-037": {
+   "correctAnswer": "A",
+   "explanation": "Present continuous passive 'is being conducted' becomes 'are conducting'."
+  },
+  "comp-cts-verbal-038": {
+   "correctAnswer": "B",
+   "explanation": "The passage says a minor update requires rebuilding and redeploying the whole application."
+  },
+  "comp-cts-verbal-039": {
+   "correctAnswer": "C",
+   "explanation": "The author credits microservices with scaling and faster releases but notes added operational complexity."
+  },
+  "comp-cts-verbal-040": {
+   "correctAnswer": "B",
+   "explanation": "Autonomous means independent."
+  },
+  "comp-cts-apt-001": {
+   "correctAnswer": "C",
+   "explanation": "640 x 1.25 x 0.8 = 640."
+  },
+  "comp-cts-apt-002": {
+   "correctAnswer": "B",
+   "explanation": "144 x 4/12 = 48."
+  },
+  "comp-cts-apt-003": {
+   "correctAnswer": "C",
+   "explanation": "4 days together finish 4 x (1/15 + 1/10) = 2/3; A alone does the remaining 1/3 in 5 days; total 9."
+  },
+  "comp-cts-apt-004": {
+   "correctAnswer": "B",
+   "explanation": "Total 180 km in 2 + 1.5 = 3.5 h = 51.4 km/h."
+  },
+  "comp-cts-apt-005": {
+   "correctAnswer": "A",
+   "explanation": "D at the left end, then A-B, then C-E: D-A-B-C-E."
+  },
+  "comp-cts-apt-006": {
+   "correctAnswer": "D",
+   "explanation": "Differences double: 5, 10, 20, 40, 80; 78 + 80 = 158."
+  },
+  "comp-cts-apt-007": {
+   "correctAnswer": "C",
+   "explanation": "Both subjects = 14 + 29 - 40 = 3, so only Computer = 26 of 40 = 65%."
+  },
+  "comp-cts-apt-008": {
+   "correctAnswer": "D",
+   "explanation": "Digits a and a-4: 11a - 4 = 7(2a - 4) gives a = 8, number 84, which is not listed."
+  },
+  "comp-cts-apt-009": {
+   "correctAnswer": "B",
+   "explanation": "Units-place 6s (10 numbers) add 3 each = 30; 60-69 add 30 each = 300; total 330."
+  },
+  "comp-cts-apt-010": {
+   "correctAnswer": "B",
+   "explanation": "From the two purchases, pen price p = n + 3c, so Rajesh paid 8p and spent 5p on pens = 62.5%."
+  },
+  "comp-cts-apt-011": {
+   "correctAnswer": "D",
+   "explanation": "27 language-counts = singles + 2 x 2 + 3 x 1, so singles = 20; total people = 20 + 2 + 1 = 23."
+  },
+  "comp-cts-apt-012": {
+   "correctAnswer": "D",
+   "explanation": "Each 4-second cycle closes the 500 cm gap by 100 cm; after 12 s the gap is 200 cm, which closes in the next 2 s forward run: 14 s."
+  },
+  "comp-cts-apt-013": {
+   "correctAnswer": "A",
+   "explanation": "HCF of 923, 1207 and 1349 is 71."
+  },
+  "comp-cts-apt-014": {
+   "correctAnswer": "A",
+   "explanation": "Mon - Thu = 111 - 102 = 9 and Thu = 0.8 Mon, so Mon = 45 and Thu = 36."
+  },
+  "comp-cts-apt-015": {
+   "correctAnswer": "B",
+   "explanation": "Routes through 0 to 4 intermediate cities: 1 + 4 + 12 + 24 + 24 = 65."
+  },
+  "comp-cts-apt-016": {
+   "correctAnswer": "C",
+   "explanation": "Common key for this puzzle; the wording is unclear, so check the intended reasoning before approving.",
+   "uncertain": true
+  },
+  "comp-cts-apt-017": {
+   "correctAnswer": "C",
+   "explanation": "216 + 512 + 1000 = 1728 = 12^3."
+  },
+  "comp-cts-apt-018": {
+   "correctAnswer": "C",
+   "explanation": "15/(0.8P) - 15/P = 12 gives P = Rs 0.3125, so 16 mangoes = Rs 5."
+  },
+  "comp-cts-apt-019": {
+   "correctAnswer": "D",
+   "explanation": "d/42 + d/48 = 10 gives d = 224 km."
+  },
+  "comp-cts-apt-020": {
+   "correctAnswer": "B",
+   "explanation": "LCM(50, 48) = 1200 s = 20 min, so 12:20 PM."
+  },
+  "comp-cts-apt-021": {
+   "correctAnswer": "A",
+   "explanation": "Cost per toy = 31.25, sold at 33, profit = 5.6%."
+  },
+  "comp-cts-apt-022": {
+   "correctAnswer": "C",
+   "explanation": "Net rate 1/4 - 1/9 = 5/36, so 7.2 hours."
+  },
+  "comp-cts-apt-023": {
+   "correctAnswer": "D",
+   "explanation": "6 distinct letters: 6! = 720."
+  },
+  "comp-cts-apt-024": {
+   "correctAnswer": "A",
+   "explanation": "Treated as every pair shaking hands once: C(12,2) = 66. The question does not say how the 12 split between countries, so check before approving.",
+   "uncertain": true
+  },
+  "comp-cts-apt-025": {
+   "correctAnswer": "D",
+   "explanation": "LCM(21, 27, 33, 55) = 10395; plus 8 = 10403, which is not listed."
+  },
+  "comp-cts-apt-026": {
+   "correctAnswer": "D",
+   "explanation": "C(8,2) = 28."
+  },
+  "comp-cts-apt-027": {
+   "correctAnswer": "A",
+   "explanation": "Relative speed = 125/10 = 12.5 m/s = 45 km/h; train = 45 + 5 = 50 km/h."
+  },
+  "comp-cts-apt-028": {
+   "correctAnswer": "D",
+   "explanation": "P = 4016.25 x 100 / (9 x 5) = 8925."
+  },
+  "comp-cts-apt-029": {
+   "correctAnswer": "B",
+   "explanation": "Valid votes = 80% of 7500 = 6000; 55% of 6000 = 3300."
+  },
+  "comp-cts-apt-030": {
+   "correctAnswer": "A",
+   "explanation": "2008 is a leap year (2 odd days), so Tuesday + 2 = Thursday."
+  },
+  "comp-cts-apt-031": {
+   "correctAnswer": "C",
+   "explanation": "n = 4k + 3, so 2n = 8k + 6 leaves remainder 2."
+  },
+  "comp-cts-apt-032": {
+   "correctAnswer": "A",
+   "explanation": "In 36 s Bijay covers 100 x 36/45 = 80 m, so Aman wins by 20 m."
+  },
+  "comp-cts-apt-033": {
+   "correctAnswer": "D",
+   "explanation": "Every other number has an even digit sum; 751 has 13."
+  },
+  "comp-cts-apt-034": {
+   "correctAnswer": "A",
+   "explanation": "C(10,4) - C(4,4) = 210 - 1 = 209."
+  },
+  "comp-cts-apt-035": {
+   "correctAnswer": "D",
+   "explanation": "C(5,3)/C(15,3) = 10/455 = 2/91."
+  },
+  "comp-cts-apt-036": {
+   "correctAnswer": "B",
+   "explanation": "Each 3-day block does 1/20 + 1/20 + (1/20 + 1/30 + 1/60) = 1/5, so 15 days."
+  }
+ }
+}
