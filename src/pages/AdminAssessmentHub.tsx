@@ -11,13 +11,12 @@ import { QuestionPickerModal } from '../components/admin/QuestionPickerModal';
 import { AIPoweredModal } from '../components/admin/AIPoweredModal';
 import { FinalReviewPublish } from '../components/admin/FinalReviewPublish';
 import { MyQuestionsManager } from '../components/admin/MyQuestionsManager';
-import { TestCreator } from '../components/admin/TestCreator';
 import { CustomQuestionUpload } from '../components/admin/CustomQuestionUpload';
-import { archiveTrainerTest, deleteTrainerTest, listTrainerTests, saveTrainerTest, type CompanyPatternAssembly, type SectionAssemblySummary } from '../services/adminQuestionBankService';
+import { archiveTrainerTest, deleteTrainerTest, getAdminQuestionPage, listTrainerTests, saveTrainerTest, type CompanyPatternAssembly, type SectionAssemblySummary } from '../services/adminQuestionBankService';
 import type { AdminAssessment, AssessmentSection, QuestionItem, RoleTemplate, SectionType } from '../types/adminAssessment';
-import { buildAssessmentDraft, confirmDiscardAssessmentDraft } from '../utils/adminAssessment';
+import { buildAssessmentDraft, confirmDiscardAssessmentDraft, copySectionsForDraft, sectionIssue } from '../utils/adminAssessment';
 
-type View = 'dashboard' | 'legacy' | 'upload' | 'catalog' | 'builder' | 'section' | 'review';
+type View = 'dashboard' | 'upload' | 'catalog' | 'builder' | 'section' | 'review';
 const questionStorage = 'learniverse_admin_my_questions';
 const draftStorage = 'learniverse_admin_assessments';
 
@@ -77,7 +76,9 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
   const [savingBuilderDraft, setSavingBuilderDraft] = useState(false);
   const [savedFromBuilder, setSavedFromBuilder] = useState(false);
   const draftSaveInFlight = useRef(false);
-  const [legacyAssessment, setLegacyAssessment] = useState<AdminAssessment | null>(null);
+  const [reviewStep, setReviewStep] = useState<'review' | 'schedule'>('review');
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [autoFillMessage, setAutoFillMessage] = useState('');
   const [editingSectionId, setEditingSectionId] = useState('');
   const [creationOpen, setCreationOpen] = useState(false);
   const [sectionTypeOpen, setSectionTypeOpen] = useState(false);
@@ -147,43 +148,44 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     }
   };
 
-  const startDraft = (template?: RoleTemplate) => {
+  const openBuilder = (nextTitle: string, nextSections: AssessmentSection[], summary: SectionAssemblySummary[] | null = null) => {
     setCreationOpen(false);
     setSuggestionsOpen(false);
-    setAssemblySummary(null);
+    setAssemblySummary(summary);
+    setAutoFillMessage('');
     setDraftId(crypto.randomUUID());
     setSavedDraftSnapshot(JSON.stringify(['', []]));
     setSavedFromBuilder(false);
-    setTitle(template?.title ?? '');
-    setSections((template?.sections ?? []).filter(section => section.type === 'MCQ' || section.type === 'Coding' || section.type === 'SQL' || section.type === 'Written').map(section => ({
-      ...section,
-      id: crypto.randomUUID(), selectedQuestionIds: [], questionBreakdown: [], questionsCount: 0, score: 0,
-      marksPerQuestion: Math.round((section.score / (section.questionsCount || 1) || 1) * 100) / 100,
-    })));
+    setTitle(nextTitle);
+    setSections(nextSections);
     setActiveNav('home');
     setView('builder');
+  };
+
+  const startDraft = (template?: RoleTemplate) => {
+    openBuilder(template?.title ?? '', (template?.sections ?? []).filter(section => section.type === 'MCQ' || section.type === 'Coding' || section.type === 'SQL' || section.type === 'Written').map(section => ({
+      ...section,
+      id: crypto.randomUUID(), selectedQuestionIds: [], questionBreakdown: [], questionsCount: 0, score: 0,
+      // Keep what the template asks for so the builder can show shortfalls and auto-fill them.
+      targetQuestionsCount: section.questionsCount || undefined,
+      targetBreakdown: section.questionBreakdown.map(item => ({ ...item })),
+      marksPerQuestion: Math.round((section.score / (section.questionsCount || 1) || 1) * 100) / 100,
+    })));
+  };
+
+  const duplicateAssessment = (assessment: AdminAssessment) => {
+    openBuilder(`${assessment.title} (copy)`.slice(0, 200), copySectionsForDraft(assessment.sections));
   };
 
   const startCompanyDraft = (assembly: CompanyPatternAssembly) => {
-    setCreationOpen(false);
-    setSuggestionsOpen(false);
-    setDraftId(crypto.randomUUID());
-    setSavedDraftSnapshot(JSON.stringify(['', []]));
-    setSavedFromBuilder(false);
-    setTitle(assembly.title);
-    setSections(assembly.sections);
-    setAssemblySummary(assembly.assembly_summary);
-    setActiveNav('home');
-    setView('builder');
+    openBuilder(assembly.title, assembly.sections, assembly.assembly_summary);
   };
 
   const editAssessment = (assessment: AdminAssessment) => {
+    // Only drafts are editable; a published test is frozen and can be duplicated instead.
+    if (assessment.status !== 'Draft') return;
     setAssemblySummary(null);
-    if (assessment.status !== 'Draft') {
-      setLegacyAssessment(assessment);
-      setView('legacy');
-      return;
-    }
+    setAutoFillMessage('');
     setDraftId(assessment.id);
     setTitle(assessment.title);
     setSections(assessment.sections);
@@ -202,6 +204,7 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     const section: AssessmentSection = {
       id: crypto.randomUUID(), name: defaultNames[type] ?? type, type,
       timeLimit: 25, marksPerQuestion: 1, score: 0, questionsCount: 0, questionBreakdown: [], selectedQuestionIds: [],
+      useSectionTimer: sections.length > 0 && sections.every(item => item.useSectionTimer),
     };
     setSections(current => [...current, section]);
     setSectionTypeOpen(false);
@@ -209,11 +212,11 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     setView('section');
   };
 
-  const selectQuestions = (questions: QuestionItem[], toggle = false) => {
+  const addQuestionsTo = (sectionId: string, questions: QuestionItem[], toggle = false) => {
     setSections(current => {
-      const unavailable = new Set(current.filter(s => s.id !== editingSectionId).flatMap(s => s.selectedQuestionIds ?? []));
+      const unavailable = new Set(current.filter(s => s.id !== sectionId).flatMap(s => s.selectedQuestionIds ?? []));
       return current.map(section => {
-        if (section.id !== editingSectionId) return section;
+        if (section.id !== sectionId) return section;
         const ids = new Set(section.selectedQuestionIds ?? []);
         const breakdown = ids.size ? section.questionBreakdown.map(item => ({ ...item })) : [];
         for (const question of questions) {
@@ -232,6 +235,76 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
           questionsCount: ids.size, score: Math.round(ids.size * (section.marksPerQuestion ?? 1) * 100) / 100 };
       });
     });
+  };
+
+  const selectQuestions = (questions: QuestionItem[], toggle = false) => addQuestionsTo(editingSectionId, questions, toggle);
+
+  const removeQuestion = (sectionId: string, questionId: string, topic?: string, difficulty?: string) => {
+    setSections(current => current.map(section => {
+      if (section.id !== sectionId) return section;
+      const ids = (section.selectedQuestionIds ?? []).filter(id => id !== questionId);
+      const breakdown = section.questionBreakdown
+        .map(item => item.topic === topic && item.difficulty === difficulty ? { ...item, count: item.count - 1 } : item)
+        .filter(item => item.count > 0);
+      return { ...section, selectedQuestionIds: ids, questionBreakdown: breakdown, questionsCount: ids.length,
+        score: Math.round(ids.length * (section.marksPerQuestion ?? 1) * 100) / 100 };
+    }));
+  };
+
+  const questionTypeFor = (type: AssessmentSection['type']) => type === 'Coding' ? 'coding' : type === 'SQL' ? 'sql' : type === 'Written' ? 'written' : 'mcq';
+
+  /** Draws approved questions to match each template section's topic and difficulty mix. */
+  const autoFill = async (onlySectionId?: string) => {
+    if (autoFilling) return;
+    setAutoFilling(true);
+    setAutoFillMessage('');
+    const taken = new Set(sections.flatMap(section => section.selectedQuestionIds ?? []));
+    const added = new Map<string, QuestionItem[]>();
+    const shortages: string[] = [];
+    try {
+      for (const section of sections) {
+        if (onlySectionId && section.id !== onlySectionId) continue;
+        if (!section.targetBreakdown?.length || !sectionIssue(section)) continue;
+        const picked: QuestionItem[] = [];
+        let room = (section.targetQuestionsCount ?? Infinity) - (section.selectedQuestionIds?.length ?? 0);
+        for (const row of section.targetBreakdown) {
+          const have = section.questionBreakdown.filter(item => item.topic === row.topic && item.difficulty === row.difficulty)
+            .reduce((sum, item) => sum + item.count, 0);
+          let need = Math.min(row.count - have, room);
+          // Exact topic first, then any question that mentions the topic.
+          for (const filter of [{ topic: row.topic }, { search: row.topic }]) {
+            if (need <= 0) break;
+            const { items } = await getAdminQuestionPage({
+              ...filter, difficulty: row.difficulty, questionType: questionTypeFor(section.type),
+              status: 'Approved', sample: true, pageSize: Math.min(need, 100), excludeIds: [...taken],
+            });
+            const fresh = items.filter(item => !taken.has(item.id)).slice(0, need);
+            for (const item of fresh) {
+              taken.add(item.id);
+              picked.push(item);
+            }
+            need -= fresh.length;
+            room -= fresh.length;
+          }
+          if (need > 0) shortages.push(`${need} ${row.topic} (${row.difficulty})`);
+        }
+        added.set(section.id, picked);
+      }
+      for (const [sectionId, items] of added) addQuestionsTo(sectionId, items);
+      const total = [...added.values()].reduce((sum, items) => sum + items.length, 0);
+      setAutoFillMessage(`Added ${total} approved question${total === 1 ? '' : 's'}.`
+        + (shortages.length ? ` The bank had no more approved questions for: ${shortages.join(', ')}. Choose the rest by hand.` : ''));
+    } catch (error) {
+      setAutoFillMessage(errorText(error, 'Could not reach the question bank. Try again.'));
+    } finally {
+      setAutoFilling(false);
+    }
+  };
+
+  const goToStep = (step: 'review' | 'schedule') => {
+    if (draftSaveInFlight.current) return;
+    setReviewStep(step);
+    setView('review');
   };
 
   const persistAssessment = async (assessment: AdminAssessment) => {
@@ -310,10 +383,8 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
             onUpdateQuestion={item => setMyQuestions(current => current.map(old => old.id === item.id ? item : old))} />
         ) : <>
           {view === 'dashboard' && <MyAssessmentsDashboard assessments={assessments} loading={loading}
-            onCreateClick={() => setCreationOpen(true)} onEditAssessment={editAssessment}
+            onCreateClick={() => setCreationOpen(true)} onEditAssessment={editAssessment} onDuplicateAssessment={duplicateAssessment}
             onDeleteAssessment={remove} onArchiveAssessment={archive} onRefresh={refresh} />}
-          {view === 'legacy' && legacyAssessment && <TestCreator editingAssessment={legacyAssessment} authorName={adminUser}
-            onBack={returnToDashboard} onSave={save} onUploadedTestCreated={() => { returnToDashboard(); void refresh(); }} />}
           {view === 'upload' && <CustomQuestionUpload initialTitle="" onBack={returnToDashboard}
             onCreated={() => { returnToDashboard(); void refresh(); }} />}
           {view === 'catalog' && <RoleCatalogSelector onBack={returnToDashboard} onSelectRole={startDraft} />}
@@ -322,12 +393,14 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
             onBack={leaveDraft} onUpdateSections={setSections} onOpenCreateSectionType={() => setSectionTypeOpen(true)}
             onSaveDraft={saveBuilderDraft} savingDraft={savingBuilderDraft} draftSaved={savedFromBuilder && !draftDirty}
             onEditSection={section => { setEditingSectionId(section.id); setView('section'); }}
-            onProceedToReview={() => { if (!draftSaveInFlight.current) setView('review'); }} />}
+            onGoToStep={goToStep} onAutoFill={() => void autoFill()} autoFilling={autoFilling} autoFillMessage={autoFillMessage} />}
           {view === 'section' && editingSection && <SectionDetailsView key={editingSection.id} section={editingSection}
             onBack={() => setView('builder')} onOpenQuestionPicker={() => setPickerOpen(true)}
             onDirtyChange={setSectionDirty}
+            onAutoFill={() => void autoFill(editingSection.id)} autoFilling={autoFilling} autoFillMessage={autoFillMessage}
             onSave={updated => setSections(current => current.map(section => section.id === updated.id ? updated : section))} />}
-          {view === 'review' && <FinalReviewPublish draftId={draftId} roleTitle={title} sections={sections}
+          {view === 'review' && <FinalReviewPublish key={reviewStep} draftId={draftId} roleTitle={title} sections={sections}
+            initialStep={reviewStep} onRemoveQuestion={removeQuestion}
             onSaveDraft={save} onBackToSections={() => setView('builder')}
             onDraftStored={() => setSavedDraftSnapshot(draftSnapshot)}
             onReturnToAssessments={() => { returnToDashboard(); void refresh(); }} />}

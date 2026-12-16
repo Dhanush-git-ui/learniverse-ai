@@ -330,6 +330,49 @@ def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, 
     assert [(row["Roll Number"], float(row["Total Marks"])) for row in csv.DictReader(export.text.splitlines())] == [("SCHED0001", 7.5)]
 
 
+def test_publish_bank_draft_with_open_link_negative_marks_and_section_timers(clients):
+    admin, _student, path = clients
+    bank = "/api/admin/question-bank"
+    with api.contextmanager(assessment_db.get_db_cursor)() as cursor:
+        question_bank_admin.ensure_question_bank_schema(cursor)
+        for qid in ("timed-mcq-1", "timed-mcq-2"):
+            cursor.execute("""INSERT INTO questions
+                (id, category, question_type, topic, difficulty, question, options, correct_option, review_status)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (qid, "Aptitude", "mcq", "Synthetic", "Easy", f"Prompt {qid}", json.dumps(["1", "2"]), "B", "Approved"))
+    sections = [
+        {"id": str(uuid4()), "name": "Quant", "type": "MCQ", "timeLimit": 10, "marksPerQuestion": 1,
+         "selectedQuestionIds": ["timed-mcq-1"], "useSectionTimer": True},
+        {"id": str(uuid4()), "name": "Logic", "type": "MCQ", "timeLimit": 5, "marksPerQuestion": 2,
+         "selectedQuestionIds": ["timed-mcq-2"], "useSectionTimer": True},
+    ]
+    schedule = {key: value for key, value in as_payload([]).items()
+                if key in {"description", "scheduled_date", "start_time", "end_time"}}
+
+    def publish(draft_id, body):
+        fresh = [{**section, "id": str(uuid4())} for section in sections]
+        draft = {"id": draft_id, "title": "Open timed test", "status": "Draft", "sections": fresh}
+        assert admin.put(f"{bank}/tests/{draft_id}", json=draft).status_code == 200
+        return admin.post(f"{bank}/tests/{draft_id}/publish", json=body)
+
+    assert publish(str(uuid4()), schedule).status_code == 422  # neither cohorts nor an open link
+    assert publish(str(uuid4()), {**schedule, "open_registration": True, "negative_marks": "1.50"}).status_code == 422
+    created = publish(str(uuid4()), {**schedule, "open_registration": True, "negative_marks": "0.25"})
+    assert created.status_code == 201, created.text
+    receipt = created.json()
+    assert receipt["open_registration"] is True and receipt["assigned_count"] == 0
+    with sqlite3.connect(path) as db:
+        db.row_factory = sqlite3.Row
+        saved = db.execute("SELECT questions FROM trainer_test_schedules WHERE test_id=?", (receipt["id"],)).fetchone()
+        data = json.loads(db.execute("SELECT test_data FROM trainer_tests WHERE test_id=?", (receipt["id"],)).fetchone()[0])
+    questions = json.loads(saved["questions"])
+    assert [(q["penalty"], q["section_minutes"]) for q in questions] == [(0.25, 10), (0.25, 5)]
+    assert data["openRegistration"] is True
+    listed = next(item for item in admin.get(f"{bank}/tests").json()["items"] if item["id"] == receipt["id"])
+    assert listed["openRegistration"] is True and listed["sections"][0]["selectedQuestionIds"] == ["timed-mcq-1"]
+    assert listed["sections"][0]["useSectionTimer"] is True
+
+
 def test_scheduled_endpoints_initialize_missing_schema(clients, monkeypatch):
     admin, student, path = clients
     with sqlite3.connect(path) as db:
