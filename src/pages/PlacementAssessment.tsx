@@ -702,7 +702,7 @@ export default function PlacementAssessment() {
     if (leaveConsole) void revocation.then(() => window.location.assign('/'));
   };
 
-  const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
+  const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'company' | 'questions' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
   const switchAdminTab = (next: typeof catalogSubTab) => {
     if (next === catalogSubTab || !canLeaveAdminDraft()) return false;
     setCatalogSubTab(next);
@@ -2561,189 +2561,117 @@ export default function PlacementAssessment() {
             </div>
           ) : (
             <div className="max-w-7xl w-full mx-auto space-y-6 animate-fade-in">
-              {/* Executive Admin Header Card */}
-              <div className="bg-white border border-ink-200 rounded-lg p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-lg bg-[#0B1736] text-white flex items-center justify-center shrink-0">
-                    <Building2 className="w-6 h-6 text-blue-300" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink-950">
-                        Placement console
-                      </h1>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[11px] font-semibold text-blue-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-700" />
-                        Admin Console
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-ink-600 mt-1">
-                      <span role="status" className="flex items-center gap-1.5 font-medium text-ink-800">
-                        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sync.status === 'Stale' ? 'bg-mark-500' : sync.status === 'Connecting' ? 'bg-ink-400' : 'bg-tick-600'}`} />
-                        {viewingMonitor ? 'Live monitor' : 'Drive catalog'} · {sync.status}
-                      </span>
-                      {sync.updatedAt !== undefined && (
-                        <span>Last synced <time dateTime={new Date(sync.updatedAt).toISOString()}>{new Date(sync.updatedAt).toLocaleTimeString()}</time></span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          fetchCatalog(false);
-                          if (viewingMonitor) fetchLiveMonitor(activeMonitorTestId, false);
-                        }}
-                        className="hover:text-blue-700 font-semibold transition-colors flex items-center gap-1 text-[11px] text-ink-700 cursor-pointer"
-                        title="Refresh real-time data"
-                      >
-                        ↻ Refresh
-                      </button>
-                    </div>
+              {/* Simple admin header */}
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-2xl font-bold tracking-tight text-ink-950">Admin console</h1>
+                  <p className="mt-1 text-sm text-ink-600">Create tests, watch them live, and see how students did.</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-ink-600">
+                    <span role="status" className="flex items-center gap-1.5">
+                      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sync.status === 'Stale' ? 'bg-mark-500' : sync.status === 'Connecting' ? 'bg-ink-400' : 'bg-tick-600'}`} />
+                      {viewingMonitor ? 'Live monitor' : 'Drive catalog'} · {sync.status}
+                    </span>
+                    {sync.updatedAt !== undefined && (
+                      <span>Last synced <time dateTime={new Date(sync.updatedAt).toISOString()}>{new Date(sync.updatedAt).toLocaleTimeString()}</time></span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        fetchCatalog(false);
+                        if (viewingMonitor) fetchLiveMonitor(activeMonitorTestId, false);
+                      }}
+                      className="font-semibold text-ink-700 hover:text-blue-700 transition-colors cursor-pointer"
+                    >
+                      ↻ Refresh
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (catalogSubTab === 'students') {
-                        exportStudentsCsv();
-                      } else {
-                        downloadResults(catalogSubTab === 'live_monitor' ? activeMonitorTestId : undefined);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-paper-card border border-ink-200 text-xs font-semibold text-ink-800 transition-colors cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{catalogSubTab === 'students' ? 'Export Students CSV' : 'Export CSV'}</span>
-                  </button>
-                  <a href="/" className="inline-flex items-center rounded-md border border-ink-200 px-3 py-2 text-xs font-semibold text-ink-800 hover:bg-paper-card transition-colors">
-                    Back to Learniverse
+                <div className="flex flex-wrap items-center gap-2">
+                  {(catalogSubTab === 'catalog' || catalogSubTab === 'live_monitor' || catalogSubTab === 'students') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (catalogSubTab === 'students') exportStudentsCsv();
+                        else downloadResults(catalogSubTab === 'live_monitor' ? activeMonitorTestId : undefined);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-2 text-sm font-medium text-ink-800 hover:bg-paper-card transition-colors cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                      <span>Export CSV</span>
+                    </button>
+                  )}
+                  <a href="/admin/interviews" className="inline-flex items-center rounded-md border border-ink-200 bg-white px-3 py-2 text-sm font-medium text-ink-800 hover:bg-paper-card transition-colors">
+                    AI interviews
                   </a>
                   <button
                     type="button"
-                    onClick={() => endAdminSession(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-paper-card hover:bg-ink-100 border border-ink-200 text-xs font-semibold text-ink-800 transition-colors cursor-pointer"
-                    title="Lock console"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Lock</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => endAdminSession(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0B1736] hover:bg-blue-950 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-950 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-900 transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
                     <span>Sign out</span>
                   </button>
                 </div>
               </div>
 
-              {/* Metric Summary KPI Cards */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-white border border-ink-200 p-5 rounded-lg">
-                  <span className="text-xs font-semibold text-ink-600 block">Companies</span>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    <span className="font-heading text-2xl font-bold text-ink-950 tabular-nums">{catalogData?.counts?.companies ?? 0}</span>
-                    <span className="text-xs text-ink-600 font-medium">Tenants</span>
-                  </div>
-                </div>
-                <div className="bg-white border border-ink-200 p-5 rounded-lg hover:border-blue-300 transition-colors">
-                  <span className="text-xs font-semibold text-blue-700 block">Ongoing Live Drives</span>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    <span className="font-heading text-2xl font-bold text-ink-950 flex items-center gap-2 tabular-nums">
-                      <span>{catalogData?.counts?.ongoing ?? 0}</span>
-                      {Number(catalogData?.counts?.ongoing || 0) > 0 && <span className="w-2 h-2 rounded-full bg-blue-700" />}
-                    </span>
-                    <span className="text-xs text-blue-700 font-semibold bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md tabular-nums">{Number(catalogData?.counts?.ongoing || 0) > 0 ? 'Active' : '0 Active'}</span>
-                  </div>
-                </div>
-                <div className="bg-white border border-ink-200 p-5 rounded-lg">
-                  <span className="text-xs font-semibold text-ink-600 block">Upcoming Drives</span>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    <span className="font-heading text-2xl font-bold text-ink-950 tabular-nums">{catalogData?.counts?.upcoming || 0}</span>
-                    <span className="text-xs text-ink-600 font-medium">Scheduled</span>
-                  </div>
-                </div>
-                <div className="bg-white border border-ink-200 p-5 rounded-lg">
-                  <span className="text-xs font-semibold text-ink-600 block">Past Drives</span>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    <span className="font-heading text-2xl font-bold text-ink-950 tabular-nums">{catalogData?.counts?.past || 0}</span>
-                    <span className="text-xs text-ink-600 font-medium">Archived</span>
-                  </div>
-                </div>
-              </div>
+              {/* One flat row of sections */}
+              <nav aria-label="Admin sections" className="flex gap-1 overflow-x-auto border-b border-ink-200">
+                {([
+                  ['topin_suite', 'Tests'],
+                  ['company', 'Company tests'],
+                  ['questions', 'Question bank'],
+                  ['catalog', 'Scheduled drives'],
+                  ['live_monitor', 'Live'],
+                  ['students', 'Students'],
+                ] as const).map(([id, label]) => {
+                  const active = id === 'topin_suite'
+                    ? catalogSubTab === 'topin_suite' || catalogSubTab === 'builder'
+                    : id === 'students'
+                    ? catalogSubTab === 'students' || catalogSubTab === 'leaderboard'
+                    : catalogSubTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => {
+                        if (switchAdminTab(id) && id === 'students') fetchStudents();
+                      }}
+                      className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                        active ? 'border-blue-700 text-blue-800 font-semibold' : 'border-transparent text-ink-600 hover:text-ink-950'
+                      }`}
+                    >
+                      {label}
+                      {id === 'live_monitor' && viewingMonitor && monitorSync.status === 'Live' && (
+                        <span aria-hidden="true" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-tick-600" />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
 
-              {/* Segmented Navigation Tab Bar */}
-              <div className="bg-paper-card border border-ink-200 p-1.5 rounded-lg flex items-center gap-1.5 overflow-x-auto">
-                <button
-                  type="button"
-                  onClick={() => switchAdminTab('topin_suite')}
-                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    catalogSubTab === 'topin_suite' || catalogSubTab === 'builder'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
-                  }`}
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>Assessment Hub</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchAdminTab('catalog')}
-                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    catalogSubTab === 'catalog'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
-                  }`}
-                >
-                  <Building2 className="w-4 h-4" />
-                  <span>Drive Catalog</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchAdminTab('live_monitor')}
-                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    catalogSubTab === 'live_monitor'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
-                  }`}
-                >
-                  <Radio className="w-4 h-4" />
-                  <span>Live Command Center</span>
-                  {viewingMonitor && monitorSync.status === 'Live' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-tick-400" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (switchAdminTab('students')) fetchStudents();
-                  }}
-                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    catalogSubTab === 'students'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                  <span>Students Analytics</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (switchAdminTab('leaderboard') && studentsList.length === 0) fetchStudents();
-                  }}
-                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    catalogSubTab === 'leaderboard'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-ink-700 hover:text-ink-950 hover:bg-white'
-                  }`}
-                >
-                  <Trophy className={`w-4 h-4 ${catalogSubTab === 'leaderboard' ? 'text-blue-200' : 'text-mark-600'}`} />
-                  <span>Leaderboard</span>
-                </button>
-              </div>
+              {(catalogSubTab === 'students' || catalogSubTab === 'leaderboard') && (
+                <div className="flex gap-2" role="group" aria-label="Student view">
+                  {([['students', 'List'], ['leaderboard', 'Leaderboard']] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={catalogSubTab === id}
+                      onClick={() => {
+                        if (switchAdminTab(id) && id === 'leaderboard' && studentsList.length === 0) fetchStudents();
+                      }}
+                      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                        catalogSubTab === id ? 'bg-blue-50 text-blue-800 font-semibold' : 'text-ink-600 hover:bg-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* SubTabs Active Content View Container */}
-              <div className="bg-white border border-ink-200 rounded-lg p-6 sm:p-8">
+              <div className="bg-white border border-ink-200 rounded-lg p-4 sm:p-6">
                 {/* SubTab 1: Drive Catalog */}
                 {catalogSubTab === 'catalog' && (
                   <div className="space-y-4 animate-fade-in">
@@ -3059,9 +2987,14 @@ export default function PlacementAssessment() {
                 )}
 
                 {/* SubTab 3: Topin Modern Assessment Hub & Builder */}
-                {(catalogSubTab === 'topin_suite' || catalogSubTab === 'builder') && (
+                {(catalogSubTab === 'topin_suite' || catalogSubTab === 'builder' || catalogSubTab === 'company' || catalogSubTab === 'questions') && (
                   <div className="animate-fade-in">
-                    <AdminAssessmentHub hideNavbar onDraftDirtyChange={setHasUnsavedAdminDraft} />
+                    <AdminAssessmentHub
+                      hideNavbar
+                      onDraftDirtyChange={setHasUnsavedAdminDraft}
+                      workspace={catalogSubTab === 'company' ? 'company' : catalogSubTab === 'questions' ? 'questions' : 'home'}
+                      onWorkspaceChange={next => setCatalogSubTab(next === 'home' ? 'topin_suite' : next)}
+                    />
                   </div>
                 )}
 

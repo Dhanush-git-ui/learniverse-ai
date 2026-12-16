@@ -111,7 +111,7 @@ it('shows an analytics error and allows retrying the cohort request', async () =
   }));
 
   render(<PlacementAssessment />);
-  fireEvent.click(screen.getByRole('button', { name: 'Students Analytics' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Students' }));
   expect(await screen.findByText('Student analytics could not be loaded.')).toBeInTheDocument();
   expect(screen.queryByText('No students match your query')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -119,7 +119,7 @@ it('shows an analytics error and allows retrying the cohort request', async () =
   expect(loadStudents).toHaveBeenCalledTimes(2);
 });
 
-it('requires a new sign-in after the admin locks the console and reloads', async () => {
+it('requires a new sign-in after the admin signs out and reloads', async () => {
   window.history.replaceState(null, '', '/assessment?admin=true');
   localStorage.setItem('learniverse_token', 'synthetic-admin-token');
   localStorage.setItem('learniverse_student', JSON.stringify({ role: 'admin', token: 'synthetic-admin-token' }));
@@ -127,7 +127,7 @@ it('requires a new sign-in after the admin locks the console and reloads', async
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [] })));
   const page = render(<PlacementAssessment />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
   expect(localStorage.getItem('learniverse_token')).toBeNull();
   expect(localStorage.getItem('learniverse_student')).toBeNull();
