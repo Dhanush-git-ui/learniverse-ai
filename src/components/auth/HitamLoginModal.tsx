@@ -31,6 +31,8 @@ interface HitamLoginModalProps {
   initialTab?: "google" | "manual" | "admin";
   studentRedirectTo?: string;
   adminOnly?: boolean;
+  /** When false the card has no close button and ignores Escape and backdrop clicks. */
+  dismissible?: boolean;
 }
 
 declare global {
@@ -45,6 +47,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
   onLoginSuccess,
   studentRedirectTo = "/dashboard",
   adminOnly = false,
+  dismissible = true,
 }) => {
   const navigate = useNavigate();
   const [inputVal, setInputVal] = useState("");
@@ -76,13 +79,13 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
 
   // Handle ESC key to close modal
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !dismissible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, dismissible]);
 
   // Resolve public Google Client ID from backend runtime config if omitted at frontend build time
   useEffect(() => {
@@ -285,21 +288,21 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
       aria-modal="true"
       aria-label={adminOnly ? "HITAM Admin Sign-In" : "HITAM Portal Login"}
       className="fixed inset-0 z-[99999] flex items-start justify-center p-4 sm:p-6 bg-ink-950/60 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={dismissible ? onClose : undefined}
     >
       <div 
         className="relative w-full max-w-[440px] bg-white border border-ink-200 rounded-lg shadow-xl p-5 sm:p-7 space-y-3.5 my-auto animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
-        <button
+        {dismissible && <button
           type="button"
           onClick={onClose}
           className="absolute right-4 top-4 p-2 rounded-md text-ink-600 hover:text-ink-950 hover:bg-paper-card transition-colors cursor-pointer"
           aria-label="Close modal"
         >
           <X className="w-5 h-5" />
-        </button>
+        </button>}
 
         {/* Header */}
         <div className="pt-1 pr-8">

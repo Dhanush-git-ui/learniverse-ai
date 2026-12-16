@@ -10,9 +10,6 @@ import {
   LogOut,
   Flame,
   LayoutDashboard,
-  Home,
-  Info,
-  HelpCircle,
   BookOpen,
   Code2,
   Award,
@@ -191,17 +188,19 @@ const Navbar = () => {
             </Link>
 
             <nav aria-label="Main navigation" className="hidden md:flex items-center gap-1 lg:gap-1.5">
-              {student ? (
+              {isAdmin ? (
                 <>
-                  <Link
-                    to={isAdmin ? '/assessment?admin=true' : '/dashboard'}
-                    className={navLinkClass(
-                      isAdmin
-                        ? isActive('/assessment') && location.search.includes('admin=true')
-                        : isActive('/dashboard')
-                    )}
-                  >
-                    {isAdmin ? 'Admin Console' : 'Dashboard'}
+                  <Link to="/assessment?admin=true" className={navLinkClass(isActive('/assessment'))}>
+                    Admin console
+                  </Link>
+                  <Link to="/admin/interviews" className={navLinkClass(isActive('/admin/interviews'))}>
+                    AI interviews
+                  </Link>
+                </>
+              ) : student ? (
+                <>
+                  <Link to="/dashboard" className={navLinkClass(isActive('/dashboard'))}>
+                    Dashboard
                   </Link>
 
                   <Link to="/topics" className={navLinkClass(isActive('/topics') || location.pathname.startsWith('/topics/'))}>
@@ -216,7 +215,7 @@ const Navbar = () => {
                     Placement
                   </Link>
 
-                  <InterviewNavMenu isAdmin={isAdmin} />
+                  <InterviewNavMenu isAdmin={false} />
 
                   <a
                     href="https://cdc-hitam.onrender.com/"
@@ -229,19 +228,7 @@ const Navbar = () => {
                     <ExternalLink className="w-3.5 h-3.5 text-ink-500" aria-hidden="true" />
                   </a>
 
-                  {isAdmin && (
-                    <Link
-                      to="/assessment?admin=true"
-                      className={`px-3 py-2 rounded-md whitespace-nowrap font-sans text-sm font-semibold transition-colors flex items-center gap-1.5 border ${
-                        location.search.includes('admin=true')
-                          ? 'border-blue-200 bg-blue-50 text-blue-800'
-                          : 'border-ink-200 bg-white text-ink-800 hover:border-blue-300 hover:bg-blue-50/60'
-                      }`}
-                    >
-                      <Building2 className="w-4 h-4 text-blue-700" aria-hidden="true" />
-                      <span>Placement console</span>
-                    </Link>
-                  )}
+
 
                   <a
                     href="https://cdc-hitam.onrender.com/dashboard"
@@ -269,22 +256,22 @@ const Navbar = () => {
                   <Link to="/top-100-codes" className={navLinkClass(isActive('/top-100-codes'))}>
                     Coding practice
                   </Link>
-                  <InterviewNavMenu isAdmin={isAdmin} />
+                  <InterviewNavMenu isAdmin={false} />
                 </>
               )}
             </nav>
 
             <div className="hidden md:flex items-center gap-2.5 shrink-0">
-              {student && studentInfo ? (
+              {studentInfo ? (
                 <div className="flex items-center gap-2">
-                  <Link
+                  {!isAdmin && <Link
                     to="/dashboard"
                     title={`${streakCount || 1} Day Streak`}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-mark-200 bg-mark-100 text-mark-800 font-sans text-xs font-semibold tabular hover:bg-mark-200/70 transition-colors"
                   >
                     <Flame className="w-3.5 h-3.5 fill-mark-600 text-mark-700" aria-hidden="true" />
                     <span>{streakCount || 1}d</span>
-                  </Link>
+                  </Link>}
 
                   <div className="flex items-center gap-1.5 border border-ink-200 bg-white rounded-full pl-1.5 pr-2 py-1 shadow-2xs">
                     <Link
@@ -321,13 +308,10 @@ const Navbar = () => {
                   <button
                     type="button"
                     onClick={() => setIsLoginModalOpen(true)}
-                    className="press whitespace-nowrap px-3.5 py-2 min-h-[40px] rounded-md font-sans text-sm font-semibold text-ink-800 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+                    className="btn-primary whitespace-nowrap !min-h-[40px] !px-4 !text-sm"
                   >
                     Log in
                   </button>
-                  <Link to="/assessment" className="btn-primary whitespace-nowrap !min-h-[40px] !px-4 !text-sm">
-                    Take the placement test
-                  </Link>
                 </>
               )}
             </div>
@@ -352,7 +336,30 @@ const Navbar = () => {
 
         {mobileMenuOpen && (
           <div className="md:hidden bg-white border-t border-ink-200 px-4 pt-3 pb-6 space-y-3 shadow-lg">
-            {student && studentInfo ? (
+            {isAdmin && studentInfo ? (
+              <>
+                <div className="space-y-0.5">
+                  <Link to="/assessment?admin=true" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/assessment'))}>
+                    <Building2 className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
+                    <span>Admin console</span>
+                  </Link>
+                  <Link to="/admin/interviews" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/admin/interviews'))}>
+                    <ShieldCheck className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
+                    <span>AI interviews</span>
+                  </Link>
+                </div>
+                <div className="pt-3 border-t border-ink-200">
+                  <Button
+                    variant="outline"
+                    onClick={handleLogout}
+                    className="w-full min-h-[44px] border-redpen-200 text-redpen-700 hover:bg-redpen-50 hover:text-redpen-800 hover:border-redpen-300 font-semibold flex items-center justify-center gap-2"
+                  >
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                    <span>Log out</span>
+                  </Button>
+                </div>
+              </>
+            ) : student && studentInfo ? (
               <>
                 <div className="p-3.5 rounded-lg bg-paper-deep border border-ink-200 flex items-center justify-between">
                   <Link
@@ -424,16 +431,7 @@ const Navbar = () => {
                     <span>Placement Test</span>
                   </Link>
 
-                  {isAdmin && (
-                    <Link
-                      to="/assessment?admin=true"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileLinkClass(location.search.includes('admin=true'))}
-                    >
-                      <Building2 className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
-                      <span>Placement console</span>
-                    </Link>
-                  )}
+
 
                   <a
                     href="https://cdc-hitam.onrender.com/dashboard"
@@ -474,60 +472,16 @@ const Navbar = () => {
                 </div>
               </>
             ) : (
-              <>
-                <div className="space-y-0.5">
-                  <Link to="/" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/'))}>
-                    <Home className="w-5 h-5 text-ink-500 flex-none" aria-hidden="true" />
-                    <span>Home</span>
-                  </Link>
-                  <Link to="/about" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/about'))}>
-                    <Info className="w-5 h-5 text-ink-500 flex-none" aria-hidden="true" />
-                    <span>About</span>
-                  </Link>
-                  <Link to="/how-it-works" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/how-it-works'))}>
-                    <HelpCircle className="w-5 h-5 text-ink-500 flex-none" aria-hidden="true" />
-                    <span>How It Works</span>
-                  </Link>
-                  <Link to="/topics" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/topics') || location.pathname.startsWith('/topics/'))}>
-                    <BookOpen className="w-5 h-5 text-ink-500 flex-none" aria-hidden="true" />
-                    <span>Topics</span>
-                  </Link>
-                  <Link to="/top-100-codes" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/top-100-codes'))}>
-                    <Code2 className="w-5 h-5 text-ink-500 flex-none" aria-hidden="true" />
-                    <span>Coding practice</span>
-                  </Link>
+              <Button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setIsLoginModalOpen(true);
+                }}
+                className="w-full min-h-[44px] font-semibold"
+              >
+                Log in
+              </Button>
 
-                  <InterviewMobileSection isAdmin={isAdmin} onNavigate={() => setMobileMenuOpen(false)} />
-
-                  <Link to="/assessment" onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive('/assessment'))}>
-                    <Award className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
-                    <span>Placement Test</span>
-                  </Link>
-                </div>
-
-                <div className="pt-3 space-y-2 border-t border-ink-200">
-                  <Link
-                    to="/assessment"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="btn-primary w-full"
-                  >
-                    <Award className="w-4 h-4" aria-hidden="true" />
-                    <span>Take Placement Test</span>
-                  </Link>
-
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setIsLoginModalOpen(true);
-                    }}
-                    className="w-full min-h-[44px] font-semibold flex items-center justify-center gap-2"
-                  >
-                    <GraduationCap className="w-4 h-4 text-blue-700" aria-hidden="true" />
-                    <span>Login</span>
-                  </Button>
-                </div>
-              </>
             )}
           </div>
         )}

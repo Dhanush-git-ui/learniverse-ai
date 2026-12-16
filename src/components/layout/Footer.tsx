@@ -18,7 +18,6 @@ const COLUMNS = [
       { label: "How it works", to: "/how-it-works" },
       { label: "About Learniverse", to: "/about" },
       { label: "Your dashboard", to: "/dashboard" },
-      { label: "Admin console", to: "/assessment?admin=true" },
     ],
   },
   {

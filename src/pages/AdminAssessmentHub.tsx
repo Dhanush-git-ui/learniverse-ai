@@ -32,12 +32,17 @@ function stored<T>(key: string, fallback: T): T {
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
+type Workspace = 'home' | 'company' | 'questions';
+
 interface AdminAssessmentHubProps {
   hideNavbar?: boolean;
   onDraftDirtyChange?: (dirty: boolean) => void;
+  /** When given, the parent owns the section tabs and the hub shows no tab row of its own. */
+  workspace?: Workspace;
+  onWorkspaceChange?: (next: Workspace) => void;
 }
 
-export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: AdminAssessmentHubProps) {
+export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, workspace, onWorkspaceChange }: AdminAssessmentHubProps) {
   const [assessments, setAssessments] = useState<AdminAssessment[]>([]);
   const [storageError, setStorageError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -47,8 +52,21 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
     const student = stored<{ name?: string; fullName?: string } | null>('learniverse_student', null);
     return user?.name || user?.full_name || user?.username || student?.name || student?.fullName || 'Admin';
   });
-  const [activeNav, setActiveNav] = useState<'home' | 'company' | 'questions'>('home');
+  const [activeNav, setActiveNavState] = useState<Workspace>(workspace ?? 'home');
+  const knownWorkspace = useRef(workspace);
+  const setActiveNav = useCallback((next: Workspace) => {
+    knownWorkspace.current = next;
+    setActiveNavState(next);
+    onWorkspaceChange?.(next);
+  }, [onWorkspaceChange]);
   const [view, setView] = useState<View>('dashboard');
+  // A tab change from the parent (which already asked before discarding a draft) lands on that section's list.
+  useEffect(() => {
+    if (!workspace || workspace === knownWorkspace.current) return;
+    knownWorkspace.current = workspace;
+    setActiveNavState(workspace);
+    setView('dashboard');
+  }, [workspace]);
   const [draftId, setDraftId] = useState('');
   const [title, setTitle] = useState('');
   const [sections, setSections] = useState<AssessmentSection[]>([]);
@@ -273,7 +291,7 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange }: A
     <div className={hideNavbar ? 'w-full bg-white text-ink-950' : 'min-h-screen bg-white text-ink-950'}>
       {!hideNavbar && <AdminNavbar userName={adminUser} activeNav={activeNav} onNavChange={navigateWorkspace} />}
       <main>
-        {hideNavbar && (
+        {hideNavbar && !workspace && (
           <nav aria-label="Assessment workspace" className="flex flex-wrap gap-2 border-b border-ink-200 px-4 pb-3.5 mb-2">
             <button type="button" aria-pressed={activeNav === 'home'} onClick={leaveDraft} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Assessments</button>
             <button type="button" aria-pressed={activeNav === 'company'} onClick={() => navigateWorkspace('company')} className="rounded-md px-3.5 py-2 text-sm font-medium text-ink-700 hover:text-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 aria-pressed:font-semibold transition-colors">Company-Based</button>

@@ -7,6 +7,7 @@ import React, { Suspense } from "react";
 import { PageLoading } from "@/components/app/PageLoading";
 import { ErrorBoundary } from "@/components/app/ErrorBoundary";
 import { AdminRoute } from "@/components/app/AdminRoute";
+import { AuthGate } from "@/components/app/AuthGate";
 
 // Resilient lazy load helper that handles stale deployment hashes automatically
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -44,6 +45,7 @@ const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const InterviewPage = lazyWithRetry(() => import("./pages/InterviewPage"));
 const AdminInterviews = lazyWithRetry(() => import("./pages/AdminInterviews"));
 const StartPage = lazyWithRetry(() => import("./pages/StartPage"));
+const PrivacyPage = lazyWithRetry(() => import("./pages/PrivacyPage"));
 
 
 const queryClient = new QueryClient();
@@ -55,10 +57,12 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <ErrorBoundary>
+        <AuthGate>
         <Routes>
           <Route path="/" element={<Suspense fallback={<PageLoading label="Loading..." />}><Index /></Suspense>} />
           <Route path="/topics" element={<Suspense fallback={<PageLoading label="Loading topics..." />}><TopicsPage /></Suspense>} />
           <Route path="/start" element={<Suspense fallback={<PageLoading label="Loading..." />}><StartPage /></Suspense>} />
+          <Route path="/privacy" element={<Suspense fallback={<PageLoading label="Loading..." />}><PrivacyPage /></Suspense>} />
           <Route path="/about" element={<Suspense fallback={<PageLoading label="Loading..." />}><AboutPage /></Suspense>} />
           <Route path="/how-it-works" element={<Suspense fallback={<PageLoading label="Loading..." />}><HowItWorksPage /></Suspense>} />
           <Route path="/dashboard" element={<Suspense fallback={<PageLoading label="Loading Dashboard..." />}>
@@ -128,6 +132,7 @@ const App = () => (
           {/* Redirect all unmatched or non-existent routes to topics page */}
           <Route path="*" element={<Suspense fallback={<PageLoading />}><NotFound /></Suspense>} />
         </Routes>
+        </AuthGate>
         </ErrorBoundary>
       </BrowserRouter>
     </TooltipProvider>
