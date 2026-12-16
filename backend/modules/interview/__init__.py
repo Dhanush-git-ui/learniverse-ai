@@ -10,6 +10,8 @@ from importlib import import_module
 
 PUBLIC = {
     "router": ("routes", "router"),
+    "interview_summary_by_roll": ("insights", "interview_summary_by_roll"),
+    "interview_history_for_roll": ("insights", "interview_history_for_roll"),
 }
 
 __all__ = sorted(PUBLIC)

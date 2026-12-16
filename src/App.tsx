@@ -44,6 +44,7 @@ const AdminAssessmentHub = lazyWithRetry(() => import("./pages/AdminAssessmentHu
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const InterviewPage = lazyWithRetry(() => import("./pages/InterviewPage"));
 const AdminInterviews = lazyWithRetry(() => import("./pages/AdminInterviews"));
+const AdminStudents = lazyWithRetry(() => import("./pages/AdminStudents"));
 const StartPage = lazyWithRetry(() => import("./pages/StartPage"));
 const PrivacyPage = lazyWithRetry(() => import("./pages/PrivacyPage"));
 
@@ -122,6 +123,11 @@ const App = () => (
           <Route path="/interview/round/:roundId" element={
             <Suspense fallback={<PageLoading label="Loading..." />}>
               <ErrorBoundary area="interview"><InterviewPage /></ErrorBoundary>
+            </Suspense>
+          } />
+          <Route path="/admin/students/*" element={
+            <Suspense fallback={<PageLoading label="Loading student analytics..." />}>
+              <AdminRoute><AdminStudents /></AdminRoute>
             </Suspense>
           } />
           <Route path="/admin/interviews" element={

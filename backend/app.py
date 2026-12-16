@@ -206,6 +206,7 @@ from modules.college_sync.cdc import cdc_router
 from modules.identity.router import auth_router
 from modules.analytics.router import analytics_router
 from modules.analytics.portfolio import router as portfolio_router
+from modules.analytics.teacher import router as teacher_router
 from modules.practice.tutor_routes import router as tutor_router
 from modules.practice.topics import router as topics_router
 from modules.practice.code_routes import router as code_router
@@ -228,6 +229,7 @@ app.include_router(admin_question_bank_router)
 app.include_router(cdc_router)
 app.include_router(auth_router)
 app.include_router(analytics_router)
+app.include_router(teacher_router)
 app.include_router(assessment_monitor_router)
 app.include_router(tutor_router)
 app.include_router(portfolio_router)
