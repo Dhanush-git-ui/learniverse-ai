@@ -2156,6 +2156,7 @@ export default function StudentAssessmentPage() {
                         <button
                           key={optKey}
                           type="button"
+                          aria-pressed={isSelected}
                           onClick={() => setAnswers(prev => ({ ...prev, [currentQuestion.id]: optKey }))}
                           className={`min-h-[48px] p-4 rounded-lg text-left border text-sm md:text-base transition-colors flex items-center space-x-3.5 ${
                             isSelected

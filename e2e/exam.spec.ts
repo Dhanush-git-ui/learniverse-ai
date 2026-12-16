@@ -52,7 +52,7 @@ test('a student signs in, answers, resumes after a reload and submits', async ({
   await expect(options.first()).toBeVisible();
   const chosen = (await options.nth(1).locator('span').nth(1).innerText()).trim();
   await options.nth(1).click();
-  await expect(options.nth(1)).toHaveClass(/border-black/);
+  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true');
 
   // 4. Autosave confirms the draft on the server (every 5-7 seconds).
   await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible({ timeout: 30_000 });
@@ -67,7 +67,7 @@ test('a student signs in, answers, resumes after a reload and submits', async ({
   await expect(submitButton(page)).toBeVisible();
   const resumed = optionButtons(page).filter({ hasText: chosen });
   await expect(resumed).toHaveCount(1);
-  await expect(resumed).toHaveClass(/border-black/);
+  await expect(resumed).toHaveAttribute('aria-pressed', 'true');
 
   // 6. Submit once and see the result screen.
   await submitButton(page).click();
