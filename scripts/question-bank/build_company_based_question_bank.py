@@ -9,9 +9,9 @@ Sources combined into backend/data/company_based_question_bank.json:
 3. 5 Written Communication (Wipro essay) and Web Task (CTS HTML/CSS/JS) prompts
    with evaluation rubrics.
 4. Verbal Ability and Quantitative/Logical MCQs parsed from TCS_NQT and CTS
-   practice papers. Because those source documents do not contain answer keys,
-   unkeyed MCQs remain Pending Review with correctAnswer=None until an admin
-   verifies and supplies the key during review.
+   practice papers. Those source documents do not contain answer keys, so the
+   suggested answers come from company_based_mcq_answer_key.json; every MCQ stays
+   Pending Review until an admin confirms the answer.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SOURCE_DIR = ROOT.parent / "lv-phase1-2x4oam3m" / "backend" / "company-based-question"
 OUTPUT = ROOT / "backend" / "data" / "company_based_question_bank.json"
+ANSWER_KEY = Path(__file__).resolve().parent / "company_based_mcq_answer_key.json"
 
 
 def _read_docx_paragraphs(path: Path) -> list[str]:
@@ -41,6 +42,33 @@ def _read_docx_paragraphs(path: Path) -> list[str]:
         if text:
             paras.append(text)
     return paras
+
+
+def _apply_answer_key(q: dict, key: dict) -> None:
+    """Strip duplicated 'A) ' option labels and apply the suggested answer, if any."""
+    q["options"] = [re.sub(rf"^{letter}\)\s*", "", opt) for letter, opt in zip("ABCD", q["options"])]
+    entry = key.get(q["id"])
+    if not entry or not entry.get("correctAnswer"):
+        return
+    q["prompt"] = entry.get("prompt", q["prompt"])
+    q["options"] = entry.get("options", q["options"])
+    letter = entry["correctAnswer"]
+    idx = "ABCD".index(letter)
+    why = entry["explanation"]
+    q["correctAnswer"] = letter
+    q["answer"] = q["options"][idx]
+    q["explanation"] = why
+    q["optionExplanations"] = [
+        ("Correct. " + why) if i == idx else f"Incorrect. The correct answer is {letter}) {q['options'][idx]}."
+        for i in range(len(q["options"]))
+    ]
+    if entry.get("correctedOptions"):
+        q["verificationStatus"] = "Options corrected and suggested answer drafted by Claude; confirm during admin review"
+    elif entry.get("uncertain"):
+        q["verificationStatus"] = "Suggested answer drafted by Claude, marked uncertain; confirm during admin review"
+    else:
+        q["verificationStatus"] = "Suggested answer drafted by Claude; confirm during admin review"
+    q["verificationEvidence"] = entry.get("evidence") or "Source paper has no answer key; answer and explanation worked out by Claude on 2026-12-16."
 
 
 def _norm(text: str) -> str:
@@ -1297,6 +1325,9 @@ def build(source_dir: Path = DEFAULT_SOURCE_DIR) -> dict:
         if cts_doc.is_file():
             cts_paras = _read_docx_paragraphs(cts_doc)
             docx_mcqs.extend(_parse_cts_mcqs(cts_paras))
+    answer_key = json.loads(ANSWER_KEY.read_text(encoding="utf-8"))["answers"] if ANSWER_KEY.is_file() else {}
+    for q in docx_mcqs:
+        _apply_answer_key(q, answer_key)
 
     for q in docx_mcqs:
         key = (_norm(q["prompt"]), tuple(_norm(o) for o in q.get("options") or []))
