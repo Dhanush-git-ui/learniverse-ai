@@ -41,14 +41,14 @@ export function Panel({ title, subtitle, action, children, className = '' }: {
 }) {
   return (
     <section className={`rounded-xl border border-ink-200 bg-white ${className}`} aria-label={title}>
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 px-5 py-4">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 px-4 py-3">
         <div>
-          <h2 className="font-heading text-lg font-semibold tracking-[-0.01em] text-ink-950">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-sm text-ink-600">{subtitle}</p>}
+          <h2 className="font-heading text-base font-semibold tracking-[-0.01em] text-ink-950">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-ink-600">{subtitle}</p>}
         </div>
         {action}
       </header>
-      <div className="p-5">{children}</div>
+      <div className="p-4">{children}</div>
     </section>
   );
 }
@@ -57,10 +57,10 @@ export function StatTile({ label, value, detail, tone = 'text-ink-950' }: {
   label: string; value: ReactNode; detail?: ReactNode; tone?: string;
 }) {
   return (
-    <div className="rounded-xl border border-ink-200 bg-white px-5 py-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-600">{label}</p>
-      <p className={`mt-2 font-display text-[34px] leading-none font-semibold tracking-[-0.02em] tabular ${tone}`}>{value}</p>
-      {detail && <p className="mt-2 text-sm text-ink-600">{detail}</p>}
+    <div className="rounded-xl border border-ink-200 bg-white px-4 py-3">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-600">{label}</p>
+      <p className={`mt-1.5 font-display text-[26px] leading-none font-semibold tracking-[-0.02em] tabular ${tone}`}>{value}</p>
+      {detail && <p className="mt-1.5 text-xs text-ink-600">{detail}</p>}
     </div>
   );
 }

@@ -99,24 +99,13 @@ it('offers Google sign-in for the admin console and does not save a student sess
   expect(localStorage.getItem('learniverse_token')).toBeNull();
 });
 
-it('shows an analytics error and allows retrying the cohort request', async () => {
+it('sends the Students section to the teacher dashboard', async () => {
   window.history.replaceState(null, '', '/assessment?admin=true');
   localStorage.setItem('learniverse_student', JSON.stringify({ role: 'admin' }));
-  const loadStudents = vi.fn()
-    .mockResolvedValueOnce(Response.json({ detail: 'Student analytics could not be loaded.' }, { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ students: [], total: 0 }));
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url.startsWith('/api/analytics/admin/students')) return loadStudents(url);
-    return Response.json({ items: [] });
-  }));
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: [] })));
 
   render(<PlacementAssessment />);
-  fireEvent.click(screen.getByRole('button', { name: 'Students' }));
-  expect(await screen.findByText('Student analytics could not be loaded.')).toBeInTheDocument();
-  expect(screen.queryByText('No students match your query')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('No students match your query')).toBeInTheDocument();
-  expect(loadStudents).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('link', { name: 'Students' })).toHaveAttribute('href', '/admin/students');
 });
 
 it('requires a new sign-in after the admin signs out and reloads', async () => {
