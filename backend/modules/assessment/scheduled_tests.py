@@ -65,6 +65,9 @@ class ScheduledTestInput(DraftScheduleInput):
     coding_marks_per_question: int | None = Field(default=None, ge=1, le=100)
     # Minutes for each section, taken in order. Empty means one timer for the whole test.
     section_minutes: dict[str, int] = Field(default_factory=dict, max_length=12)
+    # Questions each student gets from a section, drawn at random from all of its questions.
+    # A section left out gives every student all of its questions.
+    section_draws: dict[str, int] = Field(default_factory=dict, max_length=12)
     academic_year: str = Field(default="", max_length=40)
     groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
 
@@ -141,13 +144,29 @@ def _schedule_window(payload: DraftScheduleInput, now: datetime, duration_minute
     return start, end
 
 
-def _save_schedule(db, test_id: str, payload: DraftScheduleInput, start, end, questions: list[dict], members: list[dict]):
+def _dealt(questions: list[dict]) -> tuple[int, Decimal]:
+    """How many questions, and how many marks, each student is dealt."""
+    sections: dict[str, list[dict]] = {}
+    for question in questions:
+        sections.setdefault(question.get("category") or "", []).append(question)
+    count, marks = 0, Decimal("0")
+    for members in sections.values():
+        draw = min(int(members[0].get("section_draw") or len(members)), len(members))
+        count += draw
+        # Drawn sections have equal marks, so any draw is worth the same.
+        marks += (Decimal(str(members[0]["marks"])) * draw if draw < len(members)
+                  else Decimal(str(sum(q["marks"] for q in members))))
+    return count, marks
+
+
+def _save_schedule(db, test_id: str, payload: DraftScheduleInput, start, end, questions: list[dict], members: list[dict],
+                   question_count: int | None = None):
     db.execute("""
         INSERT INTO trainer_test_schedules
             (test_id, starts_at, ends_at, description, shuffle_questions, shuffle_options, question_count, questions)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
     """, (test_id, start, end, payload.description.strip(), int(payload.shuffle_questions),
-          int(payload.shuffle_options), len(questions), json.dumps(questions, ensure_ascii=False)))
+          int(payload.shuffle_options), question_count or len(questions), json.dumps(questions, ensure_ascii=False)))
     for offset in range(0, len(members), 150):
         batch = members[offset:offset + 150]
         placeholders = ",".join(["(%s,%s,%s,%s,%s)"] * len(batch))
@@ -326,7 +345,20 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         _uploaded_question(f"{test_id}-q{index}", name, row, payload, timers)
         for index, (name, row) in enumerate(rows, start=1)
     ]
-    total_marks = Decimal(str(sum(question["marks"] for question in questions))) + sum(coding_marks)
+    sizes = {name: sum(1 for q in questions if q["category"] == name) for name in order}
+    for name, draw in payload.section_draws.items():
+        name = name.strip()
+        if name not in sizes:
+            raise HTTPException(422, f'There is no section named "{name}" to draw questions from.')
+        if not 1 <= draw <= sizes[name]:
+            raise HTTPException(422, f'Draw 1 to {sizes[name]} questions from "{name}".')
+        drawn = [q for q in questions if q["category"] == name]
+        if draw < len(drawn) and len({q["marks"] for q in drawn}) > 1:
+            raise HTTPException(422, f'Every question in "{name}" needs the same Marks when students get a random set.')
+        for question in drawn:
+            question["section_draw"] = draw
+    dealt_count, dealt_marks = _dealt(questions)
+    total_marks = dealt_marks + sum(coding_marks)
     metadata = {
         **_schedule_metadata(start, end, now),
         "scheduledUpload": True,
@@ -352,10 +384,11 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     ]
     position = 0
     for suffix, label, kind, members_of_section in groups:
-        count = len(members_of_section) + (coding_count if kind == "Coding" else 0)
+        dealt_in_section, marks_in_section = _dealt(members_of_section)
+        count = dealt_in_section + (coding_count if kind == "Coding" else 0)
         if not count:
             continue
-        score = sum(q["marks"] for q in members_of_section) + (sum(coding_marks) if kind == "Coding" else 0)
+        score = float(marks_in_section) + (sum(coding_marks) if kind == "Coding" else 0)
         section_id = f"{test_id}-{suffix}"
         section_data = {"id": section_id, "name": label, "type": kind, "questionsCount": count,
                         "timeLimit": payload.duration_minutes, "score": float(score), "questionBreakdown": []}
@@ -374,8 +407,8 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
              **({"section_minutes": timers["Coding"]} if timers else {})}
             for index, marks in enumerate(coding_marks, start=1)
         ]
-    _save_schedule(db, test_id, payload, start, end, questions, members)
-    return {"id": test_id, "title": payload.title.strip(), "question_count": len(questions),
+    _save_schedule(db, test_id, payload, start, end, questions, members, dealt_count + coding_count)
+    return {"id": test_id, "title": payload.title.strip(), "question_count": dealt_count + coding_count,
             "assigned_count": len(members),
             **({"open_registration": True} if payload.open_registration else {})}
 
@@ -416,6 +449,17 @@ def candidate_questions(schedule: dict) -> list[dict]:
     questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
     slots = [question for question in questions if question.get("coding_slot")]
     questions = [question for question in questions if not question.get("coding_slot")]
+    # Each student gets their own random set from sections with a draw, in the original order.
+    pools: dict[str, list[int]] = {}
+    for index, question in enumerate(questions):
+        if question.get("section_draw"):
+            pools.setdefault(question.get("category") or "", []).append(index)
+    dropped = set()
+    for indexes in pools.values():
+        draw = int(questions[indexes[0]]["section_draw"])
+        if draw < len(indexes):
+            dropped |= set(indexes) - set(random.sample(indexes, draw))
+    questions = [question for index, question in enumerate(questions) if index not in dropped]
     if schedule["shuffle_questions"]:
         sections = {}
         for question in questions:
