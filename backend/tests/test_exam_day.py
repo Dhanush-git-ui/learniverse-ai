@@ -94,7 +94,8 @@ def test_uploaded_test_with_a_coding_question_is_graded_and_totalled(clients, mo
     monkeypatch.setattr(settings, "SCHEDULED_TEST_CODING_QUESTIONS", 1)
     monkeypatch.setattr(coding_grader, "grade_code", lambda *_args: (5, 5))
     template = admin.get(f"{BANK}/template")
-    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
+    # The first two template rows are its MCQ examples.
+    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"][:2]
     created = admin.post(BANK, json=as_payload(rows))
     assert created.status_code == 201, created.text
     test_id = created.json()["id"]
@@ -165,6 +166,7 @@ def test_creation_is_refused_when_coding_is_wanted_but_cannot_run(clients, monke
     monkeypatch.setattr(code_runner_policy, "current_env", lambda: "production")
     monkeypatch.setattr(code_runner_policy, "validate_runner_configuration", lambda **_: (False, "Disabled."))
     template = admin.get(f"{BANK}/template")
-    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
+    # The first two template rows are its MCQ examples.
+    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"][:2]
     refused = admin.post(BANK, json=as_payload(rows))
     assert refused.status_code == 422 and "code execution is not ready" in refused.json()["detail"]

@@ -5,6 +5,7 @@ import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import Editor from '@monaco-editor/react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { runAndEvaluate } from '@/services/codeExecutionService';
@@ -63,6 +64,8 @@ const computeLocalScore = (
         coding += qMarks;
         totalMarks += qMarks;
       }
+    } else if (q.question_type === 'fill_blank') {
+      // Graded by the server against the accepted answers, which the page never receives.
     } else if (q.category === 'Real-World Scenarios' || q.question_type === 'scenario') {
       const userAns = (answersMap[q.id] || '').trim();
       const wordCount = userAns.split(/\s+/).filter(Boolean).length;
@@ -2145,7 +2148,24 @@ export default function StudentAssessmentPage() {
                 {/* Auto-generated chart for chart-related questions */}
                 <AutoChart questionText={currentQuestion.question} />
 
-                {currentQuestion.options && (
+                {currentQuestion.question_type === 'fill_blank' && (
+                  <div className="mt-6 space-y-2">
+                    <label htmlFor={`blank-${currentQuestion.id}`} className="text-sm font-semibold text-ink-800">Your answer</label>
+                    <Input
+                      id={`blank-${currentQuestion.id}`}
+                      value={answers[currentQuestion.id] || ''}
+                      maxLength={500}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(e) => setAnswers(prev => ({ ...prev, [currentQuestion.id]: e.target.value }))}
+                      placeholder="Type the word or phrase that fills the blank"
+                      className="max-w-xl text-base"
+                    />
+                    <p className="text-xs text-ink-600">Capital letters and extra spaces do not matter.</p>
+                  </div>
+                )}
+
+                {currentQuestion.options && currentQuestion.question_type !== 'fill_blank' && (
                   <div className="grid grid-cols-1 gap-3 mt-6">
                     {['A', 'B', 'C', 'D'].map((optKey, oIdx) => {
                       const optText = currentQuestion.options?.[oIdx];

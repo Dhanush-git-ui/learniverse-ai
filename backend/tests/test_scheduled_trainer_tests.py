@@ -113,8 +113,11 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     workbook = load_workbook(BytesIO(template.content), read_only=True)
     assert workbook.active["F1"].value == "Correct Option"
     workbook.close()
-    preview = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
-    assert len(preview) == 2 and all(not row["errors"] for row in preview)
+    template_rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
+    # The template shows one example of every question type, and each example is valid.
+    assert [row["type"] for row in template_rows] == ["MCQ", "MCQ", "Fill in the blank", "SQL", "Coding", "Written"]
+    assert all(not row["errors"] for row in template_rows)
+    preview = template_rows[:2]
     assert admin.get(f"{BANK}/audiences").json()["groups"] == [
         {"academic_year": year, "department": department, "section": section, "student_count": 1}
         for _, year, department, section in sorted(COHORTS, key=lambda row: row[1:])
@@ -385,3 +388,114 @@ def test_scheduled_endpoints_initialize_missing_schema(clients, monkeypatch):
     assert audiences.json() == {"groups": []}
     assert published(student) == []
     assert assessment_submit.expire_scheduled_attempts() == 0
+
+
+def typed_workbook(rows):
+    headers = ("Type", "Section", "Question", "Option A", "Option B", "Option C", "Option D", "Correct Option",
+               "Answer", "Keywords", "Schema SQL", "Test 1 Input", "Test 1 Output", "Test 2 Input", "Test 2 Output",
+               "Marks")
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(headers)
+    for row in rows:
+        sheet.append([row.get(name) for name in headers])
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+MIXED_ROWS = [
+    {"Type": "MCQ", "Section": "Basics", "Question": "What does print('hello'.upper()) show?", "Option A": "HELLO",
+     "Option B": "Hello", "Option C": "hello", "Option D": "Error", "Correct Option": "A"},
+    {"Type": "Fill in the blank", "Section": "Basics", "Question": "Rows are removed with the ____ statement.",
+     "Answer": "DELETE | delete from"},
+    {"Type": "SQL", "Question": "Tables: courses(course_id, title). List every title in alphabetical order.",
+     "Answer": "SELECT title FROM courses ORDER BY title;", "Keywords": "SELECT\nORDER BY",
+     "Schema SQL": "CREATE TABLE courses(course_id INT, title TEXT); "
+                   "INSERT INTO courses VALUES (1, 'SQL'), (2, 'Excel'), (3, 'Python');"},
+    {"Type": "Coding", "Question": "Print the sum of two integers.", "Test 1 Input": "2 3", "Test 1 Output": "5",
+     "Test 2 Input": "-1 1", "Test 2 Output": "0", "Marks": 4},
+    {"Type": "Written", "Question": "Why do we normalise database tables?", "Answer": "To remove redundancy.",
+     "Keywords": "redundancy, anomalies", "Marks": 2},
+]
+
+
+def test_workbook_question_types_are_validated(clients):
+    admin, _, _ = clients
+    rows = admin.post(f"{BANK}/preview?filename=typed.xlsx", content=typed_workbook(MIXED_ROWS)).json()
+    assert [row["errors"] for row in rows["rows"]] == [[]] * 5
+    # The workbook brings its own coding question, so the server adds none from its pool.
+    assert rows["coding_questions"] == 0
+    coding = rows["rows"][3]
+    assert coding["tests"] == [{"stdin": "2 3\n", "expected": "5"}, {"stdin": "-1 1\n", "expected": "0"}]
+    broken = typed_workbook([
+        {"Type": "Essay", "Question": "Unknown type"},
+        {"Type": "Fill in the blank", "Question": "No answer ____"},
+        {"Type": "SQL", "Question": "Not a select", "Answer": "DELETE FROM Employee"},
+        {"Type": "SQL", "Question": "Wrong table", "Answer": "SELECT * FROM missing",
+         "Schema SQL": "CREATE TABLE present(a INT);"},
+        {"Type": "SQL", "Question": "Unsafe schema", "Answer": "SELECT 1",
+         "Schema SQL": "ATTACH DATABASE 'x.db' AS x;"},
+        {"Type": "Coding", "Question": "No tests"},
+        {"Type": "Coding", "Section": "Arrays", "Question": "Wrong section", "Test 1 Input": "1",
+         "Test 1 Output": "1"},
+        {"Type": "Written", "Question": "Nothing to compare"},
+        {"Type": "MCQ", "Question": "Marks too high", "Option A": "a", "Option B": "b", "Option C": "c",
+         "Option D": "d", "Correct Option": "A", "Marks": 500},
+    ])
+    errors = [row["errors"] for row in admin.post(f"{BANK}/preview?filename=bad.xlsx", content=broken).json()["rows"]]
+    assert "Type must be" in errors[0][0]
+    assert "accepted Answer" in errors[1][0]
+    assert "single SELECT" in errors[2][0]
+    assert "does not run on this Schema SQL" in errors[3][0]
+    assert "does not run on this Schema SQL" in errors[4][0]
+    assert "at least one test" in errors[5][0]
+    assert "Coding section" in errors[6][0]
+    assert "model Answer or Keywords" in errors[7][0]
+    assert "Marks must be" in errors[8][0]
+
+
+def test_mixed_question_types_are_saved_served_and_graded(clients):
+    admin, student, path = clients
+    rows = admin.post(f"{BANK}/preview?filename=typed.xlsx", content=typed_workbook(MIXED_ROWS)).json()["rows"]
+    payload = {**as_payload(rows), "marks_per_question": "1", "shuffle_questions": False, "shuffle_options": False}
+    creation = admin.post(BANK, json=payload)
+    assert creation.status_code == 201, creation.text
+    test_id = creation.json()["id"]
+    # 1 (MCQ) + 1 (blank) + 10 (SQL default) + 4 (coding) + 2 (written); no pool coding questions.
+    assert published(student)[0]["total_score"] == 18
+    with sqlite3.connect(path) as db:
+        sections = db.execute("SELECT name, section_type, questions_count FROM trainer_test_sections "
+                              "WHERE test_id=? ORDER BY position", (test_id,)).fetchall()
+        assert sections == [("Uploaded questions", "MCQ", 2), ("Written answers", "Written", 2), ("Coding", "Coding", 1)]
+        now = datetime.now(timezone.utc)
+        db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
+                   ((now - timedelta(minutes=1)).isoformat(), (now + timedelta(minutes=10)).isoformat(), test_id))
+    attempt = start(student, test_id).json()
+    served = {row["question"].split("\n")[0]: row for row in attempt["questions"]}
+    assert [row["question_type"] for row in attempt["questions"]] == ["mcq", "fill_blank", "scenario", "coding", "scenario"]
+    for row in attempt["questions"]:
+        assert not {"accepted_answers", "reference_sql", "schema_sql", "rubrics", "test_cases", "correct_option"} & set(row)
+    coding = served["Print the sum of two integers."]
+    assert coding["server_graded"] is True and coding["examples"][0] == {"input": "2 3\n", "output": "5"}
+    by_type = {row["question_type"] + str(index): row["id"] for index, row in enumerate(attempt["questions"])}
+    answers = {
+        by_type["mcq0"]: "A",
+        by_type["fill_blank1"]: "  Delete From. ",
+        by_type["scenario2"]: "select title from courses order by title",
+        by_type["scenario4"]: "Normalising removes redundancy.",
+    }
+    result = student.post(f"{ASSESSMENT}/submit", json={
+        "attempt_id": attempt["attempt_id"], "answers": answers, "proctor_token": PROCTOR_TOKEN,
+    })
+    assert result.status_code == 200, result.text
+    with sqlite3.connect(path) as db:
+        saved = json.loads(db.execute("SELECT result_data FROM trainer_test_results").fetchone()[0])
+        marks = dict(db.execute("SELECT question_id, marks_awarded FROM question_responses").fetchall())
+        blank_key = db.execute("SELECT correct_option FROM question_responses WHERE question_id=?",
+                               (by_type["fill_blank1"],)).fetchone()[0]
+    ids = [row["id"] for row in attempt["questions"]]
+    # The SQL answer returns the reference rows; the written answer has one of its two keywords.
+    assert [marks[question_id] for question_id in ids] == [1, 1, 10, 0, 1]
+    assert blank_key == "DELETE | delete from"
+    assert saved["score"]["total"] == 13 and saved["score"]["max_marks"] == 18

@@ -420,6 +420,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
 
         is_coding = (sec == "Coding" or q_meta.get("question_type") == "coding")
         is_scenario = (sec == "Real-World Scenarios" or q_meta.get("question_type") == "scenario" or "scenario" in q_id.lower())
+        is_fill_blank = q_meta.get("question_type") == "fill_blank"
         user_ans = req.answers.get(q_id, "")
         sub_coding = req.coding_submissions.get(q_id, {})
 
@@ -484,6 +485,9 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             }
         elif is_scenario:
             is_attempted, marks_awarded, is_correct, needs_manual_review = _grading._score_scenario_submission(user_ans, q_meta)
+        elif is_fill_blank:
+            is_attempted, is_correct = _grading._score_fill_blank(user_ans, q_meta.get("accepted_answers"))
+            marks_awarded = float(q_meta.get("marks", 1)) if is_correct else 0.0
         else:
             is_attempted = (user_ans is not None and str(user_ans).strip() != "")
             correct_opt = q_meta.get("correct_option", "A")
@@ -512,14 +516,16 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             "difficulty": q_meta.get("difficulty"),
             "question": q_meta.get("question"),
             "options": opts,
-            "correct_option": ("Manual review required" if needs_manual_review else "Evaluated by Engineering Rubrics") if is_scenario else (q_meta.get("correct_option") if not is_coding else None),
+            "correct_option": ("Manual review required" if needs_manual_review else "Evaluated by Engineering Rubrics") if is_scenario
+            else " | ".join(q_meta.get("accepted_answers") or []) if is_fill_blank
+            else (q_meta.get("correct_option") if not is_coding else None),
             "explanation": q_meta.get("explanation", ""),
             "user_answer": user_ans,
             "is_correct": is_correct,
             "marks_awarded": round(marks_awarded, 2),
             **({"needs_manual_review": needs_manual_review} if is_scenario else {}),
             "coding_details": coding_meta if is_coding else None,
-            "question_type": "scenario" if is_scenario else ("coding" if is_coding else "mcq")
+            "question_type": "scenario" if is_scenario else ("coding" if is_coding else "fill_blank" if is_fill_blank else "mcq")
         })
 
         response_rows.append((
@@ -533,7 +539,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             opts[2] if len(opts) > 2 else None,
             opts[3] if len(opts) > 3 else None,
             str(user_ans) if user_ans is not None else None,
-            "Evaluated by Rubrics" if is_scenario else q_meta.get("correct_option"),
+            "Evaluated by Rubrics" if is_scenario else " | ".join(q_meta.get("accepted_answers") or [])[:500] if is_fill_blank else q_meta.get("correct_option"),
             is_correct,
             round(marks_awarded, 2),
             q_meta.get("difficulty", "Medium"),

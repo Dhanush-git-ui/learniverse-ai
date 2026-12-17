@@ -33,12 +33,25 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+export type WorkbookTestCase = { stdin: string; expected: string };
+
 export type WorkbookQuestion = {
   row_number: number;
   question: string;
   options: string[];
   correct_option: string;
   section?: string;
+  /** MCQ (default), Fill in the blank, SQL, Coding or Written. */
+  type?: string;
+  /** Blank: accepted answers separated by |. SQL: reference query. Coding: reference solution. Written: model answer. */
+  answer?: string;
+  keywords?: string;
+  schema_sql?: string;
+  input_format?: string;
+  output_format?: string;
+  constraints?: string;
+  tests?: WorkbookTestCase[];
+  marks?: string;
 };
 
 export type WorkbookPreviewRow = WorkbookQuestion & { errors: string[]; import_errors?: string[] };
