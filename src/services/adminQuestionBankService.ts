@@ -22,7 +22,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
           .join(' ');
       } else if (Array.isArray(body.detail?.rows)) {
         detail = body.detail.rows
-          .map((row: { row_number: number; errors: string[] }) => `Row ${row.row_number}: ${row.errors.join(' ')}`)
+          .map((row: { row_number: number; sheet?: string; errors: string[] }) =>
+            `${row.sheet ? `${row.sheet} sheet, row` : 'Row'} ${row.row_number}: ${row.errors.join(' ')}`)
           .join(' ');
       }
     } catch {
@@ -37,6 +38,8 @@ export type WorkbookTestCase = { stdin: string; expected: string };
 
 export type WorkbookQuestion = {
   row_number: number;
+  /** The worksheet the row came from, in a workbook with one sheet per question type. */
+  sheet?: string;
   question: string;
   options: string[];
   correct_option: string;

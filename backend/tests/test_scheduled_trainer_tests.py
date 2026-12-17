@@ -111,7 +111,9 @@ def test_uploaded_assessment_from_creation_to_automatic_submission(clients):
     template = admin.get(f"{BANK}/template")
     assert template.status_code == 200
     workbook = load_workbook(BytesIO(template.content), read_only=True)
-    assert workbook.active["F1"].value == "Correct Option"
+    # One sheet per question type after the instructions; the MCQ sheet opens first.
+    assert workbook.sheetnames == ["How to use", "MCQ", "Fill in the blank", "SQL", "Coding", "Written"]
+    assert workbook.active.title == "MCQ" and workbook.active["F1"].value == "Correct Option"
     workbook.close()
     template_rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
     # The template shows one example of every question type, and each example is valid.
@@ -467,7 +469,7 @@ def test_mixed_question_types_are_saved_served_and_graded(clients):
     with sqlite3.connect(path) as db:
         sections = db.execute("SELECT name, section_type, questions_count FROM trainer_test_sections "
                               "WHERE test_id=? ORDER BY position", (test_id,)).fetchall()
-        assert sections == [("Uploaded questions", "MCQ", 2), ("Written answers", "Written", 2), ("Coding", "Coding", 1)]
+        assert sections == [("Basics", "MCQ", 2), ("SQL", "Written", 1), ("Written", "Written", 1), ("Coding", "Coding", 1)]
         now = datetime.now(timezone.utc)
         db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
                    ((now - timedelta(minutes=1)).isoformat(), (now + timedelta(minutes=10)).isoformat(), test_id))
@@ -526,6 +528,60 @@ def test_tests_can_be_assigned_to_a_list_of_roll_numbers(clients):
     assert bad.status_code == 422 and "12-34" in bad.text
     mixed = admin.post(BANK, json={**payload, "request_id": str(uuid4()), "open_registration": True})
     assert mixed.status_code == 422
+
+
+def sheet_workbook(sheets: dict[str, list[dict]]) -> bytes:
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for title, rows in sheets.items():
+        sheet = workbook.create_sheet(title)
+        headers = list(dict.fromkeys(name for row in rows for name in row)) or ["Notes"]
+        sheet.append(headers)
+        for row in rows:
+            sheet.append([row.get(name) for name in headers])
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+SHEET_ROWS = {
+    "How to use": [{"Notes": "Instructions only; this sheet is skipped."}],
+    "MCQ": [{"Question": "2 + 2?", "Option A": "3", "Option B": "4", "Option C": "5", "Option D": "6",
+             "Correct Option": "B"}],
+    "Fill in the blank": [{"Question": "The capital of France is ____.", "Accepted Answers": "Paris"}],
+    "SQL": [{"Question": "List every employee.", "Reference Query": "SELECT * FROM Employee"}],
+    "Coding": [{"Question": "Echo the input.", "Test 1 Input": "7", "Test 1 Output": "7"}],
+    "Written": [{"Question": "What is an index?", "Model Answer": "A lookup structure.", "Keywords": "lookup"}],
+}
+
+
+def test_each_sheet_is_its_own_question_type_and_section(clients):
+    admin, _, path = clients
+    preview = admin.post(f"{BANK}/preview?filename=sheets.xlsx", content=sheet_workbook(SHEET_ROWS))
+    assert preview.status_code == 200, preview.text
+    rows = preview.json()["rows"]
+    assert [(row["sheet"], row["row_number"], row["type"]) for row in rows] == [
+        ("MCQ", 2, "MCQ"), ("Fill in the blank", 2, "Fill in the blank"), ("SQL", 2, "SQL"),
+        ("Coding", 2, "Coding"), ("Written", 2, "Written")]
+    assert all(not row["errors"] for row in rows)
+    assert rows[1]["answer"] == "Paris" and rows[2]["answer"] == "SELECT * FROM Employee"
+    creation = admin.post(BANK, json={**as_payload(rows), "marks_per_question": "1"})
+    assert creation.status_code == 201, creation.text
+    with sqlite3.connect(path) as db:
+        sections = db.execute("SELECT name FROM trainer_test_sections WHERE test_id=? ORDER BY position",
+                              (creation.json()["id"],)).fetchall()
+    assert [name for name, in sections] == ["Aptitude", "Fill in the blank", "SQL", "Written", "Coding"]
+
+    mismatch = sheet_workbook({"MCQ": SHEET_ROWS["MCQ"], "SQL": [{**SHEET_ROWS["SQL"][0], "Type": "Written"}]})
+    errors = admin.post(f"{BANK}/preview?filename=sheets.xlsx", content=mismatch).json()["rows"][1]["errors"]
+    assert "Type is not SQL" in errors[0]
+    # The template with every other sheet deleted still reads as that sheet's type.
+    only_sql = admin.post(f"{BANK}/preview?filename=sql.xlsx", content=sheet_workbook({"SQL": SHEET_ROWS["SQL"]}))
+    assert only_sql.status_code == 200, only_sql.text
+    assert [(row["sheet"], row["type"], row["errors"]) for row in only_sql.json()["rows"]] == [("SQL", "SQL", [])]
+    unknown = sheet_workbook({"MCQ": SHEET_ROWS["MCQ"], "Essays": [{"Question": "Why?"}]})
+    response = admin.post(f"{BANK}/preview?filename=sheets.xlsx", content=unknown)
+    assert response.status_code == 422 and "Essays" in response.text
 
 
 def test_each_student_gets_a_random_draw_from_a_section(clients):

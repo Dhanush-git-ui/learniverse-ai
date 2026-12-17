@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Pencil, Trash2, UploadCloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,9 +14,14 @@ import { trainerTestLink } from '@/utils/trainerTestLink';
 import { JoinLinkCard } from './JoinLinkCard';
 
 const letters = ['A', 'B', 'C', 'D'];
-const columns = ['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Option'];
-const optionalColumns = ['Type', 'Section', 'Answer', 'Keywords', 'Schema SQL', 'Input Format', 'Output Format',
-  'Constraints', 'Test 1 Input … Test 6 Output', 'Marks'];
+/** The template's sheets, their columns and what each type needs. Section and Marks are optional everywhere. */
+const templateSheets: [string, string[], string][] = [
+  ['MCQ', ['Question', 'Option A–D', 'Correct Option', 'Section', 'Marks'], 'Four options and the correct letter. MCQs without a Section go to Aptitude.'],
+  ['Fill in the blank', ['Question', 'Accepted Answers', 'Section', 'Marks'], 'Accepted answers separated by |. Case and spacing do not matter.'],
+  ['SQL', ['Question', 'Reference Query', 'Schema SQL', 'Keywords', 'Section', 'Marks'], 'A query that returns the same rows as the reference earns full marks; Keywords give partial credit. Schema SQL (optional) creates your own tables.'],
+  ['Coding', ['Question', 'Input Format', 'Output Format', 'Constraints', 'Test 1 Input … Test 6 Output', 'Reference Solution', 'Marks'], 'Up to six tests; the first two are shown as examples. Always its own Coding section.'],
+  ['Written', ['Question', 'Model Answer', 'Keywords', 'Section', 'Marks'], 'The model answer is for reviewers; Keywords earn marks when they appear in the answer.'],
+];
 /** Roll numbers in pasted text or a CSV: 8 to 12 letters and digits with at least one digit, so names are skipped. */
 function parseRollNumbers(text: string): string[] {
   return [...new Set(text.toUpperCase().split(/[^A-Z0-9]+/).filter(token => /^(?=.*\d)[A-Z0-9]{8,12}$/.test(token)))];
@@ -60,7 +65,11 @@ const kindAliases: Record<string, Kind> = {
   written: 'written', descriptive: 'written', 'short answer': 'written', scenario: 'written',
 };
 const kindLabels: Record<Kind, string> = { mcq: 'MCQ', fill_blank: 'Fill in the blank', sql: 'SQL', coding: 'Coding', written: 'Written' };
-const defaultSections: Partial<Record<Kind, string>> = { sql: 'SQL', coding: 'Coding', written: 'Written' };
+const defaultSections: Partial<Record<Kind, string>> = { fill_blank: 'Fill in the blank', sql: 'SQL', coding: 'Coding', written: 'Written' };
+/** Rows from different sheets can share a row number. */
+const rowKey = (row: WorkbookPreviewRow) => `${row.sheet ?? ''}:${row.row_number}`;
+const rowLabel = (row: WorkbookPreviewRow) => row.sheet ? `${row.sheet} sheet, row ${row.row_number}` : `Excel row ${row.row_number}`;
+const rowAria = (row: WorkbookPreviewRow) => `row ${row.row_number}${row.sheet ? ` of ${row.sheet}` : ''}`;
 /** The question type of a row, or undefined when the Type cell is not one we know. */
 const kindOf = (row: WorkbookPreviewRow): Kind | undefined => kindAliases[normalize(row.type ?? '')];
 const objective = (row: WorkbookPreviewRow) => ['mcq', 'fill_blank'].includes(kindOf(row) ?? 'mcq');
@@ -102,7 +111,8 @@ function typeErrors(row: WorkbookPreviewRow): string[] {
 }
 
 function validateRows(rows: WorkbookPreviewRow[]) {
-  const sectioned = rows.some(row => objective(row) && (row.section ?? '').trim());
+  // MCQs and blanks each either all name a Section or all leave it empty.
+  const sectioned = new Set(rows.filter(row => objective(row) && (row.section ?? '').trim()).map(kindOf));
   const counts = new Map<string, number>();
   rows.forEach(({ question }) => {
     const key = normalize(question);
@@ -120,7 +130,9 @@ function validateRows(rows: WorkbookPreviewRow[]) {
       errors.add('Questions must be at most 4,000 characters and options at most 1,000.');
     }
     if (objective(row)) {
-      if (sectioned && !(row.section ?? '').trim()) errors.add('Give every question a Section, or leave the whole column empty.');
+      if (sectioned.has(kindOf(row)) && !(row.section ?? '').trim()) {
+        errors.add(`Give every ${kindLabels[kindOf(row) ?? 'mcq']} question a Section, or leave Section empty for all of them.`);
+      }
       else if (['coding', 'real-world scenarios'].includes(normalize(row.section ?? ''))) {
         errors.add('This Section name is reserved. Coding questions are added automatically.');
       }
@@ -156,7 +168,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const requestId = useRef<string | null>(null);
   const [step, setStep] = useState<'upload' | 'preview' | 'configure'>('upload');
   const [rows, setRows] = useState<WorkbookPreviewRow[]>([]);
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState('');
@@ -264,8 +276,8 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
     }
   };
 
-  const updateRow = (rowNumber: number, changes: Partial<WorkbookPreviewRow>) => {
-    setRows(current => current.map(row => row.row_number === rowNumber ? { ...row, ...changes, import_errors: [], errors: [] } : row));
+  const updateRow = (key: string, changes: Partial<WorkbookPreviewRow>) => {
+    setRows(current => current.map(row => rowKey(row) === key ? { ...row, ...changes, import_errors: [], errors: [] } : row));
   };
 
   const configure = async () => {
@@ -368,17 +380,19 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
       {step === 'upload' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <p className="max-w-xl text-sm text-muted-foreground">Use one worksheet with these headers in row 1. Each row is one question. Set Type to MCQ (the default), Fill in the blank, SQL, Coding or Written; the template shows an example of each, and its header notes explain every column. Replace or remove the example rows before uploading.</p>
+            <p className="max-w-xl text-sm text-muted-foreground">The template has one sheet per question type: MCQ, Fill in the blank, SQL, Coding and Written. Each sheet becomes its own section of the test, and each row is one question. Keep the sheet names, leave a sheet empty when you have none of that type, and replace the example rows before uploading. A single sheet with a Type column (or only the MCQ columns) still works.</p>
             <Button variant="outline" onClick={download} disabled={downloading}><Download className="mr-2 h-4 w-4" />{downloading ? 'Downloading…' : 'Download Excel template'}</Button>
           </div>
-          <ul className="flex flex-wrap gap-2 text-xs">{columns.map(column => <li key={column} className="rounded bg-muted px-2 py-1">{column}</li>)}
-            {optionalColumns.map(column => <li key={column} className="rounded border border-dashed px-2 py-1 text-muted-foreground">{column}</li>)}</ul>
-          <dl className="grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[max-content_1fr]">
-            <dt className="font-semibold text-foreground">MCQ</dt><dd>Four options and the correct letter.</dd>
-            <dt className="font-semibold text-foreground">Fill in the blank</dt><dd>Answer: accepted answers separated by |. Case and spacing do not matter.</dd>
-            <dt className="font-semibold text-foreground">SQL</dt><dd>Answer: the reference query. Schema SQL (optional): CREATE TABLE and INSERT statements for your own tables. A query that returns the same rows earns full marks; Keywords give partial credit.</dd>
-            <dt className="font-semibold text-foreground">Coding</dt><dd>Input Format, Output Format, Constraints and up to six tests (Test 1 Input / Test 1 Output …). The first two are shown as examples.</dd>
-            <dt className="font-semibold text-foreground">Written</dt><dd>Answer: the model answer for reviewers. Keywords earn marks when they appear in the student's answer.</dd>
+          <dl className="grid gap-x-4 gap-y-2 text-xs text-muted-foreground sm:grid-cols-[max-content_1fr]">
+            {templateSheets.map(([sheet, sheetColumns, note]) => (
+              <Fragment key={sheet}>
+                <dt className="font-semibold text-foreground">{sheet} sheet</dt>
+                <dd className="space-y-1">
+                  <ul className="flex flex-wrap gap-1">{sheetColumns.map(column => <li key={column} className="rounded bg-muted px-2 py-0.5">{column}</li>)}</ul>
+                  <p>{note}</p>
+                </dd>
+              </Fragment>
+            ))}
           </dl>
           <div
             className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-primary/30 bg-card p-6 text-center"
@@ -420,46 +434,46 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
           {rows.length === 0 && <p>No questions remain. Upload a workbook to continue.</p>}
           <ol className="max-h-[60vh] space-y-3 overflow-auto pr-1">
             {rows.map((row, index) => (
-              <li key={row.row_number} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+              <li key={rowKey(row)} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p><span className="font-semibold">Excel row {row.row_number}</span>
+                  <p><span className="font-semibold">{rowLabel(row)}</span>
                     <span className="text-muted-foreground">{[kindOf(row) ? kindLabels[kindOf(row)!] : row.type, sectionName(row),
                       (row.marks ?? '').trim() && `${row.marks} marks`].filter(Boolean).map(part => ` · ${part}`).join('')}</span></p>
                   <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" aria-label={`Edit row ${row.row_number}`} onClick={() => setEditing(editing === row.row_number ? null : row.row_number)}>
-                      <Pencil className="h-4 w-4" />{editing === row.row_number ? 'Done' : 'Edit'}
+                    <Button size="sm" variant="ghost" aria-label={`Edit ${rowAria(row)}`} onClick={() => setEditing(editing === rowKey(row) ? null : rowKey(row))}>
+                      <Pencil className="h-4 w-4" />{editing === rowKey(row) ? 'Done' : 'Edit'}
                     </Button>
-                    <Button size="sm" variant="ghost" aria-label={`Delete row ${row.row_number}`} onClick={() => setRows(current => current.filter(item => item.row_number !== row.row_number))}>
+                    <Button size="sm" variant="ghost" aria-label={`Delete ${rowAria(row)}`} onClick={() => setRows(current => current.filter(item => rowKey(item) !== rowKey(row)))}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 </div>
-                {editing === row.row_number ? (
+                {editing === rowKey(row) ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <label className="sm:col-span-2">Question <textarea className={fieldClass} value={row.question} maxLength={4000}
-                      onChange={event => updateRow(row.row_number, { question: event.target.value })} /></label>
+                      onChange={event => updateRow(rowKey(row), { question: event.target.value })} /></label>
                     {kindOf(row) === 'mcq' ? <>
                     {letters.map((letter, optionIndex) => (
                       <label key={letter}>Option {letter}<Input value={row.options[optionIndex]} maxLength={1000}
-                        onChange={event => updateRow(row.row_number, { options: row.options.map((option, i) => i === optionIndex ? event.target.value : option) })} /></label>
+                        onChange={event => updateRow(rowKey(row), { options: row.options.map((option, i) => i === optionIndex ? event.target.value : option) })} /></label>
                     ))}
                     <label>Correct Option <select className={fieldClass} value={letters.includes(row.correct_option.toUpperCase()) ? row.correct_option.toUpperCase() : ''}
-                      onChange={event => updateRow(row.row_number, { correct_option: event.target.value })}>
+                      onChange={event => updateRow(rowKey(row), { correct_option: event.target.value })}>
                       <option value="">Choose an option</option>
                       {letters.map(letter => <option key={letter}>{letter}</option>)}
                     </select></label>
                     </> : <>
                     <label className="sm:col-span-2">{kindOf(row) === 'fill_blank' ? 'Accepted answers (separate with |)' : kindOf(row) === 'sql' ? 'Reference query'
                       : kindOf(row) === 'coding' ? 'Reference solution (optional)' : 'Model answer'}<textarea className={fieldClass} value={row.answer ?? ''} maxLength={20000}
-                      onChange={event => updateRow(row.row_number, { answer: event.target.value })} /></label>
+                      onChange={event => updateRow(rowKey(row), { answer: event.target.value })} /></label>
                     {(kindOf(row) === 'sql' || kindOf(row) === 'written') && <label className="sm:col-span-2">Keywords (one per line)<textarea className={fieldClass} value={row.keywords ?? ''} maxLength={2000}
-                      onChange={event => updateRow(row.row_number, { keywords: event.target.value })} /></label>}
+                      onChange={event => updateRow(rowKey(row), { keywords: event.target.value })} /></label>}
                     {kindOf(row) === 'coding' && <p className="text-muted-foreground sm:col-span-2">Edit coding tests in the workbook and upload it again.</p>}
                     </>}
                     <label>Marks (optional)<Input value={row.marks ?? ''} inputMode="decimal" maxLength={10}
-                      onChange={event => updateRow(row.row_number, { marks: event.target.value })} /></label>
+                      onChange={event => updateRow(rowKey(row), { marks: event.target.value })} /></label>
                     <label>Section (optional)<Input value={row.section ?? ''} maxLength={40}
-                      onChange={event => updateRow(row.row_number, { section: event.target.value })} /></label>
+                      onChange={event => updateRow(rowKey(row), { section: event.target.value })} /></label>
                   </div>
                 ) : (
                   <div className="space-y-1 break-words">

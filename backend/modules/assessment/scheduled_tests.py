@@ -344,12 +344,12 @@ def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, pa
 
 def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime) -> dict:
     errors = [
-        {"row_number": row.row_number, "errors": issues}
+        {"row_number": row.row_number, **({"sheet": row.sheet} if row.sheet else {}), "errors": issues}
         for row, issues in zip(payload.questions, question_errors(payload.questions)) if issues
     ]
     if errors:
         raise HTTPException(422, {"message": "Resolve the workbook errors before creating the test.", "rows": errors})
-    if len({row.row_number for row in payload.questions}) != len(payload.questions):
+    if len({(row.sheet, row.row_number) for row in payload.questions}) != len(payload.questions):
         raise HTTPException(422, "Question row numbers must be distinct.")
     if len(payload.title.strip()) < 2:
         raise HTTPException(422, "Enter a test name.")
@@ -417,11 +417,17 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     if db.rowcount != 1:
         raise HTTPException(409, "This test request was already submitted. Retry to retrieve the test.")
 
-    # One section row per kind of answer: objective (MCQ and blanks), written (SQL and written) and coding.
+    # One section row per section of the test, in the order students see them; coding comes last.
+    section_order = [name for name in order if name != "Coding"] + ["Coding"]
+
+    def section_kind(members_of_section: list[dict]) -> str:
+        types = {q["question_type"] for q in members_of_section}
+        return "Coding" if "coding" in types else "MCQ" if types <= {"mcq", "fill_blank"} else "Written"
+
     groups = [
-        ("mcq", "Uploaded questions", "MCQ", [q for q in questions if q["question_type"] in {"mcq", "fill_blank"}]),
-        ("written", "Written answers", "Written", [q for q in questions if q["question_type"] == "scenario"]),
-        ("coding", "Coding", "Coding", [q for q in questions if q["question_type"] == "coding"]),
+        (f"s{number}", name, "Coding" if name == "Coding" else section_kind(members_of_section), members_of_section)
+        for number, name in enumerate(section_order, start=1)
+        for members_of_section in [[q for q in questions if q["category"] == name]]
     ]
     position = 0
     for suffix, label, kind, members_of_section in groups:

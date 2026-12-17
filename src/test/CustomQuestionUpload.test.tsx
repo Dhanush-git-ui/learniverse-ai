@@ -131,19 +131,19 @@ it('repairs invalid rows before scheduling the confirmed questions for multiple 
   }));
 });
 
-it('previews and schedules fill-in-the-blank, SQL, coding and written rows', async () => {
+it('previews and schedules a workbook with one sheet per question type', async () => {
   const create = vi.fn();
   const blank = { options: ['', '', '', ''], correct_option: '', errors: [], import_errors: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     if (url.includes('/custom-tests/preview')) {
       return Response.json({ coding_questions: 0, rows: [
-        { ...blank, row_number: 2, type: 'MCQ', question: 'print("hi".upper())?', options: ['HI', 'Hi', 'hi', 'Error'], correct_option: 'A' },
-        { ...blank, row_number: 3, type: 'Fill in the blank', question: 'Rows are removed with ____.', answer: '' },
-        { ...blank, row_number: 4, type: 'SQL', question: 'List the courses.', answer: 'SELECT title FROM courses',
+        { ...blank, sheet: 'MCQ', row_number: 2, type: 'MCQ', question: 'print("hi".upper())?', options: ['HI', 'Hi', 'hi', 'Error'], correct_option: 'A' },
+        { ...blank, sheet: 'Fill in the blank', row_number: 2, type: 'Fill in the blank', question: 'Rows are removed with ____.', answer: '' },
+        { ...blank, sheet: 'SQL', row_number: 2, type: 'SQL', question: 'List the courses.', answer: 'SELECT title FROM courses',
           schema_sql: 'CREATE TABLE courses(title TEXT);', keywords: 'SELECT' },
-        { ...blank, row_number: 5, type: 'Coding', question: 'Add two numbers.', marks: '4',
+        { ...blank, sheet: 'Coding', row_number: 2, type: 'Coding', question: 'Add two numbers.', marks: '4',
           tests: [{ stdin: '2 3\n', expected: '5' }] },
-        { ...blank, row_number: 6, type: 'Written', question: 'Why normalise tables?', keywords: 'redundancy', marks: '2' },
+        { ...blank, sheet: 'Written', row_number: 2, type: 'Written', question: 'Why normalise tables?', keywords: 'redundancy', marks: '2' },
       ] });
     }
     if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
@@ -161,7 +161,9 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
   expect(screen.getByText('1 test cases')).toBeInTheDocument();
   expect(screen.getByText('Runs on the tables in Schema SQL')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Edit row 3' }));
+  // Every sheet has a row 2; each row is still edited on its own.
+  expect(screen.getByText('SQL sheet, row 2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 2 of Fill in the blank' }));
   fireEvent.change(screen.getByLabelText('Accepted answers (separate with |)'), { target: { value: 'DELETE | delete from' } });
   expect(screen.getByText('5 valid')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm questions' }));
@@ -179,8 +181,9 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
   expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
   const payload = create.mock.calls[0][0];
   expect(payload.coding_marks_per_question).toBe(10);
-  // MCQ and blank rows without a Section go to "Aptitude" on the server, so they need a timer too.
-  expect(Object.keys(payload.section_minutes).sort()).toEqual(['Aptitude', 'Coding', 'SQL', 'Written']);
+  // Each type is its own timed section; MCQs without a Section go to "Aptitude" on the server.
+  expect(Object.keys(payload.section_minutes).sort()).toEqual(['Aptitude', 'Coding', 'Fill in the blank', 'SQL', 'Written']);
+  expect(payload.questions.map((row: { sheet: string }) => row.sheet)).toEqual(['MCQ', 'Fill in the blank', 'SQL', 'Coding', 'Written']);
   expect(payload.questions[1]).toEqual(expect.objectContaining({ type: 'Fill in the blank', answer: 'DELETE | delete from' }));
   expect(payload.questions[2]).toEqual(expect.objectContaining({ type: 'SQL', schema_sql: 'CREATE TABLE courses(title TEXT);' }));
   expect(payload.questions[3]).toEqual(expect.objectContaining({ type: 'Coding', tests: [{ stdin: '2 3\n', expected: '5' }], marks: '4' }));
