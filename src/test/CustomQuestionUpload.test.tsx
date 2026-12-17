@@ -179,6 +179,8 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
   expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
   const payload = create.mock.calls[0][0];
   expect(payload.coding_marks_per_question).toBe(10);
+  // MCQ and blank rows without a Section go to "Aptitude" on the server, so they need a timer too.
+  expect(Object.keys(payload.section_minutes).sort()).toEqual(['Aptitude', 'Coding', 'SQL', 'Written']);
   expect(payload.questions[1]).toEqual(expect.objectContaining({ type: 'Fill in the blank', answer: 'DELETE | delete from' }));
   expect(payload.questions[2]).toEqual(expect.objectContaining({ type: 'SQL', schema_sql: 'CREATE TABLE courses(title TEXT);' }));
   expect(payload.questions[3]).toEqual(expect.objectContaining({ type: 'Coding', tests: [{ stdin: '2 3\n', expected: '5' }], marks: '4' }));

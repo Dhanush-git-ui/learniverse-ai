@@ -46,12 +46,15 @@ const defaultSections: Partial<Record<Kind, string>> = { sql: 'SQL', coding: 'Co
 const kindOf = (row: WorkbookPreviewRow): Kind | undefined => kindAliases[normalize(row.type ?? '')];
 const objective = (row: WorkbookPreviewRow) => ['mcq', 'fill_blank'].includes(kindOf(row) ?? 'mcq');
 const sectionName = (row: WorkbookPreviewRow) => (row.section ?? '').trim() || defaultSections[kindOf(row) ?? 'mcq'] || '';
+/** The server puts rows with no section in "Aptitude"; that only matters once another section exists. */
+const timedSectionName = (rows: WorkbookPreviewRow[], row: WorkbookPreviewRow) =>
+  sectionName(row) || (rows.some(other => sectionName(other)) ? 'Aptitude' : '');
 const splitList = (text: string, separator: RegExp) => text.split(separator).map(part => part.trim()).filter(Boolean);
 
 /** 75 minutes: 25 for coding, the rest shared by question count. The admin can change any of them. */
 function suggestedMinutes(rows: WorkbookPreviewRow[], names: string[], coding: number) {
   const pool = coding ? 50 : 75;
-  const share = names.map(name => Math.max(1, Math.floor(pool * rows.filter(row => sectionName(row) === name).length / rows.length)));
+  const share = names.map(name => Math.max(1, Math.floor(pool * rows.filter(row => timedSectionName(rows, row) === name).length / rows.length)));
   if (share.length) share[0] += Math.max(0, pool - share.reduce((sum, value) => sum + value, 0));
   return Object.fromEntries([...names.map((name, i) => [name, share[i]]), ...(coding ? [['Coding', 25]] : [])]) as Record<string, number>;
 }
@@ -163,7 +166,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const rowErrors = useMemo(() => validateRows(rows), [rows]);
   const invalid = rowErrors.filter(issues => issues.length).length;
   const assigned = selected.reduce((count, group) => count + group.student_count, 0);
-  const sectionNames = [...new Set(rows.map(sectionName).filter(Boolean))];
+  const sectionNames = [...new Set(rows.map(row => timedSectionName(rows, row)).filter(Boolean))];
   const ownCoding = rows.some(row => kindOf(row) === 'coding');
   const timedSections = sectionNames.length ? [...sectionNames, ...(codingCount && !sectionNames.includes('Coding') ? ['Coding'] : [])] : [];
   const timed = sectionTimer && timedSections.length > 0;

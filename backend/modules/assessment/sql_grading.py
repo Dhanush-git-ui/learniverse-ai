@@ -237,14 +237,18 @@ def _sandbox(schema_sql: str | None = None) -> sqlite3.Connection:
     return conn
 
 
-def check_question_schema(schema_sql: str, reference_sql: str) -> str | None:
-    """Why an uploaded schema and reference query cannot be used, or None when they run."""
+def check_question_schema(schema_sql: str | None, reference_sql: str) -> str | None:
+    """Why an uploaded schema and reference query cannot be used, or None when they run.
+
+    With no schema the query is checked against the built-in sample tables.
+    """
     try:
         run_select(reference_sql, schema_sql=schema_sql)
     except SqlRejected:
         return "The reference query must be a single read-only SELECT statement."
     except SqlExecutionError as exc:
-        return f"The reference query does not run on this Schema SQL: {exc}"[:300]
+        where = "this Schema SQL" if schema_sql else "the built-in sample tables (add Schema SQL for your own)"
+        return f"The reference query does not run on {where}: {exc}"[:300]
     return None
 
 

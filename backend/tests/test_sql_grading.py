@@ -210,6 +210,11 @@ class QuestionSchemaTests(unittest.TestCase):
                 self.assertIn("does not run", sql_grading.check_question_schema(script, "SELECT 1"))
         self.assertIsNone(sql_grading.check_question_schema(COURSES, COURSES_REFERENCE))
 
+    def test_reference_without_schema_must_run_on_sample_tables(self):
+        self.assertIsNone(sql_grading.check_question_schema(None, "SELECT * FROM Employee"))
+        problem = sql_grading.check_question_schema(None, "SELECT * FROM orders")
+        self.assertIn("built-in sample tables", problem)
+
 
 if __name__ == "__main__":
     unittest.main()

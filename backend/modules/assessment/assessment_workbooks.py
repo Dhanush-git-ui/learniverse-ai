@@ -182,10 +182,11 @@ def _type_errors(row: WorkbookQuestion) -> list[str]:
             errors.append("Give the reference query in the Answer column.")
         elif not row.answer.lstrip().casefold().startswith(("select", "with")):
             errors.append("The reference query must be a single SELECT (or WITH) statement.")
-        elif row.schema_sql.strip():
+        else:
             from modules.assessment import sql_grading
 
-            problem = sql_grading.check_question_schema(row.schema_sql, row.answer)
+            # Without Schema SQL the query runs on the built-in sample tables, so check it there.
+            problem = sql_grading.check_question_schema(row.schema_sql.strip() or None, row.answer)
             if problem:
                 errors.append(problem)
     elif kind == CODING:
