@@ -131,19 +131,19 @@ it('repairs invalid rows before scheduling the confirmed questions for multiple 
   }));
 });
 
-it('previews and schedules fill-in-the-blank, SQL, coding and written rows', async () => {
+it('previews and schedules a workbook with one sheet per question type', async () => {
   const create = vi.fn();
   const blank = { options: ['', '', '', ''], correct_option: '', errors: [], import_errors: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     if (url.includes('/custom-tests/preview')) {
       return Response.json({ coding_questions: 0, rows: [
-        { ...blank, row_number: 2, type: 'MCQ', question: 'print("hi".upper())?', options: ['HI', 'Hi', 'hi', 'Error'], correct_option: 'A' },
-        { ...blank, row_number: 3, type: 'Fill in the blank', question: 'Rows are removed with ____.', answer: '' },
-        { ...blank, row_number: 4, type: 'SQL', question: 'List the courses.', answer: 'SELECT title FROM courses',
+        { ...blank, sheet: 'MCQ', row_number: 2, type: 'MCQ', question: 'print("hi".upper())?', options: ['HI', 'Hi', 'hi', 'Error'], correct_option: 'A' },
+        { ...blank, sheet: 'Fill in the blank', row_number: 2, type: 'Fill in the blank', question: 'Rows are removed with ____.', answer: '' },
+        { ...blank, sheet: 'SQL', row_number: 2, type: 'SQL', question: 'List the courses.', answer: 'SELECT title FROM courses',
           schema_sql: 'CREATE TABLE courses(title TEXT);', keywords: 'SELECT' },
-        { ...blank, row_number: 5, type: 'Coding', question: 'Add two numbers.', marks: '4',
+        { ...blank, sheet: 'Coding', row_number: 2, type: 'Coding', question: 'Add two numbers.', marks: '4',
           tests: [{ stdin: '2 3\n', expected: '5' }] },
-        { ...blank, row_number: 6, type: 'Written', question: 'Why normalise tables?', keywords: 'redundancy', marks: '2' },
+        { ...blank, sheet: 'Written', row_number: 2, type: 'Written', question: 'Why normalise tables?', keywords: 'redundancy', marks: '2' },
       ] });
     }
     if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
@@ -161,7 +161,9 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
   expect(screen.getByText('1 test cases')).toBeInTheDocument();
   expect(screen.getByText('Runs on the tables in Schema SQL')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Edit row 3' }));
+  // Every sheet has a row 2; each row is still edited on its own.
+  expect(screen.getByText('SQL sheet, row 2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 2 of Fill in the blank' }));
   fireEvent.change(screen.getByLabelText('Accepted answers (separate with |)'), { target: { value: 'DELETE | delete from' } });
   expect(screen.getByText('5 valid')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm questions' }));
@@ -179,8 +181,9 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
   expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
   const payload = create.mock.calls[0][0];
   expect(payload.coding_marks_per_question).toBe(10);
-  // MCQ and blank rows without a Section go to "Aptitude" on the server, so they need a timer too.
-  expect(Object.keys(payload.section_minutes).sort()).toEqual(['Aptitude', 'Coding', 'SQL', 'Written']);
+  // Each type is its own timed section; MCQs without a Section go to "Aptitude" on the server.
+  expect(Object.keys(payload.section_minutes).sort()).toEqual(['Aptitude', 'Coding', 'Fill in the blank', 'SQL', 'Written']);
+  expect(payload.questions.map((row: { sheet: string }) => row.sheet)).toEqual(['MCQ', 'Fill in the blank', 'SQL', 'Coding', 'Written']);
   expect(payload.questions[1]).toEqual(expect.objectContaining({ type: 'Fill in the blank', answer: 'DELETE | delete from' }));
   expect(payload.questions[2]).toEqual(expect.objectContaining({ type: 'SQL', schema_sql: 'CREATE TABLE courses(title TEXT);' }));
   expect(payload.questions[3]).toEqual(expect.objectContaining({ type: 'Coding', tests: [{ stdin: '2 3\n', expected: '5' }], marks: '4' }));
@@ -220,4 +223,42 @@ it('gives each student a random set of questions from a section', async () => {
   expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
   expect(create.mock.calls[0][0].section_draws).toEqual({ Aptitude: 2 });
   expect(create.mock.calls[0][0].questions).toHaveLength(4);
+});
+
+it('assigns a test to the roll numbers pasted or loaded from a file', async () => {
+  const create = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.includes('/custom-tests/preview')) {
+      return Response.json({ coding_questions: 0, rows: [{ row_number: 2, question: 'Which is even?', options: ['1', '2', '3', '5'],
+        correct_option: 'B', errors: [], import_errors: [] }] });
+    }
+    if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
+    if (url.endsWith('/custom-tests') && options?.method === 'POST') {
+      const payload = JSON.parse(String(options.body));
+      create(payload);
+      return Response.json({ id: 'scheduled-test', title: payload.title, question_count: 1, assigned_count: 3 });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CustomQuestionUpload initialTitle="AIML 1 test" onBack={vi.fn()} onCreated={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Excel workbook'), { target: { files: [new File(['synthetic'], 'questions.xlsx')] } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm questions' }));
+  await screen.findByText('Select students');
+  expect(screen.getByRole('button', { name: 'Create test' })).toBeDisabled();
+
+  fireEvent.change(screen.getByLabelText(/^Roll numbers/), { target: { value: 'synth00001, SYNTH00002\nSYNTH00001' } });
+  // A CSV export: only the Roll Number column is read, not phone numbers or email addresses.
+  const csv = new File(['Student Name,Roll Number,Phone,Email\nSynthetic Student,SYNTH00007,9876543210,synth00008@example.com\n'],
+    'AIML 1.csv', { type: 'text/csv' });
+  fireEvent.change(screen.getByLabelText('Roll number file'), { target: { files: [csv] } });
+  expect(await screen.findByText(/3 roll numbers found/)).toBeInTheDocument();
+  expect(screen.getByText('3 students selected')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Test date (required)'), { target: { value: '2030-02-01' } });
+  fireEvent.change(screen.getByLabelText('Start time (required)'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText('End time (required)'), { target: { value: '12:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create test' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm and create' }));
+  expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
+  expect(create.mock.calls[0][0]).toEqual(expect.objectContaining({ groups: [], roll_numbers: ['SYNTH00001', 'SYNTH00002', 'SYNTH00007'] }));
 });
