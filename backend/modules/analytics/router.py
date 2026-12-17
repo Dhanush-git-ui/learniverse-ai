@@ -113,6 +113,39 @@ class Top100Event(BaseModel):
 # POST ENDPOINTS — write events
 # ──────────────────────────────────────────────────────────────────────────────
 
+CLIENT_ACTIVITY_TYPES = {
+    "page_view",          # a route the student opened
+    "study_goal_set",     # target company, test date and starting-check scores
+    "study_goal_cleared",
+    "study_plan_saved",
+    "problem_opened",
+    "mock_started",
+}
+
+
+class ActivityEvent(BaseModel):
+    event_type: str = Field(..., max_length=60)
+    topic_slug: str = Field("", max_length=200)
+    details: dict = Field(default_factory=dict)
+
+
+@analytics_router.post("/event", status_code=201)
+def post_activity_event(request: Request, body: ActivityEvent):
+    """Activities only the browser sees (page views, study goals). Identity comes from the token."""
+    payload = _require_student(request)
+    user_id = _analytics_record_key(payload)
+    if not user_id:
+        raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Could not identify user from token.")
+    if body.event_type not in CLIENT_ACTIVITY_TYPES:
+        raise HTTPException(status_code=422, detail="Unknown activity type.")
+    if len(str(body.details)) > 8000:
+        raise HTTPException(status_code=413, detail="Activity details are too large.")
+    from modules.analytics.activity import record_activity
+    saved = record_activity(user_id, body.event_type, body.details, topic_slug=body.topic_slug,
+                            role=str(payload.get("role") or "student"))
+    return {"status": "ok", "saved": saved}
+
+
 @analytics_router.post("/topic-view", status_code=201)
 def post_topic_view(request: Request, body: TopicViewEvent):
     payload = _require_student(request)

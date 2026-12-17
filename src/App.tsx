@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { PageViewLogger } from "@/utils/activityLog";
 import React, { Suspense } from "react";
 import { PageLoading } from "@/components/app/PageLoading";
 import { ErrorBoundary } from "@/components/app/ErrorBoundary";
@@ -57,6 +58,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <PageViewLogger />
         <ErrorBoundary>
         <AuthGate>
         <Routes>

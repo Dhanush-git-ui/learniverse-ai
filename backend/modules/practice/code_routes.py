@@ -121,7 +121,24 @@ async def execute_raw_code(request: Request, req: RawExecuteRequest):
                 }
             }
         )
+    await run_in_threadpool(_log_raw_run, request, req, code, execution_result)
     return execution_result
+
+
+def _log_raw_run(request: Request, req: "RawExecuteRequest", code: str, execution_result) -> None:
+    from urllib.parse import urlparse
+    from modules.analytics import record_request_activity
+
+    run = execution_result.get("run", {}) if isinstance(execution_result, dict) else {}
+    record_request_activity(request, "code_run", {
+        "page": urlparse(request.headers.get("Referer", "")).path,
+        "language": req.language,
+        "code": code,
+        "stdin": req.stdin,
+        "stdout": str(run.get("stdout", ""))[:4000],
+        "stderr": str(run.get("stderr", ""))[:4000],
+        "exit_code": run.get("code"),
+    })
 
 class AlgorithmPersistRequest(BaseModel):
     student_id: Optional[str] = Field(None, max_length=100)

@@ -270,6 +270,11 @@ def run_assessment_samples(req: _schemas.GradeCodeRequest, current_user: User = 
                 "actual": output,
                 "passed": run["code"] == 0 and coding_grader.compare_output(example["output"], output, comparator=comparator),
             })
+        from modules.analytics import record_activity
+        record_activity(current_user.record_key, "assessment_sample_run", {
+            "attempt_id": req.attempt_id, "question_id": req.question_id, "language": req.language,
+            "code": req.code, "passed": sum(1 for r in results if r["passed"]), "total": len(results),
+        }, role=current_user.role or "student")
         return {"results": results}
     except coding_grader.GraderUnavailable:
         raise HTTPException(503, "The code runner is temporarily unavailable.") from None
