@@ -209,8 +209,9 @@ it('assigns a test to the roll numbers pasted or loaded from a file', async () =
   expect(screen.getByRole('button', { name: 'Create test' })).toBeDisabled();
 
   fireEvent.change(screen.getByLabelText(/^Roll numbers/), { target: { value: 'synth00001, SYNTH00002\nSYNTH00001' } });
-  // A CSV export: the header and the names are skipped, only roll numbers are kept.
-  const csv = new File(['Roll Number,Student Name,Group\nSYNTH00007,Synthetic Student,AIML 1\n'], 'AIML 1.csv', { type: 'text/csv' });
+  // A CSV export: only the Roll Number column is read, not phone numbers or email addresses.
+  const csv = new File(['Student Name,Roll Number,Phone,Email\nSynthetic Student,SYNTH00007,9876543210,synth00008@example.com\n'],
+    'AIML 1.csv', { type: 'text/csv' });
   fireEvent.change(screen.getByLabelText('Roll number file'), { target: { files: [csv] } });
   expect(await screen.findByText(/3 roll numbers found/)).toBeInTheDocument();
   expect(screen.getByText('3 students selected')).toBeInTheDocument();

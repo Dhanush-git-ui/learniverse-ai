@@ -21,6 +21,13 @@ const optionalColumns = ['Type', 'Section', 'Answer', 'Keywords', 'Schema SQL', 
 function parseRollNumbers(text: string): string[] {
   return [...new Set(text.toUpperCase().split(/[^A-Z0-9]+/).filter(token => /^(?=.*\d)[A-Z0-9]{8,12}$/.test(token)))];
 }
+/** The roll-number column of a CSV: the column whose header mentions "roll", else the first column. */
+function rollColumn(text: string): string {
+  const lines = text.split(/\r?\n/).filter(line => line.trim());
+  const cells = (line: string) => line.split(/[,;\t]/).map(cell => cell.trim().replace(/^"|"$/g, ''));
+  const column = lines.length ? cells(lines[0]).findIndex(cell => /roll/i.test(cell)) : -1;
+  return (column >= 0 ? lines.slice(1) : lines).map(line => cells(line)[Math.max(column, 0)] ?? '').join('\n');
+}
 function readText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -525,7 +532,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
                 <textarea className={`${fieldClass} min-h-24 font-mono`} value={rollText} placeholder="One roll number per line, or separated by commas"
                   onChange={event => setRollText(event.target.value)} />
               </label>
-              <label className="block text-muted-foreground">Or load them from a .csv or .txt file (other columns such as names are ignored)
+              <label className="block text-muted-foreground">Or load them from a .csv or .txt file (only the Roll Number column, or else the first column, is read)
                 <input type="file" accept=".csv,.txt,text/csv,text/plain" className="mt-1 block text-sm" aria-label="Roll number file"
                   onChange={async event => {
                     const file = event.target.files?.[0];
@@ -534,7 +541,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
                     input.value = '';
                     try {
                       const text = await readText(file);
-                      setRollText(current => [current.trim(), text.trim()].filter(Boolean).join('\n'));
+                      setRollText(current => [current.trim(), rollColumn(text).trim()].filter(Boolean).join('\n'));
                     } catch {
                       setError('Could not read that file. Save it as .csv or .txt and try again.');
                     }
