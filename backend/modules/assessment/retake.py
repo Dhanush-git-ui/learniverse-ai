@@ -4,7 +4,7 @@ import os
 import uuid
 from fastapi import Depends, HTTPException
 from modules.identity import User, require_admin
-from modules.assessment import multi_tenant_service
+from modules.assessment import multi_tenant_service, scheduled_tests
 
 from modules.assessment import db as _db
 from modules.assessment import rules as _rules
@@ -50,10 +50,8 @@ def grant_retake(test_id: str, req: _schemas.RetakeGrantRequest, admin: User = D
     ensure_question_bank_schema(db)
     roll = req.roll_number.strip().upper()
     if test_id.startswith("scheduled-"):
-        # The results sheet shows the registered roll, while attempts use its signed record key.
-        db.execute("SELECT record_key FROM test_registrations WHERE test_id=%s AND roll_number=%s", (test_id, roll))
-        if person := db.fetchone():
-            roll = person["record_key"]
+        # The results sheet shows the assigned or registered roll; attempts use the account's key.
+        roll = scheduled_tests.attempt_key(db, test_id, roll)
     _lock_attempt_identity(db, test_id, roll)
     if _latest_finished_attempt(db, roll, test_id) is None:
         raise HTTPException(409, "This student has no finished attempt on this test.")
@@ -71,4 +69,11 @@ def grant_retake(test_id: str, req: _schemas.RetakeGrantRequest, admin: User = D
 @router.post("/admin/tests/{test_id}/candidate-reset")
 def reset_candidate_attempt(test_id: str, req: _schemas.ResetCandidateRequest, _admin=Depends(require_admin), db=Depends(_db.get_db_cursor)):
     """Clear the selected active monitoring record after a disconnection."""
-    return multi_tenant_service.reset_candidate_session(db, test_id, req.roll_number, req.session_id)
+    roll = req.roll_number
+    if test_id.startswith("scheduled-"):
+        from modules.assessment.question_bank_admin import ensure_question_bank_schema
+
+        ensure_question_bank_schema(db)
+        # The monitor shows the assigned or registered roll; the live session uses the account's key.
+        roll = scheduled_tests.attempt_key(db, test_id, roll)
+    return multi_tenant_service.reset_candidate_session(db, test_id, roll, req.session_id)
