@@ -8,7 +8,7 @@ The banks hold answer keys, so they are not in git. They are read from
 
 Each test runs 60 minutes with one timer for the whole test and is worth 50 marks:
 
-* a bank of MCQs only: 50 MCQs of 1 mark;
+* a bank of MCQs only: 50 MCQs of 1 mark (a smaller bank: all its MCQs, sharing the 50 marks);
 * a bank with coding (or, without coding, SQL) questions: 20 MCQs of 1 mark and
   2 practical questions of 15 marks. Coding marks are split evenly across the test cases.
 
@@ -61,12 +61,23 @@ class TrainingGroup(BaseModel):
 
     def pattern(self) -> dict:
         practical = self.practical_kind
-        mcq_draw = min(MIXED_MCQ_COUNT if practical else MCQ_ONLY_COUNT, len(self.mcqs))
+        target = MIXED_MCQ_COUNT if practical else MCQ_ONLY_COUNT
+        mcq_draw = min(target, len(self.mcqs))
         practical_draw = PRACTICAL_COUNT if practical else 0
-        return {"mcq_questions": mcq_draw, "mcq_marks": mcq_draw,
+        mcq_marks = self.mcq_marks_each(mcq_draw, target) * mcq_draw
+        return {"mcq_questions": mcq_draw, "mcq_marks": float(mcq_marks), "mcq_marks_each": float(self.mcq_marks_each(mcq_draw, target)),
                 "practical_type": {CODING: "Coding", SQL: "SQL"}.get(practical or "", ""),
                 "practical_questions": practical_draw, "practical_marks": practical_draw * PRACTICAL_MARKS,
-                "total_marks": mcq_draw + practical_draw * PRACTICAL_MARKS, "minutes": TEST_MINUTES}
+                "total_marks": float(mcq_marks) + practical_draw * PRACTICAL_MARKS, "minutes": TEST_MINUTES}
+
+    @staticmethod
+    def mcq_marks_each(draw: int, target: int) -> Decimal:
+        """1 mark per MCQ; a bank with fewer MCQs than the pattern spreads the same MCQ marks over
+        all of them (40 MCQs for a 50-mark paper are 1.25 each) when that is exact to 0.01."""
+        if not draw or draw >= target:
+            return Decimal(1)
+        each = Decimal(target) / Decimal(draw)
+        return each if each == each.quantize(Decimal("0.01")) else Decimal(1)
 
     def summary(self) -> dict:
         counts = {"mcq": 0, "coding": 0, "sql": 0}
@@ -122,7 +133,7 @@ class TrainingTestInput(BaseModel):
         return [roll for roll in dict.fromkeys(rolls) if roll]
 
 
-def _row(row: WorkbookQuestion, number: int, section: str, marks: int) -> WorkbookQuestion:
+def _row(row: WorkbookQuestion, number: int, section: str, marks) -> WorkbookQuestion:
     # Rows are renumbered on one sheet so the bank's own sheets and sections never collide.
     # The bank's own section (a paper's part, such as "Linked Lists") becomes the topic for a balanced draw.
     return row.model_copy(update={"row_number": number, "sheet": "", "section": section, "marks": str(marks),
@@ -135,7 +146,8 @@ def test_input(payload: TrainingTestInput) -> tuple[ScheduledTestInput, Training
     if pattern["mcq_questions"] == 0:
         raise HTTPException(422, f"{group.name} has no MCQs in its question bank.")
     practical = group.practical_kind
-    rows = [_row(row, number, MCQ_SECTION, 1) for number, row in enumerate(group.mcqs, start=2)]
+    each = Decimal(str(pattern["mcq_marks_each"]))
+    rows = [_row(row, number, MCQ_SECTION, each) for number, row in enumerate(group.mcqs, start=2)]
     draws = {MCQ_SECTION: pattern["mcq_questions"]}
     if practical:
         section = "Coding" if practical == CODING else "SQL"

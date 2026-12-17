@@ -37,6 +37,7 @@ def bank(tmp_path, monkeypatch):
         {"name": "SW 1", "track": "Software Engineering", "questions": [mcq(n) for n in range(1, 31)]
          + [coding(n) for n in range(1, 4)]},
         {"name": "DES", "track": "Design & CAE", "questions": [mcq(n) for n in range(1, 61)]},
+        {"name": "VLSI", "track": "VLSI & Semiconductor", "questions": [mcq(n) for n in range(1, 41)]},
     ]
     (tmp_path / cdc_training.BANK_FILE).write_text(json.dumps({"groups": groups}), encoding="utf-8")
     monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
@@ -64,7 +65,7 @@ def test_groups_list_counts_and_pattern_without_questions(clients, bank):
     groups = {group["name"]: group for group in response.json()["groups"]}
     assert "Synthetic" not in response.text
     assert groups["SW 1"]["question_counts"] == {"mcq": 30, "coding": 3, "sql": 0}
-    assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "practical_type": "Coding",
+    assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "mcq_marks_each": 1, "practical_type": "Coding",
                                          "practical_questions": 2, "practical_marks": 30, "total_marks": 50,
                                          "minutes": 60}
     assert groups["DES"]["pattern"]["mcq_questions"] == 50 and groups["DES"]["pattern"]["total_marks"] == 50
@@ -82,7 +83,7 @@ def test_mcq_only_group_gets_fifty_random_mcqs_and_no_marks_shown(clients, bank,
     # Ordinary uploads get pool coding questions added; a CDC test keeps exactly its own pattern.
     from config import settings
     monkeypatch.setattr(settings, "SCHEDULED_TEST_CODING_QUESTIONS", 2)
-    assert admin.post(TESTS, json=payload("VLSI", ["SCHED0001"])).status_code == 404
+    assert admin.post(TESTS, json=payload("VLSI 2", ["SCHED0001"])).status_code == 404
     response = admin.post(TESTS, json=payload("DES", [" sched0001 ", "SCHED0002"]))
     assert response.status_code == 201, response.text
     created = response.json()
@@ -193,3 +194,13 @@ def test_draw_quotas_keep_the_topic_mix_for_every_student():
     for _ in range(20):
         picked = balanced_sample(items, 8, lambda item: item[0])
         assert sorted(level for level, _ in picked).count("hard") == 2 and len(set(picked)) == 8
+
+
+def test_a_bank_under_fifty_mcqs_shares_the_fifty_marks(clients, bank):
+    admin, _, path = clients
+    group = next(g for g in admin.get(GROUPS).json()["groups"] if g["name"] == "VLSI")
+    assert group["pattern"]["mcq_questions"] == 40 and group["pattern"]["mcq_marks_each"] == 1.25
+    created = admin.post(TESTS, json=payload("VLSI", ["SCHED0001"])).json()
+    assert created["question_count"] == 40 and created["total_marks"] == 50
+    with sqlite3.connect(path) as db:
+        assert float(db.execute("SELECT total_score FROM trainer_tests WHERE test_id=?", (created["id"],)).fetchone()[0]) == 50
