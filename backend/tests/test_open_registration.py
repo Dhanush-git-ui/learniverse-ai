@@ -19,7 +19,8 @@ FORM = {"name": "Asha  Rao", "email": "Asha@Example.edu", "roll_number": "21 bce
 
 def _create(admin, **changes):
     template = admin.get(f"{BANK}/template")
-    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
+    # The first two template rows are its MCQ examples.
+    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"][:2]
     payload = {**as_payload(rows), "open_registration": True, "academic_year": "", "groups": [], **changes}
     return admin.post(BANK, json=payload), rows
 
@@ -116,7 +117,8 @@ def test_a_typed_roll_number_does_not_reach_an_enrolled_account(clients):
 def test_a_link_only_works_for_open_registration_tests(clients):
     admin, _, path = clients
     template = admin.get(f"{BANK}/template")
-    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"]
+    # The first two template rows are its MCQ examples.
+    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"][:2]
     test_id = admin.post(BANK, json=as_payload(rows)).json()["id"]
     _open_now(path, test_id)
     assert TestClient(app).get(f"/api/join/{test_id}").status_code == 404

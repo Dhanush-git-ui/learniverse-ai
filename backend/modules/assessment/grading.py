@@ -58,6 +58,18 @@ def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=Fal
     return attempted, passed, total, solved, awarded
 
 
+def _normalize_blank(value: Any) -> str:
+    text = " ".join(str(value or "").split()).casefold()
+    return text.rstrip(".").strip().strip("'\"").strip()
+
+
+def _score_fill_blank(answer: Any, accepted: Any) -> tuple[bool, bool]:
+    """(attempted, correct) for a fill-in-the-blank answer: case and spacing do not matter."""
+    attempted = bool(str(answer or "").strip())
+    options = {_normalize_blank(item) for item in (accepted or []) if _normalize_blank(item)}
+    return attempted, attempted and _normalize_blank(answer) in options
+
+
 def _question_max_marks(question: dict, fallback: float) -> float:
     try:
         return max(0.0, float(question.get("marks", fallback)))

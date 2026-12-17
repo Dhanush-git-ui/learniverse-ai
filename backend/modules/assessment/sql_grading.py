@@ -188,21 +188,70 @@ def _authorizer(action, arg1, arg2, _db, _trigger):
     return sqlite3.SQLITE_OK
 
 
-def _sandbox() -> sqlite3.Connection:
+# A question may bring its own tables (an admin's uploaded "Schema SQL"). The script
+# may only create tables, indexes and views and fill them: no ATTACH, PRAGMA or
+# extension loading, and it runs under its own time limit before the query runs.
+MAX_SCHEMA_CHARS = 20000
+_SCHEMA_ACTIONS = _ALLOWED_ACTIONS | {
+    sqlite3.SQLITE_CREATE_TABLE, sqlite3.SQLITE_CREATE_INDEX, sqlite3.SQLITE_CREATE_VIEW,
+    sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE, sqlite3.SQLITE_TRANSACTION,
+    sqlite3.SQLITE_REINDEX,
+}
+
+
+def _schema_authorizer(action, arg1, arg2, _db, _trigger):
+    if action not in _SCHEMA_ACTIONS:
+        return sqlite3.SQLITE_DENY
+    if action == sqlite3.SQLITE_FUNCTION and str(arg2 or "").lower() in _DENIED_FUNCTIONS:
+        return sqlite3.SQLITE_DENY
+    # CREATE statements write sqlite_master themselves; PRAGMA writable_schema is denied, so a
+    # script cannot write it directly.
+    return sqlite3.SQLITE_OK
+
+
+def _sandbox(schema_sql: str | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
-    conn.executescript(SAMPLE_SCHEMA_SQL)
-    conn.execute("PRAGMA query_only = ON")
     if hasattr(conn, "setlimit"):
         conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
-        conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_QUERY_CHARS * 2)
         conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
+    if schema_sql and schema_sql.strip():
+        if len(schema_sql) > MAX_SCHEMA_CHARS:
+            conn.close()
+            raise SqlExecutionError("The question's schema is too long.")
+        deadline = time.monotonic() + TIME_LIMIT_SECONDS
+        conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
+        conn.set_authorizer(_schema_authorizer)
+        try:
+            conn.executescript(schema_sql)
+        except sqlite3.Error as exc:
+            conn.close()
+            raise SqlExecutionError(f"The question's schema could not be loaded: {exc}") from exc
+        conn.set_progress_handler(None, 0)
+        conn.set_authorizer(None)
+    else:
+        conn.executescript(SAMPLE_SCHEMA_SQL)
+    conn.execute("PRAGMA query_only = ON")
+    if hasattr(conn, "setlimit"):
+        conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_QUERY_CHARS * 2)
     conn.set_authorizer(_authorizer)
     return conn
 
 
-def run_select(sql: str, time_limit: float = TIME_LIMIT_SECONDS, max_rows: int = MAX_ROWS) -> SqlResult:
+def check_question_schema(schema_sql: str, reference_sql: str) -> str | None:
+    """Why an uploaded schema and reference query cannot be used, or None when they run."""
+    try:
+        run_select(reference_sql, schema_sql=schema_sql)
+    except SqlRejected:
+        return "The reference query must be a single read-only SELECT statement."
+    except SqlExecutionError as exc:
+        return f"The reference query does not run on this Schema SQL: {exc}"[:300]
+    return None
+
+
+def run_select(sql: str, time_limit: float = TIME_LIMIT_SECONDS, max_rows: int = MAX_ROWS,
+               schema_sql: str | None = None) -> SqlResult:
     body = validate_select(sql)
-    conn = _sandbox()
+    conn = _sandbox(schema_sql)
     deadline = time.monotonic() + time_limit
     conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
     try:
@@ -297,14 +346,15 @@ def grade_sql_answer(answer: Any, question: dict) -> SqlGrade:
     if not reference_sql:
         return SqlGrade("unavailable", "Question has no reference query.")
     candidate_sql = clean_candidate_sql(answer)
+    schema_sql = str(question.get("schema_sql") or "") or None
     try:
-        candidate = run_select(candidate_sql)
+        candidate = run_select(candidate_sql, schema_sql=schema_sql)
     except SqlRejected as exc:
         return SqlGrade("rejected", str(exc))
     except SqlExecutionError as exc:
         return SqlGrade("error", str(exc))
     try:
-        reference = run_select(reference_sql)
+        reference = run_select(reference_sql, schema_sql=schema_sql)
     except (SqlRejected, SqlExecutionError) as exc:
         return SqlGrade("unavailable", f"Reference query failed: {exc}")
     ordered = order_required(question, reference_sql)

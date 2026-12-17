@@ -175,5 +175,41 @@ class ReferenceQueriesAndPlumbing(unittest.TestCase):
         self.assertEqual(grading._score_scenario_submission("", question), (False, 0.0, False, False))
 
 
+
+COURSES = ("CREATE TABLE courses(course_id INT, title TEXT); CREATE TABLE enrollments(student_id INT, course_id INT);"
+           "INSERT INTO courses VALUES (1, 'Python Basics'), (2, 'SQL Fundamentals'), (3, 'Power BI');"
+           "INSERT INTO enrollments VALUES (101, 1), (102, 1), (103, 1), (101, 2), (104, 2), (102, 3);")
+COURSES_REFERENCE = ("SELECT c.title, COUNT(*) AS total_students FROM courses c JOIN enrollments e "
+                     "ON e.course_id = c.course_id GROUP BY c.title HAVING COUNT(*) >= 2 ORDER BY total_students DESC")
+
+
+class QuestionSchemaTests(unittest.TestCase):
+    def question(self):
+        answer = json.dumps({"reference_sql": COURSES_REFERENCE, "schema_sql": COURSES, "rubrics": []})
+        db_row = {"id": "own-schema", "question": "List popular courses, highest count first.", "question_type": "sql",
+                  "answer": answer, "topic": "SQL", "difficulty": "Easy"}
+        return _question_snapshot(db_row, SECTION, Decimal(10))
+
+    def test_question_tables_replace_the_sample_tables(self):
+        question = self.question()
+        self.assertEqual(question["schema_sql"], COURSES)
+        self.assertNotIn("schema_sql", _sanitize_questions_for_candidate([question])[0])
+        good = "select title, count(student_id) n from enrollments join courses using (course_id) " \
+               "group by title having n > 1 order by n desc"
+        self.assertTrue(sql_grading.grade_sql_answer(good, question).matched)
+        self.assertEqual(sql_grading.grade_sql_answer("SELECT * FROM Employee", question).status, "error")
+        # The sample tables are untouched for questions without their own schema.
+        self.assertEqual(len(sql_grading.run_select("SELECT * FROM Employee").rows), 9)
+
+    def test_schema_scripts_cannot_leave_the_sandbox(self):
+        for script in ("ATTACH DATABASE 'escape.db' AS x", "PRAGMA writable_schema = 1",
+                       "CREATE TABLE t(a); SELECT load_extension('x')",
+                       "CREATE TABLE t(a); WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) "
+                       "INSERT INTO t SELECT x FROM c"):
+            with self.subTest(script=script):
+                self.assertIn("does not run", sql_grading.check_question_schema(script, "SELECT 1"))
+        self.assertIsNone(sql_grading.check_question_schema(COURSES, COURSES_REFERENCE))
+
+
 if __name__ == "__main__":
     unittest.main()

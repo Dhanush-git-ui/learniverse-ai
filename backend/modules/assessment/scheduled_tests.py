@@ -11,7 +11,10 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, WorkbookQuestion, question_errors
+from modules.assessment.assessment_workbooks import (
+    CODING, FILL_BLANK, LETTERS, MAX_QUESTIONS, MCQ, SQL, WRITTEN, WorkbookQuestion, accepted_answers, keyword_list,
+    question_errors,
+)
 
 
 KOLKATA = ZoneInfo("Asia/Kolkata")
@@ -208,28 +211,77 @@ def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: Ba
             **({"open_registration": True} if payload.open_registration else {})}
 
 
+def _require_code_runner() -> None:
+    """Refuse now rather than let every student find the compiler switched off."""
+    from services.code_runner import policy as code_runner_policy
+
+    if code_runner_policy.current_env() != "development":
+        from services.code_runner import client as runner
+
+        runnable, reason = runner.runner_configured(assessment=True)
+        if not runnable:
+            raise HTTPException(422, f"Coding questions are enabled but code execution is not ready. {reason}")
+
+
 def _coding_marks() -> list[int]:
     """Marks for the coding questions this server adds to a new uploaded test."""
     # Imported here so scripts that only validate cohorts do not load server settings.
-    from services.code_runner import policy as code_runner_policy
     from config import settings
     from modules.assessment import coding_grader
 
     count = settings.SCHEDULED_TEST_CODING_QUESTIONS
     if not count:
         return []
-    if code_runner_policy.current_env() != "development":
-        # Refuse now rather than let every student find the compiler switched off.
-        from services.code_runner import client as runner
-
-        runnable, reason = runner.runner_configured(assessment=True)
-        if not runnable:
-            raise HTTPException(422, f"Coding questions are enabled but code execution is not ready. {reason}")
+    _require_code_runner()
     marks = {int(question["marks"]) for question in coding_grader.assessment_coding_questions()}
     if len(marks) != 1:
         # Students are dealt different questions, so their totals must match.
         raise HTTPException(422, "Give every coding question the same marks.")
     return [marks.pop()] * count
+
+
+def _row_marks(row: WorkbookQuestion, default: Decimal) -> float:
+    return float(Decimal(row.marks)) if row.marks.strip() else float(default)
+
+
+def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, payload, timers: dict) -> dict:
+    """The saved question for one workbook row, in the shape the assessment runner grades."""
+    kind = row.kind
+    timer = {"section_minutes": timers[section]} if timers else {}
+    base = {"id": question_id, "category": section, "topic": section if kind in {SQL, WRITTEN} else "Uploaded questions",
+            "difficulty": "Medium", "question": row.question.strip(), **timer}
+    if kind == MCQ:
+        return {**base, "question_type": "mcq", "options": [option.strip() for option in row.options],
+                "correct_option": row.correct_option.strip().upper(),
+                "marks": _row_marks(row, payload.marks_per_question),
+                **({"penalty": float(payload.negative_marks)} if payload.negative_marks else {})}
+    if kind == FILL_BLANK:
+        return {**base, "question_type": "fill_blank", "options": [], "accepted_answers": accepted_answers(row.answer),
+                "marks": _row_marks(row, payload.marks_per_question)}
+    if kind == CODING:
+        details = [row.question.strip()]
+        for label, text in (("Input Format", row.input_format), ("Output Format", row.output_format),
+                            ("Constraints", row.constraints)):
+            if text.strip():
+                details.append(f"{label}\n{text.strip()}")
+        cases = [{"stdin": case.stdin, "expected": case.expected} for case in row.tests]
+        default = Decimal(payload.coding_marks_per_question or 10)
+        return {**base, "category": "Coding", "topic": "Coding", "question_type": "coding", "options": [],
+                "question": "\n\n".join(details), "test_cases": cases,
+                "examples": [{"input": case["stdin"], "output": case["expected"]} for case in cases[:2]],
+                "marks": _row_marks(row, default),
+                **({"answer": json.dumps({"optimal_code": row.answer.strip()})} if row.answer.strip() else {})}
+    marks = _row_marks(row, Decimal(10))
+    keywords = keyword_list(row.keywords)
+    rubrics = [{"criterion": "Includes the expected keywords", "marks": marks, "signals": keywords}] if keywords else []
+    scenario = {**base, "question_type": "scenario", "options": [], "marks": marks, "rubrics": rubrics,
+                "explanation": row.answer.strip() if kind == WRITTEN else ""}
+    if kind == SQL:
+        scenario["reference_sql"] = row.answer.strip()
+        scenario["explanation"] = f"Reference query: {row.answer.strip()}"
+        if row.schema_sql.strip():
+            scenario["schema_sql"] = row.schema_sql
+    return scenario
 
 
 def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime) -> dict:
@@ -250,13 +302,16 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     start, end = _schedule_window(payload, now, payload.duration_minutes,
                                   fit_duration=bool(payload.section_minutes))
     members = [] if payload.open_registration else _audience_members(db, payload.academic_year, payload.groups)
-    count = len(payload.questions)
-    coding_marks = _coding_marks()
+    uploaded_coding = any(row.kind == CODING for row in payload.questions)
+    # Coding questions from the server's pool are added only when the workbook has none of its own.
+    coding_marks = [] if uploaded_coding else _coding_marks()
+    if uploaded_coding:
+        _require_code_runner()
     if payload.coding_marks_per_question:
         coding_marks = [payload.coding_marks_per_question] * len(coding_marks)
     coding_count = len(coding_marks)
     # Sections keep the order in which they first appear in the workbook.
-    names = [row.section.strip() or "Aptitude" for row in payload.questions]
+    names = [row.section_name or "Aptitude" for row in payload.questions]
     order = list(dict.fromkeys(names))
     rows = sorted(zip(names, payload.questions), key=lambda pair: order.index(pair[0]))
     timers = {name.strip(): minutes for name, minutes in payload.section_minutes.items()}
@@ -266,57 +321,52 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
             raise HTTPException(422, "Give every section at least 1 minute: " + ", ".join(sorted(expected)) + ".")
         if sum(timers.values()) != payload.duration_minutes:
             raise HTTPException(422, "The section times must add up to the duration.")
-    total_marks = payload.marks_per_question * count + sum(coding_marks)
+
+    questions = [
+        _uploaded_question(f"{test_id}-q{index}", name, row, payload, timers)
+        for index, (name, row) in enumerate(rows, start=1)
+    ]
+    total_marks = Decimal(str(sum(question["marks"] for question in questions))) + sum(coding_marks)
     metadata = {
         **_schedule_metadata(start, end, now),
         "scheduledUpload": True,
         "openRegistration": payload.open_registration,
         "assignedCount": len(members),
     }
+    kinds = {row.kind for row in payload.questions}
+    role_name = "Uploaded MCQ" if kinds == {MCQ} else "Uploaded questions"
     db.execute("""
         INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)
-        VALUES (%s,%s,%s,'Uploaded MCQ','Published',%s,%s,%s)
+        VALUES (%s,%s,%s,%s,'Published',%s,%s,%s)
         ON CONFLICT(test_id) DO NOTHING
-    """, (test_id, admin_id, payload.title.strip(), payload.duration_minutes, total_marks, json.dumps(metadata)))
+    """, (test_id, admin_id, payload.title.strip(), role_name, payload.duration_minutes, total_marks,
+          json.dumps(metadata)))
     if db.rowcount != 1:
         raise HTTPException(409, "This test request was already submitted. Retry to retrieve the test.")
 
-    questions = [
-        {
-            "id": f"{test_id}-q{index}",
-            "category": name,
-            "topic": "Uploaded questions",
-            "question_type": "mcq",
-            "difficulty": "Medium",
-            "question": row.question.strip(),
-            "options": [option.strip() for option in row.options],
-            "correct_option": row.correct_option.strip().upper(),
-            "marks": float(payload.marks_per_question),
-            **({"penalty": float(payload.negative_marks)} if payload.negative_marks else {}),
-            **({"section_minutes": timers[name]} if timers else {}),
-        }
-        for index, (name, row) in enumerate(rows, start=1)
+    # One section row per kind of answer: objective (MCQ and blanks), written (SQL and written) and coding.
+    groups = [
+        ("mcq", "Uploaded questions", "MCQ", [q for q in questions if q["question_type"] in {"mcq", "fill_blank"}]),
+        ("written", "Written answers", "Written", [q for q in questions if q["question_type"] == "scenario"]),
+        ("coding", "Coding", "Coding", [q for q in questions if q["question_type"] == "coding"]),
     ]
-    mcq_marks = payload.marks_per_question * count
-    section_id = f"{test_id}-mcq"
-    section_data = {"id": section_id, "name": "Uploaded questions", "type": "MCQ", "questionsCount": count,
-                    "timeLimit": payload.duration_minutes, "score": float(mcq_marks), "questionBreakdown": []}
-    db.execute("""
-        INSERT INTO trainer_test_sections (section_id, test_id, name, section_type, time_limit, questions_count,
-                                           score, position, section_data)
-        VALUES (%s,%s,'Uploaded questions','MCQ',%s,%s,%s,0,%s)
-    """, (section_id, test_id, payload.duration_minutes, count, mcq_marks, json.dumps(section_data)))
-    if coding_marks:
-        coding_section_id = f"{test_id}-coding"
-        coding_section = {"id": coding_section_id, "name": "Coding", "type": "Coding", "questionsCount": coding_count,
-                          "timeLimit": payload.duration_minutes, "score": float(sum(coding_marks)),
-                          "questionBreakdown": []}
+    position = 0
+    for suffix, label, kind, members_of_section in groups:
+        count = len(members_of_section) + (coding_count if kind == "Coding" else 0)
+        if not count:
+            continue
+        score = sum(q["marks"] for q in members_of_section) + (sum(coding_marks) if kind == "Coding" else 0)
+        section_id = f"{test_id}-{suffix}"
+        section_data = {"id": section_id, "name": label, "type": kind, "questionsCount": count,
+                        "timeLimit": payload.duration_minutes, "score": float(score), "questionBreakdown": []}
         db.execute("""
             INSERT INTO trainer_test_sections (section_id, test_id, name, section_type, time_limit, questions_count,
                                                score, position, section_data)
-            VALUES (%s,%s,'Coding','Coding',%s,%s,%s,1,%s)
-        """, (coding_section_id, test_id, payload.duration_minutes, coding_count, sum(coding_marks),
-              json.dumps(coding_section)))
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (section_id, test_id, label, kind, payload.duration_minutes, count, score, position,
+              json.dumps(section_data)))
+        position += 1
+    if coding_marks:
         # Placeholders only: each student is dealt a question when they start.
         questions += [
             {"id": f"{test_id}-code{index}", "category": "Coding", "question_type": "coding",

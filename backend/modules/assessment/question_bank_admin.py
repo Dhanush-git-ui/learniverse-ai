@@ -271,8 +271,11 @@ async def preview_assessment_workbook(request: Request, filename: str = Query(ma
             raise HTTPException(413, "Upload a workbook no larger than 5 MB.")
         contents.extend(chunk)
     rows = await run_in_threadpool(parse_workbook, bytes(contents), filename)
-    # The server adds the coding questions; the form needs to know for its totals and timers.
-    return {"rows": rows, "coding_questions": settings.SCHEDULED_TEST_CODING_QUESTIONS}
+    # Without coding rows of its own, the server adds coding questions; the form needs to know
+    # for its totals and timers.
+    own_coding = any(str(row.get("type") or "").strip().casefold() in {"coding", "code", "program", "programming"}
+                     for row in rows)
+    return {"rows": rows, "coding_questions": 0 if own_coding else settings.SCHEDULED_TEST_CODING_QUESTIONS}
 
 
 @router.get("/custom-tests/audiences")
@@ -674,9 +677,12 @@ def _question_snapshot(row: dict, section: dict, marks: Decimal) -> dict:
         answer_meta = _decode_json(row.get("answer"), {})
         rubrics = answer_meta.get("rubrics", []) if isinstance(answer_meta, dict) else []
         reference_sql = answer_meta.get("reference_sql") if kind == "sql" and isinstance(answer_meta, dict) else None
+        # A question may bring its own tables; without them it runs on the built-in sample tables.
+        schema_sql = answer_meta.get("schema_sql") if reference_sql else None
         return {**snapshot, "category": section["name"], "question_type": "scenario", "options": [],
                 "rubrics": rubrics, "explanation": row.get("explanation") or "",
-                **({"reference_sql": str(reference_sql)} if reference_sql else {})}
+                **({"reference_sql": str(reference_sql)} if reference_sql else {}),
+                **({"schema_sql": str(schema_sql)} if schema_sql else {})}
     if section["type"] != "MCQ" or kind not in {"mcq", "multiple_choice", "multiple-choice"}:
         raise HTTPException(422, f"Question {row['id']} does not match its section type.")
     options = _decode_json(row.get("options"), [])

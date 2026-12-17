@@ -130,3 +130,57 @@ it('repairs invalid rows before scheduling the confirmed questions for multiple 
     questions: [{ row_number: 3, question: 'Which answer is correct?', options: ['One', 'Two', 'Three', 'Four'], correct_option: 'B' }],
   }));
 });
+
+it('previews and schedules fill-in-the-blank, SQL, coding and written rows', async () => {
+  const create = vi.fn();
+  const blank = { options: ['', '', '', ''], correct_option: '', errors: [], import_errors: [] };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.includes('/custom-tests/preview')) {
+      return Response.json({ coding_questions: 0, rows: [
+        { ...blank, row_number: 2, type: 'MCQ', question: 'print("hi".upper())?', options: ['HI', 'Hi', 'hi', 'Error'], correct_option: 'A' },
+        { ...blank, row_number: 3, type: 'Fill in the blank', question: 'Rows are removed with ____.', answer: '' },
+        { ...blank, row_number: 4, type: 'SQL', question: 'List the courses.', answer: 'SELECT title FROM courses',
+          schema_sql: 'CREATE TABLE courses(title TEXT);', keywords: 'SELECT' },
+        { ...blank, row_number: 5, type: 'Coding', question: 'Add two numbers.', marks: '4',
+          tests: [{ stdin: '2 3\n', expected: '5' }] },
+        { ...blank, row_number: 6, type: 'Written', question: 'Why normalise tables?', keywords: 'redundancy', marks: '2' },
+      ] });
+    }
+    if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
+    if (url.endsWith('/custom-tests') && options?.method === 'POST') {
+      const payload = JSON.parse(String(options.body));
+      create(payload);
+      return Response.json({ id: 'scheduled-test', title: payload.title, question_count: 5, assigned_count: 0, open_registration: true });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CustomQuestionUpload initialTitle="Mixed assessment" onBack={vi.fn()} onCreated={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Excel workbook'), { target: { files: [new File(['synthetic'], 'questions.xlsx')] } });
+  expect(await screen.findByText('1 invalid')).toBeInTheDocument();
+  expect(screen.getByText('Give at least one accepted Answer for the blank.')).toBeInTheDocument();
+  expect(screen.getByText('1 test cases')).toBeInTheDocument();
+  expect(screen.getByText('Runs on the tables in Schema SQL')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 3' }));
+  fireEvent.change(screen.getByLabelText('Accepted answers (separate with |)'), { target: { value: 'DELETE | delete from' } });
+  expect(screen.getByText('5 valid')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm questions' }));
+  await screen.findByText('Select students');
+  fireEvent.change(screen.getByLabelText('Marks per coding question (rows without their own Marks)'), { target: { value: '10' } });
+  // 1 + 1 for the objective rows, 10 for SQL by default, 4 and 2 from the rows' own Marks.
+  expect(screen.getByText('18.00')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /register with a link/ }));
+  fireEvent.change(screen.getByLabelText('Test date (required)'), { target: { value: '2030-02-01' } });
+  fireEvent.change(screen.getByLabelText('Start time (required)'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText('End time (required)'), { target: { value: '12:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create test' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm and create' }));
+  expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
+  const payload = create.mock.calls[0][0];
+  expect(payload.coding_marks_per_question).toBe(10);
+  expect(payload.questions[1]).toEqual(expect.objectContaining({ type: 'Fill in the blank', answer: 'DELETE | delete from' }));
+  expect(payload.questions[2]).toEqual(expect.objectContaining({ type: 'SQL', schema_sql: 'CREATE TABLE courses(title TEXT);' }));
+  expect(payload.questions[3]).toEqual(expect.objectContaining({ type: 'Coding', tests: [{ stdin: '2 3\n', expected: '5' }], marks: '4' }));
+  expect(payload.questions.every((row: Record<string, unknown>) => !('errors' in row) && !('import_errors' in row))).toBe(true);
+});
