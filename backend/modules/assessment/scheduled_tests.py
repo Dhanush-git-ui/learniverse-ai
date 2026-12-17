@@ -528,6 +528,20 @@ def claim_assignment(db, test_id: str, record_key: str, email: str | None) -> di
     return {**assignment, "roll_number": key, "assigned_roll": roll}
 
 
+def attempt_key(db, test_id: str, roll_number: str) -> str:
+    """The key a scheduled test's attempts are saved under for the roll the monitor and results
+    sheet show: a link registration's record key, or the account that claimed an email-matched
+    roll. Any other roll is already the key."""
+    roll = roll_number.strip().upper()
+    db.execute("SELECT record_key FROM test_registrations WHERE test_id=%s AND roll_number=%s", (test_id, roll))
+    if person := db.fetchone():
+        return person["record_key"]
+    db.execute("SELECT record_key FROM trainer_test_claims WHERE test_id=%s AND roll_number=%s", (test_id, roll))
+    if claim := db.fetchone():
+        return claim["record_key"]
+    return roll
+
+
 def as_utc(value: str | datetime) -> datetime:
     if isinstance(value, str):
         value = datetime.fromisoformat(value)
