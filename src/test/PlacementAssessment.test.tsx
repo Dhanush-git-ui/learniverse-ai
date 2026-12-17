@@ -408,3 +408,54 @@ it('shows the score, marks per week and topics to revise after a practice test',
   expect(result).toHaveTextContent('Week 3');
   expect(result).toHaveTextContent('Syllogisms (Week 3, missed 3 of 3)');
 });
+
+it('flags a browser AI side panel that shrinks the view or draws the pointer out of fullscreen', async () => {
+  const roll = 'RECOVERY010';
+  allowProctoredBrowser();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const width = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920);
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1080);
+  const log = vi.fn();
+  let attempt: ReturnType<typeof activeAttempt>;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/assessment/start') {
+      attempt = activeAttempt(JSON.parse(String(options?.body)).attempt_id, roll);
+      return Response.json(attempt);
+    }
+    if (url === '/api/assessment/resume') return Response.json(attempt);
+    if (url === '/api/assessment/log-violation') {
+      log(JSON.parse(String(options?.body)));
+      return Response.json({ violation_count: log.mock.calls.length });
+    }
+    return Response.json({});
+  }));
+
+  fireEvent.click(await openFullscreenGate(roll));
+  const question = await screen.findByText('Synthetic assessment question');
+
+  // Gemini docks beside the page: fullscreen stays on, but the viewport loses a third of its width.
+  width.mockReturnValue(1300);
+  fireEvent(window, new Event('resize'));
+  expect(screen.getByRole('dialog', { name: 'Assessment paused' })).toBeVisible();
+  await waitFor(() => expect(log).toHaveBeenCalledWith(expect.objectContaining({ violation_type: 'viewport_shrunk' })));
+
+  // Resuming with the panel still open is refused.
+  fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
+  expect(await screen.findByText(/close any browser side panel/i)).toBeVisible();
+  width.mockReturnValue(1920);
+  fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
+  await waitFor(() => expect(question).toBeVisible());
+
+  // A quick brush of the screen edge is fine; staying on a floating AI overlay is not.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  fireEvent.mouseOut(document.body, { relatedTarget: null });
+  fireEvent.mouseOver(document.body);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(question).toBeVisible();
+  fireEvent.mouseOut(document.body, { relatedTarget: null });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(screen.getByRole('dialog', { name: 'Assessment paused' })).toBeVisible();
+  vi.useRealTimers();
+  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ violation_type: 'pointer_left_window' })));
+});
