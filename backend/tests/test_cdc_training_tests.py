@@ -231,14 +231,27 @@ def test_a_student_without_a_roster_roll_is_matched_by_their_college_email(clien
     assert attempt.status_code == 200, attempt.text
     attempt = attempt.json()
     assert len(attempt["questions"]) == 50
+    assert student.post(f"{ASSESSMENT}/heartbeat", json={
+        "test_id": test_id, "session_id": attempt["attempt_id"], "roll_number": lu_key,
+        "proctor_token": PROCTOR_TOKEN}).status_code == 200
     monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
     assert monitor["metrics"]["in_progress"] == 1 and monitor["in_progress"][0]["roll_number"] == "SYNTH00777"
+    # The monitor's reset and retake actions name the roll it shows, not the internal key.
+    reset = admin.post(f"{ASSESSMENT}/admin/tests/{test_id}/candidate-reset",
+                       json={"roll_number": "SYNTH00777", "session_id": attempt["attempt_id"]})
+    assert reset.status_code == 200, reset.text
     student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt["attempt_id"], "answers": {},
                                                "proctor_token": PROCTOR_TOKEN})
     monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
     assert monitor["metrics"]["completed"] == 1 and monitor["completed"][0]["roll_number"] == "SYNTH00777"
     card = next(item for item in published(student) if item["test_id"] == test_id)
     assert card["submitted"] is True
+    grant = admin.post(f"{ASSESSMENT}/admin/tests/{test_id}/retake-grants",
+                       json={"roll_number": "SYNTH00777", "reason": "Network failure during the test"})
+    assert grant.status_code == 200, grant.text
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT roll_number FROM assessment_retake_grants WHERE test_id=?",
+                          (test_id,)).fetchall() == [(lu_key,)]
     # Resuming with the same account still works; a second account with the same roll cannot take it over.
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT record_key FROM trainer_test_claims WHERE test_id=?", (test_id,)).fetchall() == [(lu_key,)]
