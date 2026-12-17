@@ -49,6 +49,8 @@ const sectionName = (row: WorkbookPreviewRow) => (row.section ?? '').trim() || d
 /** The server puts rows with no section in "Aptitude"; that only matters once another section exists. */
 const timedSectionName = (rows: WorkbookPreviewRow[], row: WorkbookPreviewRow) =>
   sectionName(row) || (rows.some(other => sectionName(other)) ? 'Aptitude' : '');
+/** A value the admin typed for a section; section names can look like Object properties ("constructor"). */
+const own = <T,>(record: Record<string, T>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
 const splitList = (text: string, separator: RegExp) => text.split(separator).map(part => part.trim()).filter(Boolean);
 
 /** 75 minutes: 25 for coding, the rest shared by question count. The admin can change any of them. */
@@ -148,6 +150,8 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const [codingCount, setCodingCount] = useState(0);
   const [codingMarks, setCodingMarks] = useState('20');
   const [sectionTimer, setSectionTimer] = useState(true);
+  // Questions each student gets per section; empty means all of them.
+  const [draws, setDraws] = useState<Record<string, string>>({});
   const [minutes, setMinutes] = useState<Record<string, string>>({});
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
@@ -171,7 +175,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const timedSections = sectionNames.length ? [...sectionNames, ...(codingCount && !sectionNames.includes('Coding') ? ['Coding'] : [])] : [];
   const timed = sectionTimer && timedSections.length > 0;
   const suggested = suggestedMinutes(rows, sectionNames, codingCount);
-  const minutesFor = (name: string) => minutes[name] ?? String(suggested[name] ?? 1);
+  const minutesFor = (name: string) => own(minutes, name) ?? String(own(suggested, name) ?? 1);
   const testMinutes = timed ? timedSections.reduce((sum, name) => sum + (Number(minutesFor(name)) || 0), 0) : Number(duration);
   const rowMarks = (row: WorkbookPreviewRow) => {
     if ((row.marks ?? '').trim()) return Number(row.marks) || 0;
@@ -179,7 +183,22 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
     if (kind === 'coding') return Number(codingMarks) || 0;
     return kind === 'sql' || kind === 'written' ? 10 : Number(marks) || 0;
   };
-  const totalMarks = rows.reduce((sum, row) => sum + rowMarks(row), 0) + codingCount * (Number(codingMarks) || 0);
+  // The server puts rows without a Section in "Aptitude".
+  // A Map, so a section named like an Object property ("constructor") is still its own pool.
+  const pools = Object.fromEntries(rows.reduce((found, row) => {
+    const name = sectionName(row) || 'Aptitude';
+    return found.set(name, [...(found.get(name) ?? []), row]);
+  }, new Map<string, WorkbookPreviewRow[]>()));
+  const drawFor = (name: string) => {
+    const value = Number(own(draws, name));
+    return Number.isInteger(value) && value >= 1 && value < pools[name].length ? value : null;
+  };
+  const sectionDraws = Object.fromEntries(Object.keys(pools).flatMap(name => drawFor(name) ? [[name, drawFor(name)!]] : []));
+  const dealtCount = Object.entries(pools).reduce((sum, [name, pool]) => sum + (drawFor(name) ?? pool.length), 0);
+  const unequalDraws = Object.keys(sectionDraws).filter(name => new Set(pools[name].map(rowMarks)).size > 1);
+  const totalMarks = Object.entries(pools).reduce((sum, [name, pool]) => sum + (drawFor(name)
+    ? drawFor(name)! * rowMarks(pool[0]) : pool.reduce((part, row) => part + rowMarks(row), 0)), 0)
+    + codingCount * (Number(codingMarks) || 0);
   const typeCounts = Object.entries(rows.reduce<Record<string, number>>((counts, row) => {
     const label = kindLabels[kindOf(row) ?? 'mcq'];
     return { ...counts, [label]: (counts[label] ?? 0) + 1 };
@@ -262,6 +281,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
         marks_per_question: marks,
         negative_marks: negativeMarks || '0',
         ...(codingCount || ownCoding ? { coding_marks_per_question: Number(codingMarks) } : {}),
+        ...(Object.keys(sectionDraws).length ? { section_draws: sectionDraws } : {}),
         ...(timed ? { section_minutes: Object.fromEntries(timedSections.map(name => [name, Number(minutesFor(name))])) } : {}),
         shuffle_questions: shuffleQuestions,
         shuffle_options: shuffleOptions,
@@ -457,7 +477,18 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             <label>Marks lost per wrong answer<Input required type="number" min={0} max={Number(marks) || 100} step={0.01} value={negativeMarks} onChange={event => setNegativeMarks(event.target.value)} /></label>
             {codingCount > 0 && <label>Marks per coding question ({codingCount}; all test cases must pass)<Input required type="number" min={1} max={100} step={1} value={codingMarks} onChange={event => setCodingMarks(event.target.value)} /></label>}
             {ownCoding && <label>Marks per coding question (rows without their own Marks)<Input required type="number" min={1} max={100} step={1} value={codingMarks} onChange={event => setCodingMarks(event.target.value)} /></label>}
-            <label>Total marks<output className="block px-1 py-2 font-semibold">{totalMarks.toFixed(2)}</output></label>
+            <label>Total marks per student<output className="block px-1 py-2 font-semibold">{totalMarks.toFixed(2)}</output></label>
+            <div className="space-y-2 rounded-lg border p-3 sm:col-span-3">
+              <p className="font-medium">Questions per student</p>
+              <p className="text-muted-foreground">Leave empty to give everyone every question. A smaller number gives each student their own random set from that section{shuffleOptions ? ', with the options shuffled' : ''}.</p>
+              <div className="grid gap-3 sm:grid-cols-4">
+                {Object.entries(pools).map(([name, pool]) => <label key={name}>{name} (of {pool.length})
+                  <Input type="number" min={1} max={pool.length} step={1} placeholder={`All ${pool.length}`} value={own(draws, name) ?? ''}
+                    onChange={event => setDraws(current => ({ ...current, [name]: event.target.value }))} /></label>)}
+              </div>
+              <p className="font-semibold" aria-live="polite">Each student gets {dealtCount + codingCount} questions.</p>
+              {unequalDraws.length > 0 && <p role="alert" className="text-destructive">Give every question in {unequalDraws.join(', ')} the same marks to draw a random set.</p>}
+            </div>
             {timedSections.length > 0 && <div className="space-y-2 rounded-lg border p-3 sm:col-span-3">
               <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={sectionTimer} onChange={event => setSectionTimer(event.target.checked)} /> Separate timer for each section</label>
               {timed && <>
@@ -506,7 +537,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             <p className="font-semibold" aria-live="polite">{assigned} students selected</p>
             </>}
           </fieldset>
-          <Button type="submit" disabled={!(openRegistration || assigned) || !rows.length || invalid > 0 || busy}>Create test</Button>
+          <Button type="submit" disabled={!(openRegistration || assigned) || !rows.length || invalid > 0 || unequalDraws.length > 0 || busy}>Create test</Button>
         </form>
       )}
       <AlertDialog open={confirming} onOpenChange={value => { if (!busy) setConfirming(value); }}>
