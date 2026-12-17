@@ -174,7 +174,16 @@ def _saved_result(db, session):
         result = _results._existing_submission_result(db, str(session["session_id"]))
     if result is None:
         raise HTTPException(status_code=409, detail="This attempt is closed and its result is unavailable. Contact the placement team.")
-    return _candidate_result(session, result)
+    shown = _candidate_result(session, result)
+    if shown.get("scheduled_assessment") and not shown.get("weekly_assessment"):
+        from modules.assessment import scheduled_tests
+
+        # Marks reach the student only once the placement team publishes them.
+        if scheduled_tests.results_published(db, session["test_id"]):
+            score = result.get("score") or {}
+            shown["score"] = {**shown["score"], **{key: score.get(key) for key in ("total", "max_marks", "percentage")}}
+            shown["results_published"] = True
+    return shown
 
 
 def _draft_submission(session):

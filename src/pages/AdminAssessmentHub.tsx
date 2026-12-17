@@ -12,11 +12,12 @@ import { AIPoweredModal } from '../components/admin/AIPoweredModal';
 import { FinalReviewPublish } from '../components/admin/FinalReviewPublish';
 import { MyQuestionsManager } from '../components/admin/MyQuestionsManager';
 import { CustomQuestionUpload } from '../components/admin/CustomQuestionUpload';
+import { CdcTrainingTests } from '../components/admin/CdcTrainingTests';
 import { archiveTrainerTest, deleteTrainerTest, getAdminQuestionPage, listTrainerTests, saveTrainerTest, type CompanyPatternAssembly, type SectionAssemblySummary } from '../services/adminQuestionBankService';
 import type { AdminAssessment, AssessmentSection, QuestionItem, RoleTemplate, SectionType } from '../types/adminAssessment';
 import { buildAssessmentDraft, confirmDiscardAssessmentDraft, copySectionsForDraft, sectionIssue } from '../utils/adminAssessment';
 
-type View = 'dashboard' | 'upload' | 'catalog' | 'builder' | 'section' | 'review';
+type View = 'dashboard' | 'upload' | 'cdc' | 'catalog' | 'builder' | 'section' | 'review';
 const questionStorage = 'learniverse_admin_my_questions';
 const draftStorage = 'learniverse_admin_assessments';
 
@@ -387,6 +388,8 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
             onDeleteAssessment={remove} onArchiveAssessment={archive} onRefresh={refresh} />}
           {view === 'upload' && <CustomQuestionUpload initialTitle="" onBack={returnToDashboard}
             onCreated={() => { returnToDashboard(); void refresh(); }} />}
+          {view === 'cdc' && <CdcTrainingTests onBack={returnToDashboard}
+            onCreated={() => { returnToDashboard(); void refresh(); }} />}
           {view === 'catalog' && <RoleCatalogSelector onBack={returnToDashboard} onSelectRole={startDraft} />}
           {view === 'builder' && <SectionStepperWizard roleTitle={title} onTitleChange={setTitle} sections={sections}
             assemblySummary={assemblySummary}
@@ -410,7 +413,8 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
         onSelectCompanyBased={() => { setCreationOpen(false); if (leaveDraft()) setActiveNav('company'); }}
         onSelectCustom={() => startDraft()} onSelectRoleBased={() => { setCreationOpen(false); setView('catalog'); }}
         onSelectAIPowered={() => { setCreationOpen(false); setSuggestionsOpen(true); }}
-        onSelectWorkbook={() => { setCreationOpen(false); setView('upload'); }} />
+        onSelectWorkbook={() => { setCreationOpen(false); setView('upload'); }}
+        onSelectCdcTraining={() => { setCreationOpen(false); setView('cdc'); }} />
       <SectionTypeModal isOpen={sectionTypeOpen} onClose={() => setSectionTypeOpen(false)} onSelectType={addSection} />
       {editingSection && pickerOpen && <QuestionPickerModal isOpen onClose={() => setPickerOpen(false)}
         sectionTitle={editingSection.name} sectionType={editingSection.type}

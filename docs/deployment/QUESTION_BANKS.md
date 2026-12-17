@@ -10,6 +10,7 @@ The question banks hold answer keys and hidden coding test cases. They are **not
 | `assessment_question_templates.json` | `multi_tenant_service.py` (role-based company tests) | **Always.** |
 | `questions.json` | `seed_questions.py` (seeds the `questions` table); the fallback pool when the database has no questions | Seeding, and local development without a database |
 | `placement_coding_questions.json` | the fallback pool; `scripts/question-bank/build_coding_question_bank.py` | Local development; rebuilding the coding bundle |
+| `cdc_training_banks.json` | `cdc_training.py` (Create assessment → CDC Training: one bank per training group). Build it with `backend/scripts/build_cdc_training_bank.py <folder of group workbooks>` | Scheduling CDC training tests |
 | `admin_question_bank.json`, `admin_supplemental_question_bank.json`, `admin_coding_question_bank.json`, `admin_company_practice_batch_001.json`, `admin_generated_batch_001.json` | `scripts/question-bank/import_admin_question_bank.py` and the `scripts/question-bank/build_*` scripts | Importing the admin question bank (run by hand) |
 
 The company-based bundle (`backend/data/company_based_question_bank.json`) is the exception: it is committed so CI can check it, and `import_admin_question_bank.py` reads it from the repository.

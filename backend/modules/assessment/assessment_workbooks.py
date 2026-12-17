@@ -37,6 +37,8 @@ TEXT_COLUMNS = {
     "Type": ("type", 40), "Section": ("section", 40), "Answer": ("answer", 20000), "Keywords": ("keywords", 2000),
     "Schema SQL": ("schema_sql", MAX_SCHEMA_CHARS), "Input Format": ("input_format", 2000),
     "Output Format": ("output_format", 2000), "Constraints": ("constraints", 2000), "Marks": ("marks", 10),
+    # Optional labels: random draws give every student the same mix of topics and difficulties.
+    "Topic": ("topic", 80), "Difficulty": ("difficulty", 20),
 }
 TEST_COLUMNS = tuple((f"Test {n} Input", f"Test {n} Output") for n in range(1, MAX_TEST_CASES + 1))
 # Section given to a row of each type when the Section cell is empty.
@@ -68,6 +70,8 @@ class WorkbookQuestion(BaseModel):
     constraints: str = Field(default="", max_length=2000)
     tests: list[CodingTestCase] = Field(default_factory=list, max_length=MAX_TEST_CASES)
     marks: str = Field(default="", max_length=10)
+    topic: str = Field(default="", max_length=80)
+    difficulty: str = Field(default="", max_length=20)
 
     @property
     def kind(self) -> str | None:
@@ -382,7 +386,7 @@ def _parse_sheet(title: str, kind: str | None, sheet_rows: list, sheet: str, sta
             stdin, expected = text.get(number_in, ""), text.get(number_out, "")
             if stdin or expected:
                 tests.append(CodingTestCase(stdin=(stdin + "\n" if stdin else "")[:20000], expected=expected[:20000]))
-        fields = {key: " ".join(text.get(name, "").split()) if key in {"type", "section", "marks"}
+        fields = {key: " ".join(text.get(name, "").split()) if key in {"type", "section", "marks", "topic", "difficulty"}
                   else text.get(name, "") for name, (key, _) in TEXT_COLUMNS.items()}
         fields = {key: value[:TEXT_COLUMNS_BY_KEY[key]] for key, value in fields.items()}
         if kind is not None:

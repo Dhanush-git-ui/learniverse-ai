@@ -76,6 +76,8 @@ class ScheduledTestInput(DraftScheduleInput):
     groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
     # Students named by roll number, such as a training group; added to any selected sections.
     roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
+    # Uploaded coding questions earn marks for each passed test case, with no minimum number of cases.
+    split_coding_marks_evenly: bool = False
 
     @field_validator("roll_numbers")
     @classmethod
@@ -306,8 +308,9 @@ def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, pa
     """The saved question for one workbook row, in the shape the assessment runner grades."""
     kind = row.kind
     timer = {"section_minutes": timers[section]} if timers else {}
-    base = {"id": question_id, "category": section, "topic": section if kind in {SQL, WRITTEN} else "Uploaded questions",
-            "difficulty": "Medium", "question": row.question.strip(), **timer}
+    topic = row.topic.strip() or (section if kind in {SQL, WRITTEN} else "Uploaded questions")
+    base = {"id": question_id, "category": section, "topic": topic,
+            "difficulty": row.difficulty.strip().title() or "Medium", "question": row.question.strip(), **timer}
     if kind == MCQ:
         return {**base, "question_type": "mcq", "options": [option.strip() for option in row.options],
                 "correct_option": row.correct_option.strip().upper(),
@@ -328,6 +331,7 @@ def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, pa
                 "question": "\n\n".join(details), "test_cases": cases,
                 "examples": [{"input": case["stdin"], "output": case["expected"]} for case in cases[:2]],
                 "marks": _row_marks(row, default),
+                **({"even_split": True} if payload.split_coding_marks_evenly else {}),
                 **({"answer": json.dumps({"optimal_code": row.answer.strip()})} if row.answer.strip() else {})}
     marks = _row_marks(row, Decimal(10))
     keywords = keyword_list(row.keywords)
@@ -342,7 +346,8 @@ def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, pa
     return scenario
 
 
-def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime) -> dict:
+def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime,
+                          extra_metadata: dict | None = None, pool_coding: bool = True) -> dict:
     errors = [
         {"row_number": row.row_number, **({"sheet": row.sheet} if row.sheet else {}), "errors": issues}
         for row, issues in zip(payload.questions, question_errors(payload.questions)) if issues
@@ -362,7 +367,8 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     members = _upload_members(db, payload)
     uploaded_coding = any(row.kind == CODING for row in payload.questions)
     # Coding questions from the server's pool are added only when the workbook has none of its own.
-    coding_marks = [] if uploaded_coding else _coding_marks()
+    # Fixed-pattern tests (CDC training) pass pool_coding=False to keep exactly their own questions.
+    coding_marks = [] if uploaded_coding or not pool_coding else _coding_marks()
     if uploaded_coding:
         _require_code_runner()
     if payload.coding_marks_per_question:
@@ -405,6 +411,7 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         "scheduledUpload": True,
         "openRegistration": payload.open_registration,
         "assignedCount": len(members),
+        **(extra_metadata or {}),
     }
     kinds = {row.kind for row in payload.questions}
     role_name = "Uploaded MCQ" if kinds == {MCQ} else "Uploaded questions"
@@ -491,6 +498,28 @@ def exam_rules(saved_questions) -> dict:
             "all_or_nothing_coding": any(q.get("all_or_nothing") for q in questions)}
 
 
+def draw_quotas(sizes: dict, draw: int) -> dict:
+    """How many questions to take from each group (a topic and difficulty) so that every
+    student gets the same mix, in proportion to the group sizes. The rounding is the same
+    for every student: leftover places go to the largest remainders, then larger groups."""
+    total = sum(sizes.values())
+    exact = {key: draw * size / total for key, size in sizes.items()}
+    quotas = {key: int(value) for key, value in exact.items()}
+    order = sorted(sizes, key=lambda key: (-(exact[key] - quotas[key]), -sizes[key], key))
+    for key in order[:draw - sum(quotas.values())]:
+        quotas[key] += 1
+    return quotas
+
+
+def balanced_sample(items: list, draw: int, group_of) -> list:
+    """A random sample of `draw` items with the same number from each group for every student."""
+    groups: dict = {}
+    for item in items:
+        groups.setdefault(group_of(item), []).append(item)
+    quotas = draw_quotas({key: len(members) for key, members in groups.items()}, draw)
+    return [item for key, members in groups.items() for item in random.sample(members, quotas[key])]
+
+
 def candidate_questions(schedule: dict) -> list[dict]:
     saved = schedule["questions"]
     questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
@@ -505,7 +534,8 @@ def candidate_questions(schedule: dict) -> list[dict]:
     for indexes in pools.values():
         draw = int(questions[indexes[0]]["section_draw"])
         if draw < len(indexes):
-            dropped |= set(indexes) - set(random.sample(indexes, draw))
+            dropped |= set(indexes) - set(balanced_sample(indexes, draw, lambda index: (
+                str(questions[index].get("topic") or ""), str(questions[index].get("difficulty") or ""))))
     questions = [question for index, question in enumerate(questions) if index not in dropped]
     if schedule["shuffle_questions"]:
         sections = {}
@@ -555,6 +585,94 @@ def _section_marks(db, test_id: str) -> dict:
     return totals
 
 
+WEAK_TOPIC_PERCENT = 50
+# Topic labels the server gives questions that have none of their own.
+UNLABELLED_TOPICS = {"", "General", "Uploaded questions", "Coding"}
+
+
+def _topic_scores(db, test_id: str) -> dict:
+    """Correct answers and questions per topic of each finished attempt (coding is reported by marks)."""
+    db.execute("""
+        SELECT q.session_id, q.topic, q.is_correct
+        FROM question_responses q JOIN test_sessions ts ON ts.session_id::text = q.session_id::text
+        WHERE ts.test_id=%s AND q.section <> 'Coding'
+    """, (test_id,))
+    scores: dict = {}
+    for row in db.fetchall():
+        entry = scores.setdefault(str(row["session_id"]), {}).setdefault(row["topic"] or "", [0, 0])
+        entry[0] += 1 if row["is_correct"] in (True, 1, "1", "true", "t") else 0
+        entry[1] += 1
+    return scores
+
+
+def weak_topics(topics: dict) -> list[str]:
+    """Topics where a student answered fewer than half of their questions correctly, weakest first."""
+    rated = [(correct / total, name) for name, (correct, total) in topics.items() if total]
+    return [name for share, name in sorted(rated) if share * 100 < WEAK_TOPIC_PERCENT]
+
+
+def topic_summary(completed: list[dict]) -> list[dict]:
+    """The group's share of correct answers in each topic, weakest first."""
+    totals: dict = {}
+    for student in completed:
+        for name, (correct, total) in (student.get("topics") or {}).items():
+            entry = totals.setdefault(name, [0, 0, 0])
+            entry[0] += correct
+            entry[1] += total
+            entry[2] += 1 if name in student.get("weak_topics", []) else 0
+    rows = [{"topic": name, "correct": correct, "questions": total,
+             "percentage": round(correct * 100 / total, 1) if total else 0.0, "weak_students": weak}
+            for name, (correct, total, weak) in totals.items()]
+    return sorted(rows, key=lambda row: (row["percentage"], row["topic"]))
+
+
+def results_published(db, test_id: str) -> bool:
+    db.execute("SELECT test_data FROM trainer_tests WHERE test_id=%s", (test_id,))
+    row = db.fetchone()
+    data = (row or {}).get("test_data")
+    data = json.loads(data) if isinstance(data, str) else (data or {})
+    return bool(data.get("resultsPublished"))
+
+
+def set_results_published(db, test_id: str, published: bool) -> dict:
+    """Release a scheduled test's marks to its students, or take them back."""
+    db.execute("SELECT test_data FROM trainer_tests WHERE test_id=%s", (test_id,))
+    row = db.fetchone()
+    if not row or not test_id.startswith("scheduled-"):
+        raise HTTPException(404, "Scheduled test not found.")
+    data = row["test_data"]
+    data = json.loads(data) if isinstance(data, str) else dict(data or {})
+    data["resultsPublished"] = published
+    db.execute("UPDATE trainer_tests SET test_data=%s, updated_at=CURRENT_TIMESTAMP WHERE test_id=%s",
+               (json.dumps(data), test_id))
+    return {"id": test_id, "results_published": published}
+
+
+def student_result(db, test_id: str, roll_number: str) -> dict | None:
+    """A student's own marks and weak topics on a test whose results are published."""
+    db.execute("""
+        SELECT ts.session_id, r.result_data FROM test_sessions ts
+        JOIN trainer_test_results r ON r.session_id=ts.session_id
+        WHERE ts.test_id=%s AND ts.student_roll_number=%s AND ts.status IN ('completed', 'auto_submitted', 'disqualified')
+        ORDER BY ts.end_time DESC LIMIT 1
+    """, (test_id, roll_number))
+    row = db.fetchone()
+    if not row:
+        return None
+    data = row["result_data"]
+    score = (json.loads(data) if isinstance(data, str) else (data or {})).get("score") or {}
+    db.execute("SELECT topic, is_correct FROM question_responses WHERE session_id::text=%s AND section <> 'Coding'",
+               (str(row["session_id"]),))
+    topics: dict = {}
+    for response in db.fetchall():
+        entry = topics.setdefault(response["topic"] or "", [0, 0])
+        entry[0] += 1 if response["is_correct"] in (True, 1, "1", "true", "t") else 0
+        entry[1] += 1
+    labelled = {name: score_ for name, score_ in topics.items() if name not in UNLABELLED_TOPICS}
+    return {"total": score.get("total"), "max_marks": score.get("max_marks"), "percentage": score.get("percentage"),
+            "weak_topics": weak_topics(labelled)}
+
+
 RESULT_LABELS = {"COMPLETED": "Submitted", "AUTO_SUBMITTED": "Auto-submitted", "DISQUALIFIED": "Disqualified",
                  "IN_PROGRESS": "In progress", "NOT_STARTED": "Absent"}
 RESULT_COLUMNS = ("Rank", "Roll Number", "Student Name", "Email", "Department", "Section", "Year", "Result",
@@ -587,6 +705,7 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
         if email:
             seen_emails.add(email)
     sections = monitor.get("test", {}).get("sections") or []
+    topics = [row["topic"] for row in monitor.get("topic_summary") or []]
     scores = sorted((s["total_marks"] for s in students if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"}),
                     reverse=True)
     rows = []
@@ -604,11 +723,16 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
             s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
             "No camera" if s.get("no_camera") else "",
             local(s.get("started_at")), local(s.get("submitted_at")),
+            *(f"{s['topics'][name][0]}/{s['topics'][name][1]}" if name in (s.get("topics") or {}) else ""
+              for name in topics),
+            *(["; ".join(s.get("weak_topics", []))] if topics else []),
         ])
     rows.sort(key=lambda row: (row[0] == "", row[0] or 0, row[1]))
     columns = list(RESULT_COLUMNS)
     at = columns.index("MCQ Marks")
     columns[at:at] = [f"{name} Marks" for name in sections]
+    if topics:
+        columns += [f"{name} (correct)" for name in topics] + [f"Weak areas (below {WEAK_TOPIC_PERCENT}%)"]
     return [columns, *rows]
 
 
@@ -637,6 +761,9 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
     """, (test_id,))
     rows = db.fetchall()
     marks = _section_marks(db, test_id)
+    topic_scores = _topic_scores(db, test_id)
+    # Topics are reported only when the questions carry their own (a CDC bank, or a Topic column).
+    labelled = {name for scores in topic_scores.values() for name in scores} - UNLABELLED_TOPICS
     groups = {"completed": [], "in_progress": [], "not_started": []}
     for row in rows:
         roll = row["registered_roll"] or row["roll_number"]
@@ -647,6 +774,8 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                   "year": row["academic_year"], "email": row["email"] or "",
                   "full_name": row["registered_name"] or row["student_name"] or roll,
                   "registered": row["registered_roll"] is not None}
+        topics = {name: tuple(score) for name, score in topic_scores.get(str(row["session_id"]), {}).items()
+                  if name in labelled}
         if row["session_id"] is None:
             groups["not_started"].append({**common, "status": "NOT_STARTED"})
         elif row["status"] in {"completed", "auto_submitted", "disqualified"}:
@@ -657,6 +786,7 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                 "started_at": str(row["start_time"] or ""),
                 **marks.get(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
                                                      "mcq_correct": 0, "mcq_wrong": 0}),
+                **({"topics": topics, "weak_topics": weak_topics(topics)} if labelled else {}),
             })
         else:
             groups["in_progress"].append({
@@ -676,7 +806,10 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
         "status": "success",
         "test": {"id": test_id, "test_name": test["title"], "scheduled_upload": True,
                  "sections": [] if sections == ["Aptitude"] else sections,
-                 "open_registration": bool(data.get("openRegistration"))},
+                 "open_registration": bool(data.get("openRegistration")),
+                 **({"cdc_training_group": data["cdcTrainingGroup"]} if data.get("cdcTrainingGroup") else {}),
+                 "results_published": bool(data.get("resultsPublished"))},
         "metrics": {**metrics, "total_registered": sum(metrics.values())},
+        "topic_summary": topic_summary(groups["completed"]) if labelled else [],
         **groups,
     }

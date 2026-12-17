@@ -371,3 +371,34 @@ export const saveQuestionCollection = (name: string, questionIds: string[], desc
 
 export const listQuestionCollections = () =>
   request<{ items: Array<{ collection_id: string; name: string; description: string; question_count: number }> }>('/collections');
+
+export type CdcTrainingGroup = {
+  name: string;
+  track: string;
+  question_counts: { mcq: number; coding: number; sql: number };
+  pattern: {
+    mcq_questions: number; mcq_marks: number; practical_type: '' | 'Coding' | 'SQL';
+    practical_questions: number; practical_marks: number; total_marks: number; minutes: number;
+  };
+};
+
+export type CdcTrainingTestDraft = {
+  request_id: string; group: string; title: string; description?: string;
+  scheduled_date: string; start_time: string; end_time: string; roll_numbers: string[];
+};
+
+export type CreatedCdcTrainingTest = CreatedScheduledTest & { group: string; total_marks: number; duration_minutes: number };
+
+export const listCdcTrainingGroups = () => request<{ groups: CdcTrainingGroup[] }>('/cdc-training/groups');
+
+export const createCdcTrainingTest = (draft: CdcTrainingTestDraft) => request<CreatedCdcTrainingTest>('/cdc-training/tests', {
+  method: 'POST',
+  body: JSON.stringify(draft),
+});
+
+/** Show each student their marks on a scheduled test, or hide them again. */
+export const setScheduledResultsPublished = (testId: string, published: boolean) =>
+  request<{ id: string; results_published: boolean }>(`/tests/${encodeURIComponent(testId)}/results`, {
+    method: 'POST',
+    body: JSON.stringify({ published }),
+  });

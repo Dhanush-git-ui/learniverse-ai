@@ -20,6 +20,7 @@ import {
   assessmentClockOffset, assessmentCountdown, formatAssessmentSchedule, publishedStatus,
   PublishedAssessment, useAssessmentClock,
 } from '@/utils/scheduledAssessment';
+import { ScheduledResultsPanel } from '@/components/admin/ScheduledResultsPanel';
 
 
 type AdminSync = { status: 'Connecting' | 'Live' | 'Polling' | 'Stale'; updatedAt?: number };
@@ -881,6 +882,11 @@ export default function AdminAssessmentConsole() {
                       <p role="alert" className="rounded-md border border-mark-300 bg-mark-50 px-4 py-3 text-sm text-mark-900">
                         Assessment drive not found. Select a different drive.
                       </p>
+                    )}
+                    {!liveMonitorUnavailable && liveMonitorData?.test?.scheduled_upload && (
+                      <ScheduledResultsPanel testId={activeMonitorTestId} published={!!liveMonitorData.test.results_published}
+                        completed={liveMonitorData.metrics?.completed || 0} topics={liveMonitorData.topic_summary || []}
+                        onChanged={() => fetchLiveMonitor(activeMonitorTestId, true)} />
                     )}
                     <div hidden={liveMonitorUnavailable || !activeMonitorTestId} className="bg-white border border-ink-200 rounded-lg overflow-hidden">
                       <div className="p-3.5 bg-paper-card border-b border-ink-200 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums">

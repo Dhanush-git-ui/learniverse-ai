@@ -439,6 +439,7 @@ def _finalize_assessment(db, session, req, background_tasks, final_status):
             user_code = grade["code"] if grade else draft_code
             is_attempted, passed, total, is_correct, marks_awarded = _grading._score_coding_submission(
                 sub_coding, grade, q_meta.get("marks", 1), bool(q_meta.get("all_or_nothing")),
+                bool(q_meta.get("even_split")),
             )
             
             try:

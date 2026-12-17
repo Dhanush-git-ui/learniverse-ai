@@ -237,7 +237,19 @@ export function StudentAssessments({
                       </div>
                     )}
 
-                    {status === 'Completed' && !(weekly && test.submitted) && (
+                    {status === 'Completed' && !weekly && test.submitted && test.result && (
+                      <div className="mt-auto space-y-1 text-sm">
+                        <p className="font-semibold text-ink-950">
+                          Your marks: {test.result.total ?? 0} / {test.result.max_marks ?? test.total_score}
+                          {test.result.percentage != null && <span className="font-normal text-ink-600"> ({test.result.percentage}%)</span>}
+                        </p>
+                        {test.result.weak_topics.length > 0 && (
+                          <p className="text-xs text-ink-600">Revise: {test.result.weak_topics.join(', ')}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {status === 'Completed' && !(weekly && test.submitted) && !(test.submitted && test.result) && (
                       <p className="mt-auto text-xs font-medium text-ink-600">
                         {test.submitted
                           ? 'Response recorded in your assessment history.'

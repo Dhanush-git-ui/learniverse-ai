@@ -1,4 +1,4 @@
-import { Building2, ClipboardList, FileSpreadsheet, Layers, PencilRuler } from 'lucide-react';
+import { Building2, ClipboardList, FileSpreadsheet, GraduationCap, Layers, PencilRuler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -10,9 +10,10 @@ interface CreationModeModalProps {
   onSelectAIPowered: () => void;
   onSelectCustom: () => void;
   onSelectWorkbook: () => void;
+  onSelectCdcTraining?: () => void;
 }
 
-export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelectCompanyBased, onSelectAIPowered, onSelectCustom, onSelectWorkbook }: CreationModeModalProps) {
+export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelectCompanyBased, onSelectAIPowered, onSelectCustom, onSelectWorkbook, onSelectCdcTraining }: CreationModeModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-lg">
@@ -24,6 +25,11 @@ export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelect
           {onSelectCompanyBased && (
             <Button variant="outline" onClick={onSelectCompanyBased} className="col-span-2 h-16 gap-2.5 border-blue-200 bg-blue-50/50 text-blue-900 hover:bg-blue-50">
               <Building2 className="h-5 w-5 text-blue-700" /> Company-Based Patterns
+            </Button>
+          )}
+          {onSelectCdcTraining && (
+            <Button variant="outline" onClick={onSelectCdcTraining} className="col-span-2 h-16 gap-2.5 border-blue-200 bg-blue-50/50 text-blue-900 hover:bg-blue-50">
+              <GraduationCap className="h-5 w-5 text-blue-700" /> CDC Training
             </Button>
           )}
           <Button variant="outline" onClick={onSelectRoleBased} className="h-20 flex-col gap-2"><Layers className="h-5 w-5" />Role template</Button>

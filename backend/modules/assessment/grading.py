@@ -41,7 +41,7 @@ def check_code_plagiarism(submission_code: str, existing_submissions: List[str])
     }
 
 
-def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=False):
+def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=False, even_split=False):
     code = grade["code"] if grade else submission.get("code", "")
     attempted = bool(isinstance(code, str) and code.strip())
     passed = grade["passed_cases"] if grade else 0
@@ -49,9 +49,10 @@ def _score_coding_submission(submission, grade=None, marks=0, all_or_nothing=Fal
     solved = total > 0 and passed == total
     if all_or_nothing:
         awarded = float(marks) if solved else 0.0
-    elif total >= 3 and passed <= 1:
+    elif total >= 3 and passed <= 1 and not even_split:
         # Every hidden case has a different answer, so printing a guessed constant can
         # match one of them. One match alone is not evidence of a solution (LV2-022).
+        # Tests that ask for marks split evenly across the cases (even_split) skip this rule.
         awarded = 0.0
     else:
         awarded = round(float(marks) * passed / total, 2) if total else 0.0

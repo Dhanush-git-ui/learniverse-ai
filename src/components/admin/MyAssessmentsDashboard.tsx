@@ -145,7 +145,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
                     {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>Continue editing</Button>}
-                    {test.openRegistration && status !== 'Archived' && status !== 'Completed'
+                    {(test.openRegistration || scheduled) && status !== 'Archived' && status !== 'Completed'
                       && <Button variant="outline" size="sm" onClick={() => setShareTarget(test)}>Link & QR</Button>}
                     {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
                     <DropdownMenu>
@@ -182,7 +182,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
       <Dialog open={!!shareTarget} onOpenChange={open => { if (!open) setShareTarget(null); }}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{shareTarget?.title}</DialogTitle></DialogHeader>
-          {shareTarget && <JoinLinkCard testId={shareTarget.id} title={shareTarget.title} />}
+          {shareTarget && <JoinLinkCard testId={shareTarget.id} title={shareTarget.title} openRegistration={!!shareTarget.openRegistration} />}
         </DialogContent>
       </Dialog>
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
