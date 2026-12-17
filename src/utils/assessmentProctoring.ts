@@ -59,8 +59,10 @@ export function viewportDevicePixels(): { width: number; height: number } {
 }
 
 // A docked side panel (Gemini in Chrome, Copilot in Edge, extensions) takes at least
-// roughly 300 px of width. 12% stays clear of scrollbar and rounding noise.
+// roughly 300 CSS px of width. 12% stays clear of scrollbar and rounding noise, and the
+// absolute cap keeps a panel visible on ultrawide and 4K screens where it is under 12%.
 export const VIEWPORT_SHRINK_RATIO = 0.88;
+export const VIEWPORT_SHRINK_CSS_PX = 280;
 
 /**
  * True when the fullscreen viewport is clearly smaller than the largest one seen during this
@@ -71,6 +73,7 @@ export function isViewportShrunk(
   current = viewportDevicePixels(),
 ): boolean {
   if (!baseline || !baseline.width || !baseline.height) return false;
-  return current.width < baseline.width * VIEWPORT_SHRINK_RATIO
-    || current.height < baseline.height * VIEWPORT_SHRINK_RATIO;
+  const panel = VIEWPORT_SHRINK_CSS_PX * (window.devicePixelRatio || 1);
+  const shrunk = (base: number, now: number) => now < Math.max(base * VIEWPORT_SHRINK_RATIO, base - panel);
+  return shrunk(baseline.width, current.width) || shrunk(baseline.height, current.height);
 }
