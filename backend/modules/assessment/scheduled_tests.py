@@ -9,7 +9,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from modules.assessment.assessment_workbooks import (
     CODING, FILL_BLANK, LETTERS, MAX_QUESTIONS, MCQ, SQL, WRITTEN, WorkbookQuestion, accepted_answers, keyword_list,
@@ -52,6 +52,10 @@ class BankDraftScheduleInput(DraftScheduleInput):
         return self
 
 
+ROLL_NUMBER = re.compile(r"[A-Z0-9]{8,12}")
+MAX_ROLL_NUMBERS = 3000
+
+
 class ScheduledTestInput(DraftScheduleInput):
     request_id: uuid.UUID
     title: str = Field(min_length=2, max_length=200)
@@ -67,10 +71,23 @@ class ScheduledTestInput(DraftScheduleInput):
     section_minutes: dict[str, int] = Field(default_factory=dict, max_length=12)
     academic_year: str = Field(default="", max_length=40)
     groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
+    # Students named by roll number, such as a training group; added to any selected sections.
+    roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
+
+    @field_validator("roll_numbers")
+    @classmethod
+    def _clean_roll_numbers(cls, values: list[str]) -> list[str]:
+        rolls = [" ".join(str(value).split()).upper() for value in values]
+        invalid = [roll for roll in rolls if not ROLL_NUMBER.fullmatch(roll)]
+        if invalid:
+            raise ValueError("Roll numbers are 8 to 12 letters and digits: " + ", ".join(invalid[:5]) + ".")
+        return list(dict.fromkeys(rolls))
 
     @model_validator(mode="after")
     def _require_audience(self):
-        if not self.open_registration and not (self.academic_year.strip() and self.groups):
+        if self.open_registration and self.roll_numbers:
+            raise ValueError("Use either a registration link or a list of roll numbers, not both.")
+        if not self.open_registration and not (self.academic_year.strip() and self.groups) and not self.roll_numbers:
             raise ValueError("Select the students, or let them register through a link.")
         if self.negative_marks > self.marks_per_question:
             raise ValueError("A wrong answer cannot cost more than a correct answer earns.")
@@ -97,6 +114,28 @@ def audience_groups(db) -> list[dict]:
         ORDER BY academic_year, department, section
     """)
     return db.fetchall()
+
+
+def _roll_members(db, roll_numbers: list[str], academic_year: str) -> list[dict]:
+    """Assignments for listed roll numbers, with class details from the roster where it has them."""
+    known = {}
+    for offset in range(0, len(roll_numbers), 500):
+        batch = roll_numbers[offset:offset + 500]
+        db.execute("SELECT roll_number, academic_year, department, section FROM student_cohort_memberships "
+                   "WHERE roll_number IN (" + ",".join(["%s"] * len(batch)) + ")", tuple(batch))
+        known.update({row["roll_number"]: dict(row) for row in db.fetchall()})
+    return [known.get(roll) or {"roll_number": roll, "academic_year": academic_year.strip(), "department": "",
+                                "section": ""} for roll in roll_numbers]
+
+
+def _upload_members(db, payload: "ScheduledTestInput") -> list[dict]:
+    if payload.open_registration:
+        return []
+    members = (_audience_members(db, payload.academic_year, payload.groups)
+               if payload.academic_year.strip() and payload.groups else [])
+    seen = {row["roll_number"] for row in members}
+    return members + [row for row in _roll_members(db, payload.roll_numbers, payload.academic_year)
+                      if row["roll_number"] not in seen]
 
 
 def _audience_members(db, academic_year: str, groups: list[AudienceGroup]) -> list[dict]:
@@ -301,7 +340,7 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         return saved
     start, end = _schedule_window(payload, now, payload.duration_minutes,
                                   fit_duration=bool(payload.section_minutes))
-    members = [] if payload.open_registration else _audience_members(db, payload.academic_year, payload.groups)
+    members = _upload_members(db, payload)
     uploaded_coding = any(row.kind == CODING for row in payload.questions)
     # Coding questions from the server's pool are added only when the workbook has none of its own.
     coding_marks = [] if uploaded_coding else _coding_marks()

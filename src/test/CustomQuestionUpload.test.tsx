@@ -186,3 +186,40 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
   expect(payload.questions[3]).toEqual(expect.objectContaining({ type: 'Coding', tests: [{ stdin: '2 3\n', expected: '5' }], marks: '4' }));
   expect(payload.questions.every((row: Record<string, unknown>) => !('errors' in row) && !('import_errors' in row))).toBe(true);
 });
+
+it('assigns a test to the roll numbers pasted or loaded from a file', async () => {
+  const create = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.includes('/custom-tests/preview')) {
+      return Response.json({ coding_questions: 0, rows: [{ row_number: 2, question: 'Which is even?', options: ['1', '2', '3', '5'],
+        correct_option: 'B', errors: [], import_errors: [] }] });
+    }
+    if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
+    if (url.endsWith('/custom-tests') && options?.method === 'POST') {
+      const payload = JSON.parse(String(options.body));
+      create(payload);
+      return Response.json({ id: 'scheduled-test', title: payload.title, question_count: 1, assigned_count: 3 });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CustomQuestionUpload initialTitle="AIML 1 test" onBack={vi.fn()} onCreated={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Excel workbook'), { target: { files: [new File(['synthetic'], 'questions.xlsx')] } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm questions' }));
+  await screen.findByText('Select students');
+  expect(screen.getByRole('button', { name: 'Create test' })).toBeDisabled();
+
+  fireEvent.change(screen.getByLabelText(/^Roll numbers/), { target: { value: 'synth00001, SYNTH00002\nSYNTH00001' } });
+  // A CSV export: the header and the names are skipped, only roll numbers are kept.
+  const csv = new File(['Roll Number,Student Name,Group\nSYNTH00007,Synthetic Student,AIML 1\n'], 'AIML 1.csv', { type: 'text/csv' });
+  fireEvent.change(screen.getByLabelText('Roll number file'), { target: { files: [csv] } });
+  expect(await screen.findByText(/3 roll numbers found/)).toBeInTheDocument();
+  expect(screen.getByText('3 students selected')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Test date (required)'), { target: { value: '2030-02-01' } });
+  fireEvent.change(screen.getByLabelText('Start time (required)'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText('End time (required)'), { target: { value: '12:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create test' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm and create' }));
+  expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
+  expect(create.mock.calls[0][0]).toEqual(expect.objectContaining({ groups: [], roll_numbers: ['SYNTH00001', 'SYNTH00002', 'SYNTH00007'] }));
+});

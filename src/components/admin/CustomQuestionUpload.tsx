@@ -17,6 +17,18 @@ const letters = ['A', 'B', 'C', 'D'];
 const columns = ['Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Option'];
 const optionalColumns = ['Type', 'Section', 'Answer', 'Keywords', 'Schema SQL', 'Input Format', 'Output Format',
   'Constraints', 'Test 1 Input … Test 6 Output', 'Marks'];
+/** Roll numbers in pasted text or a CSV: 8 to 12 letters and digits with at least one digit, so names are skipped. */
+function parseRollNumbers(text: string): string[] {
+  return [...new Set(text.toUpperCase().split(/[^A-Z0-9]+/).filter(token => /^(?=.*\d)[A-Z0-9]{8,12}$/.test(token)))];
+}
+function readText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
 const academicYears = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
 const branches = new Map([
   ['CSE', 'Computer Science Engineering (CSE)'],
@@ -157,6 +169,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const [section, setSection] = useState('');
   const [selected, setSelected] = useState<StudentCohort[]>([]);
   const [openRegistration, setOpenRegistration] = useState(false);
+  const [rollText, setRollText] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -165,7 +178,10 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const [created, setCreated] = useState<CreatedScheduledTest | null>(null);
   const rowErrors = useMemo(() => validateRows(rows), [rows]);
   const invalid = rowErrors.filter(issues => issues.length).length;
-  const assigned = selected.reduce((count, group) => count + group.student_count, 0);
+  const inSections = selected.reduce((count, group) => count + group.student_count, 0);
+  const rollNumbers = useMemo(() => parseRollNumbers(rollText), [rollText]);
+  // Roll numbers already in a selected section are counted once by the server; this is the upper bound.
+  const assigned = inSections + rollNumbers.length;
   const sectionNames = [...new Set(rows.map(row => timedSectionName(rows, row)).filter(Boolean))];
   const ownCoding = rows.some(row => kindOf(row) === 'coding');
   const timedSections = sectionNames.length ? [...sectionNames, ...(codingCount && !sectionNames.includes('Coding') ? ['Coding'] : [])] : [];
@@ -254,6 +270,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
         description: description.trim(),
         academic_year: openRegistration ? '' : year,
         groups: openRegistration ? [] : selected.map(group => ({ department: group.department, section: group.section })),
+        ...(!openRegistration && rollNumbers.length ? { roll_numbers: rollNumbers } : {}),
         ...(openRegistration ? { open_registration: true } : {}),
         scheduled_date: date,
         start_time: startTime,
@@ -503,7 +520,32 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
                   onClick={() => setSelected(current => current.filter(item => cohortKey(item) !== cohortKey(group)))}>×</button>
               </li>)}
             </ul>}
-            <p className="font-semibold" aria-live="polite">{assigned} students selected</p>
+            <div className="space-y-2 border-t pt-3">
+              <label className="block space-y-1">Roll numbers (a training group or any list of students)
+                <textarea className={`${fieldClass} min-h-24 font-mono`} value={rollText} placeholder="One roll number per line, or separated by commas"
+                  onChange={event => setRollText(event.target.value)} />
+              </label>
+              <label className="block text-muted-foreground">Or load them from a .csv or .txt file (other columns such as names are ignored)
+                <input type="file" accept=".csv,.txt,text/csv,text/plain" className="mt-1 block text-sm" aria-label="Roll number file"
+                  onChange={async event => {
+                    const file = event.target.files?.[0];
+                    const input = event.target;
+                    if (!file) return;
+                    input.value = '';
+                    try {
+                      const text = await readText(file);
+                      setRollText(current => [current.trim(), text.trim()].filter(Boolean).join('\n'));
+                    } catch {
+                      setError('Could not read that file. Save it as .csv or .txt and try again.');
+                    }
+                  }} />
+              </label>
+              {!!rollNumbers.length && <p className="text-muted-foreground">{rollNumbers.length} roll numbers found.
+                <button type="button" className="ml-2 font-semibold text-destructive hover:underline" onClick={() => setRollText('')}>Clear</button></p>}
+            </div>
+            <p className="font-semibold" aria-live="polite">{rollNumbers.length && inSections
+              ? `Up to ${assigned} students selected (${inSections} in sections, ${rollNumbers.length} by roll number)`
+              : `${assigned} students selected`}</p>
             </>}
           </fieldset>
           <Button type="submit" disabled={!(openRegistration || assigned) || !rows.length || invalid > 0 || busy}>Create test</Button>
@@ -515,7 +557,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
             <AlertDialogTitle>Schedule this assessment?</AlertDialogTitle>
             <AlertDialogDescription>{openRegistration
               ? `${rows.length} uploaded questions. Anyone with the registration link can register and start during the scheduled window.`
-              : `${rows.length} uploaded questions will be assigned to ${assigned} students in the selected groups. Only those students can start during the scheduled window.`}</AlertDialogDescription>
+              : `${rows.length} uploaded questions will be assigned to ${rollNumbers.length && inSections ? 'up to ' : ''}${assigned} students${rollNumbers.length ? '' : ' in the selected groups'}. Only those students can start during the scheduled window.`}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Review settings</AlertDialogCancel>

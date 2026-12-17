@@ -499,3 +499,30 @@ def test_mixed_question_types_are_saved_served_and_graded(clients):
     assert [marks[question_id] for question_id in ids] == [1, 1, 10, 0, 1]
     assert blank_key == "DELETE | delete from"
     assert saved["score"]["total"] == 13 and saved["score"]["max_marks"] == 18
+
+
+def test_tests_can_be_assigned_to_a_list_of_roll_numbers(clients):
+    admin, student, path = clients
+    template = admin.get(f"{BANK}/template")
+    rows = admin.post(f"{BANK}/preview?filename=questions.xlsx", content=template.content).json()["rows"][:2]
+    # A training group: one rostered student, one not yet in the roster, written loosely and repeated.
+    payload = {**as_payload(rows), "academic_year": "", "groups": [],
+               "roll_numbers": [" sched0003 ", "TRAIN00042", "SCHED0003"]}
+    creation = admin.post(BANK, json=payload)
+    assert creation.status_code == 201, creation.text
+    assert creation.json()["assigned_count"] == 2
+    with sqlite3.connect(path) as db:
+        assigned = db.execute("SELECT roll_number, academic_year, department, section FROM trainer_test_assignments "
+                              "WHERE test_id=? ORDER BY roll_number", (creation.json()["id"],)).fetchall()
+    assert assigned == [("SCHED0003", "3rd Year", "ECE", "A"), ("TRAIN00042", "", "", "")]
+    # SCHED0001 is not on the list, so the test is not offered to them.
+    assert all(item["id"] != creation.json()["id"] for item in published(student))
+
+    # Roll numbers are added to any selected sections, without duplicates.
+    both = admin.post(BANK, json={**as_payload(rows), "roll_numbers": ["SCHED0001", "SCHED0002"]})
+    assert both.status_code == 201 and both.json()["assigned_count"] == 3
+
+    bad = admin.post(BANK, json={**payload, "request_id": str(uuid4()), "roll_numbers": ["12-34"]})
+    assert bad.status_code == 422 and "12-34" in bad.text
+    mixed = admin.post(BANK, json={**payload, "request_id": str(uuid4()), "open_registration": True})
+    assert mixed.status_code == 422
