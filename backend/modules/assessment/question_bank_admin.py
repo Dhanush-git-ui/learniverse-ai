@@ -128,6 +128,9 @@ def _apply_question_bank_schema(db, target: str) -> None:
         "CREATE INDEX IF NOT EXISTS idx_learning_plan_students_plan ON learning_plan_students (plan_id, roll_number)",
         "CREATE TABLE IF NOT EXISTS practice_tests (test_id TEXT PRIMARY KEY REFERENCES trainer_tests(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, plan_id TEXT NOT NULL, weeks TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         "CREATE INDEX IF NOT EXISTS idx_practice_tests_roll ON practice_tests (roll_number, created_at)",
+        # A student signed in without a roster roll number claims the roll in their @hitam.org email.
+        "CREATE TABLE IF NOT EXISTS trainer_test_claims (test_id TEXT NOT NULL, roll_number TEXT NOT NULL, "
+        "record_key TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (test_id, roll_number))",
     ]
     for statement in ddl:
         db.execute(statement)

@@ -477,6 +477,57 @@ def assignment_for(db, test_id: str, roll_number: str) -> dict | None:
     return db.fetchone()
 
 
+INSTITUTION_DOMAIN = "hitam.org"
+
+
+def email_roll(email: str | None) -> str | None:
+    """The roll number in a verified college email (24e51a0426@hitam.org is 24E51A0426)."""
+    local, _, domain = (email or "").strip().lower().partition("@")
+    roll = local.upper()
+    return roll if domain == INSTITUTION_DOMAIN and ROLL_NUMBER.fullmatch(roll) else None
+
+
+def _alias_roll(key: str, email: str | None) -> str | None:
+    # Only a Google sign-in without a roster entry (an LU key) carries a verified email; a link
+    # registration (GU key) typed its email itself, so it never claims a roll number.
+    roll = email_roll(email) if key.startswith("LU") else None
+    return roll if roll != key else None
+
+
+def student_rolls(record_key: str, email: str | None) -> list[str]:
+    """Roll numbers an assignment may name for this student: their record key, and the roll in
+    their college email when they signed in without a roster entry (an internal LU key)."""
+    key = record_key.strip().upper()
+    roll = _alias_roll(key, email)
+    return [key] + ([roll] if roll else [])
+
+
+def claim_assignment(db, test_id: str, record_key: str, email: str | None) -> dict | None:
+    """The student's assignment to a scheduled test. An assignment by the roll in their college
+    email is bound to their account the first time they start, so the monitor finds the attempt."""
+    key = record_key.strip().upper()
+    assignment = assignment_for(db, test_id, key)
+    if assignment:
+        return assignment
+    roll = _alias_roll(key, email)
+    if not roll:
+        return None
+    assignment = assignment_for(db, test_id, roll)
+    if not assignment:
+        return None
+    db.execute("SELECT record_key FROM trainer_test_claims WHERE test_id=%s AND roll_number=%s", (test_id, roll))
+    claim = db.fetchone()
+    if claim is None:
+        db.execute("INSERT INTO trainer_test_claims (test_id, roll_number, record_key) VALUES (%s,%s,%s) "
+                   "ON CONFLICT (test_id, roll_number) DO NOTHING", (test_id, roll, key))
+        db.execute("SELECT record_key FROM trainer_test_claims WHERE test_id=%s AND roll_number=%s", (test_id, roll))
+        claim = db.fetchone()
+    if not claim or claim["record_key"] != key:
+        raise HTTPException(409, "This roll number's test was already started from another account. "
+                                 "Contact the placement team.")
+    return {**assignment, "roll_number": key, "assigned_roll": roll}
+
+
 def as_utc(value: str | datetime) -> datetime:
     if isinstance(value, str):
         value = datetime.fromisoformat(value)
@@ -751,11 +802,13 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                a.academic_year, r.roll_number AS registered_roll, r.full_name AS registered_name, r.email
         FROM trainer_test_assignments a JOIN trainer_tests t ON t.test_id=a.test_id
         LEFT JOIN test_registrations r ON r.test_id=a.test_id AND r.record_key=a.roll_number
-        LEFT JOIN test_sessions ts ON ts.test_id=a.test_id AND ts.student_roll_number=a.roll_number
+        LEFT JOIN trainer_test_claims c ON c.test_id=a.test_id AND c.roll_number=a.roll_number
+        LEFT JOIN test_sessions ts ON ts.test_id=a.test_id
+             AND ts.student_roll_number=COALESCE(c.record_key, a.roll_number)
         LEFT JOIN test_candidate_sessions h ON h.id=(
             SELECT live.id FROM test_candidate_sessions live
             WHERE live.test_id=a.test_id AND live.session_id=ts.session_id::text
-                 AND live.roll_number=a.roll_number ORDER BY live.last_heartbeat DESC, live.id LIMIT 1
+                 AND live.roll_number=COALESCE(c.record_key, a.roll_number) ORDER BY live.last_heartbeat DESC, live.id LIMIT 1
         )
         WHERE a.test_id=%s ORDER BY a.roll_number
     """, (test_id,))
