@@ -146,6 +146,13 @@ async def debate(request: Request, debate_req: DebateRequest):
             debate_req.query,
             debate_req.topic
         )
+        from starlette.concurrency import run_in_threadpool
+        from modules.analytics import record_request_activity
+        await run_in_threadpool(record_request_activity, request, "tutor_debate", {
+            "topic": debate_req.topic, "query": debate_req.query,
+            "better_for_beginner": result.get("better_for_beginner", ""),
+            "canonical": result.get("canonical", ""),
+        })
         return DebateResponse(
             disagree_points=result.get("disagree_points", ""),
             canonical=result.get("canonical", ""),
@@ -210,6 +217,12 @@ async def genealogy(request: Request, req: GenealogyRequest, principal: str = De
             if weakest:
                 prereq = weakest
         result["missing_prereq"] = prereq or concept
+        from starlette.concurrency import run_in_threadpool
+        from modules.analytics import record_request_activity
+        await run_in_threadpool(record_request_activity, request, "wrong_answer_genealogy", {
+            "topic": req.topic, "expected": req.expected, "actual": req.actual,
+            "core_concept": concept, "missing_prereq": result["missing_prereq"],
+        })
         return GenealogyResponse(
             core_concept=result.get("core_concept", req.topic),
             missing_prereq=result.get("missing_prereq", ""),

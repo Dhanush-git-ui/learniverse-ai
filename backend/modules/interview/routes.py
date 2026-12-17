@@ -353,6 +353,8 @@ def focus_lost(request: Request, session_id: str, user: User = Depends(get_curre
         _owned_session(db, session_id, user)
         db.execute("UPDATE interview_sessions SET focus_losses=focus_losses+1 WHERE session_id=%s AND status='active'",
                    (session_id,))
+    from modules.analytics import record_activity
+    record_activity(user.record_key, "interview_focus_lost", {"session_id": session_id}, role=user.role or "student")
     return {"ok": True}
 
 

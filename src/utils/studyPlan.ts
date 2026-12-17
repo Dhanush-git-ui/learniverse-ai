@@ -11,6 +11,7 @@ import { PLACEMENT_ORDER, SYLLABUS_ORDER } from '@/data/syllabus';
 import { STUDY_AREAS, type StudyArea } from '@/data/quickCheck';
 import { getTopicBySlug } from '@/services/TopicService';
 import { hasAuthSession } from '@/utils/apiAuth';
+import { logActivity } from '@/utils/activityLog';
 
 export const PLAN_CHANGE_EVENT = 'learniverse_plan_change';
 const PREFIX = 'learniverse_plan:v1:';
@@ -126,12 +127,14 @@ export function saveGoal(goal: Omit<StudyGoal, 'setAt'>): StudyGoal {
   const { identity, activity } = loadStudy();
   const full = { ...goal, setAt: new Date().toISOString() };
   write(identity, { goal: full, activity: { ...activity, plan: null } });
+  logActivity('study_goal_set', { ...full });
   return full;
 }
 
 export function clearGoal(): void {
   const { identity, activity } = loadStudy();
   write(identity, { goal: null, activity: { ...activity, plan: null } });
+  logActivity('study_goal_cleared');
 }
 
 function update(change: (activity: StudyActivity) => StudyActivity): void {
@@ -154,6 +157,7 @@ export function recordLessonVisit(slug: string, tab: 'overview' | 'practice' | '
 }
 
 export function recordProblemOpened(problem: PlanProblem): void {
+  logActivity('problem_opened', { problem_id: problem.id, title: problem.title });
   update(a => ({
     ...a,
     last: { kind: 'coding', title: problem.title, to: `/top-100-codes?problem=${problem.id}`, at: new Date().toISOString() },
@@ -165,10 +169,12 @@ export function recordProblemSolved(id: number): void {
 }
 
 export function recordMockStarted(): void {
+  logActivity('mock_started');
   update(a => ({ ...a, mocks: [...a.mocks, new Date().toISOString()].slice(-20) }));
 }
 
 export function savePlan(plan: StudyActivity['plan']): void {
+  if (plan) logActivity('study_plan_saved', { plan });
   update(a => ({ ...a, plan }));
 }
 

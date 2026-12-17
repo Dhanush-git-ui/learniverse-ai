@@ -13,6 +13,8 @@ PUBLIC = {
     "upsert_user": ("service", "upsert_user"),
     "log_coding_submission": ("service", "log_coding_submission"),
     "get_dashboard_summary": ("service", "get_dashboard_summary"),
+    "record_activity": ("activity", "record_activity"),
+    "record_request_activity": ("activity", "record_request_activity"),
 }
 
 __all__ = sorted(PUBLIC)
