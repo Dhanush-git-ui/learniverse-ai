@@ -86,7 +86,7 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
                            "timestamp": now.isoformat()})
             db.execute("UPDATE test_sessions SET suspicious_events = %s WHERE session_id = %s", (events, attempt_id))
         return {"status": "logged", "violation_count": count, "disqualified": False}
-    focus_events = {"fullscreen_exit", "window_blur", "tab_switch", "tab_switch_attempt"}
+    focus_events = {"fullscreen_exit", "window_blur", "tab_switch", "tab_switch_attempt", "viewport_shrunk", "pointer_left_window"}
     if not event_id and events:
         previous = events[-1]
         previous_time = _rules._as_utc(previous.get("timestamp"))

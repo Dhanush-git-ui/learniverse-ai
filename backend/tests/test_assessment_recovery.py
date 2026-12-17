@@ -158,6 +158,8 @@ def test_proctoring_groups_focus_events_and_persists_the_final_result(assessment
 
     assert violation("fullscreen_exit")["violation_count"] == 1
     assert violation("tab_switch")["violation_count"] == 1
+    # A docked browser AI panel shrinks the view as fullscreen breaks: one interruption, one strike.
+    assert violation("viewport_shrunk")["violation_count"] == 1
     assert violation("copy_attempt")["violation_count"] == 2
     result = violation("paste_attempt")["result"]
     assert result["assessment_status"] == "disqualified"

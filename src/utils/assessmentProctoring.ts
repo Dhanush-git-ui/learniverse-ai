@@ -51,3 +51,26 @@ export function storeProctorEvents(id: string, events: ProctorEvent[]) {
     // Keep retrying from memory if storage becomes unavailable during the exam.
   }
 }
+
+/** The page viewport in device pixels, which browser zoom does not change. */
+export function viewportDevicePixels(): { width: number; height: number } {
+  const ratio = window.devicePixelRatio || 1;
+  return { width: window.innerWidth * ratio, height: window.innerHeight * ratio };
+}
+
+// A docked side panel (Gemini in Chrome, Copilot in Edge, extensions) takes at least
+// roughly 300 px of width. 12% stays clear of scrollbar and rounding noise.
+export const VIEWPORT_SHRINK_RATIO = 0.88;
+
+/**
+ * True when the fullscreen viewport is clearly smaller than the largest one seen during this
+ * attempt. Browsers do not expose their side panels to the page; this resize is the visible trace.
+ */
+export function isViewportShrunk(
+  baseline: { width: number; height: number } | null,
+  current = viewportDevicePixels(),
+): boolean {
+  if (!baseline || !baseline.width || !baseline.height) return false;
+  return current.width < baseline.width * VIEWPORT_SHRINK_RATIO
+    || current.height < baseline.height * VIEWPORT_SHRINK_RATIO;
+}
