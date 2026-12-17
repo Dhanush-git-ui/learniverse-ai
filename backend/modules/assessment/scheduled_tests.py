@@ -353,6 +353,8 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
         if not 1 <= draw <= sizes[name]:
             raise HTTPException(422, f'Draw 1 to {sizes[name]} questions from "{name}".')
         drawn = [q for q in questions if q["category"] == name]
+        if draw < len(drawn) and len({q["question_type"] for q in drawn}) > 1:
+            raise HTTPException(422, f'"{name}" mixes question types: draw from a section of one type only.')
         if draw < len(drawn) and len({q["marks"] for q in drawn}) > 1:
             raise HTTPException(422, f'Every question in "{name}" needs the same Marks when students get a random set.')
         for question in drawn:

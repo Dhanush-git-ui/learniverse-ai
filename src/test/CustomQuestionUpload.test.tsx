@@ -189,9 +189,10 @@ it('previews and schedules fill-in-the-blank, SQL, coding and written rows', asy
 
 it('gives each student a random set of questions from a section', async () => {
   const create = vi.fn();
-  const mcq = (n: number) => ({ row_number: n, question: `Pool question ${n}?`, options: ['a', 'b', 'c', 'd'], correct_option: 'A',
+  const mcq = (n: number) => ({ row_number: n, section: n === 5 ? 'constructor' : 'Aptitude', question: `Pool question ${n}?`, options: ['a', 'b', 'c', 'd'], correct_option: 'A',
     errors: [], import_errors: [] });
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    // A section named like an Object property is its own pool.
     if (url.includes('/custom-tests/preview')) return Response.json({ coding_questions: 0, rows: [2, 3, 4, 5].map(mcq) });
     if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
     if (url.endsWith('/custom-tests') && options?.method === 'POST') {
@@ -206,8 +207,9 @@ it('gives each student a random set of questions from a section', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm questions' }));
   await screen.findByText('Select students');
   expect(screen.getByText('Each student gets 4 questions.')).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText(/Aptitude \(of 4\)/), { target: { value: '2' } });
-  expect(screen.getByText('Each student gets 2 questions.')).toBeInTheDocument();
+  expect(screen.getByLabelText(/constructor \(of 1\)/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Aptitude \(of 3\)/), { target: { value: '2' } });
+  expect(screen.getByText('Each student gets 3 questions.')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('checkbox', { name: /register with a link/ }));
   fireEvent.change(screen.getByLabelText('Test date (required)'), { target: { value: '2030-02-01' } });

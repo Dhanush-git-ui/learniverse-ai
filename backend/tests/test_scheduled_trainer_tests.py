@@ -510,6 +510,10 @@ def test_each_student_gets_a_random_draw_from_a_section(clients):
     for draws, problem in (({"MCQ": 7}, "Draw 1 to 6"), ({"Essays": 2}, "no section named")):
         response = admin.post(BANK, json={**base, "request_id": str(uuid4()), "section_draws": draws})
         assert response.status_code == 422 and problem in response.text
+    mixed = [{**row, "type": "Fill in the blank", "answer": "a", "options": ["", "", "", ""], "correct_option": ""}
+             if index == 0 else row for index, row in enumerate(rows)]
+    response = admin.post(BANK, json={**base, "request_id": str(uuid4()), "questions": mixed, "section_draws": {"MCQ": 2}})
+    assert response.status_code == 422 and "mixes question types" in response.text
     unequal = [{**row, "marks": "2"} if index == 0 else row for index, row in enumerate(rows)]
     response = admin.post(BANK, json={**base, "questions": unequal, "section_draws": {"MCQ": 2}})
     assert response.status_code == 422 and "same Marks" in response.text

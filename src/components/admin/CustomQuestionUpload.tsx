@@ -49,6 +49,8 @@ const sectionName = (row: WorkbookPreviewRow) => (row.section ?? '').trim() || d
 /** The server puts rows with no section in "Aptitude"; that only matters once another section exists. */
 const timedSectionName = (rows: WorkbookPreviewRow[], row: WorkbookPreviewRow) =>
   sectionName(row) || (rows.some(other => sectionName(other)) ? 'Aptitude' : '');
+/** A value the admin typed for a section; section names can look like Object properties ("constructor"). */
+const own = <T,>(record: Record<string, T>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
 const splitList = (text: string, separator: RegExp) => text.split(separator).map(part => part.trim()).filter(Boolean);
 
 /** 75 minutes: 25 for coding, the rest shared by question count. The admin can change any of them. */
@@ -173,7 +175,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
   const timedSections = sectionNames.length ? [...sectionNames, ...(codingCount && !sectionNames.includes('Coding') ? ['Coding'] : [])] : [];
   const timed = sectionTimer && timedSections.length > 0;
   const suggested = suggestedMinutes(rows, sectionNames, codingCount);
-  const minutesFor = (name: string) => minutes[name] ?? String(suggested[name] ?? 1);
+  const minutesFor = (name: string) => own(minutes, name) ?? String(own(suggested, name) ?? 1);
   const testMinutes = timed ? timedSections.reduce((sum, name) => sum + (Number(minutesFor(name)) || 0), 0) : Number(duration);
   const rowMarks = (row: WorkbookPreviewRow) => {
     if ((row.marks ?? '').trim()) return Number(row.marks) || 0;
@@ -182,12 +184,13 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
     return kind === 'sql' || kind === 'written' ? 10 : Number(marks) || 0;
   };
   // The server puts rows without a Section in "Aptitude".
-  const pools = rows.reduce<Record<string, WorkbookPreviewRow[]>>((found, row) => {
+  // A Map, so a section named like an Object property ("constructor") is still its own pool.
+  const pools = Object.fromEntries(rows.reduce((found, row) => {
     const name = sectionName(row) || 'Aptitude';
-    return { ...found, [name]: [...(found[name] ?? []), row] };
-  }, {});
+    return found.set(name, [...(found.get(name) ?? []), row]);
+  }, new Map<string, WorkbookPreviewRow[]>()));
   const drawFor = (name: string) => {
-    const value = Number(draws[name]);
+    const value = Number(own(draws, name));
     return Number.isInteger(value) && value >= 1 && value < pools[name].length ? value : null;
   };
   const sectionDraws = Object.fromEntries(Object.keys(pools).flatMap(name => drawFor(name) ? [[name, drawFor(name)!]] : []));
@@ -480,7 +483,7 @@ export function CustomQuestionUpload({ initialTitle, onBack, onCreated }: {
               <p className="text-muted-foreground">Leave empty to give everyone every question. A smaller number gives each student their own random set from that section{shuffleOptions ? ', with the options shuffled' : ''}.</p>
               <div className="grid gap-3 sm:grid-cols-4">
                 {Object.entries(pools).map(([name, pool]) => <label key={name}>{name} (of {pool.length})
-                  <Input type="number" min={1} max={pool.length} step={1} placeholder={`All ${pool.length}`} value={draws[name] ?? ''}
+                  <Input type="number" min={1} max={pool.length} step={1} placeholder={`All ${pool.length}`} value={own(draws, name) ?? ''}
                     onChange={event => setDraws(current => ({ ...current, [name]: event.target.value }))} /></label>)}
               </div>
               <p className="font-semibold" aria-live="polite">Each student gets {dealtCount + codingCount} questions.</p>
