@@ -81,7 +81,7 @@ def list_published_trainer_tests(current_user: User, db, include_test_id: str | 
     here only when asked for by id (the runner page of that practice test)."""
     from modules.assessment.open_registration import GUEST_KEY
     from modules.assessment.question_bank_admin import ensure_question_bank_schema
-    from modules.assessment.scheduled_tests import as_utc, exam_rules, schedule_status
+    from modules.assessment.scheduled_tests import as_utc, exam_rules, schedule_status, student_rolls
 
     if current_user.role == "admin":
         raise HTTPException(status_code=403, detail="Student test cards are available to student accounts.")
@@ -110,9 +110,10 @@ def list_published_trainer_tests(current_user: User, db, include_test_id: str | 
                                AND ts.student_roll_number=%s AND ts.status='started')) AS submitted
         FROM trainer_tests t LEFT JOIN trainer_test_schedules s ON s.test_id=t.test_id
         WHERE t.status IN ('Published', 'In Progress') AND (SUBSTR(t.test_id, 1, 19) <> 'scheduled-practice-' OR t.test_id=%s)
-          AND (s.test_id IS NULL OR EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id AND a.roll_number=%s))
+          AND (s.test_id IS NULL OR EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id
+                                           AND a.roll_number IN (%s, %s)))
         ORDER BY t.updated_at DESC
-    """, (roll, roll, roll, include_test_id or "", roll))
+    """, (roll, roll, roll, include_test_id or "", *(student_rolls(roll, current_user.email) + [roll])[:2]))
     items = [dict(row) for row in db.fetchall()]
     if GUEST_KEY.fullmatch(roll):
         items = [item for item in items if item["starts_at"] is not None]
@@ -171,7 +172,8 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
         if schedule:
             if current_user.role != "student":
                 raise HTTPException(403, "Open this assessment with an assigned student account.")
-            assignment = scheduled_tests.assignment_for(db, assessment_test_id, current_user.record_key.strip().upper())
+            assignment = scheduled_tests.claim_assignment(db, assessment_test_id, current_user.record_key,
+                                                          current_user.email)
             if not assignment or assignment["roll_number"] != clean_roll:
                 raise HTTPException(404, "This assessment is unavailable for your account.")
     if schedule is None and open_registration.GUEST_KEY.fullmatch(current_user.record_key):

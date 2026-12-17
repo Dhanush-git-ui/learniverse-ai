@@ -202,3 +202,43 @@ def test_a_bank_under_fifty_mcqs_gives_all_of_them_at_one_mark(clients, bank):
     assert group["pattern"]["mcq_questions"] == 40 and group["pattern"]["total_marks"] == 40
     created = admin.post(TESTS, json=payload("VLSI", ["SCHED0001"])).json()
     assert created["question_count"] == 40 and created["total_marks"] == 40
+
+
+def test_a_student_without_a_roster_roll_is_matched_by_their_college_email(clients, bank):
+    from fastapi.testclient import TestClient
+    from app import app
+    from auth_fixtures import create_test_access_token
+
+    admin, _, path = clients
+    lu_key = "LU" + "A" * 32
+
+    def as_student(key, email):
+        return TestClient(app, headers={"Authorization": f"Bearer {create_test_access_token(key, email)}"})
+
+    created = admin.post(TESTS, json=payload("DES", ["SYNTH00777"])).json()
+    test_id = created["id"]
+    open_now(path, test_id)
+    student = as_student(lu_key, "synth00777@hitam.org")
+    assert any(item["test_id"] == test_id for item in published(student))
+    # Another college account, a typed (link-registration) email and another domain do not match.
+    for key, email in (("LU" + "B" * 32, "synth00778@hitam.org"), ("GU" + "C" * 32, "synth00777@hitam.org"),
+                       ("LU" + "D" * 32, "synth00777@gmail.com")):
+        intruder = as_student(key, email)
+        assert all(item["test_id"] != test_id for item in published(intruder))
+        assert start(intruder, test_id, roll=key).status_code == 404
+
+    attempt = start(student, test_id, roll=lu_key)
+    assert attempt.status_code == 200, attempt.text
+    attempt = attempt.json()
+    assert len(attempt["questions"]) == 50
+    monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
+    assert monitor["metrics"]["in_progress"] == 1 and monitor["in_progress"][0]["roll_number"] == "SYNTH00777"
+    student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt["attempt_id"], "answers": {},
+                                               "proctor_token": PROCTOR_TOKEN})
+    monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
+    assert monitor["metrics"]["completed"] == 1 and monitor["completed"][0]["roll_number"] == "SYNTH00777"
+    card = next(item for item in published(student) if item["test_id"] == test_id)
+    assert card["submitted"] is True
+    # Resuming with the same account still works; a second account with the same roll cannot take it over.
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT record_key FROM trainer_test_claims WHERE test_id=?", (test_id,)).fetchall() == [(lu_key,)]
