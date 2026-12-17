@@ -77,8 +77,11 @@ def test_missing_bank_is_reported(clients, tmp_path, monkeypatch):
     assert response.status_code == 503 and "not installed" in response.text
 
 
-def test_mcq_only_group_gets_fifty_random_mcqs_and_no_marks_shown(clients, bank):
+def test_mcq_only_group_gets_fifty_random_mcqs_and_no_marks_shown(clients, bank, monkeypatch):
     admin, student, path = clients
+    # Ordinary uploads get pool coding questions added; a CDC test keeps exactly its own pattern.
+    from config import settings
+    monkeypatch.setattr(settings, "SCHEDULED_TEST_CODING_QUESTIONS", 2)
     assert admin.post(TESTS, json=payload("VLSI", ["SCHED0001"])).status_code == 404
     response = admin.post(TESTS, json=payload("DES", [" sched0001 ", "SCHED0002"]))
     assert response.status_code == 201, response.text

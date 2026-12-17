@@ -347,7 +347,7 @@ def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, pa
 
 
 def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: datetime,
-                          extra_metadata: dict | None = None) -> dict:
+                          extra_metadata: dict | None = None, pool_coding: bool = True) -> dict:
     errors = [
         {"row_number": row.row_number, **({"sheet": row.sheet} if row.sheet else {}), "errors": issues}
         for row, issues in zip(payload.questions, question_errors(payload.questions)) if issues
@@ -367,7 +367,8 @@ def create_scheduled_test(db, admin_id: str, payload: ScheduledTestInput, now: d
     members = _upload_members(db, payload)
     uploaded_coding = any(row.kind == CODING for row in payload.questions)
     # Coding questions from the server's pool are added only when the workbook has none of its own.
-    coding_marks = [] if uploaded_coding else _coding_marks()
+    # Fixed-pattern tests (CDC training) pass pool_coding=False to keep exactly their own questions.
+    coding_marks = [] if uploaded_coding or not pool_coding else _coding_marks()
     if uploaded_coding:
         _require_code_runner()
     if payload.coding_marks_per_question:

@@ -311,7 +311,7 @@ def create_cdc_training_test(
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{scheduled.request_id}",))
     created = scheduled_tests.create_scheduled_test(db, user.id, scheduled, datetime.now(timezone.utc),
-                                                    extra_metadata={"cdcTrainingGroup": group.name})
+                                                    extra_metadata={"cdcTrainingGroup": group.name}, pool_coding=False)
     return {**created, "group": group.name, "total_marks": group.pattern()["total_marks"],
             "duration_minutes": cdc_training.TEST_MINUTES}
 
