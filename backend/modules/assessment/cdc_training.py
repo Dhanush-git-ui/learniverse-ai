@@ -8,7 +8,7 @@ The banks hold answer keys, so they are not in git. They are read from
 
 Each test runs 60 minutes with one timer for the whole test and is worth 50 marks:
 
-* a bank of MCQs only: 50 MCQs of 1 mark (a smaller bank: all its MCQs, sharing the 50 marks);
+* a bank of MCQs only: 50 MCQs of 1 mark (a smaller bank: all its MCQs, 1 mark each);
 * a bank with coding (or, without coding, SQL) questions: 20 MCQs of 1 mark and
   2 practical questions of 15 marks. Coding marks are split evenly across the test cases.
 
@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from datetime import date, datetime, time
+from datetime import date, time
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -61,23 +61,14 @@ class TrainingGroup(BaseModel):
 
     def pattern(self) -> dict:
         practical = self.practical_kind
-        target = MIXED_MCQ_COUNT if practical else MCQ_ONLY_COUNT
-        mcq_draw = min(target, len(self.mcqs))
+        mcq_draw = min(MIXED_MCQ_COUNT if practical else MCQ_ONLY_COUNT, len(self.mcqs))
         practical_draw = PRACTICAL_COUNT if practical else 0
-        mcq_marks = self.mcq_marks_each(mcq_draw, target) * mcq_draw
-        return {"mcq_questions": mcq_draw, "mcq_marks": float(mcq_marks), "mcq_marks_each": float(self.mcq_marks_each(mcq_draw, target)),
+        # 1 mark per MCQ: a bank with fewer MCQs than the pattern gives all of them, for fewer marks.
+        return {"mcq_questions": mcq_draw, "mcq_marks": mcq_draw,
                 "practical_type": {CODING: "Coding", SQL: "SQL"}.get(practical or "", ""),
                 "practical_questions": practical_draw, "practical_marks": practical_draw * PRACTICAL_MARKS,
-                "total_marks": float(mcq_marks) + practical_draw * PRACTICAL_MARKS, "minutes": TEST_MINUTES}
+                "total_marks": mcq_draw + practical_draw * PRACTICAL_MARKS, "minutes": TEST_MINUTES}
 
-    @staticmethod
-    def mcq_marks_each(draw: int, target: int) -> Decimal:
-        """1 mark per MCQ; a bank with fewer MCQs than the pattern spreads the same MCQ marks over
-        all of them (40 MCQs for a 50-mark paper are 1.25 each) when that is exact to 0.01."""
-        if not draw or draw >= target:
-            return Decimal(1)
-        each = Decimal(target) / Decimal(draw)
-        return each if each == each.quantize(Decimal("0.01")) else Decimal(1)
 
     def summary(self) -> dict:
         counts = {"mcq": 0, "coding": 0, "sql": 0}
@@ -146,8 +137,7 @@ def test_input(payload: TrainingTestInput) -> tuple[ScheduledTestInput, Training
     if pattern["mcq_questions"] == 0:
         raise HTTPException(422, f"{group.name} has no MCQs in its question bank.")
     practical = group.practical_kind
-    each = Decimal(str(pattern["mcq_marks_each"]))
-    rows = [_row(row, number, MCQ_SECTION, each) for number, row in enumerate(group.mcqs, start=2)]
+    rows = [_row(row, number, MCQ_SECTION, 1) for number, row in enumerate(group.mcqs, start=2)]
     draws = {MCQ_SECTION: pattern["mcq_questions"]}
     if practical:
         section = "Coding" if practical == CODING else "SQL"

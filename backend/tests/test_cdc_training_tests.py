@@ -65,7 +65,7 @@ def test_groups_list_counts_and_pattern_without_questions(clients, bank):
     groups = {group["name"]: group for group in response.json()["groups"]}
     assert "Synthetic" not in response.text
     assert groups["SW 1"]["question_counts"] == {"mcq": 30, "coding": 3, "sql": 0}
-    assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "mcq_marks_each": 1, "practical_type": "Coding",
+    assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "practical_type": "Coding",
                                          "practical_questions": 2, "practical_marks": 30, "total_marks": 50,
                                          "minutes": 60}
     assert groups["DES"]["pattern"]["mcq_questions"] == 50 and groups["DES"]["pattern"]["total_marks"] == 50
@@ -196,11 +196,9 @@ def test_draw_quotas_keep_the_topic_mix_for_every_student():
         assert sorted(level for level, _ in picked).count("hard") == 2 and len(set(picked)) == 8
 
 
-def test_a_bank_under_fifty_mcqs_shares_the_fifty_marks(clients, bank):
-    admin, _, path = clients
+def test_a_bank_under_fifty_mcqs_gives_all_of_them_at_one_mark(clients, bank):
+    admin, _, _ = clients
     group = next(g for g in admin.get(GROUPS).json()["groups"] if g["name"] == "VLSI")
-    assert group["pattern"]["mcq_questions"] == 40 and group["pattern"]["mcq_marks_each"] == 1.25
+    assert group["pattern"]["mcq_questions"] == 40 and group["pattern"]["total_marks"] == 40
     created = admin.post(TESTS, json=payload("VLSI", ["SCHED0001"])).json()
-    assert created["question_count"] == 40 and created["total_marks"] == 50
-    with sqlite3.connect(path) as db:
-        assert float(db.execute("SELECT total_score FROM trainer_tests WHERE test_id=?", (created["id"],)).fetchone()[0]) == 50
+    assert created["question_count"] == 40 and created["total_marks"] == 40

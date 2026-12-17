@@ -377,7 +377,7 @@ export type CdcTrainingGroup = {
   track: string;
   question_counts: { mcq: number; coding: number; sql: number };
   pattern: {
-    mcq_questions: number; mcq_marks: number; mcq_marks_each?: number; practical_type: '' | 'Coding' | 'SQL';
+    mcq_questions: number; mcq_marks: number; practical_type: '' | 'Coding' | 'SQL';
     practical_questions: number; practical_marks: number; total_marks: number; minutes: number;
   };
 };
