@@ -555,3 +555,55 @@ def test_each_sheet_is_its_own_question_type_and_section(clients):
     unknown = sheet_workbook({"MCQ": SHEET_ROWS["MCQ"], "Essays": [{"Question": "Why?"}]})
     response = admin.post(f"{BANK}/preview?filename=sheets.xlsx", content=unknown)
     assert response.status_code == 422 and "Essays" in response.text
+
+
+def test_each_student_gets_a_random_draw_from_a_section(clients):
+    admin, student, path = clients
+    pool = [{"Type": "MCQ", "Section": "MCQ", "Question": f"Pool question {n}?", "Option A": "a", "Option B": "b",
+             "Option C": "c", "Option D": "d", "Correct Option": "A", "Marks": 1} for n in range(1, 7)]
+    rows = admin.post(f"{BANK}/preview?filename=pool.xlsx", content=typed_workbook(pool)).json()["rows"]
+    base = {**as_payload(rows), "marks_per_question": "1", "shuffle_questions": False}
+    for draws, problem in (({"MCQ": 7}, "Draw 1 to 6"), ({"Essays": 2}, "no section named")):
+        response = admin.post(BANK, json={**base, "request_id": str(uuid4()), "section_draws": draws})
+        assert response.status_code == 422 and problem in response.text
+    mixed = [{**row, "type": "Fill in the blank", "answer": "a", "options": ["", "", "", ""], "correct_option": ""}
+             if index == 0 else row for index, row in enumerate(rows)]
+    response = admin.post(BANK, json={**base, "request_id": str(uuid4()), "questions": mixed, "section_draws": {"MCQ": 2}})
+    assert response.status_code == 422 and "mixes question types" in response.text
+    unequal = [{**row, "marks": "2"} if index == 0 else row for index, row in enumerate(rows)]
+    response = admin.post(BANK, json={**base, "questions": unequal, "section_draws": {"MCQ": 2}})
+    assert response.status_code == 422 and "same Marks" in response.text
+
+    creation = admin.post(BANK, json={**base, "request_id": str(uuid4()), "section_draws": {"MCQ": 2}})
+    assert creation.status_code == 201, creation.text
+    test_id = creation.json()["id"]
+    assert creation.json()["question_count"] == 2
+    card = next(item for item in published(student) if item["test_id"] == test_id)
+    assert card["question_count"] == 2 and card["total_score"] == 2
+    with sqlite3.connect(path) as db:
+        now = datetime.now(timezone.utc)
+        db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
+                   ((now - timedelta(minutes=1)).isoformat(), (now + timedelta(minutes=10)).isoformat(), test_id))
+    attempt = start(student, test_id).json()
+    served = [row["question"] for row in attempt["questions"]]
+    assert len(served) == 2 and set(served) <= {row["question"] for row in rows}
+    result = student.post(f"{ASSESSMENT}/submit", json={
+        "attempt_id": attempt["attempt_id"], "answers": {attempt["questions"][0]["id"]: "A"},
+        "proctor_token": PROCTOR_TOKEN})
+    assert result.status_code == 200, result.text
+    with sqlite3.connect(path) as db:
+        saved = json.loads(db.execute("SELECT result_data FROM trainer_test_results").fetchone()[0])
+    # Marks are out of the two dealt questions, not the whole pool.
+    assert saved["score"]["max_marks"] == 2
+
+
+def test_a_draw_samples_different_questions_for_different_students():
+    from modules.assessment.scheduled_tests import candidate_questions
+
+    questions = [{"id": f"q{n}", "category": "MCQ", "question_type": "mcq", "options": ["a", "b", "c", "d"],
+                  "correct_option": "A", "marks": 1, "section_draw": 3} for n in range(20)]
+    schedule = {"questions": json.dumps(questions), "shuffle_questions": False, "shuffle_options": True}
+    sets = {tuple(q["id"] for q in candidate_questions(schedule)) for _ in range(30)}
+    assert all(len(ids) == 3 for ids in sets) and len(sets) > 1
+    # Without shuffling, a student's questions keep the workbook order.
+    assert all(list(ids) == sorted(ids, key=lambda value: int(value[1:])) for ids in sets)

@@ -189,3 +189,38 @@ it('previews and schedules a workbook with one sheet per question type', async (
   expect(payload.questions[3]).toEqual(expect.objectContaining({ type: 'Coding', tests: [{ stdin: '2 3\n', expected: '5' }], marks: '4' }));
   expect(payload.questions.every((row: Record<string, unknown>) => !('errors' in row) && !('import_errors' in row))).toBe(true);
 });
+
+it('gives each student a random set of questions from a section', async () => {
+  const create = vi.fn();
+  const mcq = (n: number) => ({ row_number: n, section: n === 5 ? 'constructor' : 'Aptitude', question: `Pool question ${n}?`, options: ['a', 'b', 'c', 'd'], correct_option: 'A',
+    errors: [], import_errors: [] });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    // A section named like an Object property is its own pool.
+    if (url.includes('/custom-tests/preview')) return Response.json({ coding_questions: 0, rows: [2, 3, 4, 5].map(mcq) });
+    if (url.endsWith('/custom-tests/audiences')) return Response.json({ groups: [] });
+    if (url.endsWith('/custom-tests') && options?.method === 'POST') {
+      const payload = JSON.parse(String(options.body));
+      create(payload);
+      return Response.json({ id: 'scheduled-test', title: payload.title, question_count: 2, assigned_count: 0, open_registration: true });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CustomQuestionUpload initialTitle="Random set" onBack={vi.fn()} onCreated={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Excel workbook'), { target: { files: [new File(['synthetic'], 'questions.xlsx')] } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm questions' }));
+  await screen.findByText('Select students');
+  expect(screen.getByText('Each student gets 4 questions.')).toBeInTheDocument();
+  expect(screen.getByLabelText(/constructor \(of 1\)/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Aptitude \(of 3\)/), { target: { value: '2' } });
+  expect(screen.getByText('Each student gets 3 questions.')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /register with a link/ }));
+  fireEvent.change(screen.getByLabelText('Test date (required)'), { target: { value: '2030-02-01' } });
+  fireEvent.change(screen.getByLabelText('Start time (required)'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText('End time (required)'), { target: { value: '12:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create test' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm and create' }));
+  expect(await screen.findByText('Assessment scheduled')).toBeInTheDocument();
+  expect(create.mock.calls[0][0].section_draws).toEqual({ Aptitude: 2 });
+  expect(create.mock.calls[0][0].questions).toHaveLength(4);
+});
