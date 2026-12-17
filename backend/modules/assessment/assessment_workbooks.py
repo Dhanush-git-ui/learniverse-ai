@@ -406,7 +406,11 @@ def parse_workbook(data: bytes, filename: str) -> list[dict]:
     rows, workbook_errors = [], []
     if len(sheets) == 1:
         title, sheet_rows = sheets[0]
-        rows, workbook_errors = _parse_sheet(title, None, sheet_rows, "", 0)
+        # A lone sheet named after a type (the template with the others deleted) holds that type,
+        # unless it has its own Type column; any other name is the classic one-sheet layout.
+        header = [_header_key(value) for value, _ in (sheet_rows[0] if sheet_rows else [])]
+        kind = None if "type" in header else _sheet_kind(title)
+        rows, workbook_errors = _parse_sheet(title, kind, sheet_rows, title[:31] if kind else "", 0)
     else:
         # One sheet per question type. Other sheets (such as instructions) need no Question column.
         for title, sheet_rows in sheets:

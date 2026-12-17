@@ -548,6 +548,10 @@ def test_each_sheet_is_its_own_question_type_and_section(clients):
     mismatch = sheet_workbook({"MCQ": SHEET_ROWS["MCQ"], "SQL": [{**SHEET_ROWS["SQL"][0], "Type": "Written"}]})
     errors = admin.post(f"{BANK}/preview?filename=sheets.xlsx", content=mismatch).json()["rows"][1]["errors"]
     assert "Type is not SQL" in errors[0]
+    # The template with every other sheet deleted still reads as that sheet's type.
+    only_sql = admin.post(f"{BANK}/preview?filename=sql.xlsx", content=sheet_workbook({"SQL": SHEET_ROWS["SQL"]}))
+    assert only_sql.status_code == 200, only_sql.text
+    assert [(row["sheet"], row["type"], row["errors"]) for row in only_sql.json()["rows"]] == [("SQL", "SQL", [])]
     unknown = sheet_workbook({"MCQ": SHEET_ROWS["MCQ"], "Essays": [{"Question": "Why?"}]})
     response = admin.post(f"{BANK}/preview?filename=sheets.xlsx", content=unknown)
     assert response.status_code == 422 and "Essays" in response.text
