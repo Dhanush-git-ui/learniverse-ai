@@ -3,11 +3,11 @@ import { QRCodeCanvas } from 'qrcode.react';
 import { Button } from '@/components/ui/button';
 import { trainerTestLink } from '@/utils/trainerTestLink';
 
-/** Registration link and QR code that the invigilator shares with students. */
-export function JoinLinkCard({ testId, title }: { testId: string; title: string }) {
+/** Link and QR code that the invigilator shares with students: a registration link, or the test link for assigned students. */
+export function JoinLinkCard({ testId, title, openRegistration = true }: { testId: string; title: string; openRegistration?: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState('');
-  const link = new URL(trainerTestLink(testId, true), window.location.origin).href;
+  const link = new URL(trainerTestLink(testId, openRegistration), window.location.origin).href;
 
   const copy = async () => {
     try {

@@ -1,0 +1,192 @@
+"""CDC training tests: a group's bank becomes a 60-minute, 50-mark test with a random draw per student."""
+from datetime import datetime, timedelta, timezone
+import json
+import sqlite3
+from uuid import uuid4
+
+import csv
+import io
+
+import pytest
+
+from modules.assessment import cdc_training
+from modules.assessment.grading import _score_coding_submission
+from modules.assessment.scheduled_tests import KOLKATA, balanced_sample, draw_quotas
+from test_scheduled_trainer_tests import ASSESSMENT, PROCTOR_TOKEN, clients, published, start  # noqa: F401
+
+GROUPS = "/api/admin/question-bank/cdc-training/groups"
+TESTS = "/api/admin/question-bank/cdc-training/tests"
+
+
+def mcq(number: int, sheet: str = "MCQ") -> dict:
+    # Two topics in the bank, three to one, so a fair draw keeps that mix.
+    return {"row_number": number + 1, "sheet": sheet, "type": "MCQ",
+            "section": "Linked Lists" if number % 4 else "Hashing",
+            "question": f"Synthetic MCQ {number}?", "options": ["a", "b", "c", "d"], "correct_option": "A",
+            "marks": "3"}
+
+
+def coding(number: int) -> dict:
+    return {"row_number": number + 1, "sheet": "Coding", "type": "Coding", "question": f"Echo input {number}.",
+            "tests": [{"stdin": str(n), "expected": str(n)} for n in range(4)]}
+
+
+@pytest.fixture
+def bank(tmp_path, monkeypatch):
+    groups = [
+        {"name": "SW 1", "track": "Software Engineering", "questions": [mcq(n) for n in range(1, 31)]
+         + [coding(n) for n in range(1, 4)]},
+        {"name": "DES", "track": "Design & CAE", "questions": [mcq(n) for n in range(1, 61)]},
+    ]
+    (tmp_path / cdc_training.BANK_FILE).write_text(json.dumps({"groups": groups}), encoding="utf-8")
+    monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
+    return groups
+
+
+def payload(group: str, rolls: list[str]) -> dict:
+    return {"request_id": str(uuid4()), "group": group, "roll_numbers": rolls,
+            "scheduled_date": (datetime.now(KOLKATA).date() + timedelta(days=1)).isoformat(),
+            "start_time": "10:00", "end_time": "12:00"}
+
+
+def open_now(path, test_id):
+    with sqlite3.connect(path) as db:
+        now = datetime.now(timezone.utc)
+        db.execute("UPDATE trainer_test_schedules SET starts_at=?, ends_at=? WHERE test_id=?",
+                   ((now - timedelta(minutes=1)).isoformat(), (now + timedelta(minutes=90)).isoformat(), test_id))
+
+
+def test_groups_list_counts_and_pattern_without_questions(clients, bank):
+    admin, student, _ = clients
+    assert student.get(GROUPS).status_code == 403
+    response = admin.get(GROUPS)
+    assert response.status_code == 200, response.text
+    groups = {group["name"]: group for group in response.json()["groups"]}
+    assert "Synthetic" not in response.text
+    assert groups["SW 1"]["question_counts"] == {"mcq": 30, "coding": 3, "sql": 0}
+    assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "practical_type": "Coding",
+                                         "practical_questions": 2, "practical_marks": 30, "total_marks": 50,
+                                         "minutes": 60}
+    assert groups["DES"]["pattern"]["mcq_questions"] == 50 and groups["DES"]["pattern"]["total_marks"] == 50
+
+
+def test_missing_bank_is_reported(clients, tmp_path, monkeypatch):
+    admin, _, _ = clients
+    monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
+    response = admin.get(GROUPS)
+    assert response.status_code == 503 and "not installed" in response.text
+
+
+def test_mcq_only_group_gets_fifty_random_mcqs_and_no_marks_shown(clients, bank):
+    admin, student, path = clients
+    assert admin.post(TESTS, json=payload("VLSI", ["SCHED0001"])).status_code == 404
+    response = admin.post(TESTS, json=payload("DES", [" sched0001 ", "SCHED0002"]))
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert created["question_count"] == 50 and created["assigned_count"] == 2
+    assert created["total_marks"] == 50 and created["duration_minutes"] == 60 and created["title"] == "DES domain test"
+    test_id = created["id"]
+    with sqlite3.connect(path) as db:
+        total_time, total_score, data = db.execute(
+            "SELECT total_time, total_score, test_data FROM trainer_tests WHERE test_id=?", (test_id,)).fetchone()
+        shuffle = db.execute("SELECT shuffle_questions, shuffle_options FROM trainer_test_schedules WHERE test_id=?",
+                             (test_id,)).fetchone()
+    assert (total_time, float(total_score)) == (60, 50.0) and shuffle == (1, 1)
+    assert json.loads(data)["cdcTrainingGroup"] == "DES"
+    # The assigned student sees it on their dashboard; one whole-test timer, no section timers.
+    card = next(item for item in published(student) if item["test_id"] == test_id)
+    assert card["question_count"] == 50 and card["sections"] == []
+
+    open_now(path, test_id)
+    attempt = start(student, test_id).json()
+    assert len(attempt["questions"]) == 50
+    assert {q["marks"] for q in attempt["questions"]} == {1}
+    # 60 questions, 45 on linked lists and 15 on hashing: every student gets 38 and 12 (3 to 1).
+    topics = [q["topic"] for q in attempt["questions"]]
+    assert (topics.count("Linked Lists"), topics.count("Hashing")) == (38, 12)
+    # Linked-list answers right, hashing wrong: hashing is the weak area.
+    answers = {q["id"]: next(letter for letter, option in zip("ABCD", q["options"]) if option == "a")
+               if q["topic"] == "Linked Lists" else next(letter for letter, option in zip("ABCD", q["options"]) if option == "b")
+               for q in attempt["questions"]}
+    result = student.post(f"{ASSESSMENT}/submit", json={
+        "attempt_id": attempt["attempt_id"], "answers": answers, "proctor_token": PROCTOR_TOKEN})
+    assert result.status_code == 200, result.text
+    # The student is not shown marks; the placement team keeps them.
+    assert "total" not in result.json()["score"] and "percentage" not in result.json()["score"]
+    with sqlite3.connect(path) as db:
+        saved = json.loads(db.execute("SELECT result_data FROM trainer_test_results").fetchone()[0])
+    assert saved["score"]["max_marks"] == 50
+    card = next(item for item in published(student) if item["test_id"] == test_id)
+    assert card["submitted"] is True and "result" not in card
+
+    # The admin's report: topic scores per student and for the group, weakest first, and in the CSV.
+    monitor = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
+    assert monitor["test"]["cdc_training_group"] == "DES" and monitor["test"]["results_published"] is False
+    assert [(row["topic"], row["correct"], row["questions"], row["weak_students"]) for row in monitor["topic_summary"]] == [
+        ("Hashing", 0, 12, 1), ("Linked Lists", 38, 38, 0)]
+    assert monitor["completed"][0]["weak_topics"] == ["Hashing"]
+    sheet = list(csv.reader(io.StringIO(admin.get(f"{ASSESSMENT}/admin/export?test_id={test_id}").text.lstrip("\ufeff"))))
+    header, row = sheet[0], dict(zip(sheet[0], sheet[1]))
+    assert header[-3:] == ["Hashing (correct)", "Linked Lists (correct)", "Weak areas (below 50%)"]
+    assert (row["Hashing (correct)"], row["Weak areas (below 50%)"], row["Total Marks"]) == ("0/12", "Hashing", "38.0")
+
+    # Marks stay hidden until the admin publishes them.
+    release = f"/api/admin/question-bank/tests/{test_id}/results"
+    assert student.post(release, json={"published": True}).status_code == 403
+    assert admin.post(release, json={"published": True}).json()["results_published"] is True
+    card = next(item for item in published(student) if item["test_id"] == test_id)
+    assert card["result"] == {"total": 38.0, "max_marks": 50.0, "percentage": 76.0, "weak_topics": ["Hashing"]}
+    again = start(student, test_id).json()["result"]
+    assert again["results_published"] is True and again["score"]["total"] == 38.0
+    admin.post(release, json={"published": False})
+    assert "result" not in next(item for item in published(student) if item["test_id"] == test_id)
+    assert "total" not in start(student, test_id).json()["result"]["score"]
+
+
+def test_coding_group_gets_twenty_mcqs_and_two_coding_questions(clients, bank):
+    admin, student, path = clients
+    response = admin.post(TESTS, json={**payload("SW 1", ["SCHED0001"]), "title": "SW 1 Week 2"})
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert created["question_count"] == 22 and created["total_marks"] == 50 and created["title"] == "SW 1 Week 2"
+    with sqlite3.connect(path) as db:
+        sections = db.execute("SELECT name, questions_count, score, time_limit FROM trainer_test_sections "
+                              "WHERE test_id=? ORDER BY position", (created["id"],)).fetchall()
+        saved = json.loads(db.execute("SELECT questions FROM trainer_test_schedules WHERE test_id=?",
+                                      (created["id"],)).fetchone()[0])
+    assert sections == [("MCQ", 20, 20.0, 60), ("Coding", 2, 30.0, 60)]
+    codes = [q for q in saved if q["question_type"] == "coding"]
+    assert len(codes) == 3 and all(q["marks"] == 15 and q["even_split"] for q in codes)
+    assert not any(q.get("section_minutes") for q in saved)
+
+    open_now(path, created["id"])
+    attempt = start(student, created["id"]).json()
+    kinds = [q["question_type"] for q in attempt["questions"]]
+    assert kinds.count("mcq") == 20 and kinds.count("coding") == 2
+
+
+def test_roll_numbers_are_required_and_checked(clients, bank):
+    admin, _, _ = clients
+    response = admin.post(TESTS, json=payload("DES", []))
+    assert response.status_code == 422
+    response = admin.post(TESTS, json=payload("DES", ["12-34"]))
+    assert response.status_code == 422 and "12-34" in response.text
+
+
+def test_even_split_awards_every_passed_case():
+    grade = {"code": "print(1)", "passed_cases": 1, "total_cases": 4}
+    # The usual rule gives nothing for one case out of three or more ...
+    assert _score_coding_submission({}, grade, 15)[4] == 0.0
+    # ... but a CDC test splits the marks evenly across the cases.
+    assert _score_coding_submission({}, grade, 15, even_split=True)[4] == 3.75
+    assert _score_coding_submission({}, {**grade, "passed_cases": 3}, 15, even_split=True)[4] == 11.25
+
+
+def test_draw_quotas_keep_the_topic_mix_for_every_student():
+    assert draw_quotas({"a": 45, "b": 15}, 50) == {"a": 38, "b": 12}
+    assert draw_quotas({"a": 10, "b": 10, "c": 10}, 20) == {"a": 7, "b": 7, "c": 6}
+    assert sum(draw_quotas({"x": 17, "y": 17, "z": 16, "w": 50}, 20).values()) == 20
+    items = [("easy", n) for n in range(30)] + [("hard", n) for n in range(10)]
+    for _ in range(20):
+        picked = balanced_sample(items, 8, lambda item: item[0])
+        assert sorted(level for level, _ in picked).count("hard") == 2 and len(set(picked)) == 8

@@ -1,0 +1,60 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { CdcTrainingTests } from '@/components/admin/CdcTrainingTests';
+import { ScheduledResultsPanel } from '@/components/admin/ScheduledResultsPanel';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const groups = [
+  { name: 'SW 1', track: 'Software Engineering', question_counts: { mcq: 100, coding: 4, sql: 0 },
+    pattern: { mcq_questions: 20, mcq_marks: 20, practical_type: 'Coding', practical_questions: 2, practical_marks: 30, total_marks: 50, minutes: 60 } },
+  { name: 'DES', track: 'Design & CAE', question_counts: { mcq: 100, coding: 0, sql: 0 },
+    pattern: { mcq_questions: 50, mcq_marks: 50, practical_type: '', practical_questions: 0, practical_marks: 0, total_marks: 50, minutes: 60 } },
+];
+
+it('schedules a training group test for pasted roll numbers and shows the student link', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/cdc-training/groups')) return Response.json({ groups });
+    if (url.endsWith('/cdc-training/tests')) {
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: 'scheduled-abc', title: 'SW 1 domain test', question_count: 22, assigned_count: 2,
+        group: 'SW 1', total_marks: 50, duration_minutes: 60 }, { status: 201 });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CdcTrainingTests onBack={vi.fn()} onCreated={vi.fn()} />);
+  expect(await screen.findByText('20 MCQ (20 marks) + 2 Coding (30 marks)')).toBeInTheDocument();
+  expect(screen.getByText('50 MCQ (50 marks)')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /SW 1/ }));
+
+  fireEvent.change(screen.getByLabelText('Test date'), { target: { value: '2027-01-05' } });
+  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:30' } });
+  fireEvent.change(screen.getByLabelText(/Roll numbers of SW 1/), { target: { value: 'synth00001, Name Here\nsynth00002\nSYNTH00001' } });
+  expect(screen.getByText('2 roll numbers found.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Schedule for 2 students' }));
+
+  expect(await screen.findByText('Training test scheduled')).toBeInTheDocument();
+  expect(sent[0]).toMatchObject({ group: 'SW 1', title: 'SW 1 domain test', scheduled_date: '2027-01-05',
+    start_time: '10:00', end_time: '11:30', roll_numbers: ['SYNTH00001', 'SYNTH00002'] });
+  expect(screen.getByText(/assessment\?trainerTestId=scheduled-abc/)).toBeInTheDocument();
+});
+
+it('publishes results and lists topics weakest first', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push(`${url} ${init?.body}`);
+    return Response.json({ id: 'scheduled-abc', results_published: true });
+  }));
+  const onChanged = vi.fn();
+  render(<ScheduledResultsPanel testId="scheduled-abc" published={false} completed={3} onChanged={onChanged}
+    topics={[{ topic: 'Hashing', correct: 4, questions: 12, percentage: 33.3, weak_students: 2 }]} />);
+  expect(screen.getByText('Hashing')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Publish results' }));
+  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(calls[0]).toContain('/tests/scheduled-abc/results {"published":true}');
+});

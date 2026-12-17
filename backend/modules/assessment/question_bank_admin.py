@@ -20,7 +20,7 @@ from config import settings
 from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
 from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from modules.assessment import coding_grader, company_patterns, scheduled_tests
+from modules.assessment import cdc_training, coding_grader, company_patterns, scheduled_tests
 
 
 router = APIRouter(
@@ -293,6 +293,38 @@ def publish_uploaded_assessment(
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
     return scheduled_tests.create_scheduled_test(db, user.id, payload, datetime.now(timezone.utc))
+
+
+@router.get("/cdc-training/groups")
+def list_cdc_training_groups():
+    """Training groups with their question counts and test pattern; no questions or answers."""
+    return {"groups": [group.summary() for group in cdc_training.training_groups()]}
+
+
+@router.post("/cdc-training/tests", status_code=201)
+def create_cdc_training_test(
+    payload: cdc_training.TrainingTestInput, user: User = Depends(require_admin), db=Depends(get_db_cursor),
+):
+    scheduled, group = cdc_training.test_input(payload)
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{scheduled.request_id}",))
+    created = scheduled_tests.create_scheduled_test(db, user.id, scheduled, datetime.now(timezone.utc),
+                                                    extra_metadata={"cdcTrainingGroup": group.name})
+    return {**created, "group": group.name, "total_marks": group.pattern()["total_marks"],
+            "duration_minutes": cdc_training.TEST_MINUTES}
+
+
+class ResultsReleaseInput(BaseModel):
+    published: bool
+
+
+@router.post("/tests/{test_id}/results")
+def publish_scheduled_results(test_id: str, payload: ResultsReleaseInput, db=Depends(get_db_cursor)):
+    """Show (or hide again) each student's marks on a scheduled test."""
+    ensure_question_bank_schema(db)
+    return scheduled_tests.set_results_published(db, test_id, payload.published)
 
 
 @router.get("/facets")

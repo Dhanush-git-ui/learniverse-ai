@@ -123,6 +123,10 @@ def list_published_trainer_tests(current_user: User, db, include_test_id: str | 
         data = json.loads(data) if isinstance(data, str) else (data or {})
         if isinstance(data, dict) and data.get("weekly"):
             item["weekly"] = data["weekly"]
+        if isinstance(data, dict) and data.get("resultsPublished") and item["submitted"]:
+            from modules.assessment.scheduled_tests import student_result
+
+            item["result"] = student_result(db, item["test_id"], roll)
         if item["starts_at"] is not None:
             item["status"] = schedule_status(item["starts_at"], item["ends_at"], now)
             item["starts_at"] = as_utc(item["starts_at"]).isoformat()

@@ -16,6 +16,8 @@ export type PublishedAssessment = ExamRules & {
   submitted?: boolean;
   /** Set on weekly cumulative tests: the weeks and topics covered. */
   weekly?: WeeklyInfo;
+  /** The student's marks, once the placement team publishes the results. */
+  result?: { total: number | null; max_marks: number | null; percentage: number | null; weak_topics: string[] } | null;
 };
 
 export function useAssessmentClock(enabled: boolean, offset: number) {

@@ -68,6 +68,13 @@ export function ExamResults(props: ExamResultsProps) {
         </section>
       )}
 
+      {isUploadedAssessment && !isWeeklyTest && typeof resultsData?.total === 'number' && (
+        <p className="rounded-md border border-blue-200 bg-blue-50/40 p-4 text-center text-base font-semibold text-ink-950">
+          Your marks: {resultsData.total} / {resultsData.max_marks}
+          {typeof resultsData.percentage === 'number' && <span className="font-normal text-ink-600"> ({resultsData.percentage}%)</span>}
+        </p>
+      )}
+
       {/* Candidate Submission Confirmation Cards (No Marks / Scores Shown) */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-left font-mono">
         <div className="bg-paper-card p-4 rounded-md border border-ink-200">

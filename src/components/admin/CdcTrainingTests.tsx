@@ -1,0 +1,167 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  CdcTrainingGroup, CreatedCdcTrainingTest, createCdcTrainingTest, listCdcTrainingGroups,
+} from '@/services/adminQuestionBankService';
+import { parseRollNumbers, readText, rollColumn } from '@/utils/rollNumbers';
+import { JoinLinkCard } from './JoinLinkCard';
+
+const fieldClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
+
+/** "20 MCQ (20 marks) + 2 Coding (30 marks)" */
+function patternText(group: CdcTrainingGroup): string {
+  const { pattern } = group;
+  const mcq = `${pattern.mcq_questions} MCQ (${pattern.mcq_marks} marks)`;
+  return pattern.practical_questions
+    ? `${mcq} + ${pattern.practical_questions} ${pattern.practical_type} (${pattern.practical_marks} marks)`
+    : mcq;
+}
+
+function bankText(group: CdcTrainingGroup): string {
+  const { mcq, coding, sql } = group.question_counts;
+  return [`${mcq} MCQs`, coding ? `${coding} coding` : '', sql ? `${sql} SQL` : ''].filter(Boolean).join(' · ');
+}
+
+/** CDC domain training: pick a training group, paste its roll numbers, schedule the group's test. */
+export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; onCreated: () => void }) {
+  const [groups, setGroups] = useState<CdcTrainingGroup[] | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [group, setGroup] = useState<CdcTrainingGroup | null>(null);
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [rollText, setRollText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [created, setCreated] = useState<CreatedCdcTrainingTest | null>(null);
+  const requestId = useRef<string | null>(null);
+  const rollNumbers = useMemo(() => parseRollNumbers(rollText), [rollText]);
+
+  useEffect(() => {
+    let live = true;
+    listCdcTrainingGroups()
+      .then(response => { if (live) setGroups(response.groups); })
+      .catch(failure => { if (live) setLoadError(message(failure, 'Could not load the training groups.')); });
+    return () => { live = false; };
+  }, []);
+
+  const choose = (next: CdcTrainingGroup) => {
+    setGroup(next);
+    setTitle(`${next.name} domain test`);
+    setError('');
+    requestId.current = null;
+  };
+
+  const schedule = async () => {
+    if (!group) return;
+    setError('');
+    if (!title.trim() || !date || !startTime || !endTime) return setError('Enter a test name, date, start time and end time.');
+    if (!rollNumbers.length) return setError('Paste the roll numbers of the students who take this test.');
+    setBusy(true);
+    try {
+      requestId.current ??= crypto.randomUUID();
+      setCreated(await createCdcTrainingTest({
+        request_id: requestId.current, group: group.name, title: title.trim(),
+        scheduled_date: date, start_time: startTime, end_time: endTime, roll_numbers: rollNumbers,
+      }));
+    } catch (failure) {
+      setError(message(failure, 'Could not schedule the test.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (created) {
+    return (
+      <section role="status" className="mx-auto max-w-2xl space-y-4 rounded-2xl border bg-card p-8 text-card-foreground">
+        <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden="true" />
+        <h2 className="text-2xl font-bold">Training test scheduled</h2>
+        <p><strong>{created.title}</strong> is assigned to {created.assigned_count} students of {created.group}: {created.question_count} questions,
+          {' '}{created.total_marks} marks, {created.duration_minutes} minutes. Students see it on their dashboard, or open it with this link.
+          Their marks are not shown to them.</p>
+        <JoinLinkCard testId={created.id} title={created.title} openRegistration={false} />
+        <Button onClick={onCreated}>Back to assessments</Button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="mx-auto max-w-5xl space-y-6 px-4 py-6">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="icon" aria-label="Back" onClick={group ? () => setGroup(null) : onBack}>
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div>
+          <h1 className="font-heading text-2xl font-bold">CDC Training{group ? `: ${group.name}` : ''}</h1>
+          <p className="text-sm text-muted-foreground">
+            {group ? group.track : 'Domain tests for each training group. Every student gets a random set of questions and options from the group’s bank.'}
+          </p>
+        </div>
+      </div>
+      {loadError && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{loadError}</p>}
+      {!group && !groups && !loadError && <p className="text-sm text-muted-foreground">Loading training groups…</p>}
+      {!group && groups && (groups.length
+        ? <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Training groups">
+          {groups.map(item => (
+            <li key={item.name}>
+              <button type="button" onClick={() => choose(item)}
+                className="h-full w-full rounded-xl border border-ink-200 bg-white p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/50">
+                <span className="flex items-center gap-2 font-semibold"><GraduationCap className="h-4 w-4 text-blue-700" aria-hidden="true" />{item.name}</span>
+                <span className="mt-0.5 block text-sm text-muted-foreground">{item.track}</span>
+                <span className="mt-3 block text-sm">{patternText(item)}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">Bank: {bankText(item)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        : <p className="text-sm text-muted-foreground">The training question bank has no groups.</p>)}
+      {group && (
+        <div className="space-y-5 rounded-2xl border bg-card p-6 text-sm">
+          <div className="rounded-lg bg-blue-50/60 p-3">
+            <p className="font-semibold">{patternText(group)} · {group.pattern.total_marks} marks · {group.pattern.minutes} minutes</p>
+            <p className="mt-1 text-muted-foreground">One timer for the whole test, no section timers. Questions are drawn at random from
+              {' '}{bankText(group)}{group.pattern.practical_type === 'Coding' ? '. Coding marks are split evenly across the test cases' : ''}.
+              {' '}Students do not see their marks after they submit.</p>
+          </div>
+          <label className="block space-y-1">Test name<Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label>Test date<Input required type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
+            <label>Start time<Input required type="time" value={startTime} onChange={event => setStartTime(event.target.value)} /></label>
+            <label>End time<Input required type="time" value={endTime} onChange={event => setEndTime(event.target.value)} /></label>
+          </div>
+          <label className="block space-y-1">Roll numbers of {group.name}
+            <textarea className={`${fieldClass} min-h-32 font-mono`} value={rollText}
+              placeholder="Paste the roll numbers: one per line, or separated by commas"
+              onChange={event => setRollText(event.target.value)} />
+          </label>
+          <label className="block text-muted-foreground">Or load them from a .csv or .txt file (only the Roll Number column, or else the first column, is read)
+            <input type="file" accept=".csv,.txt,text/csv,text/plain" className="mt-1 block text-sm" aria-label="Roll number file"
+              onChange={async event => {
+                const input = event.currentTarget;
+                const file = input.files?.[0];
+                if (!file) return;
+                try {
+                  const text = await readText(file);
+                  setRollText(current => [current.trim(), rollColumn(text).trim()].filter(Boolean).join('\n'));
+                } catch {
+                  setError('Could not read that file.');
+                } finally {
+                  input.value = '';
+                }
+              }} />
+          </label>
+          <p aria-live="polite" className="font-semibold">{rollNumbers.length} roll numbers found.</p>
+          {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-destructive">{error}</p>}
+          <div className="flex gap-2">
+            <Button onClick={() => void schedule()} disabled={busy}>{busy ? 'Scheduling…' : `Schedule for ${rollNumbers.length} students`}</Button>
+            <Button variant="outline" onClick={() => setGroup(null)} disabled={busy}>Choose another group</Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
