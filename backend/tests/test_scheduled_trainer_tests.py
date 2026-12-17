@@ -516,7 +516,7 @@ def test_tests_can_be_assigned_to_a_list_of_roll_numbers(clients):
                               "WHERE test_id=? ORDER BY roll_number", (creation.json()["id"],)).fetchall()
     assert assigned == [("SCHED0003", "3rd Year", "ECE", "A"), ("TRAIN00042", "", "", "")]
     # SCHED0001 is not on the list, so the test is not offered to them.
-    assert all(item["id"] != creation.json()["id"] for item in published(student))
+    assert all(item["test_id"] != creation.json()["id"] for item in published(student))
 
     # Roll numbers are added to any selected sections, without duplicates.
     both = admin.post(BANK, json={**as_payload(rows), "roll_numbers": ["SCHED0001", "SCHED0002"]})
