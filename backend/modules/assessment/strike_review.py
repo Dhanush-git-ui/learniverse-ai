@@ -72,5 +72,11 @@ def _update_result(db, session_id: str, status: str, zero: bool) -> None:
     result = json.loads(row["result_data"]) if isinstance(row["result_data"], str) else row["result_data"]
     result["assessment_status"] = status
     if zero:
-        result["score"] = {**dict.fromkeys(result.get("score") or {}, 0), "total": 0, "percentage": 0}
+        # Only the marks: the maximum and the question counts describe the paper.
+        score = result.get("score") or {}
+        earned = {"aptitude", "verbal", "comp_fundamentals", "coding"} & score.keys()
+        result["score"] = {**score, **dict.fromkeys(earned, 0), "total": 0, "percentage": 0}
+        # Weekly and practice tests also show the student their marks for each week.
+        for week in (result.get("weekly") or {}).get("weeks", []):
+            week.update(marks=0, percentage=0)
     db.execute("UPDATE trainer_test_results SET result_data=%s WHERE session_id=%s", (json.dumps(result), session_id))

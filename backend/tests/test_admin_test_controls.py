@@ -486,7 +486,10 @@ def test_marking_a_submitted_attempt_zero_keeps_the_old_marks_in_the_log(env):
         db.execute("UPDATE section_results SET marks=2, percentage=50 WHERE session_id=?", (attempt,))
         saved = json.loads(db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=?",
                                       (attempt,)).fetchone()[0])
+        # max_marks and the question counts describe the paper, so they stay.
+        paper = {key: saved["score"][key] for key in ("max_marks", "attempted", "question_count")}
         saved["score"]["aptitude"] = 2
+        saved["weekly"] = {"weeks": [{"week": 1, "questions": 2, "marks": 2, "max_marks": 2, "percentage": 100}]}
         db.execute("UPDATE trainer_test_results SET result_data=? WHERE session_id=?", (json.dumps(saved), attempt))
     assert monitor_row(admin, test_id, attempt)["mcq_marks"] == 2
     assert review(admin, test_id, attempt, "zero").json()["status"] == "completed"
@@ -497,7 +500,31 @@ def test_marking_a_submitted_attempt_zero_keeps_the_old_marks_in_the_log(env):
     with sqlite3.connect(path) as db:
         result = json.loads(db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=?",
                                        (attempt,)).fetchone()[0])
-    assert set(result["score"].values()) == {0}
+    assert {key: result["score"][key] for key in paper} == paper and paper["max_marks"] > 0
+    assert {result["score"][key] for key in ("total", "percentage", "aptitude", "verbal", "comp_fundamentals", "coding")} == {0}
+    assert result["weekly"]["weeks"] == [{"week": 1, "questions": 2, "marks": 0, "max_marks": 2, "percentage": 0}]
     entry = admin.get(f"{BANK}/tests/{test_id}/activity").json()["items"][0]
     assert entry["action"] == "attempt_zeroed" and entry["detail"]["before"]["total_marks"] == 2
     assert [section["marks"] for section in entry["detail"]["before"]["sections"].values()] == [2]
+
+
+@pytest.mark.parametrize("action, status", [("cancel", "disqualified"), ("zero", "completed")])
+def test_a_reviewed_submission_shows_the_same_everywhere(env, action, status):
+    admin, path, test_id, student, attempt = flagged_attempt(env)
+    submit(student, attempt)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE test_sessions SET total_marks=2, percentage=50 WHERE session_id=?", (attempt,))
+        db.execute("UPDATE section_results SET marks=2, percentage=50 WHERE session_id=?", (attempt,))
+    assert review(admin, test_id, attempt, action).status_code == 200
+    marks = 2 if action == "cancel" else 0
+    row = monitor_row(admin, test_id, attempt)
+    assert (row["status"], row["total_marks"], row["mcq_marks"]) == (status.upper(), marks, marks)
+    analytics = admin.get(f"{ASSESSMENT}/analytics/{attempt}").json()
+    assert (analytics["session"]["status"], analytics["session"]["total_marks"]) == (status, marks)
+    assert {section["marks"] for section in analytics["sections"]} == {marks}
+    with sqlite3.connect(path) as db:
+        result = json.loads(db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=?",
+                                       (attempt,)).fetchone()[0])
+        # Scheduled tests have no row in the placement submissions table, so there is nothing to go stale there.
+        assert db.execute("SELECT COUNT(*) FROM fixly_test_submissions").fetchone() == (0,)
+    assert result["assessment_status"] == status
