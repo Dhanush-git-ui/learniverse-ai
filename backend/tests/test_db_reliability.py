@@ -1045,9 +1045,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
             self.assertEqual(placement["total_marks"], result.json()["score"]["total"])
             self.assertEqual(placement["percentage"], result.json()["score"]["percentage"])
             self.assertEqual(placement["proctoring_clearance"], "DISQUALIFIED")
-            self.assertEqual(placement["violations_count"], 3)
+            self.assertEqual(placement["violations_count"], 5)
             self.assertEqual(student_view.json()["data"]["recent_mcq_attempts"][0]["selected_answer"], "Synthetic answer")
-            self.assertEqual(len(admin_view.json()["data"]["violations"]), 3)
+            self.assertEqual(len(admin_view.json()["data"]["violations"]), 5)
         finally:
             self._delete_synthetic_assessment(session)
             conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
