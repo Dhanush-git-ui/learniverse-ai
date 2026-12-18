@@ -32,6 +32,25 @@ def init_multi_tenant_tables(db):
     _create_multi_tenant_tables(db)
 
 
+def _try_heartbeat_indexes(conn, cur) -> None:
+    """Add the heartbeat indexes in their own short transaction, best effort.
+
+    CREATE INDEX needs a table lock. During a live test it must never wait in line
+    (every heartbeat would queue behind it), so it gives up after one second and the
+    next worker start tries again. Migration 025 adds the same indexes.
+    """
+    try:
+        cur.execute("SET LOCAL lock_timeout = '1s'")
+        for statement in _HEARTBEAT_INDEXES:
+            cur.execute(statement)
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
+
 def _commit_postgres_tables() -> bool:
     """Create the tables on a separate connection and commit, so readiness is only
     remembered for tables that really exist. Returns False (caller runs the DDL on its
@@ -54,15 +73,10 @@ def _commit_postgres_tables() -> bool:
         try:
             _create_multi_tenant_tables(PostgresCursorAdapter(cur, conn))
             conn.commit()
-            # Heartbeat lookups. Kept in their own short transaction: CREATE INDEX takes a
-            # table lock, which must never be held inside a request's transaction.
-            # Migration 025 adds the same indexes where the tables already existed.
-            for statement in _HEARTBEAT_INDEXES:
-                cur.execute(statement)
-            conn.commit()
+            _postgres_tables_ready = True
+            _try_heartbeat_indexes(conn, cur)
         finally:
             cur.close()
-        _postgres_tables_ready = True
         return True
     except Exception:
         if conn is not None and conn.closed == 0:
