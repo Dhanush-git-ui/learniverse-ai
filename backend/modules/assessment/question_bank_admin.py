@@ -352,11 +352,35 @@ def cdc_aptitude_overview():
     return {"aptitude": cdc_aptitude.aptitude_bank().summary(), "batches": cdc_aptitude.batch_summaries()}
 
 
+@router.get("/cdc-training/aptitude/tests")
+def list_cdc_aptitude_tests(db=Depends(get_db_cursor)):
+    """Aptitude tests made from the CDC Training card, with their batches and whether they can still change."""
+    ensure_question_bank_schema(db)
+    return {"tests": cdc_aptitude.scheduled_tests_list(db, datetime.now(timezone.utc))}
+
+
+@router.put("/cdc-training/aptitude/tests/{test_id}")
+def edit_cdc_aptitude_test(test_id: str, payload: cdc_aptitude.AptitudeEditInput, user: User = Depends(require_admin),
+                           db=Depends(get_db_cursor)):
+    """Change an aptitude test's name, time, batches and students before it starts."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return cdc_aptitude.edit_test(db, test_id, payload, datetime.now(timezone.utc), _actor(user), lock)
+
+
+@router.post("/cdc-training/aptitude/readiness")
+def cdc_aptitude_readiness(payload: cdc_aptitude.Pick, db=Depends(get_db_cursor)):
+    """Picked students who are not in any batch roster, or have no Learniverse test attempt yet."""
+    ensure_question_bank_schema(db)
+    return cdc_aptitude.readiness(db, payload)
+
+
 @router.post("/cdc-training/aptitude/clashes")
-def cdc_aptitude_clashes(payload: cdc_aptitude.Audience, db=Depends(get_db_cursor)):
+def cdc_aptitude_clashes(payload: cdc_aptitude.Audience, ignore_test_id: str = Query(default="", max_length=120),
+                         db=Depends(get_db_cursor)):
     """Tests in the same window that already include some of the picked students (a warning, not a block)."""
     ensure_question_bank_schema(db)
-    return {"clashes": cdc_aptitude.clashes(db, payload)}
+    return {"clashes": cdc_aptitude.clashes(db, payload, ignore_test_id)}
 
 
 @router.get("/cdc-training/batches/{name}/students")
@@ -377,7 +401,7 @@ def create_cdc_aptitude_test(
     group = ", ".join(batch_names) or "selected students"
     created = scheduled_tests.create_scheduled_test(
         db, user.id, scheduled, datetime.now(timezone.utc),
-        extra_metadata={"cdcTrainingGroup": f"{bank.name}: {group}"[:200], "cdcAptitudeBatches": batch_names,
+        extra_metadata={"cdcTrainingGroup": f"{bank.name}: {group}"[:200], **cdc_aptitude.audience_metadata(payload),
                         **_creator(user)},
         pool_coding=False)
     return {**created, "group": group, "batches": batch_names, "total_marks": bank.pattern()["total_marks"],

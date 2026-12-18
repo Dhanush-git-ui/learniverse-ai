@@ -144,3 +144,48 @@ def test_clash_check_names_tests_in_the_same_window_that_share_students(clients,
     assert admin.post(clash_url, json={**window, "start_time": "12:00", "end_time": "13:00", "batches": ["AIML 2"]}).json() == {"clashes": []}
     # A clash only warns: the test can still be scheduled.
     assert admin.post(TESTS, json=payload(batches=["AIML 2"])).status_code == 201
+
+
+def test_scheduled_aptitude_tests_list_edit_before_start_and_duplicate_details(clients, bank):
+    admin, student, path = clients
+    listing = f"{OVERVIEW}/tests"
+    created = admin.post(TESTS, json={**payload(batches=["AIML 1"], roll_numbers=["sched0004"]), "title": "Apt day 1"}).json()
+    tests = admin.get(listing).json()["tests"]
+    assert student.get(listing).status_code == 403
+    mine = next(test for test in tests if test["id"] == created["id"])
+    assert (mine["batches"], mine["roll_numbers"], mine["editable"], mine["assigned_count"]) == (
+        ["AIML 1"], ["SCHED0004"], True, 3)
+    assert (mine["start_time"], mine["end_time"]) == ("10:00", "12:00")
+
+    edit = {**payload(batches=["AIML 2"], exclude_roll_numbers=["SCHED0003"]), "title": "Apt day 1 (moved)",
+            "start_time": "14:00", "end_time": "15:00"}
+    edit.pop("request_id")
+    response = admin.put(f"{listing}/{created['id']}", json=edit)
+    assert response.status_code == 200, response.text
+    assert response.json()["assigned_count"] == 1  # AIML 2 minus SCHED0003 = SCHED0002
+    mine = next(test for test in admin.get(listing).json()["tests"] if test["id"] == created["id"])
+    assert (mine["title"], mine["batches"], mine["exclude_roll_numbers"], mine["start_time"]) == (
+        "Apt day 1 (moved)", ["AIML 2"], ["SCHED0003"], "14:00")
+    # Its own window is not a clash when checking the edit.
+    window = {key: value for key, value in edit.items() if key != "title"}
+    assert admin.post(f"{OVERVIEW}/clashes?ignore_test_id={created['id']}", json=window).json() == {"clashes": []}
+
+    # Once the window opens it can't be changed here.
+    open_now(path, created["id"])
+    assert admin.put(f"{listing}/{created['id']}", json=edit).status_code == 409
+    assert next(test for test in admin.get(listing).json()["tests"] if test["id"] == created["id"])["editable"] is False
+
+
+def test_readiness_flags_unknown_rolls_and_students_without_an_attempt(clients, bank):
+    admin, student, path = clients
+    ready = f"{OVERVIEW}/readiness"
+    body = admin.post(ready, json={"batches": ["AIML 1"], "roll_numbers": ["SCHED0009"]}).json()
+    assert body["not_in_roster"] == ["SCHED0009"]
+    assert [row["roll_number"] for row in body["no_attempt_yet"]] == ["SCHED0001", "SCHED0002"]
+    assert body["no_attempt_yet"][0] == {"roll_number": "SCHED0001", "name": "Synthetic One", "batch": "AIML 1"}
+    # SCHED0001 (the test student) takes any test: they drop off the list.
+    created = admin.post(TESTS, json=payload(batches=["AIML 1"])).json()
+    open_now(path, created["id"])
+    start(student, created["id"])
+    body = admin.post(ready, json={"batches": ["AIML 1"]}).json()
+    assert [row["roll_number"] for row in body["no_attempt_yet"]] == ["SCHED0002"]
