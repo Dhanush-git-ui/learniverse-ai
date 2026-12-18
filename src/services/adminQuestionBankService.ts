@@ -397,6 +397,26 @@ export const createCdcTrainingTest = (draft: CdcTrainingTestDraft) => request<Cr
   body: JSON.stringify(draft),
 });
 
+export type CdcAptitude = {
+  name: string;
+  track: string;
+  bank_questions: number;
+  pattern: { topics: string[]; per_topic: number; extra: number; questions: number; total_marks: number; minutes: number };
+};
+
+export type CdcBatch = { name: string; student_count: number };
+
+export type CdcAptitudeTestDraft = Omit<CdcTrainingTestDraft, 'group'> & { batches: string[] };
+
+export type CreatedCdcAptitudeTest = CreatedCdcTrainingTest & { batches: string[] };
+
+export const getCdcAptitude = () => request<{ aptitude: CdcAptitude; batches: CdcBatch[] }>('/cdc-training/aptitude');
+
+export const createCdcAptitudeTest = (draft: CdcAptitudeTestDraft) => request<CreatedCdcAptitudeTest>('/cdc-training/aptitude/tests', {
+  method: 'POST',
+  body: JSON.stringify(draft),
+});
+
 /** Show each student their marks on a scheduled test, or hide them again. */
 export const setScheduledResultsPublished = (testId: string, published: boolean) =>
   request<{ id: string; results_published: boolean }>(`/tests/${encodeURIComponent(testId)}/results`, {

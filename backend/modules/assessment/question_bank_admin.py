@@ -20,7 +20,7 @@ from config import settings
 from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
 from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from modules.assessment import cdc_training, coding_grader, company_patterns, scheduled_tests, strike_review, test_management
+from modules.assessment import cdc_aptitude, cdc_training, coding_grader, company_patterns, scheduled_tests, strike_review, test_management
 
 
 router = APIRouter(
@@ -344,6 +344,31 @@ def create_cdc_training_test(
                                                     pool_coding=False)
     return {**created, "group": group.name, "total_marks": group.pattern()["total_marks"],
             "duration_minutes": cdc_training.TEST_MINUTES}
+
+
+@router.get("/cdc-training/aptitude")
+def cdc_aptitude_overview():
+    """The aptitude test pattern and the training batches it can be given to; no questions or roll numbers."""
+    return {"aptitude": cdc_aptitude.aptitude_bank().summary(), "batches": cdc_aptitude.batch_summaries()}
+
+
+@router.post("/cdc-training/aptitude/tests", status_code=201)
+def create_cdc_aptitude_test(
+    payload: cdc_aptitude.AptitudeTestInput, user: User = Depends(require_admin), db=Depends(get_db_cursor),
+):
+    scheduled, bank, batch_names = cdc_aptitude.test_input(payload)
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{scheduled.request_id}",))
+    group = ", ".join(batch_names) or "selected students"
+    created = scheduled_tests.create_scheduled_test(
+        db, user.id, scheduled, datetime.now(timezone.utc),
+        extra_metadata={"cdcTrainingGroup": f"{bank.name}: {group}"[:200], "cdcAptitudeBatches": batch_names,
+                        **_creator(user)},
+        pool_coding=False)
+    return {**created, "group": group, "batches": batch_names, "total_marks": bank.pattern()["total_marks"],
+            "duration_minutes": cdc_aptitude.TEST_MINUTES}
 
 
 class ResultsReleaseInput(BaseModel):

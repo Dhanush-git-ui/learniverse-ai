@@ -46,6 +46,46 @@ it('schedules a training group test for pasted roll numbers and shows the studen
   expect(screen.getByText(/assessment\?trainerTestId=scheduled-abc/)).toBeInTheDocument();
 });
 
+const aptitude = {
+  aptitude: { name: 'Aptitude', track: 'Quantitative & logical reasoning', bank_questions: 500,
+    pattern: { topics: ['Ages', 'Percentages', 'Syllogisms'], per_topic: 4, extra: 2, questions: 14, total_marks: 14, minutes: 60 } },
+  batches: [{ name: 'AIML 1', student_count: 65 }, { name: 'AIML 2', student_count: 64 }, { name: 'VLSI', student_count: 29 }],
+};
+
+it('schedules the aptitude test for the batches the admin ticks', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/cdc-training/groups')) return Response.json({ groups });
+    if (url.endsWith('/cdc-training/aptitude')) return Response.json(aptitude);
+    if (url.endsWith('/cdc-training/aptitude/tests')) {
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: 'scheduled-apt', title: 'Aptitude test', question_count: 14, assigned_count: 130,
+        group: 'AIML 1, AIML 2', batches: ['AIML 1', 'AIML 2'], total_marks: 14, duration_minutes: 60 }, { status: 201 });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CdcTrainingTests onBack={vi.fn()} onCreated={vi.fn()} />);
+  expect(await screen.findByText('14 MCQ (14 marks) · 4 from each of 3 topics + 2 random')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Aptitude/ }));
+
+  fireEvent.change(screen.getByLabelText('Test date'), { target: { value: '2027-01-05' } });
+  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Schedule aptitude test' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one batch');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Select all batches' }));
+  expect(screen.getByText('3 batches (158 students).')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/VLSI/));
+  fireEvent.change(screen.getByLabelText(/More roll numbers/), { target: { value: 'synth00009' } });
+  expect(screen.getByText('2 batches (129 students) + 1 pasted roll numbers.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Schedule aptitude test' }));
+
+  expect(await screen.findByText('Aptitude test scheduled')).toBeInTheDocument();
+  expect(sent[0]).toMatchObject({ title: 'Aptitude test', scheduled_date: '2027-01-05', start_time: '10:00',
+    end_time: '11:00', batches: ['AIML 1', 'AIML 2'], roll_numbers: ['SYNTH00009'] });
+});
+
 it('publishes results and lists topics weakest first', async () => {
   const calls: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
