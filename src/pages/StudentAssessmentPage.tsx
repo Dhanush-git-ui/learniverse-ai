@@ -929,8 +929,10 @@ export default function StudentAssessmentPage() {
     const checkDevices = () => {
       if (resultReceivedRef.current) return;
       if (!hasLiveCamera() && !cameraInterruptedRef.current) {
+        // A lost camera is not a violation: carry on without it and tell the invigilator.
         cameraInterruptedRef.current = true;
-        recordViolation('camera_disconnected', 'The proctoring camera disconnected.');
+        noCameraRef.current = true;
+        setNoCamera(true);
       }
       if (hasExtendedDisplay() && !displayInterruptedRef.current) {
         displayInterruptedRef.current = true;
@@ -1092,10 +1094,6 @@ export default function StudentAssessmentPage() {
             if (predictions.length === 0) {
               consecutiveMissingCount++;
               if (isMounted) setProctorWarning("Face not detected. Align yourself in the camera.");
-              if (consecutiveMissingCount >= 5) {
-                consecutiveMissingCount = 0;
-                recordViolation("face_missing", "Candidate left webcam frame");
-              }
             } else {
               consecutiveMissingCount = 0;
               if (isMounted) setProctorWarning(null);
@@ -1551,7 +1549,7 @@ export default function StudentAssessmentPage() {
                 <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-700">
                   <li>Stay in fullscreen and keep this tab in focus. Exiting fullscreen, switching tabs or apps, or leaving or reloading the page counts as a violation.</li>
                   <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. Opening one, or moving the pointer onto one, counts as a violation.</li>
-                  <li>Use one display and keep your camera connected if you started with it. An extended display or a camera disconnect also counts as a violation.</li>
+                  <li>Use one display. An extended display also counts as a violation. Camera problems do not count as violations.</li>
                   <li>A violation pauses the test while the timer keeps running. Your third violation disqualifies your attempt.</li>
                   <li>If you lose your internet connection, the test pauses and the timer keeps running. Keep this tab open, reconnect, then select Resume in fullscreen.</li>
                 </ul>

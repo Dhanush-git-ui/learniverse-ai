@@ -112,6 +112,11 @@ def test_sectioned_paper_with_negative_marking_end_to_end(clients, monkeypatch):
                              json={**base, "violation_type": "no_camera", "details": "no camera"})
         assert noted.status_code == 200 and noted.json()["violation_count"] == 0, noted.text
         assert not noted.json()["disqualified"]
+    # Camera disconnects and a missing face are not violations either.
+    for kind in ("camera_disconnected", "face_missing", "camera_disconnected"):
+        ignored = student.post(f"{ASSESSMENT}/log-violation",
+                               json={**base, "violation_type": kind, "details": kind})
+        assert ignored.status_code == 200 and ignored.json()["violation_count"] == 0, ignored.text
     # Quant: two right, one wrong.
     answers = {quant[0]["id"]: pick(quant[0], "a"), quant[1]["id"]: pick(quant[1], "a"),
                quant[2]["id"]: pick(quant[2], "b")}
