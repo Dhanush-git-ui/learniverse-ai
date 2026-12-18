@@ -125,7 +125,8 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
         result = _attempts._candidate_result(session, _finalize_assessment(db, session, _attempts._draft_submission(session), background_tasks, "disqualified"))
         return {"status": "finalized", "violation_count": count, "disqualified": True, "result": result}
     db.commit()
-    return {"status": "logged", "violation_count": count, "disqualified": False, "counted": counted}
+    return {"status": "logged", "violation_count": count, "disqualified": False, "counted": counted,
+            "flagged": _rules.review_state(events) == "flagged"}
 
 
 @router.post("/autosave", name="auto_save")

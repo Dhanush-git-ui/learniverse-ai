@@ -61,6 +61,28 @@ it('publishes results and lists topics weakest first', async () => {
   expect(calls[0]).toContain('/tests/scheduled-abc/results {"published":true}');
 });
 
+it('lets an admin decide on a flagged attempt', async () => {
+  const { AttemptReview } = await import('@/components/admin/AttemptReview');
+  const sent: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    sent.push(`${url} ${String(options?.body)}`);
+    return Response.json({ session_id: 'a1', review: 'zeroed', status: 'completed' });
+  }));
+  const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce(null).mockReturnValueOnce('Phone seen');
+  const onChanged = vi.fn();
+  const props = { testId: 'scheduled-abc', sessionId: 'a1', student: 'R1', finished: true, onChanged };
+  const { rerender } = render(<AttemptReview {...props} state="flagged" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel attempt' }));
+  expect(sent).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Mark zero' }));
+  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(prompt).toHaveBeenCalledTimes(2);
+  expect(sent[0]).toContain('/tests/scheduled-abc/attempts/a1/review {"action":"zero","reason":"Phone seen"}');
+  rerender(<AttemptReview {...props} state="zeroed" />);
+  expect(screen.getByText('Marked zero')).toBeInTheDocument();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
 it('lists each violation with its time and reason for the admin', async () => {
   const { ViolationReasons } = await import('@/components/admin/ViolationReasons');
   render(<ViolationReasons log={[

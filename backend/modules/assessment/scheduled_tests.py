@@ -752,10 +752,12 @@ def student_result(db, test_id: str, roll_number: str) -> dict | None:
 
 RESULT_LABELS = {"COMPLETED": "Submitted", "AUTO_SUBMITTED": "Auto-submitted", "DISQUALIFIED": "Disqualified",
                  "IN_PROGRESS": "In progress", "NOT_STARTED": "Absent"}
+REVIEW_LABELS = {"flagged": "Flagged for review", "cleared": "Flag cleared", "cancelled": "Cancelled by admin",
+                 "zeroed": "Marked zero by admin"}
 RESULT_COLUMNS = ("Rank", "Roll Number", "Student Name", "Email", "Department", "Section", "Year", "Result",
                   "MCQ Marks",
                   "Coding Marks", "Total Marks", "Max Marks", "Percentage", "MCQ Correct", "MCQ Wrong",
-                  "Violations", "Violation Reasons (IST)", "Camera", "Started (IST)", "Submitted (IST)")
+                  "Violations", "Violation Reasons (IST)", "Review", "Camera", "Started (IST)", "Submitted (IST)")
 
 
 def violation_reasons(log) -> str:
@@ -811,6 +813,7 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
             s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
             s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
             violation_reasons(s.get("violation_log")),
+            REVIEW_LABELS.get(s.get("review"), ""),
             "No camera" if s.get("no_camera") else "",
             local(s.get("started_at")), local(s.get("submitted_at")),
             *(f"{s['topics'][name][0]}/{s['topics'][name][1]}" if name in (s.get("topics") or {}) else ""
@@ -873,7 +876,8 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
         events = row.get("suspicious_events") or []
         camera = {"violations": len(_rules.counted_events(events)),
                   "no_camera": any(event.get("type") == _rules.NO_CAMERA_EVENT for event in events),
-                  "violation_log": _rules.violation_log(events)}
+                  "violation_log": _rules.violation_log(events),
+                  "review": _rules.review_state(events, row["status"])}
         common = {"roll_number": roll, "branch": row["department"], "section": row["section"],
                   "year": row["academic_year"], "email": row["email"] or "",
                   "full_name": row["registered_name"] or row["student_name"] or roll,
@@ -884,7 +888,7 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
             groups["not_started"].append({**common, "status": "NOT_STARTED"})
         elif row["status"] in {"completed", "auto_submitted", "disqualified"}:
             groups["completed"].append({
-                **common, "status": row["status"].upper(), "total_marks": float(row["total_marks"] or 0),
+                **common, "session_id": str(row["session_id"]), "status": row["status"].upper(), "total_marks": float(row["total_marks"] or 0),
                 "max_marks": float(row["total_score"]), "percentage": float(row["percentage"] or 0),
                 "submitted_at": str(row["end_time"] or ""), **camera,
                 "started_at": str(row["start_time"] or ""),

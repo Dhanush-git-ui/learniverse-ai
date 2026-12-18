@@ -601,6 +601,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   created_as_copy: 'Created as a copy', results_published: 'Results published', results_hidden: 'Results hidden',
   students_added: 'Students added', students_removed: 'Students removed', student_edited: 'Student edited',
   restarted: 'Restarted for students', retake_granted: 'Retake allowed', retake_revoked: 'Retake withdrawn',
+  attempt_cleared: 'Violation flag cleared', attempt_cancelled: 'Attempt cancelled', attempt_zeroed: 'Attempt marked zero',
 };
 
 function activityDetail(item: ActivityItem): string {

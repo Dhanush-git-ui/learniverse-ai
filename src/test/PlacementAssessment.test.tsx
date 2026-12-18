@@ -312,7 +312,7 @@ it('hides exam controls while away, retries the offline violation, and shows ser
   expect(screen.queryByRole('dialog', { name: 'Assessment paused' })).toBeNull();
 
   fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-  await screen.findByText('Violations confirmed by the server 2 / 3');
+  await screen.findByText('Violations confirmed by the server 2 / 5');
   fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
   await waitFor(() => expect(question).toBeVisible());
   Reflect.deleteProperty(document, 'fullscreenElement');
@@ -353,7 +353,7 @@ it('pauses the test when the server counts a paste after leaving, and tells it w
   await waitFor(() => expect(Object.keys(sessionStorage).some(key => key.startsWith('assessment_events_'))).toBe(false));
   fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
   expect(await screen.findByRole('dialog', { name: 'Assessment paused' })).toHaveTextContent('paste after leaving the test');
-  expect(screen.getByText('Violations confirmed by the server 1 / 3')).toBeVisible();
+  expect(screen.getByText('Violations confirmed by the server 1 / 5')).toBeVisible();
 });
 
 it('blocks the start when the same assessment is already open in another tab', async () => {

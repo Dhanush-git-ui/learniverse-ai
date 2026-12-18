@@ -163,16 +163,22 @@ def test_proctoring_groups_focus_events_and_persists_the_final_result(assessment
     later(path, attempt_id, 11)
     assert violation("devtools_attempt")["violation_count"] == 2
     later(path, attempt_id, 11)
-    result = violation("export_attempt")["result"]
+    # The third violation flags the attempt and lets the student carry on.
+    flagged = violation("export_attempt")
+    assert (flagged["violation_count"], flagged["flagged"], flagged["disqualified"]) == (3, True, False)
+    later(path, attempt_id, 11)
+    assert violation("window_blur")["violation_count"] == 4
+    later(path, attempt_id, 11)
+    result = violation("page_exit")["result"]
     assert result["assessment_status"] == "disqualified"
-    assert result["violation_count"] == 3
+    assert result["violation_count"] == 5
     assert result["score"]["total"] == 2
     assert violation("tab_switch")["result"] == result
     assert post(client, "submit", attempt_id=attempt_id).json() == result
     assert start(client)["result"] == result
     with sqlite3.connect(path) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM violations").fetchone() == (3,)
-        assert conn.execute("SELECT status, violations_count FROM fixly_test_submissions").fetchall() == [("disqualified", 3)]
+        assert conn.execute("SELECT COUNT(*) FROM violations").fetchone() == (5,)
+        assert conn.execute("SELECT status, violations_count FROM fixly_test_submissions").fetchall() == [("disqualified", 5)]
 
 
 def later(path, attempt_id, seconds):

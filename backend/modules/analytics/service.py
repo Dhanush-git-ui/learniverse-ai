@@ -444,9 +444,9 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
                 p_dict = dict(prow)
                 pct = float(p_dict.get("percentage") or 0.0)
                 v_count = int(p_dict.get("violations_count") or 0)
-                disqualified = p_dict.get("status") == "disqualified" or v_count >= 3
+                review_needed = p_dict.get("status") == "disqualified" or v_count >= 3
                 
-                if disqualified:
+                if review_needed:
                     tier = "Disqualified / Review Required"
                     band = "Proctoring review required"
                     recruiters = []
@@ -470,7 +470,7 @@ def get_dashboard_summary(user_id: str, *, include_submission_code: bool = False
                 p_dict["placement_tier"] = tier
                 p_dict["readiness_band"] = band
                 p_dict["target_recruiters"] = recruiters
-                if disqualified:
+                if p_dict.get("status") == "disqualified":
                     p_dict["proctoring_clearance"] = "DISQUALIFIED"
                 else:
                     p_dict["proctoring_clearance"] = "FLAGGED" if v_count else "PASSED"

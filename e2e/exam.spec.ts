@@ -61,7 +61,7 @@ test('a student signs in, answers, resumes after a reload and submits', async ({
   await enterExam(page);
   // Reloading left fullscreen, which the server records as a violation; the resumed
   // attempt waits until the student returns to fullscreen.
-  await expect(page.getByText('Violations confirmed by the server 1 / 3')).toBeVisible();
+  await expect(page.getByText('Violations confirmed by the server 1 / 5')).toBeVisible();
   await page.getByRole('button', { name: 'Resume in fullscreen' }).click();
   await expect(submitButton(page)).toBeVisible();
   const resumed = optionButtons(page).filter({ hasText: chosen });

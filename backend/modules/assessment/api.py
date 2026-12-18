@@ -12,7 +12,7 @@ from modules.assessment import coding_grader, multi_tenant_service  # noqa: F401
 from modules.assessment.router import router  # noqa: F401
 
 from modules.assessment.rules import (  # noqa: F401
-    MAX_ALLOWED_VIOLATIONS, NO_CAMERA_EVENT, counted_events, PLACEMENT_TEST_ID,
+    FLAG_VIOLATIONS, MAX_ALLOWED_VIOLATIONS, NO_CAMERA_EVENT, counted_events, PLACEMENT_TEST_ID,
     FINAL_ASSESSMENT_STATUSES, _as_utc, SECTION_SAVE_GRACE,
 )
 from modules.assessment.db import (  # noqa: F401

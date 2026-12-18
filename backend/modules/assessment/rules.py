@@ -7,9 +7,15 @@ from datetime import datetime, timezone, timedelta
 logger = logging.getLogger("learniverse.assessment")
 
 
-MAX_ALLOWED_VIOLATIONS = 3
+# At this many violations the attempt is flagged for an admin to review, and the student may carry on.
+FLAG_VIOLATIONS = 3
+# At this many it is submitted at once and disqualified.
+MAX_ALLOWED_VIOLATIONS = 5
 # A note for the invigilator, not misconduct: it never counts towards the limit.
 NO_CAMERA_EVENT = "no_camera"
+# An admin's decision on a flagged attempt, kept with the attempt's events.
+REVIEW_EVENT = "admin_review"
+NOTE_EVENTS = {NO_CAMERA_EVENT, REVIEW_EVENT}
 # Signals that are never violations (too many false strikes): older pages may still send them, and they are ignored.
 IGNORED_EVENTS = {"camera_disconnected", "face_missing", "pointer_left_window"}
 # Blocked and logged for the invigilator, but only a warning: these never count towards the limit.
@@ -28,7 +34,20 @@ MAX_UNCOUNTED_EVENTS = 200
 def counted_events(events) -> list:
     """The violations that count towards the limit. Events saved before "counted" existed all count."""
     return [event for event in events or []
-            if event.get("type") != NO_CAMERA_EVENT and event.get("counted", True)]
+            if event.get("type") not in NOTE_EVENTS and event.get("counted", True)]
+
+
+def review_state(events, status=None) -> str:
+    """"flagged", or what an admin decided ("cleared", "cancelled", "zeroed"), or "" when there is nothing to review."""
+    reviews = [event for event in events or [] if event.get("type") == REVIEW_EVENT]
+    last = reviews[-1] if reviews else {}
+    if last.get("decision") in {"cancelled", "zeroed"}:
+        return last["decision"]
+    # A cleared flag comes back with the next violation.
+    violations = len(counted_events(events))
+    if status != "disqualified" and violations >= FLAG_VIOLATIONS and violations > last.get("violations", 0):
+        return "flagged"
+    return last.get("decision", "")
 
 
 def is_paste_after_leaving(events, nothing_typed_since, now) -> bool:
@@ -79,7 +98,7 @@ def violation_log(events) -> list:
     return [{"type": str(event.get("type") or "unknown"), "label": violation_label(event.get("type")),
              "details": str(event.get("details") or ""), "at": str(event.get("timestamp") or ""),
              "counted": event.get("counted", True)}
-            for event in events or [] if event.get("type") != NO_CAMERA_EVENT]
+            for event in events or [] if event.get("type") not in NOTE_EVENTS]
 PLACEMENT_TEST_ID = "placement_assessment_v1"
 FINAL_ASSESSMENT_STATUSES = {"completed", "auto_submitted", "disqualified"}
 

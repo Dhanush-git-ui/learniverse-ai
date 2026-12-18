@@ -1,5 +1,6 @@
 """Start, stop, duplicate and manage the students of scheduled tests; data-consistency fixes in the admin panel."""
 from datetime import datetime, timedelta, timezone
+import json
 import sqlite3
 from uuid import uuid4
 
@@ -398,3 +399,96 @@ def test_link_tests_have_no_list_to_pick(env):
     assert one.put(f"{BANK}/tests/{test_id}/students", json={"roll_numbers": ["MGMT00001"]}).status_code == 409
     body = edit_body(one, path, test_id, {"mode": "set", "roll_numbers": ["MGMT00001"]})
     assert one.patch(f"{BANK}/tests/{test_id}/schedule", json=body).status_code == 409
+
+
+# --- Attempts flagged for violations -------------------------------------------------------------
+
+def strike(student, path, attempt_id, times):
+    """Log violations, each more than 10 seconds after the last."""
+    for _ in range(times):
+        with sqlite3.connect(path) as db:
+            events = json.loads(db.execute("SELECT suspicious_events FROM test_sessions WHERE session_id=?",
+                                           (attempt_id,)).fetchone()[0] or "[]")
+            for event in events:
+                event["timestamp"] = (datetime.fromisoformat(event["timestamp"]) - timedelta(seconds=11)).isoformat()
+            db.execute("UPDATE test_sessions SET suspicious_events=? WHERE session_id=?", (json.dumps(events), attempt_id))
+        response = student.post(f"{ASSESSMENT}/log-violation", json={
+            "attempt_id": attempt_id, "proctor_token": PROCTOR_TOKEN, "violation_type": "tab_switch", "details": "Left"})
+        assert response.status_code == 200, response.text
+    return response.json()
+
+
+def flagged_attempt(env, strikes=3):
+    one, _, path = env
+    test_id = upload(one, mcq_rows(one))
+    make_live(path, test_id)
+    student = client("MGMT00001")
+    attempt = start(student, test_id, "MGMT00001").json()["attempt_id"]
+    strike(student, path, attempt, strikes)
+    return one, path, test_id, student, attempt
+
+
+def monitor_row(admin, test_id, attempt):
+    live = admin.get(f"{ASSESSMENT}/admin/tests/{test_id}/live").json()
+    return next(row for row in live["in_progress"] + live["completed"] if row["session_id"] == attempt)
+
+
+def review(admin, test_id, attempt, action):
+    return admin.post(f"{BANK}/tests/{test_id}/attempts/{attempt}/review", json={"action": action, "reason": "Checked"})
+
+
+def test_third_violation_flags_and_fifth_disqualifies(env):
+    admin, path, test_id, student, attempt = flagged_attempt(env, 2)
+    assert monitor_row(admin, test_id, attempt)["review"] == ""
+    assert review(admin, test_id, attempt, "cancel").status_code == 409
+    third = strike(student, path, attempt, 1)
+    assert third["flagged"] and not third["disqualified"]
+    row = monitor_row(admin, test_id, attempt)
+    assert (row["status"], row["review"], row["violations"], len(row["violation_log"])) == ("IN_PROGRESS", "flagged", 3, 3)
+    fifth = strike(student, path, attempt, 2)
+    assert fifth["disqualified"] and fifth["violation_count"] == 5
+    assert monitor_row(admin, test_id, attempt)["status"] == "DISQUALIFIED"
+
+
+def test_cleared_flag_returns_with_the_next_violation(env):
+    admin, path, test_id, student, attempt = flagged_attempt(env)
+    assert review(student, test_id, attempt, "clear").status_code in (401, 403)
+    assert review(admin, test_id, attempt, "clear").json()["review"] == "cleared"
+    row = monitor_row(admin, test_id, attempt)
+    assert (row["status"], row["review"], row["violations"]) == ("IN_PROGRESS", "cleared", 3)
+    assert review(admin, test_id, attempt, "clear").status_code == 409
+    strike(student, path, attempt, 1)
+    assert monitor_row(admin, test_id, attempt)["review"] == "flagged"
+    submit(student, attempt)
+    row = monitor_row(admin, test_id, attempt)
+    assert (row["status"], row["review"]) == ("COMPLETED", "flagged")
+    assert "attempt_cleared" in activity(admin, test_id)
+
+
+def test_cancelling_a_flagged_attempt_ends_it_as_disqualified(env):
+    admin, _, test_id, student, attempt = flagged_attempt(env)
+    assert review(admin, "scheduled-other", attempt, "cancel").status_code == 404
+    assert review(admin, test_id, attempt, "cancel").json() == {
+        "session_id": attempt, "review": "cancelled", "status": "disqualified"}
+    row = monitor_row(admin, test_id, attempt)
+    assert (row["status"], row["review"]) == ("DISQUALIFIED", "cancelled")
+    assert review(admin, test_id, attempt, "zero").status_code == 409
+    # The student's page learns that the attempt is over.
+    late = student.post(f"{ASSESSMENT}/submit", json={"attempt_id": attempt, "answers": {}, "proctor_token": PROCTOR_TOKEN})
+    assert late.json()["assessment_status"] == "disqualified"
+
+
+def test_marking_a_submitted_attempt_zero_keeps_the_old_marks_in_the_log(env):
+    admin, path, test_id, student, attempt = flagged_attempt(env)
+    submit(student, attempt)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE test_sessions SET total_marks=2, percentage=50 WHERE session_id=?", (attempt,))
+    assert review(admin, test_id, attempt, "zero").json()["status"] == "completed"
+    row = monitor_row(admin, test_id, attempt)
+    assert (row["total_marks"], row["percentage"], row["review"]) == (0, 0, "zeroed")
+    with sqlite3.connect(path) as db:
+        result = json.loads(db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=?",
+                                       (attempt,)).fetchone()[0])
+    assert (result["score"]["total"], result["score"]["percentage"]) == (0, 0)
+    entry = admin.get(f"{BANK}/tests/{test_id}/activity").json()["items"][0]
+    assert entry["action"] == "attempt_zeroed" and entry["detail"]["before"]["total_marks"] == 2

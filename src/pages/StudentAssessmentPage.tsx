@@ -39,6 +39,9 @@ import { getDefaultCodeTemplate } from '@/utils/codeTemplates';
 import { loadProctorModels } from '@/utils/proctorModels';
 
 
+// Same limits as the server: flagged for review, then submitted and disqualified.
+const FLAG_VIOLATIONS = 3;
+const MAX_VIOLATIONS = 5;
 const COPY_EVENT = 'copy_paste_attempt';
 const PASTE_EVENT = 'paste_attempt';
 const CLIPBOARD_EVENTS = [COPY_EVENT, PASTE_EVENT];
@@ -883,9 +886,9 @@ export default function StudentAssessmentPage() {
     const id = attemptIdRef.current;
     if (!id || resultReceivedRef.current) return;
     pauseExam(details);
-    // The server finalizes at three violations. Keep the queue bounded even offline.
+    // The server finalizes at the last violation. Keep the queue bounded even offline.
     const waiting = pendingProctorEventsRef.current.filter(event => !CLIPBOARD_EVENTS.includes(event.violation_type));
-    if (waiting.length < 3) queueProctorEvent(id, type, details);
+    if (waiting.length < MAX_VIOLATIONS) queueProctorEvent(id, type, details);
     void flushProctorEvents();
   }
 
@@ -1407,7 +1410,7 @@ export default function StudentAssessmentPage() {
 
       const isDisqualified = assessmentStatus === 'disqualified';
       doc.setTextColor(isDisqualified ? 225 : 16, isDisqualified ? 29 : 185, isDisqualified ? 72 : 129);
-      doc.text(`Proctoring Safety Status: ${violations} / 3 Violations Recorded (${isDisqualified ? 'DISQUALIFIED' : 'PASSED CLEARANCE'})`, 26, y + 41);
+      doc.text(`Proctoring Safety Status: ${violations} / ${MAX_VIOLATIONS} Violations Recorded (${isDisqualified ? 'DISQUALIFIED' : violations >= FLAG_VIOLATIONS ? 'FLAGGED FOR REVIEW' : 'PASSED CLEARANCE'})`, 26, y + 41);
 
       y += 58;
 
@@ -1591,7 +1594,7 @@ export default function StudentAssessmentPage() {
                   <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. Opening one counts as a violation.</li>
                   <li>Use one display. An extended display also counts as a violation. Camera problems do not count as violations.</li>
                   <li>Copy, cut, paste and drag-and-drop are blocked, even in the code editor. Trying shows a warning and is logged. Trying to paste after leaving the test counts as a violation.</li>
-                  <li>A violation pauses the test while the timer keeps running. Your third violation disqualifies your attempt.</li>
+                  <li>A violation pauses the test while the timer keeps running. Your third violation flags your attempt for review by the placement team, who can cancel it or give it zero. Your fifth submits it and disqualifies you.</li>
                   <li>If you lose your internet connection, the test pauses and the timer keeps running. Keep this tab open, reconnect, then select Resume in fullscreen.</li>
                 </ul>
               </section>
@@ -1865,7 +1868,7 @@ export default function StudentAssessmentPage() {
               </li>
               <li className="flex items-start gap-3">
                 <span className="text-redpen-700 mt-1 select-none font-bold">•</span>
-                <span><strong className="text-redpen-700 font-semibold">3 violations</strong> will result in immediate disqualification and auto-submission.</span>
+                <span><strong className="text-redpen-700 font-semibold">3 violations</strong> flag your attempt for review: it can be cancelled or given zero. <strong className="text-redpen-700 font-semibold">5 violations</strong> submit it and disqualify you.</span>
               </li>
               <li className="flex items-start gap-3">
                 <span className="text-blue-700 mt-1 select-none font-bold">•</span>
@@ -2007,7 +2010,12 @@ export default function StudentAssessmentPage() {
               <p className="text-blue-100 text-sm max-w-md text-center mb-5 leading-relaxed">
                 {proctorMessage} The timer is still running.
               </p>
-              <p className="mb-4 font-mono text-sm text-blue-200 tabular">Violations confirmed by the server {violations} / 3</p>
+              <p className="mb-4 font-mono text-sm text-blue-200 tabular">Violations confirmed by the server {violations} / {MAX_VIOLATIONS}</p>
+              {violations >= FLAG_VIOLATIONS && (
+                <p role="alert" className="mb-4 max-w-md text-sm font-semibold text-rose-300">
+                  Strike {violations}: flagged for review. The placement team can cancel this attempt or give it zero. Strike {MAX_VIOLATIONS} submits the test and disqualifies you.
+                </p>
+              )}
               {errorMsg && <p role="alert" className="mb-4 text-sm text-rose-300">{errorMsg}</p>}
               <Button autoFocus disabled={resumingExam} onClick={enterFullScreen} className="px-8 py-3 h-auto">
                 {resumingExam ? 'Checking assessment…' : 'Resume in fullscreen'}
@@ -2069,12 +2077,12 @@ export default function StudentAssessmentPage() {
                 <div className={`px-3 py-1 rounded-full border flex items-center gap-1.5 text-xs font-mono font-semibold tabular ${
                   violations === 0
                     ? 'bg-tick-50 border-tick-200 text-tick-800'
-                    : violations < 3
+                    : violations < FLAG_VIOLATIONS
                     ? 'bg-mark-50 border-mark-300 text-ink-900'
                     : 'bg-redpen-50 border-redpen-200 text-redpen-800'
                 }`}>
                   <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Violations: {violations} / 3</span>
+                  <span>Violations: {violations} / {MAX_VIOLATIONS}{violations >= FLAG_VIOLATIONS ? ' · Flagged for review' : ''}</span>
                 </div>
               </div>
               <span className="text-ink-600 font-mono text-xs tabular">
@@ -2430,7 +2438,7 @@ export default function StudentAssessmentPage() {
                       </div>
                       <div className="flex justify-between items-center border-t border-ink-200 pt-2 mt-1">
                         <span className="text-ink-700">Violations Recorded</span>
-                        <span className={`font-semibold tabular ${violations > 0 ? 'text-redpen-700' : 'text-tick-700'}`}>{violations} / 3</span>
+                        <span className={`font-semibold tabular ${violations > 0 ? 'text-redpen-700' : 'text-tick-700'}`}>{violations} / {MAX_VIOLATIONS}</span>
                       </div>
                     </>
                   );

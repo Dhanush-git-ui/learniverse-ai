@@ -496,6 +496,14 @@ export const duplicateTest = (testId: string, requestId: string, title: string, 
     method: 'POST', body: JSON.stringify({ request_id: requestId, title, same_students: sameStudents }),
   });
 
+export type ReviewAction = 'clear' | 'cancel' | 'zero';
+
+/** Decide on an attempt flagged for violations: clear the flag, cancel the attempt or mark it zero. */
+export const reviewAttempt = (testId: string, sessionId: string, action: ReviewAction, reason: string) =>
+  request<{ session_id: string; review: string; status: string }>(
+    testPath(testId, `/attempts/${encodeURIComponent(sessionId)}/review`),
+    { method: 'POST', body: JSON.stringify({ action, reason }) });
+
 export type TestStudent = {
   /** The id the test stores the student under (a registration key for link tests). */
   key: string;
