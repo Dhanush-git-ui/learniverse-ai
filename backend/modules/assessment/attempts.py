@@ -98,8 +98,14 @@ def _keep_closed_sections(session, answers, coding):
     )
 
 
+# Columns the 15-second heartbeat needs. Skipping the large questions/answers JSON keeps
+# each heartbeat light when hundreds of students are in a live test.
+HEARTBEAT_FIELDS = ("session_id, student_roll_number, student_name, status, test_id, start_time, deadline_at, "
+                    "proctor_token_hash, suspicious_events")
+
+
 def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False, test_id=_rules.PLACEMENT_TEST_ID,
-                             include_disqualified=False, prefer_saved_result=False):
+                             include_disqualified=False, prefer_saved_result=False, fields=None):
     lock = " FOR UPDATE" if isinstance(db, _db.PostgresCursorAdapter) else ""
     if attempt_id and lock:
         try:
@@ -118,8 +124,9 @@ def _find_assessment_session(db, attempt_id=None, roll=None, *, draft_only=False
                 return session
         _db._lock_sqlite_writes(db)
     if attempt_id:
-        fields = ("session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash, "
-                  "questions, answers, coding_submissions, section_finished") if draft_only else "*"
+        if fields is None:
+            fields = ("session_id, student_roll_number, status, start_time, deadline_at, draft_revision, proctor_token_hash, "
+                      "questions, answers, coding_submissions, section_finished") if draft_only else "*"
         db.execute(f"SELECT {fields} FROM test_sessions WHERE session_id = %s" + lock, (attempt_id,))
     else:
         statuses = ("(status = 'started' OR (status = 'disqualified' AND proctor_token_hash IS NOT NULL))"

@@ -3,13 +3,40 @@ import json
 import random
 import uuid
 import re
+import threading
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Any
 
 from fastapi import HTTPException
 
+from modules.assessment.db import PostgresCursorAdapter
+
+_postgres_tables_ready = False
+_tables_lock = threading.Lock()
+
+
 def init_multi_tenant_tables(db):
-    """Creates the multi-tenant tables in PostgreSQL or SQLite if they do not exist."""
+    """Creates the multi-tenant tables in PostgreSQL or SQLite if they do not exist.
+
+    On PostgreSQL this runs once per worker: the live-test heartbeat calls it every
+    15 seconds per student, and five CREATE TABLE round trips each time slowed every
+    request during large tests.
+    """
+    global _postgres_tables_ready
+    is_postgres = isinstance(db, PostgresCursorAdapter)
+    if is_postgres and _postgres_tables_ready:
+        return
+    if is_postgres:
+        with _tables_lock:
+            if _postgres_tables_ready:
+                return
+            _create_multi_tenant_tables(db)
+            _postgres_tables_ready = True
+        return
+    _create_multi_tenant_tables(db)
+
+
+def _create_multi_tenant_tables(db):
     # 1. Startup Companies
     db.execute("""
         CREATE TABLE IF NOT EXISTS startup_companies (
@@ -721,7 +748,7 @@ def heartbeat_candidate_session(db, test_id: str, roll_number: str, student_name
     db.execute("""
         UPDATE test_rosters
         SET attempt_status = 'IN_PROGRESS'
-        WHERE test_id = %s AND roll_number = %s;
+        WHERE test_id = %s AND roll_number = %s AND attempt_status IS DISTINCT FROM 'IN_PROGRESS';
     """, (test_id, roll))
 
     return {"status": "ok"}
