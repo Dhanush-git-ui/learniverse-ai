@@ -483,12 +483,21 @@ def test_marking_a_submitted_attempt_zero_keeps_the_old_marks_in_the_log(env):
     submit(student, attempt)
     with sqlite3.connect(path) as db:
         db.execute("UPDATE test_sessions SET total_marks=2, percentage=50 WHERE session_id=?", (attempt,))
+        db.execute("UPDATE section_results SET marks=2, percentage=50 WHERE session_id=?", (attempt,))
+        saved = json.loads(db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=?",
+                                      (attempt,)).fetchone()[0])
+        saved["score"]["aptitude"] = 2
+        db.execute("UPDATE trainer_test_results SET result_data=? WHERE session_id=?", (json.dumps(saved), attempt))
+    assert monitor_row(admin, test_id, attempt)["mcq_marks"] == 2
     assert review(admin, test_id, attempt, "zero").json()["status"] == "completed"
     row = monitor_row(admin, test_id, attempt)
     assert (row["total_marks"], row["percentage"], row["review"]) == (0, 0, "zeroed")
+    # The section marks agree with the total.
+    assert (row["mcq_marks"], row["coding_marks"], row["written_marks"], set(row["section_marks"].values())) == (0, 0, 0, {0})
     with sqlite3.connect(path) as db:
         result = json.loads(db.execute("SELECT result_data FROM trainer_test_results WHERE session_id=?",
                                        (attempt,)).fetchone()[0])
-    assert (result["score"]["total"], result["score"]["percentage"]) == (0, 0)
+    assert set(result["score"].values()) == {0}
     entry = admin.get(f"{BANK}/tests/{test_id}/activity").json()["items"][0]
     assert entry["action"] == "attempt_zeroed" and entry["detail"]["before"]["total_marks"] == 2
+    assert [section["marks"] for section in entry["detail"]["before"]["sections"].values()] == [2]

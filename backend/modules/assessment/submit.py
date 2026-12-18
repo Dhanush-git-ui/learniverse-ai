@@ -78,8 +78,9 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
     count = db.fetchone()["count"]
     events = session.get("suspicious_events") or []
     event_id = str(req.event_id) if req.event_id else None
-    if event_id and any(event.get("event_id") == event_id for event in events):
-        return {"status": "logged", "violation_count": count, "disqualified": False}
+    saved = next((event for event in events if event_id and event.get("event_id") == event_id), None)
+    if saved:
+        return {"status": "logged", "violation_count": count, "disqualified": False, "counted": saved.get("counted", True)}
     if req.violation_type in _rules.IGNORED_EVENTS:
         return {"status": "logged", "violation_count": count, "disqualified": False}
     if req.violation_type == _rules.NO_CAMERA_EVENT:
@@ -91,8 +92,10 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
     kind = req.violation_type
     if kind == _rules.PASTE_EVENT and _rules.is_paste_after_leaving(events, req.nothing_typed_since_leaving, now):
         kind = _rules.PASTE_AFTER_LEAVING
-    counted = _rules.is_new_violation(events, kind, now)
-    if not counted and sum(not event.get("counted", True) for event in events) >= _rules.MAX_UNCOUNTED_EVENTS:
+    counted = _rules.is_new_violation(events, kind, now, session.get("start_time"))
+    # A page exit is always stored: the next one counts only if this one is on record.
+    if (not counted and kind != _rules.PAGE_EXIT
+            and sum(not event.get("counted", True) for event in events) >= _rules.MAX_UNCOUNTED_EVENTS):
         return {"status": "logged", "violation_count": count, "disqualified": False}
     event = {"type": kind, "details": req.details, "timestamp": now.isoformat()}
     if counted:

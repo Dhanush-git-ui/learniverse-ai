@@ -19,12 +19,18 @@ NOTE_EVENTS = {NO_CAMERA_EVENT, REVIEW_EVENT}
 # Signals that are never violations (too many false strikes): older pages may still send them, and they are ignored.
 IGNORED_EVENTS = {"camera_disconnected", "face_missing", "pointer_left_window"}
 # Blocked and logged for the invigilator, but only a warning: these never count towards the limit.
-WARNING_EVENTS = {"copy_paste_attempt", "copy_attempt", "paste_attempt"}
+WARNING_EVENTS = {"copy_paste_attempt", "copy_attempt", "paste_attempt",
+                  "tab_switch_attempt", "devtools_attempt", "export_attempt", "viewport_shrunk"}
 # The exception: a paste soon after leaving the test may bring in outside text, so it is a violation.
 PASTE_EVENT = "paste_attempt"
 PASTE_AFTER_LEAVING = "paste_after_leaving"
 LEAVING_EVENTS = {"tab_switch", "window_blur", "fullscreen_exit", "page_exit"}
 PASTE_AFTER_LEAVING_WINDOW = timedelta(seconds=60)
+# Browser pop-ups and late notifications take focus as a test opens, so these only warn at first.
+SETTLING_EVENTS = {"window_blur", "fullscreen_exit"}
+SETTLING_IN = timedelta(seconds=60)
+# The first time a student leaves or reloads the page is a warning. Later ones count.
+PAGE_EXIT = "page_exit"
 # One interruption often sends several signals. Anything this soon after a counted violation belongs to it.
 SAME_INTERRUPTION = timedelta(seconds=10)
 # Warnings do not end an attempt, so cap how many uncounted events one attempt can store.
@@ -59,9 +65,14 @@ def is_paste_after_leaving(events, nothing_typed_since, now) -> bool:
     return bool(nothing_typed_since) or (left_at is not None and now - left_at <= PASTE_AFTER_LEAVING_WINDOW)
 
 
-def is_new_violation(events, kind, now) -> bool:
+def is_new_violation(events, kind, now, started_at=None) -> bool:
     """Whether this signal is a violation of its own, not a warning or part of the previous interruption."""
     if kind in WARNING_EVENTS:
+        return False
+    started_at = _as_utc(started_at)
+    if kind in SETTLING_EVENTS and started_at is not None and now - started_at <= SETTLING_IN:
+        return False
+    if kind == PAGE_EXIT and not any(event.get("type") == PAGE_EXIT for event in events or []):
         return False
     counted = counted_events(events)
     previous = _as_utc(counted[-1].get("timestamp")) if counted else None

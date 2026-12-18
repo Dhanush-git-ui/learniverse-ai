@@ -39,6 +39,10 @@ def review_attempt(db, test_id: str, session_id: str, payload: ReviewInput, acto
     events = session.get("suspicious_events") or []
     before = {"status": session["status"], "total_marks": float(session.get("total_marks") or 0),
               "percentage": float(session.get("percentage") or 0)}
+    if payload.action == "zero":
+        db.execute("SELECT section_name, marks, percentage FROM section_results WHERE session_id::text=%s", (session_id,))
+        before["sections"] = {row["section_name"]: {"marks": float(row["marks"] or 0),
+                                                    "percentage": float(row["percentage"] or 0)} for row in db.fetchall()}
     decision = DECISIONS[payload.action]
     # The marks as they were stay in the event and the activity log, so a decision can be undone by hand.
     events.append({"type": _rules.REVIEW_EVENT, "decision": decision, "by": actor, "reason": payload.reason,
@@ -48,6 +52,9 @@ def review_attempt(db, test_id: str, session_id: str, payload: ReviewInput, acto
     marks, percentage = (0, 0) if payload.action == "zero" else (session.get("total_marks"), session.get("percentage"))
     db.execute("UPDATE test_sessions SET suspicious_events=%s, status=%s, total_marks=%s, percentage=%s "
                "WHERE session_id=%s", (events, status, marks, percentage, session_id))
+    if payload.action == "zero":
+        # The monitor and the result sheet add up the section marks, so they must agree with the total.
+        db.execute("UPDATE section_results SET marks=0, percentage=0 WHERE session_id::text=%s", (session_id,))
     if payload.action != "clear":
         _update_result(db, session_id, status, zero=payload.action == "zero")
     test_management.record(db, test_id, actor, f"attempt_{decision}",
@@ -65,5 +72,5 @@ def _update_result(db, session_id: str, status: str, zero: bool) -> None:
     result = json.loads(row["result_data"]) if isinstance(row["result_data"], str) else row["result_data"]
     result["assessment_status"] = status
     if zero:
-        result["score"] = {**(result.get("score") or {}), "total": 0, "percentage": 0}
+        result["score"] = {**dict.fromkeys(result.get("score") or {}, 0), "total": 0, "percentage": 0}
     db.execute("UPDATE trainer_test_results SET result_data=%s WHERE session_id=%s", (json.dumps(result), session_id))

@@ -1018,7 +1018,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                 })
                 self.assertEqual(restored.status_code, 200, restored.text)
                 self.assertEqual(restored.json()["saved_answers"], {"synthetic-q1": "A"})
-                for event in ("fullscreen_exit", "copy_attempt", "tab_switch", "window_blur", "fullscreen_exit", "tab_switch"):
+                for event in ("tab_switch", "copy_attempt", "screenshot_attempt", "tab_switch", "dual_screen", "tab_switch"):
                     flagged = client.post("/api/assessment/log-violation", headers=student, json={
                         "attempt_id": session, "violation_type": event, "details": "Synthetic",
                     })

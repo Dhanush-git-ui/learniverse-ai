@@ -18,12 +18,14 @@ export interface CodingPanelProps {
   setSelectedLang: (lang: string) => void;
   setAnswers: Dispatch<SetStateAction<Record<string, string>>>;
   setCodingSubmissions: Dispatch<SetStateAction<CodingSubmissions>>;
+  /** The student changed the code in the editor. */
+  onCodeEdited: () => void;
   handleRunCode: () => void | Promise<void>;
   handleSubmitCode: () => void | Promise<void>;
 }
 
 export function CodingPanel(props: CodingPanelProps) {
-  const { currentQuestion, answers, codingReceipt, compilationResult, runningCode, submittingCode, selectedLang, setSelectedLang, setAnswers, setCodingSubmissions, handleRunCode, handleSubmitCode } = props;
+  const { currentQuestion, answers, codingReceipt, compilationResult, runningCode, submittingCode, selectedLang, setSelectedLang, setAnswers, setCodingSubmissions, onCodeEdited, handleRunCode, handleSubmitCode } = props;
   return (
     <Panel id="exam-code-column" order={2} defaultSize={62} minSize={40}>
       <PanelGroup direction="vertical">
@@ -69,6 +71,7 @@ export function CodingPanel(props: CodingPanelProps) {
                 value={answers[currentQuestion.id] ?? getDefaultCodeTemplate(currentQuestion, selectedLang)}
                 onChange={(val) => {
                   const code = val || '';
+                  onCodeEdited();
                   setAnswers(prev => ({ ...prev, [currentQuestion.id]: code }));
                   setCodingSubmissions(prev => ({
                     ...prev,

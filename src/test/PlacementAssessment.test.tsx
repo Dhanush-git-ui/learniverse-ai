@@ -268,7 +268,7 @@ it('hides exam controls while away, retries the offline violation, and shows ser
     if (url === '/api/assessment/resume') return Response.json(attempt);
     if (url === '/api/assessment/log-violation') {
       log(JSON.parse(String(options?.body)));
-      const count = log.mock.calls.filter(([event]) => !['copy_paste_attempt', 'paste_attempt'].includes(event.violation_type)).length;
+      const count = log.mock.calls.filter(([event]) => !['copy_paste_attempt', 'paste_attempt', 'export_attempt', 'tab_switch_attempt'].includes(event.violation_type)).length;
       return Response.json({
         violation_count: count,
         result: count === 3 ? { assessment_status: 'disqualified', score: {}, report: [], violation_count: 3 } : undefined,
@@ -311,14 +311,21 @@ it('hides exam controls while away, retries the offline violation, and shows ser
   expect(question).toBeVisible();
   expect(screen.queryByRole('dialog', { name: 'Assessment paused' })).toBeNull();
 
+  // So are browser shortcuts.
   fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+  fireEvent.keyDown(window, { key: 'F5' });
+  expect(await screen.findByText(/Browser shortcuts are blocked/)).toBeVisible();
+  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ violation_type: 'tab_switch_attempt' })));
+  expect(screen.queryByRole('dialog', { name: 'Assessment paused' })).toBeNull();
+
+  fireEvent.keyDown(window, { key: 'PrintScreen' });
   await screen.findByText('Violations confirmed by the server 2 / 5');
   fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
   await waitFor(() => expect(question).toBeVisible());
   Reflect.deleteProperty(document, 'fullscreenElement');
   fireEvent(document, new Event('fullscreenchange'));
   expect(await screen.findByText('Assessment Disqualified')).toBeVisible();
-  expect(log).toHaveBeenCalledTimes(4);
+  expect(log).toHaveBeenCalledTimes(6);
   expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ violation_type: 'fullscreen_exit' }));
 });
 
@@ -332,7 +339,7 @@ it('pauses the test when the server counts a paste after leaving, and tells it w
     if (url === '/api/assessment/start') return Response.json(activeAttempt(JSON.parse(String(options?.body)).attempt_id, roll));
     if (url === '/api/assessment/log-violation') {
       log(JSON.parse(String(options?.body)));
-      const counted = log.mock.calls.length === 3;
+      const counted = log.mock.calls.length === 4;
       return Response.json({ violation_count: counted ? 1 : 0, counted });
     }
     return Response.json({});
@@ -340,8 +347,16 @@ it('pauses the test when the server counts a paste after leaving, and tells it w
   fireEvent.click(await openFullscreenGate(roll));
   await screen.findByText('Synthetic assessment question');
 
-  fireEvent.keyDown(window, { key: 'a' });
-  fireEvent.keyDown(window, { key: 'Control', ctrlKey: true });
+  // Moving around the page is not typing.
+  fireEvent.keyDown(window, { key: 'Tab' });
+  fireEvent.keyDown(window, { key: 'ArrowDown' });
+  fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
+  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({
+    violation_type: 'paste_attempt', nothing_typed_since_leaving: true,
+  })));
+  await waitFor(() => expect(Object.keys(sessionStorage).some(key => key.startsWith('assessment_events_'))).toBe(false));
+
+  fireEvent(window, new InputEvent('input', { inputType: 'insertText', data: 'a' }));
   fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
   await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({
     violation_type: 'paste_attempt', nothing_typed_since_leaving: false,
@@ -455,7 +470,46 @@ it('shows the score, marks per week and topics to revise after a practice test',
   expect(result).toHaveTextContent('Syllogisms (Week 3, missed 3 of 3)');
 });
 
-it('flags a browser AI side panel that shrinks the view, but not the pointer leaving fullscreen', async () => {
+it('shows a warning-only pause without a violation and still reports a tab switch behind it', async () => {
+  const roll = 'RECOVERY012';
+  allowProctoredBrowser();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const log = vi.fn();
+  let violations = 0;
+  let attempt: ReturnType<typeof activeAttempt>;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/assessment/start') {
+      attempt = activeAttempt(JSON.parse(String(options?.body)).attempt_id, roll);
+      return Response.json(attempt);
+    }
+    if (url === '/api/assessment/resume') return Response.json(attempt);
+    if (url === '/api/assessment/log-violation') {
+      const { violation_type: type } = JSON.parse(String(options?.body));
+      log(type);
+      const counted = type === 'tab_switch';
+      if (counted) violations += 1;
+      return Response.json({ violation_count: violations, counted });
+    }
+    return Response.json({});
+  }));
+  fireEvent.click(await openFullscreenGate(roll));
+  await screen.findByText('Synthetic assessment question');
+
+  fireEvent(window, new Event('blur'));
+  expect(await screen.findByText(/did not add a violation/)).toBeVisible();
+  expect(screen.getByText('Violations confirmed by the server 0 / 5')).toBeVisible();
+
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event('visibilitychange'));
+  expect(await screen.findByText('Violations confirmed by the server 1 / 5')).toBeVisible();
+  expect(screen.queryByText(/did not add a violation/)).toBeNull();
+  // The same absence is reported once.
+  fireEvent(document, new Event('visibilitychange'));
+  expect(log.mock.calls).toEqual([['window_blur'], ['tab_switch']]);
+});
+
+it('warns about a browser AI side panel that shrinks the view, but not the pointer leaving fullscreen', async () => {
   const roll = 'RECOVERY010';
   allowProctoredBrowser();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
@@ -472,7 +526,7 @@ it('flags a browser AI side panel that shrinks the view, but not the pointer lea
     if (url === '/api/assessment/resume') return Response.json(attempt);
     if (url === '/api/assessment/log-violation') {
       log(JSON.parse(String(options?.body)));
-      return Response.json({ violation_count: log.mock.calls.length });
+      return Response.json({ violation_count: 0, counted: false });
     }
     return Response.json({});
   }));
@@ -483,15 +537,21 @@ it('flags a browser AI side panel that shrinks the view, but not the pointer lea
   // Gemini docks beside the page: fullscreen stays on, but the viewport loses a third of its width.
   width.mockReturnValue(1300);
   fireEvent(window, new Event('resize'));
-  expect(screen.getByRole('dialog', { name: 'Assessment paused' })).toBeVisible();
+  expect(await screen.findByText(/The test view got smaller/)).toBeVisible();
   await waitFor(() => expect(log).toHaveBeenCalledWith(expect.objectContaining({ violation_type: 'viewport_shrunk' })));
+  expect(screen.queryByRole('dialog', { name: 'Assessment paused' })).toBeNull();
+  expect(question).toBeVisible();
 
-  // Resuming with the panel still open is refused.
-  fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
-  expect(await screen.findByText(/close any browser side panel/i)).toBeVisible();
+  // Logged once while the panel stays open, and again if it comes back.
+  fireEvent(window, new Event('resize'));
+  expect(log).toHaveBeenCalledTimes(1);
   width.mockReturnValue(1920);
-  fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
-  await waitFor(() => expect(question).toBeVisible());
+  fireEvent(window, new Event('resize'));
+  width.mockReturnValue(1300);
+  fireEvent(window, new Event('resize'));
+  await waitFor(() => expect(log).toHaveBeenCalledTimes(2));
+  width.mockReturnValue(1920);
+  fireEvent(window, new Event('resize'));
 
   // The pointer leaving the fullscreen page is not a violation.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

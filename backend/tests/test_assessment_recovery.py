@@ -150,6 +150,7 @@ def test_proctoring_groups_focus_events_and_persists_the_final_result(assessment
     attempt = start(client)
     attempt_id = attempt["attempt_id"]
     assert save(client, attempt_id, answer_letter(attempt, "Alpha")).status_code == 200
+    settled(path, attempt_id)
 
     def violation(kind):
         response = post(client, "log-violation", attempt_id=attempt_id, violation_type=kind, details="Synthetic")
@@ -161,15 +162,15 @@ def test_proctoring_groups_focus_events_and_persists_the_final_result(assessment
     # A docked browser AI panel shrinks the view as fullscreen breaks: one interruption, one strike.
     assert violation("viewport_shrunk")["violation_count"] == 1
     later(path, attempt_id, 11)
-    assert violation("devtools_attempt")["violation_count"] == 2
+    assert violation("screenshot_attempt")["violation_count"] == 2
     later(path, attempt_id, 11)
     # The third violation flags the attempt and lets the student carry on.
-    flagged = violation("export_attempt")
+    flagged = violation("dual_screen")
     assert (flagged["violation_count"], flagged["flagged"], flagged["disqualified"]) == (3, True, False)
     later(path, attempt_id, 11)
     assert violation("window_blur")["violation_count"] == 4
     later(path, attempt_id, 11)
-    result = violation("page_exit")["result"]
+    result = violation("tab_switch")["result"]
     assert result["assessment_status"] == "disqualified"
     assert result["violation_count"] == 5
     assert result["score"]["total"] == 2
@@ -179,6 +180,15 @@ def test_proctoring_groups_focus_events_and_persists_the_final_result(assessment
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM violations").fetchone() == (5,)
         assert conn.execute("SELECT status, violations_count FROM fixly_test_submissions").fetchall() == [("disqualified", 5)]
+
+
+def settled(path, attempt_id):
+    """Start the attempt 61 seconds earlier, past the settling-in minute."""
+    with sqlite3.connect(path) as conn:
+        started = datetime.fromisoformat(str(conn.execute(
+            "SELECT start_time FROM test_sessions WHERE session_id=?", (attempt_id,)).fetchone()[0]))
+        conn.execute("UPDATE test_sessions SET start_time=? WHERE session_id=?",
+                     ((started - timedelta(seconds=61)).isoformat(), attempt_id))
 
 
 def later(path, attempt_id, seconds):
@@ -213,6 +223,7 @@ def test_copy_and_paste_are_logged_but_never_count(assessment):
 def test_paste_counts_only_after_leaving_the_test(assessment):
     client, path = assessment
     attempt_id = start(client)["attempt_id"]
+    settled(path, attempt_id)
 
     def log(kind, **extra):
         return post(client, "log-violation", attempt_id=attempt_id, violation_type=kind, details="Synthetic",
@@ -251,9 +262,61 @@ def test_paste_within_a_minute_of_leaving_counts(assessment):
                 details="Synthetic").json()["violation_count"] == 2
 
 
+@pytest.mark.parametrize("kind", ["tab_switch_attempt", "devtools_attempt", "export_attempt", "viewport_shrunk"])
+def test_blocked_shortcuts_and_a_shrunken_view_only_warn(assessment, kind):
+    client, path = assessment
+    attempt_id = start(client)["attempt_id"]
+    settled(path, attempt_id)
+    for _ in range(6):
+        logged = post(client, "log-violation", attempt_id=attempt_id, violation_type=kind, details="Blocked").json()
+        assert (logged["violation_count"], logged["counted"], logged["disqualified"]) == (0, False, False)
+    with sqlite3.connect(path) as conn:
+        events, switches = conn.execute("SELECT suspicious_events, tab_switch_count FROM test_sessions").fetchone()
+    assert [(event["type"], event["counted"]) for event in json.loads(events)] == [(kind, False)] * 6
+    assert not switches
+
+
+def test_the_first_minute_only_warns_about_lost_focus_and_fullscreen(assessment):
+    client, path = assessment
+    attempt_id = start(client)["attempt_id"]
+
+    def violation(kind):
+        return post(client, "log-violation", attempt_id=attempt_id, violation_type=kind, details="Synthetic").json()
+
+    for kind in ("window_blur", "fullscreen_exit"):
+        assert (violation(kind)["violation_count"], violation(kind)["counted"]) == (0, False)
+    # A tab switch counts from the start, even right after a warning.
+    assert violation("tab_switch")["violation_count"] == 1
+    later(path, attempt_id, 11)
+    settled(path, attempt_id)
+    assert violation("window_blur")["violation_count"] == 2
+    later(path, attempt_id, 11)
+    assert violation("fullscreen_exit")["violation_count"] == 3
+
+
+def test_only_the_first_page_exit_is_a_warning(assessment, monkeypatch):
+    client, path = assessment
+    monkeypatch.setattr("modules.assessment.rules.MAX_UNCOUNTED_EVENTS", 1)
+    attempt_id = start(client)["attempt_id"]
+
+    def log(kind, **extra):
+        return post(client, "log-violation", attempt_id=attempt_id, violation_type=kind, details="Synthetic", **extra).json()
+
+    log("copy_paste_attempt")
+    # Stored although the log of warnings is full, so the next reload counts.
+    event_id = str(uuid4())
+    for _ in range(2):
+        first = log("page_exit", event_id=event_id)
+        assert (first["violation_count"], first["counted"]) == (0, False)
+    assert log("page_exit")["violation_count"] == 1
+    later(path, attempt_id, 11)
+    assert log("page_exit")["violation_count"] == 2
+
+
 def test_signals_within_ten_seconds_are_one_violation(assessment):
     client, path = assessment
     attempt_id = start(client)["attempt_id"]
+    settled(path, attempt_id)
 
     def violation(kind):
         return post(client, "log-violation", attempt_id=attempt_id, violation_type=kind, details="Synthetic",

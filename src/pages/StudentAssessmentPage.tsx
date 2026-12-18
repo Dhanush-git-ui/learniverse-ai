@@ -44,9 +44,14 @@ const FLAG_VIOLATIONS = 3;
 const MAX_VIOLATIONS = 5;
 const COPY_EVENT = 'copy_paste_attempt';
 const PASTE_EVENT = 'paste_attempt';
-const CLIPBOARD_EVENTS = [COPY_EVENT, PASTE_EVENT];
+const SHORTCUT_EVENTS = ['tab_switch_attempt', 'devtools_attempt', 'export_attempt'];
+const SHRUNK_EVENT = 'viewport_shrunk';
+// Blocked and logged, but the test carries on.
+const WARNING_EVENTS = [COPY_EVENT, PASTE_EVENT, ...SHORTCUT_EVENTS, SHRUNK_EVENT];
+const CLIPBOARD_WARNING = 'Copy and paste are blocked in this test. This is a warning. Pasting after leaving the test is a violation.';
+const SHORTCUT_WARNING = 'Browser shortcuts are blocked in this test. This is a warning.';
+const SHRUNK_WARNING = 'The test view got smaller. Close any browser side panel (Gemini, Copilot or an extension). This is a warning.';
 const LEAVING_EVENTS = ['tab_switch', 'window_blur', 'fullscreen_exit', 'page_exit'];
-const MODIFIER_KEYS = ['control', 'shift', 'alt', 'meta'];
 
 const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
   navigationUI: 'hide',
@@ -120,9 +125,12 @@ export default function StudentAssessmentPage() {
   const [violations, setViolations] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [proctorMessage, setProctorMessage] = useState('');
+  const [pauseIsWarning, setPauseIsWarning] = useState(false);
   const [resumingExam, setResumingExam] = useState(false);
   const pausedRef = useRef(false);
   const focusInterruptionRef = useRef(false);
+  // The interruption so far is only a warning (or not confirmed yet), so a real tab switch must still be sent.
+  const softInterruptionRef = useRef(false);
   // Largest fullscreen viewport seen in this attempt, in device pixels.
   const viewportBaselineRef = useRef<{ width: number; height: number } | null>(null);
   const cameraInterruptedRef = useRef(false);
@@ -184,7 +192,7 @@ export default function StudentAssessmentPage() {
   const [model, setModel] = useState<any>(null);
   const [reportData, setReportData] = useState<any[]>([]);
   const [proctorWarning, setProctorWarning] = useState<string | null>(null);
-  const [clipboardWarnings, setClipboardWarnings] = useState(0);
+  const [testWarning, setTestWarning] = useState<{ text: string } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -841,6 +849,7 @@ export default function StudentAssessmentPage() {
   function pauseExam(message: string) {
     pausedRef.current = true;
     setProctorMessage(message);
+    setPauseIsWarning(false);
     setShowSubmitModal(false);
     setIsPaused(true);
   }
@@ -869,8 +878,13 @@ export default function StudentAssessmentPage() {
         storeProctorEvents(id, pendingProctorEventsRef.current);
         setViolations(count => Math.max(count, data.violation_count));
         if (event.violation_type === PASTE_EVENT && data.counted) {
-          setClipboardWarnings(0);
+          setTestWarning(null);
           pauseExam('You tried to paste after leaving the test. This counts as a violation.');
+        }
+        if (!WARNING_EVENTS.includes(event.violation_type)) {
+          const warningOnly = data.counted === false;
+          setPauseIsWarning(warningOnly);
+          if (!warningOnly) softInterruptionRef.current = false;
         }
         if (data.result) showAssessmentResult(data.result);
       }
@@ -887,7 +901,7 @@ export default function StudentAssessmentPage() {
     if (!id || resultReceivedRef.current) return;
     pauseExam(details);
     // The server finalizes at the last violation. Keep the queue bounded even offline.
-    const waiting = pendingProctorEventsRef.current.filter(event => !CLIPBOARD_EVENTS.includes(event.violation_type));
+    const waiting = pendingProctorEventsRef.current.filter(event => !WARNING_EVENTS.includes(event.violation_type));
     if (waiting.length < MAX_VIOLATIONS) queueProctorEvent(id, type, details);
     void flushProctorEvents();
   }
@@ -900,11 +914,11 @@ export default function StudentAssessmentPage() {
     storeProctorEvents(id, pendingProctorEventsRef.current);
   }
 
-  /** Copy and paste stay blocked and only warn, unless the server finds that a paste followed leaving the test. */
-  function warnClipboard(type: string, details: string) {
+  /** Log a warning without pausing. The server may still count a paste that followed leaving the test. */
+  function warnStudent(type: string, details: string, text: string) {
     const id = attemptIdRef.current;
     if (!id || resultReceivedRef.current) return;
-    setClipboardWarnings(count => count + 1);
+    setTestWarning({ text });
     // One waiting event of each kind is enough, so warnings never crowd out violations.
     if (!pendingProctorEventsRef.current.some(event => event.violation_type === type)) {
       queueProctorEvent(id, type, details);
@@ -913,14 +927,15 @@ export default function StudentAssessmentPage() {
   }
 
   useEffect(() => {
-    if (!clipboardWarnings) return;
-    const hide = window.setTimeout(() => setClipboardWarnings(0), 5000);
+    if (!testWarning) return;
+    const hide = window.setTimeout(() => setTestWarning(null), 5000);
     return () => window.clearTimeout(hide);
-  }, [clipboardWarnings]);
+  }, [testWarning]);
 
   function interruptFocus(type: string, details: string) {
-    if (focusInterruptionRef.current) return;
+    if (focusInterruptionRef.current && !(type === 'tab_switch' && softInterruptionRef.current)) return;
     focusInterruptionRef.current = true;
+    softInterruptionRef.current = ['window_blur', 'fullscreen_exit'].includes(type);
     if (LEAVING_EVENTS.includes(type)) nothingTypedSinceLeavingRef.current = true;
     recordViolation(type, details);
   }
@@ -943,12 +958,18 @@ export default function StudentAssessmentPage() {
         ? { width: Math.max(base.width, now.width), height: Math.max(base.height, now.height) }
         : now;
     };
+    let viewShrunk = false;
     const checkFocus = () => {
       if (document.hidden) interruptFocus('tab_switch', 'The assessment tab was hidden.');
       else if (!document.fullscreenElement) interruptFocus('fullscreen_exit', 'The assessment exited fullscreen.');
-      else if (isViewportShrunk(viewportBaselineRef.current)) {
-        interruptFocus('viewport_shrunk', 'The assessment view shrank. A browser side panel such as Gemini or Copilot may be open.');
-      } else if (!document.hasFocus()) onBlur();
+      else {
+        const wasShrunk = viewShrunk;
+        viewShrunk = isViewportShrunk(viewportBaselineRef.current);
+        if (viewShrunk && !wasShrunk) {
+          warnStudent(SHRUNK_EVENT, 'The assessment view shrank. A browser side panel such as Gemini or Copilot may be open.', SHRUNK_WARNING);
+        }
+        if (!document.hasFocus()) onBlur();
+      }
       growViewportBaseline();
     };
     // Browser AI panels are browser UI, so the page gets no event for them. Watch for their traces:
@@ -1019,28 +1040,30 @@ export default function StudentAssessmentPage() {
       const devtools = ['f1', 'f12'].includes(key) || (modifier && key === 'u')
         || (modifier && (e.shiftKey || e.altKey) && ['i', 'j', 'c'].includes(key));
       const exportAttempt = modifier && ['s', 'p'].includes(key);
-      if (!navigation && !clipboard && !screenshot && !devtools && !exportAttempt) {
-        if (!pausedRef.current && !MODIFIER_KEYS.includes(key)) nothingTypedSinceLeavingRef.current = false;
-        return;
-      }
+      if (!navigation && !clipboard && !screenshot && !devtools && !exportAttempt) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
-      if (navigation) interruptFocus('tab_switch_attempt', 'A browser navigation shortcut was blocked.');
+      if (navigation) warnStudent('tab_switch_attempt', 'A browser navigation shortcut was blocked.', SHORTCUT_WARNING);
       else if (screenshot) recordViolation('screenshot_attempt', 'A screen capture shortcut was detected.');
-      else if (devtools) recordViolation('devtools_attempt', 'A developer tools shortcut was blocked.');
+      else if (devtools) warnStudent('devtools_attempt', 'A developer tools shortcut was blocked.', SHORTCUT_WARNING);
       else if (clipboard) {
         const paste = key === 'v' || (key === 'insert' && e.shiftKey);
-        warnClipboard(paste ? PASTE_EVENT : COPY_EVENT, 'A clipboard action was blocked.');
+        warnStudent(paste ? PASTE_EVENT : COPY_EVENT, 'A clipboard action was blocked.', CLIPBOARD_WARNING);
       }
-      else if (exportAttempt) recordViolation('export_attempt', 'A print or save shortcut was blocked.');
+      else if (exportAttempt) warnStudent('export_attempt', 'A print or save shortcut was blocked.', SHORTCUT_WARNING);
     };
 
+    // Only text that goes into an answer counts as typing, not Tab or the arrow keys.
+    const onInput = (e: Event) => {
+      const { inputType } = e as InputEvent;
+      if (inputType?.startsWith('insert') && !/Paste|Drop|Yank/.test(inputType)) nothingTypedSinceLeavingRef.current = false;
+    };
     const blockClipboard = (e: Event) => {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.type !== 'dragover') {
-        warnClipboard(e.type === 'paste' ? PASTE_EVENT : COPY_EVENT, 'A clipboard or drag-and-drop action was blocked.');
+        warnStudent(e.type === 'paste' ? PASTE_EVENT : COPY_EVENT, 'A clipboard or drag-and-drop action was blocked.', CLIPBOARD_WARNING);
       }
     };
     const blockContextMenu = (e: Event) => {
@@ -1051,17 +1074,19 @@ export default function StudentAssessmentPage() {
       if (e.button !== 3 && e.button !== 4) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      interruptFocus('tab_switch_attempt', 'A browser navigation button was blocked.');
+      warnStudent('tab_switch_attempt', 'A browser navigation button was blocked.', SHORTCUT_WARNING);
     };
 
     const clipboardEvents = ['copy', 'cut', 'paste', 'dragstart', 'dragover', 'drop'];
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('input', onInput, true);
     window.addEventListener('contextmenu', blockContextMenu, true);
     window.addEventListener('auxclick', blockPointerNavigation, true);
     clipboardEvents.forEach(type => window.addEventListener(type, blockClipboard, true));
 
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('input', onInput, true);
       window.removeEventListener('contextmenu', blockContextMenu, true);
       window.removeEventListener('auxclick', blockPointerNavigation, true);
       clipboardEvents.forEach(type => window.removeEventListener(type, blockClipboard, true));
@@ -1235,10 +1260,6 @@ export default function StudentAssessmentPage() {
         }
       }
       if (resultReceivedRef.current) return;
-      if (document.fullscreenElement && isViewportShrunk(viewportBaselineRef.current)) {
-        setErrorMsg('Close any browser side panel (Gemini, Copilot or an extension) so the assessment fills the screen, then try again.');
-        return;
-      }
       if (!document.fullscreenElement || document.hidden || !document.hasFocus() || !navigator.onLine
         || !hasLiveCamera() || hasExtendedDisplay() || pendingProctorEventsRef.current.length) {
         setErrorMsg('Keep the assessment tab in focus and check your camera, display, and connection before retrying.');
@@ -1554,10 +1575,10 @@ export default function StudentAssessmentPage() {
         </div>
       )}
 
-      {clipboardWarnings > 0 && step === 'test' && (
+      {testWarning && step === 'test' && (
         <div role="status" className="bg-mark-100 text-ink-950 border border-mark-300 rounded-lg px-4 py-2.5 text-sm font-semibold z-50 fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4" />
-          <span>Copy and paste are blocked in this test. This is a warning. Pasting after leaving the test is a violation.</span>
+          <span>{testWarning.text}</span>
         </div>
       )}
       
@@ -1591,7 +1612,9 @@ export default function StudentAssessmentPage() {
                 <h2 id="exam-rules" className="font-heading text-lg font-semibold text-ink-950">Test rules</h2>
                 <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-700">
                   <li>Stay in fullscreen and keep this tab in focus. Exiting fullscreen, switching tabs or apps, or leaving or reloading the page counts as a violation.</li>
-                  <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. Opening one counts as a violation.</li>
+                  <li>In the first 60 seconds, losing focus or exiting fullscreen is only a warning, so close any pop-ups then. Switching tabs counts from the start. The first time you leave or reload the page is a warning.</li>
+                  <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. If the test view shrinks, you get a warning. Clicking into a panel takes focus away from the test, which counts as a violation.</li>
+                  <li>Browser shortcuts (new tab, reload, print, save, developer tools) are blocked and show a warning. Taking a screenshot counts as a violation.</li>
                   <li>Use one display. An extended display also counts as a violation. Camera problems do not count as violations.</li>
                   <li>Copy, cut, paste and drag-and-drop are blocked, even in the code editor. Trying shows a warning and is logged. Trying to paste after leaving the test counts as a violation.</li>
                   <li>A violation pauses the test while the timer keeps running. Your third violation flags your attempt for review by the placement team, who can cancel it or give it zero. Your fifth submits it and disqualifies you.</li>
@@ -1864,7 +1887,7 @@ export default function StudentAssessmentPage() {
               </li>
               <li className="flex items-start gap-3">
                 <span className="text-blue-700 mt-1 select-none font-bold">•</span>
-                <span>Keep this tab open and in focus. Switching tabs, changing apps, or reloading pauses the test and records a violation. The timer keeps running.</span>
+                <span>Keep this tab open and in focus. Switching tabs, changing apps, or reloading pauses the test and records a violation. Losing focus or fullscreen in the first 60 seconds, and your first reload, are warnings. The timer keeps running.</span>
               </li>
               <li className="flex items-start gap-3">
                 <span className="text-redpen-700 mt-1 select-none font-bold">•</span>
@@ -1872,7 +1895,7 @@ export default function StudentAssessmentPage() {
               </li>
               <li className="flex items-start gap-3">
                 <span className="text-blue-700 mt-1 select-none font-bold">•</span>
-                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked and show a warning. Trying to paste after leaving the test is a violation. Your face must stay in view.</span>
+                <span>Keep your camera connected and use a single display. Copy, paste, drag-and-drop and browser shortcuts are blocked and show a warning. Trying to paste after leaving the test is a violation. Your face must stay in view.</span>
               </li>
               {examRuleLines(publishedTest).map(line => <li key={line} className="flex items-start gap-3">
                 <span className="text-blue-700 mt-1 select-none font-bold">•</span>
@@ -2010,6 +2033,9 @@ export default function StudentAssessmentPage() {
               <p className="text-blue-100 text-sm max-w-md text-center mb-5 leading-relaxed">
                 {proctorMessage} The timer is still running.
               </p>
+              {pauseIsWarning && (
+                <p className="mb-4 max-w-md text-sm font-semibold text-white">This was logged as a warning. It did not add a violation.</p>
+              )}
               <p className="mb-4 font-mono text-sm text-blue-200 tabular">Violations confirmed by the server {violations} / {MAX_VIOLATIONS}</p>
               {violations >= FLAG_VIOLATIONS && (
                 <p role="alert" className="mb-4 max-w-md text-sm font-semibold text-rose-300">
@@ -2147,6 +2173,7 @@ export default function StudentAssessmentPage() {
                     setSelectedLang={setSelectedLang}
                     setAnswers={setAnswers}
                     setCodingSubmissions={setCodingSubmissions}
+                    onCodeEdited={() => { nothingTypedSinceLeavingRef.current = false; }}
                     handleRunCode={handleRunCode}
                     handleSubmitCode={handleSubmitCode}
                   />
