@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 logger = logging.getLogger("learniverse.backend")
+MONITOR_INTERVAL_SECONDS = 10.0
 router = APIRouter()
 
 # ---------------------------------------------------------------------------
@@ -70,7 +71,9 @@ async def websocket_test_monitor(websocket: WebSocket, test_id: str):
             if live_data:
                 await websocket.send_json(live_data)
             
-            await asyncio.sleep(1.0)
+            # Each snapshot re-reads every student's session; once a second per open
+            # monitor tab starved live exams of database connections.
+            await asyncio.sleep(MONITOR_INTERVAL_SECONDS)
     except WebSocketDisconnect:
         logger.info("[WS MONITOR] Live monitoring disconnected for test: %s", test_id)
     except Exception as e:

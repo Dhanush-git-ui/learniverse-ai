@@ -305,11 +305,11 @@ export default function AdminAssessmentConsole() {
       clearTimeout(watchdog);
       liveFeedTest.current = null;
       setMonitorSync(previous => previous.status === 'Live' ? { ...previous, status: 'Stale' } : previous);
-      fallbackPoll = setInterval(poll, 3000);
+      fallbackPoll = setInterval(poll, 10000);
     };
     const expectNextSnapshot = () => {
       clearTimeout(watchdog);
-      watchdog = setTimeout(startPolling, 15000);
+      watchdog = setTimeout(startPolling, 30000);
     };
 
     const connect = async () => { try {
