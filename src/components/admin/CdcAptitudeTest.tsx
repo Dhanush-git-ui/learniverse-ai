@@ -101,6 +101,11 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated, initia
   const flagged = useMemo(() => new Set(readiness?.no_attempt_yet.map(row => row.roll_number) ?? []), [readiness]);
   const takingRows = rosterRows.filter(row => !leftOut.has(row.roll_number));
   const excluded = rosterRows.filter(row => leftOut.has(row.roll_number)).map(row => row.roll_number);
+  // Saved exclusions (from Edit or Duplicate) are sent even while a roster is still loading or failed to
+  // load: the server only drops roll numbers that are in a chosen batch. Rolls known to sit only in
+  // unticked batches are left out of the request.
+  const loadedRolls = new Set(Object.values(rosters).flatMap(rows => (Array.isArray(rows) ? rows.map(row => row.roll_number) : [])));
+  const excludedToSend = [...new Set([...excluded, ...[...leftOut].filter(roll => !loadedRolls.has(roll))])];
   const batchStudents = chosenBatches.reduce((sum, batch) => sum + batch.student_count, 0) - excluded.length;
   const rosterLoading = chosenBatches.some(batch => rosters[batch.name] === 'loading' || rosters[batch.name] === undefined);
   const rosterFailed = chosenBatches.filter(batch => rosters[batch.name] === 'error').map(batch => batch.name);
@@ -155,7 +160,7 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated, initia
   });
   const audience = () => ({
     scheduled_date: date, start_time: startTime, end_time: endTime, batches: chosenBatches.map(batch => batch.name),
-    roll_numbers: extraRolls, ...(excluded.length ? { exclude_roll_numbers: excluded } : {}),
+    roll_numbers: extraRolls, ...(excludedToSend.length ? { exclude_roll_numbers: excludedToSend } : {}),
   });
   const allChosen = selectable.length > 0 && selectable.every(batch => chosen.has(batch.name));
   const { pattern } = aptitude;

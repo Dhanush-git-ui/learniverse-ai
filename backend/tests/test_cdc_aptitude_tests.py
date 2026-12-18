@@ -176,6 +176,30 @@ def test_scheduled_aptitude_tests_list_edit_before_start_and_duplicate_details(c
     assert next(test for test in admin.get(listing).json()["tests"] if test["id"] == created["id"])["editable"] is False
 
 
+def test_older_tests_without_saved_exclusions_recover_them_from_assignments(clients, bank):
+    admin, _student, path = clients
+    listing = f"{OVERVIEW}/tests"
+    created = admin.post(TESTS, json={**payload(batches=["AIML 1"], roll_numbers=["sched0004"],
+                                                exclude_roll_numbers=["SCHED0002"]), "title": "Legacy"}).json()
+    # Tests made before this change only saved their batches.
+    with sqlite3.connect(path) as conn:
+        data = json.loads(conn.execute("SELECT test_data FROM trainer_tests WHERE test_id=?", (created["id"],)).fetchone()[0])
+        data.pop("cdcAptitudeExcluded"), data.pop("cdcAptitudeExtraRolls")
+        conn.execute("UPDATE trainer_tests SET test_data=? WHERE test_id=?", (json.dumps(data), created["id"]))
+    mine = next(test for test in admin.get(listing).json()["tests"] if test["id"] == created["id"])
+    assert (mine["batches"], mine["exclude_roll_numbers"], mine["roll_numbers"]) == (["AIML 1"], ["SCHED0002"], ["SCHED0004"])
+
+    # A title-only edit sent back with what the list shows keeps the same students.
+    edit = {key: mine[key] for key in ("scheduled_date", "start_time", "end_time", "batches", "roll_numbers",
+                                       "exclude_roll_numbers")}
+    response = admin.put(f"{listing}/{created['id']}", json={**edit, "title": "Legacy renamed"})
+    assert response.status_code == 200, response.text
+    with sqlite3.connect(path) as conn:
+        rolls = sorted(row[0] for row in conn.execute(
+            "SELECT roll_number FROM trainer_test_assignments WHERE test_id=?", (created["id"],)))
+    assert rolls == ["SCHED0001", "SCHED0004"]
+
+
 def test_readiness_flags_unknown_rolls_and_students_without_an_attempt(clients, bank):
     admin, student, path = clients
     ready = f"{OVERVIEW}/readiness"

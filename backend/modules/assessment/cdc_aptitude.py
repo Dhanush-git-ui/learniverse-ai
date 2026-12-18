@@ -293,6 +293,22 @@ def _decode(value) -> dict:
         return {}
 
 
+def _saved_audience(db, test_id: str, data: dict) -> tuple[list[str], list[str], list[str]]:
+    """Batches, left-out rolls and pasted extra rolls of a test. Tests made before the exclusions and extras
+    were saved only kept their batches, so those two are worked out from the actual assignments."""
+    names = list(data.get("cdcAptitudeBatches") or [])
+    if "cdcAptitudeExcluded" in data and "cdcAptitudeExtraRolls" in data:
+        return names, list(data.get("cdcAptitudeExcluded") or []), list(data.get("cdcAptitudeExtraRolls") or [])
+    db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=%s", (test_id,))
+    assigned = [str(row["roll_number"]).upper() for row in db.fetchall()]
+    known = {batch.name: batch for batch in batches()}
+    in_batches = [roll.upper() for name in names if name in known for roll in known[name].roll_numbers]
+    assigned_set, batch_set = set(assigned), set(in_batches)
+    excluded = [roll for roll in dict.fromkeys(in_batches) if roll not in assigned_set]
+    extras = [roll for roll in assigned if roll not in batch_set]
+    return names, excluded, extras
+
+
 def scheduled_tests_list(db, now: datetime) -> list[dict]:
     """Aptitude tests made from this card (not archived), newest window first."""
     from modules.assessment import test_management
@@ -311,12 +327,12 @@ def scheduled_tests_list(db, now: datetime) -> list[dict]:
         start, end = as_utc(row["starts_at"]), as_utc(row["ends_at"])
         local_start, local_end = start.astimezone(KOLKATA), end.astimezone(KOLKATA)
         started = attempts.get(row["test_id"], 0)
+        names, excluded, extras = _saved_audience(db, row["test_id"], data)
         tests.append({
             "id": row["test_id"], "title": row["title"], "status": row["status"],
             "scheduled_date": local_start.date().isoformat(), "start_time": local_start.strftime("%H:%M"),
             "end_time": local_end.strftime("%H:%M"), "starts_at": start.isoformat(), "ends_at": end.isoformat(),
-            "batches": data.get("cdcAptitudeBatches") or [], "exclude_roll_numbers": data.get("cdcAptitudeExcluded") or [],
-            "roll_numbers": data.get("cdcAptitudeExtraRolls") or [], "assigned_count": int(row["assigned_count"] or 0),
+            "batches": names, "exclude_roll_numbers": excluded, "roll_numbers": extras, "assigned_count": int(row["assigned_count"] or 0),
             "attempts": started,
             # Time, batches and students can change until the window opens and nobody has started.
             "editable": not started and now < start and row["status"] != "Completed",

@@ -133,7 +133,7 @@ it('edits a scheduled aptitude test, duplicates one, and marks students to chase
   const puts: Array<{ url: string; body: Record<string, unknown> }> = [];
   const scheduled = [
     { id: 'scheduled-next', title: 'Aptitude day 2', status: 'Published', scheduled_date: '2027-01-06', start_time: '13:00',
-      end_time: '14:00', starts_at: '', ends_at: '', batches: ['AIML 1'], exclude_roll_numbers: [], roll_numbers: [],
+      end_time: '14:00', starts_at: '', ends_at: '', batches: ['AIML 1'], exclude_roll_numbers: ['AIML100010'], roll_numbers: [],
       assigned_count: 65, attempts: 0, editable: true, past: false },
     { id: 'scheduled-old', title: 'Aptitude day 1', status: 'Completed', scheduled_date: '2026-12-19', start_time: '10:00',
       end_time: '11:00', starts_at: '', ends_at: '', batches: ['AIML 2'], exclude_roll_numbers: ['AIML200020'],
@@ -150,6 +150,8 @@ it('edits a scheduled aptitude test, duplicates one, and marks students to chase
     const roster = url.match(/\/cdc-training\/batches\/([^/]+)\/students$/);
     if (roster) {
       const name = decodeURIComponent(roster[1]);
+      // AIML 1's roster fails to load: its saved exclusion must still be sent.
+      if (name === 'AIML 1') return new Response('down', { status: 503 });
       return Response.json({ name, students: [
         { roll_number: `${name.replace(/\W/g, '')}0001`.padEnd(10, '0'), name: `Synthetic ${name} A`, branch: 'CSM' },
         { roll_number: `${name.replace(/\W/g, '')}0002`.padEnd(10, '0'), name: `Synthetic ${name} B`, branch: 'CSM' }] });
@@ -189,7 +191,7 @@ it('edits a scheduled aptitude test, duplicates one, and marks students to chase
   expect(await screen.findByText('Aptitude test updated')).toBeInTheDocument();
   expect(puts[0].url).toMatch(/aptitude\/tests\/scheduled-next$/);
   expect(puts[0].body).toMatchObject({ title: 'Aptitude day 2', scheduled_date: '2027-01-06', start_time: '15:00',
-    end_time: '16:00', batches: ['AIML 1', 'AIML 2'] });
+    end_time: '16:00', batches: ['AIML 1', 'AIML 2'], exclude_roll_numbers: ['AIML100010'] });
 });
 
 it('publishes results and lists topics weakest first', async () => {
