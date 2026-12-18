@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, ArchiveRestore, CalendarClock, Copy, CopyPlus, ExternalLink, History, ListChecks, MoreVertical, Pause, Pencil, Play, Plus, Repeat, RotateCcw, RotateCw, Search, Square, Trash2, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarClock, Copy, CopyPlus, Download, ExternalLink, Flag, History, ListChecks, MoreVertical, Pause, Pencil, Play, Plus, Repeat, RotateCcw, RotateCw, Search, Square, Trash2, UserX, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { JoinLinkCard } from './JoinLinkCard';
 import { DuplicateTestDialog, EditQuestionsDialog, EditTestDialog, ReconductDialog, RestartDialog, StartTestDialog, StopTestDialog, TestActivityDialog } from './ManageScheduledTest';
 import { TestStudentsDialog } from './TestStudentsDialog';
+import { AbsentStudentsDialog, FlaggedReviewDialog, LiveCountsLine, downloadResults, useLiveCounts } from './ExamDayTools';
 import { restoreTest } from '../../services/adminQuestionBankService';
 
 const tabs = [
@@ -52,7 +53,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const [requesting, setRequesting] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
   const [shareTarget, setShareTarget] = useState<AdminAssessment | null>(null);
-  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct' | 'start' | 'reopen' | 'stop' | 'hold' | 'duplicate' | 'students' | 'activity' | 'restart'; test: AdminAssessment } | null>(null);
+  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct' | 'start' | 'reopen' | 'stop' | 'hold' | 'duplicate' | 'students' | 'activity' | 'restart' | 'flagged' | 'absent'; test: AdminAssessment } | null>(null);
 
   const finishManaging = (message: string) => {
     setManage(null);
@@ -72,6 +73,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const tests = assessments
     .filter(test => !(test.status === 'Archived' && publishedDrafts.has(test.id)))
     .map(test => ({ test, status: assessmentStatus(test, now) }));
+  // Counts for the running tests only: a light request every 30 s, not the live monitor.
+  const liveIds = tests.filter(({ test, status }) => status === 'Live' && test.id.startsWith('scheduled-')).map(({ test }) => test.id);
+  const { counts, refresh: refreshCounts } = useLiveCounts(liveIds);
   const visible = tests.filter(({ test, status }) => tabs.find(tab => tab.label === selected)?.statuses.some(value => value === status)
     && `${test.title} ${test.roleName ?? ''} ${test.createdBy ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -170,6 +174,8 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                   <p className="mt-0.5 text-xs text-muted-foreground">{test.sections?.length || 0} sections · {test.totalTime} min · {test.totalScore} marks
                     {manageable && attempts > 0 ? ` · ${attempts} started` : ''}</p>
                   {test.createdByMe === false && <p className="mt-0.5 text-xs text-muted-foreground">By {test.createdBy || 'another admin'}</p>}
+                  {status === 'Live' && counts[test.id] && <LiveCountsLine counts={counts[test.id]}
+                    onFlagged={() => setManage({ kind: 'flagged', test })} onAbsent={() => setManage({ kind: 'absent', test })} />}
                 </td>
                 <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${status === 'Live' ? 'bg-emerald-100 text-emerald-800' : status === 'On Hold' ? 'bg-amber-100 text-amber-900' : 'bg-muted text-muted-foreground'}`}>{status === 'On Hold' ? 'On hold' : status}</span></td>
                 <td className="px-4 py-3 text-xs">
@@ -190,6 +196,8 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                     {(test.openRegistration || scheduled) && status !== 'Archived' && status !== 'Completed' && status !== 'On Hold'
                       && <Button variant="outline" size="sm" onClick={() => setShareTarget(test)}>Link & QR</Button>}
                     {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
+                    {manageable && status === 'Completed' && <Button variant="outline" size="sm" className="gap-1"
+                      onClick={() => void downloadResults(test, setFeedback)}><Download className="h-3.5 w-3.5" />Results Excel</Button>}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" aria-label={`Actions for ${test.title}`} disabled={requesting === test.id}>
@@ -209,6 +217,15 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                         </DropdownMenuItem>}
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'students', test })}>
                           <Users className="mr-2 h-4 w-4" />Students ({test.openRegistration ? 'registered' : test.assignedCount ?? 0})
+                        </DropdownMenuItem>}
+                        {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'flagged', test })}>
+                          <Flag className="mr-2 h-4 w-4" />Flagged attempts{counts[test.id]?.flagged ? ` (${counts[test.id].flagged})` : ''}
+                        </DropdownMenuItem>}
+                        {manageable && !test.openRegistration && <DropdownMenuItem onSelect={() => setManage({ kind: 'absent', test })}>
+                          <UserX className="mr-2 h-4 w-4" />Not started list
+                        </DropdownMenuItem>}
+                        {manageable && <DropdownMenuItem onSelect={() => void downloadResults(test, setFeedback)}>
+                          <Download className="mr-2 h-4 w-4" />Download results (Excel)
                         </DropdownMenuItem>}
                         {changeable && status === 'Completed' && <DropdownMenuItem onSelect={() => setManage({ kind: 'reopen', test })}>
                           <Play className="mr-2 h-4 w-4" />Reopen now
@@ -279,6 +296,8 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
       {manage?.kind === 'students' && <TestStudentsDialog test={manage.test}
         onClose={() => { setManage(null); void onRefresh?.(); }} onChanged={setFeedback} />}
       {manage?.kind === 'activity' && <TestActivityDialog test={manage.test} onClose={() => setManage(null)} />}
+      {manage?.kind === 'flagged' && <FlaggedReviewDialog test={manage.test} onClose={() => { setManage(null); void refreshCounts(); }} />}
+      {manage?.kind === 'absent' && <AbsentStudentsDialog test={manage.test} onClose={() => setManage(null)} />}
     </section>
   );
 }

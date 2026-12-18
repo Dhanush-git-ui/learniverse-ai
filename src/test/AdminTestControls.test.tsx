@@ -67,7 +67,7 @@ it('stops a live test and can end the attempts in progress', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   fireEvent.click(await screen.findByRole('radio', { name: /End their attempts now/ }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop test' })); });
-  expect(calls[0].body).toEqual({ end_attempts: true });
+  expect(calls.find(call => call.url.endsWith('/close'))?.body).toEqual({ end_attempts: true });
   expect(await screen.findByText(/3 attempt\(s\) in progress are being submitted/)).toBeInTheDocument();
 });
 
