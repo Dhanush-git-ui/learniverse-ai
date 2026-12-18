@@ -72,8 +72,12 @@ def _scheduled_test(db, test_id: str, lock: str = "") -> tuple[dict, dict]:
 # ---------------------------------------------------------------------------
 
 class AudienceChange(BaseModel):
-    """Students to add to a test, or (before anyone starts) the full new list of students."""
-    mode: Literal["keep", "add", "replace"] = "keep"
+    """Students to add to a test, or (before anyone starts) the full new list of students.
+
+    "set" names every student who should be on the test, picked one by one: students not named are taken
+    off, which is refused for anyone who has started.
+    """
+    mode: Literal["keep", "add", "replace", "set"] = "keep"
     academic_year: str = Field(default="", max_length=40)
     groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
     roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
@@ -86,8 +90,10 @@ class AudienceChange(BaseModel):
 
     @model_validator(mode="after")
     def _require_students(self):
-        if self.mode == "add" and self.open_registration:
+        if self.mode in {"add", "set"} and self.open_registration:
             raise ValueError("Students join a link test by registering; there is no one to add.")
+        if self.mode == "set" and not self.roll_numbers:
+            raise ValueError("Pick at least one student.")
         if self.mode != "keep" and not self.open_registration and not (
                 (self.academic_year.strip() and self.groups) or self.roll_numbers):
             raise ValueError("Choose classes or enter roll numbers.")
@@ -176,6 +182,7 @@ def edit_schedule(db, test_id: str, payload: ScheduleEditInput, now: datetime, l
 
     audience = payload.audience
     open_link = bool(metadata.get("openRegistration"))
+    changes: dict = {"added": [], "removed": []}
     if audience.mode == "add":
         if open_link:
             raise HTTPException(409, "Students join this test through its link; there is no list to add to.")
@@ -187,6 +194,10 @@ def edit_schedule(db, test_id: str, payload: ScheduleEditInput, now: datetime, l
         db.execute("DELETE FROM trainer_test_assignments WHERE test_id=%s", (test_id,))
         _insert_members(db, test_id, _members(db, audience))
         open_link = audience.open_registration
+    elif audience.mode == "set":
+        if open_link:
+            raise HTTPException(409, "Students join this test through its link; there is no list to pick from.")
+        changes = set_students(db, test_id, audience.roll_numbers)
 
     db.execute("""
         UPDATE trainer_test_schedules SET starts_at=%s, ends_at=%s, description=%s, shuffle_questions=%s,
@@ -207,7 +218,8 @@ def edit_schedule(db, test_id: str, payload: ScheduleEditInput, now: datetime, l
     db.execute("UPDATE trainer_tests SET title=%s, status=%s, test_data=%s, updated_at=CURRENT_TIMESTAMP "
                "WHERE test_id=%s", (payload.title.strip(), status, json.dumps(metadata), test_id))
     return {"id": test_id, "title": payload.title.strip(), "assigned_count": metadata["assignedCount"],
-            "attempts": started, **({"open_registration": True} if open_link else {})}
+            "attempts": started, "added": changes["added"], "removed": changes["removed"],
+            **({"open_registration": True} if open_link else {})}
 
 
 # ---------------------------------------------------------------------------
@@ -816,20 +828,73 @@ def remove_students(db, test_id: str, payload: StudentsRemoveInput, actor: str |
     for key in dict.fromkeys(" ".join(str(value).split()).upper() for value in payload.keys):
         if not key:
             continue
-        if attempt_count_for(db, test_id, scheduled_tests.attempt_key(db, test_id, key)):
+        if _has_started(db, test_id, key):
             kept.append(key)
             continue
-        db.execute("DELETE FROM trainer_test_assignments WHERE test_id=%s AND roll_number=%s", (test_id, key))
-        if db.rowcount:
-            db.execute("DELETE FROM test_registrations WHERE test_id=%s AND record_key=%s", (test_id, key))
-            db.execute("DELETE FROM trainer_test_claims WHERE test_id=%s AND roll_number=%s", (test_id, key))
-            db.execute("DELETE FROM assessment_retake_grants WHERE test_id=%s AND roll_number=%s AND used_at IS NULL",
-                       (test_id, key))
+        if _drop_member(db, test_id, key):
             removed.append(key)
     total = _refresh_assigned(db, test, test_id)
     if removed:
         record(db, test_id, actor, "students_removed", {"removed": removed})
     return {"id": test_id, "removed": removed, "kept_started": kept, "assigned_count": total}
+
+
+def _has_started(db, test_id: str, key: str) -> bool:
+    return attempt_count_for(db, test_id, scheduled_tests.attempt_key(db, test_id, key)) > 0
+
+
+def _drop_member(db, test_id: str, key: str) -> bool:
+    """Take one student off a test with their registration, claims and unused retakes."""
+    db.execute("DELETE FROM trainer_test_assignments WHERE test_id=%s AND roll_number=%s", (test_id, key))
+    if not db.rowcount:
+        return False
+    db.execute("DELETE FROM test_registrations WHERE test_id=%s AND record_key=%s", (test_id, key))
+    db.execute("DELETE FROM trainer_test_claims WHERE test_id=%s AND roll_number=%s", (test_id, key))
+    db.execute("DELETE FROM assessment_retake_grants WHERE test_id=%s AND roll_number=%s AND used_at IS NULL",
+               (test_id, key))
+    return True
+
+
+def set_students(db, test_id: str, rolls: list[str]) -> dict:
+    """Make the test's students exactly `rolls`. Nobody who has started can be taken off."""
+    db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=%s", (test_id,))
+    current = {row["roll_number"] for row in db.fetchall()}
+    wanted = list(dict.fromkeys(rolls))
+    removing = sorted(current - set(wanted))
+    started = [key for key in removing if _has_started(db, test_id, key)]
+    if started:
+        shown = ", ".join(started[:5]) + (f" and {len(started) - 5} more" if len(started) > 5 else "")
+        raise HTTPException(409, f"{shown} already started, so they stay on the test. Reload the list and try again.")
+    for key in removing:
+        _drop_member(db, test_id, key)
+    adding = [roll for roll in wanted if roll not in current]
+    _insert_members(db, test_id, scheduled_tests._roll_members(db, adding, ""))
+    return {"added": adding, "removed": removing}
+
+
+class StudentsSetInput(BaseModel):
+    roll_numbers: list[str] = Field(min_length=1, max_length=MAX_ROLL_NUMBERS)
+
+    @field_validator("roll_numbers")
+    @classmethod
+    def _clean_rolls(cls, values: list[str]) -> list[str]:
+        rolls = _clean_roll_numbers(values)
+        if not rolls:
+            raise ValueError("Pick at least one student.")
+        return rolls
+
+
+def replace_students(db, test_id: str, payload: StudentsSetInput, actor: str | None, lock: str = "") -> dict:
+    """The students list as picked one by one: add the newly ticked, remove the unticked."""
+    test, _schedule = _scheduled_test(db, test_id, lock)
+    _changeable(test)
+    if _decode(test["test_data"], {}).get("openRegistration"):
+        raise HTTPException(409, "Students join this test through its link; there is no list to pick from.")
+    changes = set_students(db, test_id, payload.roll_numbers)
+    total = _refresh_assigned(db, test, test_id)
+    if changes["added"] or changes["removed"]:
+        record(db, test_id, actor, "students_changed", {"added": changes["added"], "removed": changes["removed"]})
+    return {"id": test_id, **changes, "assigned_count": total}
 
 
 def attempt_count_for(db, test_id: str, roll: str) -> int:
