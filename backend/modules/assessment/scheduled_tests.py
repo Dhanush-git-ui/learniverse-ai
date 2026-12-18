@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from modules.assessment import rules as _rules
 from modules.assessment.assessment_workbooks import (
     CODING, FILL_BLANK, LETTERS, MAX_QUESTIONS, MCQ, SQL, WRITTEN, WorkbookQuestion, accepted_answers, keyword_list,
     question_errors,
@@ -743,7 +744,16 @@ RESULT_LABELS = {"COMPLETED": "Submitted", "AUTO_SUBMITTED": "Auto-submitted", "
 RESULT_COLUMNS = ("Rank", "Roll Number", "Student Name", "Email", "Department", "Section", "Year", "Result",
                   "MCQ Marks",
                   "Coding Marks", "Total Marks", "Max Marks", "Percentage", "MCQ Correct", "MCQ Wrong",
-                  "Violations", "Camera", "Started (IST)", "Submitted (IST)")
+                  "Violations", "Violation Reasons (IST)", "Camera", "Started (IST)", "Submitted (IST)")
+
+
+def violation_reasons(log) -> str:
+    """One cell for the sheet: "10:42:05 Exited fullscreen; 10:44:31 Switched tab or app"."""
+    def clock(value):
+        moment = _rules._as_utc(value)
+        return moment.astimezone(KOLKATA).strftime("%H:%M:%S") if moment else ""
+
+    return "; ".join(f"{clock(v.get('at'))} {v.get('label') or v.get('type')}".strip() for v in log or [])
 
 
 def result_sheet(monitor: dict, names: dict) -> list[list]:
@@ -786,6 +796,7 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
             *(s.get("section_marks", {}).get(name, "") for name in sections),
             s.get("mcq_marks", ""), s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
             s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
+            violation_reasons(s.get("violation_log")),
             "No camera" if s.get("no_camera") else "",
             local(s.get("started_at")), local(s.get("submitted_at")),
             *(f"{s['topics'][name][0]}/{s['topics'][name][1]}" if name in (s.get("topics") or {}) else ""
@@ -835,8 +846,9 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
     for row in rows:
         roll = row["registered_roll"] or row["roll_number"]
         events = row.get("suspicious_events") or []
-        violations = [event for event in events if event.get("type") != "no_camera"]
-        camera = {"violations": len(violations), "no_camera": len(violations) < len(events)}
+        violations = _rules.violation_log(events)
+        camera = {"violations": len(violations), "no_camera": len(violations) < len(events),
+                  "violation_log": violations}
         common = {"roll_number": roll, "branch": row["department"], "section": row["section"],
                   "year": row["academic_year"], "email": row["email"] or "",
                   "full_name": row["registered_name"] or row["student_name"] or roll,
