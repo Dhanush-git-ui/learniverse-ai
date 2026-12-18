@@ -127,3 +127,20 @@ def test_missing_files_are_reported(clients, tmp_path, monkeypatch):
     monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
     response = admin.get(OVERVIEW)
     assert response.status_code == 503 and "not installed" in response.text
+
+
+def test_clash_check_names_tests_in_the_same_window_that_share_students(clients, bank):
+    admin, student, _ = clients
+    clash_url = f"{OVERVIEW}/clashes"
+    first = admin.post(TESTS, json={**payload(batches=["AIML 1"]), "title": "Morning mock"})
+    assert first.status_code == 201, first.text
+    window = {key: value for key, value in payload().items() if key != "request_id"}
+    assert student.post(clash_url, json={**window, "batches": ["AIML 2"]}).status_code == 403
+    # AIML 2 shares SCHED0002 with AIML 1, 10:00-12:00 the same day.
+    body = admin.post(clash_url, json={**window, "start_time": "11:00", "end_time": "11:45", "batches": ["AIML 2"]}).json()
+    assert [(c["title"], c["student_count"], c["roll_numbers"]) for c in body["clashes"]] == [("Morning mock", 1, ["SCHED0002"])]
+    # Leaving that student out, or picking a later window, clears the warning.
+    assert admin.post(clash_url, json={**window, "batches": ["AIML 2"], "exclude_roll_numbers": ["SCHED0002"]}).json() == {"clashes": []}
+    assert admin.post(clash_url, json={**window, "start_time": "12:00", "end_time": "13:00", "batches": ["AIML 2"]}).json() == {"clashes": []}
+    # A clash only warns: the test can still be scheduled.
+    assert admin.post(TESTS, json=payload(batches=["AIML 2"])).status_code == 201

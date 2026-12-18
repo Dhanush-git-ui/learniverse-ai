@@ -28,7 +28,7 @@ import json
 import re
 import uuid
 from collections import Counter
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 from modules.assessment import bank_files
 from modules.assessment.assessment_workbooks import MAX_QUESTIONS, MCQ, WorkbookQuestion
-from modules.assessment.scheduled_tests import MAX_ROLL_NUMBERS, ScheduledTestInput
+from modules.assessment.scheduled_tests import KOLKATA, MAX_ROLL_NUMBERS, ScheduledTestInput, as_utc
 
 BANK_FILE = "cdc_aptitude_bank.json"
 ROSTER_FILE = "cdc_training_rosters.json"
@@ -168,10 +168,8 @@ def batch_students(name: str) -> dict:
     raise HTTPException(404, f'There is no training batch named "{name}".')
 
 
-class AptitudeTestInput(BaseModel):
-    request_id: uuid.UUID
-    title: str = Field(default="", max_length=200)
-    description: str = Field(default="", max_length=3000)
+class Audience(BaseModel):
+    """Who takes the test, and when: ticked batches, minus left-out students, plus pasted roll numbers."""
     scheduled_date: date
     start_time: time
     end_time: time
@@ -192,7 +190,13 @@ class AptitudeTestInput(BaseModel):
         return list(dict.fromkeys(value.strip() for value in values if value.strip()))
 
 
-def roll_numbers_for(payload: AptitudeTestInput) -> list[str]:
+class AptitudeTestInput(Audience):
+    request_id: uuid.UUID
+    title: str = Field(default="", max_length=200)
+    description: str = Field(default="", max_length=3000)
+
+
+def roll_numbers_for(payload: Audience) -> list[str]:
     known = {batch.name: batch for batch in batches()} if payload.batches else {}
     missing = [name for name in payload.batches if name not in known]
     if missing:
@@ -203,6 +207,37 @@ def roll_numbers_for(payload: AptitudeTestInput) -> list[str]:
     if not rolls:
         raise HTTPException(422, "Choose at least one batch or paste the roll numbers of the students who take this test.")
     return rolls
+
+
+def clashes(db, payload: Audience) -> list[dict]:
+    """Other scheduled tests whose window overlaps this one and that already include some of these students.
+    Only a warning: the admin may still schedule."""
+    start = datetime.combine(payload.scheduled_date, payload.start_time, KOLKATA).astimezone(timezone.utc)
+    end = datetime.combine(payload.scheduled_date, payload.end_time, KOLKATA).astimezone(timezone.utc)
+    if end <= start:
+        return []
+    try:
+        rolls = set(roll_numbers_for(payload))
+    except HTTPException:
+        return []
+    db.execute("""
+        SELECT t.test_id, t.title, s.starts_at, s.ends_at
+        FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id
+        WHERE t.status <> 'Archived'
+    """)
+    overlapping = [row for row in db.fetchall() if as_utc(row["starts_at"]) < end and as_utc(row["ends_at"]) > start]
+    found = []
+    for row in overlapping:
+        db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=%s", (row["test_id"],))
+        shared = sorted(rolls & {str(item["roll_number"]).strip().upper() for item in db.fetchall()})
+        if shared:
+            found.append({
+                "test_id": row["test_id"], "title": row["title"],
+                "starts_at": as_utc(row["starts_at"]).astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p"),
+                "ends_at": as_utc(row["ends_at"]).astimezone(KOLKATA).strftime("%I:%M %p"),
+                "student_count": len(shared), "roll_numbers": shared[:20],
+            })
+    return sorted(found, key=lambda item: -item["student_count"])
 
 
 def _row(row: WorkbookQuestion, number: int, section: str) -> WorkbookQuestion:

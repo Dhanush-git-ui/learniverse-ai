@@ -352,6 +352,13 @@ def cdc_aptitude_overview():
     return {"aptitude": cdc_aptitude.aptitude_bank().summary(), "batches": cdc_aptitude.batch_summaries()}
 
 
+@router.post("/cdc-training/aptitude/clashes")
+def cdc_aptitude_clashes(payload: cdc_aptitude.Audience, db=Depends(get_db_cursor)):
+    """Tests in the same window that already include some of the picked students (a warning, not a block)."""
+    ensure_question_bank_schema(db)
+    return {"clashes": cdc_aptitude.clashes(db, payload)}
+
+
 @router.get("/cdc-training/batches/{name}/students")
 def cdc_batch_students(name: str):
     """A training batch's roster (roll number, name, branch) so the admin can check who takes the test."""

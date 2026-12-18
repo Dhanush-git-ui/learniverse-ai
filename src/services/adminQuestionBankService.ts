@@ -417,6 +417,11 @@ export const getCdcAptitude = () => request<{ aptitude: CdcAptitude; batches: Cd
 export const getCdcBatchStudents = (name: string) =>
   request<{ name: string; students: CdcBatchStudent[] }>(`/cdc-training/batches/${encodeURIComponent(name)}/students`);
 
+export type CdcClash = { test_id: string; title: string; starts_at: string; ends_at: string; student_count: number; roll_numbers: string[] };
+
+export const checkCdcAptitudeClashes = (draft: Omit<CdcAptitudeTestDraft, 'request_id' | 'title' | 'description'>) =>
+  request<{ clashes: CdcClash[] }>('/cdc-training/aptitude/clashes', { method: 'POST', body: JSON.stringify(draft) });
+
 export const createCdcAptitudeTest = (draft: CdcAptitudeTestDraft) => request<CreatedCdcAptitudeTest>('/cdc-training/aptitude/tests', {
   method: 'POST',
   body: JSON.stringify(draft),

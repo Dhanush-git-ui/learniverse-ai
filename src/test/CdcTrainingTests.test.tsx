@@ -54,6 +54,7 @@ const aptitude = {
 
 it('schedules the aptitude test for the batches the admin ticks', async () => {
   const sent: Record<string, unknown>[] = [];
+  const clashChecks: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/cdc-training/groups')) return Response.json({ groups });
     if (url.endsWith('/cdc-training/aptitude')) return Response.json(aptitude);
@@ -63,6 +64,11 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
       return Response.json({ name, students: [
         { roll_number: `${name.replace(/\W/g, '')}0001`.padEnd(10, '0'), name: `Synthetic ${name} A`, branch: 'CSM' },
         { roll_number: `${name.replace(/\W/g, '')}0002`.padEnd(10, '0'), name: `Synthetic ${name} B`, branch: 'CSM' }] });
+    }
+    if (url.endsWith('/cdc-training/aptitude/clashes')) {
+      clashChecks.push(JSON.parse(String(init?.body)));
+      return Response.json({ clashes: [{ test_id: 'scheduled-old', title: 'Morning mock', starts_at: '05 Jan 2027, 10:30 AM',
+        ends_at: '11:30 AM', student_count: 1, roll_numbers: ['AIML100010'] }] });
     }
     if (url.endsWith('/cdc-training/aptitude/tests')) {
       sent.push(JSON.parse(String(init?.body)));
@@ -78,8 +84,13 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
   fireEvent.change(screen.getByLabelText('Test date'), { target: { value: '2027-01-05' } });
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
   fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:00' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Schedule aptitude test' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review and schedule' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one batch');
+  // Batches are grouped by domain, each with a tick-all.
+  fireEvent.click(screen.getByLabelText('All AIML batches'));
+  expect(screen.getByText('2 batches (129 students).')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('All AIML batches'));
+  expect(screen.getByText('0 batches (0 students).')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Select all batches' }));
   expect(screen.getByText('3 batches (158 students).')).toBeInTheDocument();
@@ -88,9 +99,24 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
   expect(await screen.findByText('Synthetic AIML 2 B')).toBeInTheDocument();
   expect(screen.queryByText('Synthetic VLSI A')).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('AIML200020'));
+  // Search narrows the roster; Select all and Clear act on the students shown.
+  fireEvent.change(screen.getByLabelText('Search the roster'), { target: { value: 'aiml 1' } });
+  expect(screen.getByText('2 of 4 students match.')).toBeInTheDocument();
+  expect(screen.queryByText('Synthetic AIML 2 A')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(screen.getByLabelText('AIML100010')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+  expect(screen.getByLabelText('AIML100010')).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Search the roster'), { target: { value: '' } });
   fireEvent.change(screen.getByLabelText(/More roll numbers/), { target: { value: 'synth00009' } });
   expect(screen.getByText('2 batches (128 students, 1 left out) + 1 pasted roll numbers.')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Schedule aptitude test' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review and schedule' }));
+  // A summary, and a warning (not a block) about students with another test at the same time.
+  expect(screen.getByTestId('schedule-summary')).toHaveTextContent('Aptitude test: AIML 1, AIML 2 · 129 students · 5 Jan 2027, 10:00 AM to 11:00 AM');
+  expect(await screen.findByText(/already have a test at this time/)).toBeInTheDocument();
+  expect(screen.getByText(/Morning mock/)).toHaveTextContent('AIML100010');
+  expect(clashChecks[0]).toMatchObject({ batches: ['AIML 1', 'AIML 2'], exclude_roll_numbers: ['AIML200020'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and schedule' }));
 
   expect(await screen.findByText('Aptitude test scheduled')).toBeInTheDocument();
   expect(sent[0]).toMatchObject({ title: 'Aptitude test', scheduled_date: '2027-01-05', start_time: '10:00',
