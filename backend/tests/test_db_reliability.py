@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
+from datetime import timedelta
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BACKEND_DIR not in sys.path:
@@ -1002,7 +1003,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                  patch.object(assessment_candidates, "_get_roster", return_value=[]), \
                  patch.object(assessment_results, "_save_submission_file_backup"), \
                  patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True), \
-                 patch("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync"):
+                 patch("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync"), \
+                 patch("modules.assessment.rules.SAME_INTERRUPTION", timedelta(seconds=-1)):
+                # Every signal counts on its own here, so five of them end the attempt.
                 client = TestClient(app)
                 readiness = client.get("/readiness")
                 self.assertEqual(readiness.status_code, 200, readiness.text)
@@ -1015,7 +1018,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                 })
                 self.assertEqual(restored.status_code, 200, restored.text)
                 self.assertEqual(restored.json()["saved_answers"], {"synthetic-q1": "A"})
-                for event in ("fullscreen_exit", "copy_attempt", "paste_attempt"):
+                for event in ("fullscreen_exit", "copy_attempt", "tab_switch", "window_blur", "fullscreen_exit", "tab_switch"):
                     flagged = client.post("/api/assessment/log-violation", headers=student, json={
                         "attempt_id": session, "violation_type": event, "details": "Synthetic",
                     })
