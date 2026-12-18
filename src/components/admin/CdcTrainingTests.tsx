@@ -6,6 +6,8 @@ import {
   CdcAptitude, CdcBatch, CdcTrainingGroup, CreatedCdcTrainingTest, createCdcTrainingTest, getCdcAptitude, listCdcTrainingGroups,
 } from '@/services/adminQuestionBankService';
 import { CdcAptitudeTest, aptitudePatternText } from './CdcAptitudeTest';
+import { ScheduledAptitudeTests } from './ScheduledAptitudeTests';
+import type { ScheduledAptitudeTest } from '@/services/adminQuestionBankService';
 import { parseRollNumbers, readText, rollColumn } from '@/utils/rollNumbers';
 import { JoinLinkCard } from './JoinLinkCard';
 
@@ -34,6 +36,14 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
   const [aptitude, setAptitude] = useState<{ aptitude: CdcAptitude; batches: CdcBatch[] } | null>(null);
   const [aptitudeError, setAptitudeError] = useState('');
   const [aptitudeOpen, setAptitudeOpen] = useState(false);
+  const [aptitudeStart, setAptitudeStart] = useState<{ mode: 'edit' | 'duplicate'; test: ScheduledAptitudeTest } | undefined>();
+  const [formKey, setFormKey] = useState(0);
+  const [listKey, setListKey] = useState(0);
+  const startAptitude = (start?: { mode: 'edit' | 'duplicate'; test: ScheduledAptitudeTest }) => {
+    setAptitudeStart(start);
+    setFormKey(key => key + 1);
+    window.scrollTo?.({ top: 0, behavior: 'smooth' });
+  };
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -122,7 +132,19 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
       </div>
       {loadError && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{loadError}</p>}
       {aptitudeOpen && aptitude && (
-        <CdcAptitudeTest aptitude={aptitude.aptitude} batches={aptitude.batches} onCancel={() => setAptitudeOpen(false)} onCreated={onCreated} />
+        <div className="space-y-4">
+          {aptitudeStart && (
+            <p className="rounded-md bg-blue-50 p-2 text-sm">
+              {aptitudeStart.mode === 'edit' ? `Editing “${aptitudeStart.test.title}”.` : `New test with the batches of “${aptitudeStart.test.title}”. Pick a date.`}
+              {' '}<Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => startAptitude(undefined)}>Start a blank test instead</Button>
+            </p>
+          )}
+          <CdcAptitudeTest key={formKey} aptitude={aptitude.aptitude} batches={aptitude.batches} initial={aptitudeStart}
+            onCancel={aptitudeStart ? () => startAptitude(undefined) : () => setAptitudeOpen(false)} onCreated={onCreated}
+            onSaved={() => setListKey(key => key + 1)} />
+          <ScheduledAptitudeTests refreshKey={listKey} onEdit={test => startAptitude({ mode: 'edit', test })}
+            onDuplicate={test => startAptitude({ mode: 'duplicate', test })} />
+        </div>
       )}
       {!group && !aptitudeOpen && (aptitude || aptitudeError) && (
         <button type="button" disabled={!aptitude} onClick={() => setAptitudeOpen(true)}

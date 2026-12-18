@@ -116,11 +116,82 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
   expect(await screen.findByText(/already have a test at this time/)).toBeInTheDocument();
   expect(screen.getByText(/Morning mock/)).toHaveTextContent('AIML100010');
   expect(clashChecks[0]).toMatchObject({ batches: ['AIML 1', 'AIML 2'], exclude_roll_numbers: ['AIML200020'] });
+  // Changing anything after review closes the summary, so a stale clash check can't be confirmed.
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:30' } });
+  expect(screen.queryByRole('button', { name: 'Confirm and schedule' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review and schedule' }));
+  expect(await screen.findByText(/already have a test at this time/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and schedule' }));
 
   expect(await screen.findByText('Aptitude test scheduled')).toBeInTheDocument();
   expect(sent[0]).toMatchObject({ title: 'Aptitude test', scheduled_date: '2027-01-05', start_time: '10:00',
     end_time: '11:00', batches: ['AIML 1', 'AIML 2'], roll_numbers: ['SYNTH00009'], exclude_roll_numbers: ['AIML200020'] });
+});
+
+it('edits a scheduled aptitude test, duplicates one, and marks students to chase', async () => {
+  const puts: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const scheduled = [
+    { id: 'scheduled-next', title: 'Aptitude day 2', status: 'Published', scheduled_date: '2027-01-06', start_time: '13:00',
+      end_time: '14:00', starts_at: '', ends_at: '', batches: ['AIML 1'], exclude_roll_numbers: ['AIML100010'], roll_numbers: [],
+      assigned_count: 65, attempts: 0, editable: true, past: false },
+    { id: 'scheduled-old', title: 'Aptitude day 1', status: 'Completed', scheduled_date: '2026-12-19', start_time: '10:00',
+      end_time: '11:00', starts_at: '', ends_at: '', batches: ['AIML 2'], exclude_roll_numbers: ['AIML200020'],
+      roll_numbers: ['SYNTH00009'], assigned_count: 65, attempts: 60, editable: false, past: true },
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/cdc-training/groups')) return Response.json({ groups });
+    if (url.endsWith('/cdc-training/aptitude')) return Response.json(aptitude);
+    if (url.endsWith('/cdc-training/aptitude/tests') && !init?.method) return Response.json({ tests: scheduled });
+    if (url.includes('/cdc-training/aptitude/readiness')) {
+      return Response.json({ checked: 2, not_in_roster: ['SYNTH00009'], no_attempt_yet: [{ roll_number: 'AIML200010', name: 'Synthetic AIML 2 A', batch: 'AIML 2' }] });
+    }
+    if (url.includes('/cdc-training/aptitude/clashes')) return Response.json({ clashes: [] });
+    const roster = url.match(/\/cdc-training\/batches\/([^/]+)\/students$/);
+    if (roster) {
+      const name = decodeURIComponent(roster[1]);
+      // AIML 1's roster fails to load: its saved exclusion must still be sent.
+      if (name === 'AIML 1') return new Response('down', { status: 503 });
+      return Response.json({ name, students: [
+        { roll_number: `${name.replace(/\W/g, '')}0001`.padEnd(10, '0'), name: `Synthetic ${name} A`, branch: 'CSM' },
+        { roll_number: `${name.replace(/\W/g, '')}0002`.padEnd(10, '0'), name: `Synthetic ${name} B`, branch: 'CSM' }] });
+    }
+    if (url.includes('/cdc-training/aptitude/tests/') && init?.method === 'PUT') {
+      puts.push({ url, body: JSON.parse(String(init.body)) });
+      return Response.json({ id: 'scheduled-next', assigned_count: 129, batches: ['AIML 1', 'AIML 2'] });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  render(<CdcTrainingTests onBack={vi.fn()} onCreated={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Aptitude/ }));
+
+  // A finished test can only be duplicated; its batches, left-out and pasted students come back, with a new date.
+  expect(await screen.findByText('Aptitude day 1')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit Aptitude day 1' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicate Aptitude day 1' }));
+  expect(screen.getByDisplayValue('Aptitude day 1 (copy)')).toBeInTheDocument();
+  expect(screen.getByLabelText('Test date')).toHaveValue('');
+  expect(screen.getByLabelText(/^AIML 2/)).toBeChecked();
+  expect(await screen.findByText('Synthetic AIML 2 A')).toBeInTheDocument();
+  expect(screen.getByLabelText('AIML200020')).not.toBeChecked();
+  // Students to chase: a pasted roll number in no roster, and a student with no attempt yet, marked in the list.
+  expect(await screen.findByText(/Not in any batch roster/)).toHaveTextContent('SYNTH00009');
+  expect(screen.getByText('No test attempt yet')).toBeInTheDocument();
+
+  // An upcoming test can be edited: change the time and add a batch.
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Aptitude day 2' }));
+  expect(screen.getByDisplayValue('Aptitude day 2')).toBeInTheDocument();
+  expect(screen.getByLabelText('Test date')).toHaveValue('2027-01-06');
+  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '15:00' } });
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '16:00' } });
+  fireEvent.click(screen.getByLabelText(/^AIML 2/));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect(await screen.findByText('No picked student has another test at this time.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm changes' }));
+  expect(await screen.findByText('Aptitude test updated')).toBeInTheDocument();
+  expect(puts[0].url).toMatch(/aptitude\/tests\/scheduled-next$/);
+  expect(puts[0].body).toMatchObject({ title: 'Aptitude day 2', scheduled_date: '2027-01-06', start_time: '15:00',
+    end_time: '16:00', batches: ['AIML 1', 'AIML 2'], exclude_roll_numbers: ['AIML100010'] });
 });
 
 it('publishes results and lists topics weakest first', async () => {

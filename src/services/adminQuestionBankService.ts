@@ -419,8 +419,27 @@ export const getCdcBatchStudents = (name: string) =>
 
 export type CdcClash = { test_id: string; title: string; starts_at: string; ends_at: string; student_count: number; roll_numbers: string[] };
 
-export const checkCdcAptitudeClashes = (draft: Omit<CdcAptitudeTestDraft, 'request_id' | 'title' | 'description'>) =>
-  request<{ clashes: CdcClash[] }>('/cdc-training/aptitude/clashes', { method: 'POST', body: JSON.stringify(draft) });
+export const checkCdcAptitudeClashes = (draft: Omit<CdcAptitudeTestDraft, 'request_id' | 'title' | 'description'>, ignoreTestId = '') =>
+  request<{ clashes: CdcClash[] }>(`/cdc-training/aptitude/clashes${ignoreTestId ? `?ignore_test_id=${encodeURIComponent(ignoreTestId)}` : ''}`,
+    { method: 'POST', body: JSON.stringify(draft) });
+
+export type ScheduledAptitudeTest = {
+  id: string; title: string; status: string; scheduled_date: string; start_time: string; end_time: string;
+  starts_at: string; ends_at: string; batches: string[]; exclude_roll_numbers: string[]; roll_numbers: string[];
+  assigned_count: number; attempts: number; editable: boolean; past: boolean;
+};
+
+export const listScheduledAptitudeTests = () => request<{ tests: ScheduledAptitudeTest[] }>('/cdc-training/aptitude/tests');
+
+export const editScheduledAptitudeTest = (testId: string, draft: Omit<CdcAptitudeTestDraft, 'request_id' | 'description'>) =>
+  request<{ id: string; assigned_count: number; batches: string[] }>(`/cdc-training/aptitude/tests/${encodeURIComponent(testId)}`, {
+    method: 'PUT', body: JSON.stringify(draft),
+  });
+
+export type CdcReadiness = { checked: number; not_in_roster: string[]; no_attempt_yet: Array<{ roll_number: string; name: string; batch: string }> };
+
+export const checkCdcAptitudeReadiness = (pick: { batches: string[]; roll_numbers: string[]; exclude_roll_numbers?: string[] }) =>
+  request<CdcReadiness>('/cdc-training/aptitude/readiness', { method: 'POST', body: JSON.stringify(pick) });
 
 export const createCdcAptitudeTest = (draft: CdcAptitudeTestDraft) => request<CreatedCdcAptitudeTest>('/cdc-training/aptitude/tests', {
   method: 'POST',

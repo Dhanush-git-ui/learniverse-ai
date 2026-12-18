@@ -168,11 +168,8 @@ def batch_students(name: str) -> dict:
     raise HTTPException(404, f'There is no training batch named "{name}".')
 
 
-class Audience(BaseModel):
-    """Who takes the test, and when: ticked batches, minus left-out students, plus pasted roll numbers."""
-    scheduled_date: date
-    start_time: time
-    end_time: time
+class Pick(BaseModel):
+    """Who takes the test: ticked batches, minus left-out students, plus pasted roll numbers."""
     batches: list[str] = Field(default_factory=list, max_length=60)
     roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
     # Students of the ticked batches whom the admin left out.
@@ -190,13 +187,20 @@ class Audience(BaseModel):
         return list(dict.fromkeys(value.strip() for value in values if value.strip()))
 
 
+class Audience(Pick):
+    """Who takes the test, and when."""
+    scheduled_date: date
+    start_time: time
+    end_time: time
+
+
 class AptitudeTestInput(Audience):
     request_id: uuid.UUID
     title: str = Field(default="", max_length=200)
     description: str = Field(default="", max_length=3000)
 
 
-def roll_numbers_for(payload: Audience) -> list[str]:
+def roll_numbers_for(payload: Pick) -> list[str]:
     known = {batch.name: batch for batch in batches()} if payload.batches else {}
     missing = [name for name in payload.batches if name not in known]
     if missing:
@@ -209,7 +213,7 @@ def roll_numbers_for(payload: Audience) -> list[str]:
     return rolls
 
 
-def clashes(db, payload: Audience) -> list[dict]:
+def clashes(db, payload: Audience, ignore_test_id: str = "") -> list[dict]:
     """Other scheduled tests whose window overlaps this one and that already include some of these students.
     Only a warning: the admin may still schedule."""
     start = datetime.combine(payload.scheduled_date, payload.start_time, KOLKATA).astimezone(timezone.utc)
@@ -225,7 +229,8 @@ def clashes(db, payload: Audience) -> list[dict]:
         FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id
         WHERE t.status <> 'Archived'
     """)
-    overlapping = [row for row in db.fetchall() if as_utc(row["starts_at"]) < end and as_utc(row["ends_at"]) > start]
+    overlapping = [row for row in db.fetchall() if row["test_id"] != ignore_test_id
+                   and as_utc(row["starts_at"]) < end and as_utc(row["ends_at"]) > start]
     found = []
     for row in overlapping:
         db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=%s", (row["test_id"],))
@@ -267,3 +272,128 @@ def test_input(payload: AptitudeTestInput) -> tuple[ScheduledTestInput, Aptitude
     except ValidationError as exc:
         raise HTTPException(422, " ".join(re.sub(r"^Value error, ", "", issue["msg"]) for issue in exc.errors())) from exc
     return scheduled, bank, payload.batches
+
+
+# ---------------------------------------------------------------------------
+# Scheduled aptitude tests: list, change before they start, and readiness checks
+# ---------------------------------------------------------------------------
+
+def audience_metadata(payload: Pick) -> dict:
+    """Saved with the test so it can be edited or duplicated with the same batches."""
+    return {"cdcAptitudeBatches": payload.batches, "cdcAptitudeExcluded": payload.exclude_roll_numbers,
+            "cdcAptitudeExtraRolls": payload.roll_numbers}
+
+
+def _decode(value) -> dict:
+    if isinstance(value, dict):
+        return value
+    try:
+        return json.loads(value or "{}")
+    except (TypeError, ValueError):
+        return {}
+
+
+def _saved_audience(db, test_id: str, data: dict) -> tuple[list[str], list[str], list[str]]:
+    """Batches, left-out rolls and pasted extra rolls of a test. Tests made before the exclusions and extras
+    were saved only kept their batches, so those two are worked out from the actual assignments."""
+    names = list(data.get("cdcAptitudeBatches") or [])
+    if "cdcAptitudeExcluded" in data and "cdcAptitudeExtraRolls" in data:
+        return names, list(data.get("cdcAptitudeExcluded") or []), list(data.get("cdcAptitudeExtraRolls") or [])
+    db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=%s", (test_id,))
+    assigned = [str(row["roll_number"]).upper() for row in db.fetchall()]
+    known = {batch.name: batch for batch in batches()}
+    in_batches = [roll.upper() for name in names if name in known for roll in known[name].roll_numbers]
+    assigned_set, batch_set = set(assigned), set(in_batches)
+    excluded = [roll for roll in dict.fromkeys(in_batches) if roll not in assigned_set]
+    extras = [roll for roll in assigned if roll not in batch_set]
+    return names, excluded, extras
+
+
+def scheduled_tests_list(db, now: datetime) -> list[dict]:
+    """Aptitude tests made from this card (not archived), newest window first."""
+    from modules.assessment import test_management
+
+    db.execute("""
+        SELECT t.test_id, t.title, t.status, t.test_data, s.starts_at, s.ends_at,
+               (SELECT COUNT(*) FROM trainer_test_assignments a WHERE a.test_id=t.test_id) AS assigned_count
+        FROM trainer_tests t JOIN trainer_test_schedules s ON s.test_id=t.test_id
+        WHERE t.status <> 'Archived' AND t.owner_id NOT LIKE %s
+    """, (test_management.SYSTEM_OWNER_PREFIX + "%",))
+    rows = [row for row in db.fetchall() if "cdcAptitudeBatches" in _decode(row["test_data"])]
+    attempts = test_management.attempt_counts(db, [row["test_id"] for row in rows])
+    tests = []
+    for row in rows:
+        data = _decode(row["test_data"])
+        start, end = as_utc(row["starts_at"]), as_utc(row["ends_at"])
+        local_start, local_end = start.astimezone(KOLKATA), end.astimezone(KOLKATA)
+        started = attempts.get(row["test_id"], 0)
+        names, excluded, extras = _saved_audience(db, row["test_id"], data)
+        tests.append({
+            "id": row["test_id"], "title": row["title"], "status": row["status"],
+            "scheduled_date": local_start.date().isoformat(), "start_time": local_start.strftime("%H:%M"),
+            "end_time": local_end.strftime("%H:%M"), "starts_at": start.isoformat(), "ends_at": end.isoformat(),
+            "batches": names, "exclude_roll_numbers": excluded, "roll_numbers": extras, "assigned_count": int(row["assigned_count"] or 0),
+            "attempts": started,
+            # Time, batches and students can change until the window opens and nobody has started.
+            "editable": not started and now < start and row["status"] != "Completed",
+            "past": now >= end,
+        })
+    return sorted(tests, key=lambda test: test["starts_at"], reverse=True)
+
+
+class AptitudeEditInput(Audience):
+    title: str = Field(min_length=2, max_length=200)
+
+
+def edit_test(db, test_id: str, payload: AptitudeEditInput, now: datetime, actor: str | None, lock: str = "") -> dict:
+    """Change the time, batches and students of an aptitude test before it starts."""
+    from modules.assessment import test_management
+
+    test, schedule = test_management._scheduled_test(db, test_id, lock)
+    metadata = _decode(test["test_data"])
+    if "cdcAptitudeBatches" not in metadata or test["status"] == "Archived":
+        raise HTTPException(404, "There is no scheduled aptitude test with that ID.")
+    started = test_management.attempt_count(db, test_id)
+    if started or now >= as_utc(schedule["starts_at"]):
+        raise HTTPException(409, "This test has already started, so its time and batches can't change here. "
+                                 "Use Manage on the assessments page to extend it or add students.")
+    start = datetime.combine(payload.scheduled_date, payload.start_time, KOLKATA).astimezone(timezone.utc)
+    if start <= now:
+        raise HTTPException(422, "The new start time must be in the future.")
+    rolls = roll_numbers_for(payload)
+    change = test_management.ScheduleEditInput(
+        title=payload.title, description=schedule.get("description") or "", scheduled_date=payload.scheduled_date,
+        start_time=payload.start_time, end_time=payload.end_time,
+        shuffle_questions=bool(schedule["shuffle_questions"]), shuffle_options=bool(schedule["shuffle_options"]),
+        audience=test_management.AudienceChange(mode="set", roll_numbers=rolls))
+    result = test_management.edit_schedule(db, test_id, change, now, lock)
+    db.execute("SELECT test_data FROM trainer_tests WHERE test_id=%s", (test_id,))
+    saved = _decode((db.fetchone() or {}).get("test_data"))
+    group = ", ".join(payload.batches) or "selected students"
+    bank_name = str(saved.get("cdcTrainingGroup") or "Aptitude").split(":", 1)[0]
+    saved.update(audience_metadata(payload), cdcTrainingGroup=f"{bank_name}: {group}"[:200])
+    db.execute("UPDATE trainer_tests SET test_data=%s WHERE test_id=%s", (json.dumps(saved), test_id))
+    test_management.record(db, test_id, actor, "aptitude_edited",
+                           {"batches": payload.batches, "added": result["added"], "removed": result["removed"]})
+    return {**result, "batches": payload.batches}
+
+
+def readiness(db, payload: Pick) -> dict:
+    """Students worth chasing before the test: pasted roll numbers that are in no batch's roster,
+    and picked students with no Learniverse test attempt yet (most likely never signed in)."""
+    rosters = {student.roll_number: (batch.name, student) for batch in batches() for student in batch.students}
+    rolls = roll_numbers_for(payload)
+    not_in_roster = [roll for roll in payload.roll_numbers if roll not in rosters]
+    seen: set[str] = set()
+    for offset in range(0, len(rolls), 500):
+        chunk = rolls[offset:offset + 500]
+        db.execute("SELECT DISTINCT UPPER(student_roll_number) AS roll FROM test_sessions WHERE UPPER(student_roll_number) IN ("
+                   + ",".join(["%s"] * len(chunk)) + ")", tuple(chunk))
+        seen.update(str(row["roll"]) for row in db.fetchall())
+    never = []
+    for roll in rolls:
+        if roll in seen or roll in not_in_roster:
+            continue
+        batch, student = rosters.get(roll, ("", None))
+        never.append({"roll_number": roll, "name": student.name if student else "", "batch": batch})
+    return {"checked": len(rolls), "not_in_roster": not_in_roster, "no_attempt_yet": never}

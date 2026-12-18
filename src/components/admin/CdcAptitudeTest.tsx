@@ -3,8 +3,8 @@ import { AlertTriangle, CheckCircle2, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  CdcAptitude, CdcBatch, CdcBatchStudent, CdcClash, CreatedCdcAptitudeTest, checkCdcAptitudeClashes, createCdcAptitudeTest,
-  getCdcBatchStudents,
+  CdcAptitude, CdcBatch, CdcBatchStudent, CdcClash, CdcReadiness, CreatedCdcAptitudeTest, ScheduledAptitudeTest,
+  checkCdcAptitudeClashes, checkCdcAptitudeReadiness, createCdcAptitudeTest, editScheduledAptitudeTest, getCdcBatchStudents,
 } from '@/services/adminQuestionBankService';
 import { parseRollNumbers } from '@/utils/rollNumbers';
 import { JoinLinkCard } from './JoinLinkCard';
@@ -54,21 +54,27 @@ function windowText(date: string, start: string, end: string): string {
 }
 
 /** Schedule the CDC aptitude test for whole training batches (several or all), plus any pasted roll numbers. */
-export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
+export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated, initial, onSaved }: {
   aptitude: CdcAptitude; batches: CdcBatch[]; onCancel: () => void; onCreated: () => void;
+  /** Edit a scheduled test before it starts, or start a new one from a past test's batches. */
+  initial?: { mode: 'edit' | 'duplicate'; test: ScheduledAptitudeTest };
+  onSaved?: () => void;
 }) {
-  const [title, setTitle] = useState(`${aptitude.name} test`);
-  const [date, setDate] = useState('');
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
-  const [rollText, setRollText] = useState('');
+  const editing = initial?.mode === 'edit' ? initial.test : null;
+  const [title, setTitle] = useState(initial ? (editing ? initial.test.title : `${initial.test.title} (copy)`) : `${aptitude.name} test`);
+  const [date, setDate] = useState(editing?.scheduled_date ?? '');
+  const [startTime, setStartTime] = useState(initial?.test.start_time ?? '');
+  const [endTime, setEndTime] = useState(initial?.test.end_time ?? '');
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(initial?.test.batches ?? []));
+  const [rollText, setRollText] = useState(initial?.test.roll_numbers.join('\n') ?? '');
+  const [saved, setSaved] = useState<{ assigned_count: number } | null>(null);
+  const [readiness, setReadiness] = useState<CdcReadiness | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<CreatedCdcAptitudeTest | null>(null);
   const requestId = useRef<string | null>(null);
   const [rosters, setRosters] = useState<Record<string, CdcBatchStudent[] | 'loading' | 'error'>>({});
-  const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set());
+  const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set(initial?.test.exclude_roll_numbers ?? []));
   const [search, setSearch] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [clashState, setClashState] = useState<CdcClash[] | 'checking' | 'failed'>('checking');
@@ -92,8 +98,14 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
     for (const batch of batches) grouped.set(domainOf(batch.name), [...(grouped.get(domainOf(batch.name)) ?? []), batch]);
     return DOMAIN_ORDER.filter(name => grouped.has(name)).map(name => ({ name, batches: grouped.get(name)! }));
   }, [batches]);
+  const flagged = useMemo(() => new Set(readiness?.no_attempt_yet.map(row => row.roll_number) ?? []), [readiness]);
   const takingRows = rosterRows.filter(row => !leftOut.has(row.roll_number));
   const excluded = rosterRows.filter(row => leftOut.has(row.roll_number)).map(row => row.roll_number);
+  // Saved exclusions (from Edit or Duplicate) are sent even while a roster is still loading or failed to
+  // load: the server only drops roll numbers that are in a chosen batch. Rolls known to sit only in
+  // unticked batches are left out of the request.
+  const loadedRolls = new Set(Object.values(rosters).flatMap(rows => (Array.isArray(rows) ? rows.map(row => row.roll_number) : [])));
+  const excludedToSend = [...new Set([...excluded, ...[...leftOut].filter(roll => !loadedRolls.has(roll))])];
   const batchStudents = chosenBatches.reduce((sum, batch) => sum + batch.student_count, 0) - excluded.length;
   const rosterLoading = chosenBatches.some(batch => rosters[batch.name] === 'loading' || rosters[batch.name] === undefined);
   const rosterFailed = chosenBatches.filter(batch => rosters[batch.name] === 'error').map(batch => batch.name);
@@ -107,6 +119,31 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
         .catch(() => setRosters(current => ({ ...current, [batch.name]: 'error' })));
     }
   }, [chosenBatches, rosters]);
+
+  // Who to chase before the test: pasted roll numbers in no roster, students with no test attempt yet.
+  const pickKey = JSON.stringify([chosenBatches.map(batch => batch.name), extraRolls, [...leftOut].sort()]);
+  // The summary and clash check describe what was reviewed: any change closes them, and a late answer
+  // for an earlier review is ignored, so Confirm always matches a fresh check.
+  const clashCheck = useRef(0);
+  const reviewedKey = JSON.stringify([pickKey, title.trim(), date, startTime, endTime]);
+  useEffect(() => {
+    clashCheck.current += 1;
+    setReviewing(false);
+  }, [reviewedKey]);
+  useEffect(() => {
+    const [names, rolls, out] = JSON.parse(pickKey) as [string[], string[], string[]];
+    if (!names.length && !rolls.length) {
+      setReadiness(null);
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      checkCdcAptitudeReadiness({ batches: names, roll_numbers: rolls, ...(out.length ? { exclude_roll_numbers: out } : {}) })
+        .then(response => { if (live) setReadiness(response); })
+        .catch(() => { if (live) setReadiness(null); });
+    }, 400);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [pickKey]);
 
   const toggleStudent = (roll: string, taking: boolean) => setLeftOut(current => {
     const next = new Set(current);
@@ -123,7 +160,7 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
   });
   const audience = () => ({
     scheduled_date: date, start_time: startTime, end_time: endTime, batches: chosenBatches.map(batch => batch.name),
-    roll_numbers: extraRolls, ...(excluded.length ? { exclude_roll_numbers: excluded } : {}),
+    roll_numbers: extraRolls, ...(excludedToSend.length ? { exclude_roll_numbers: excludedToSend } : {}),
   });
   const allChosen = selectable.length > 0 && selectable.every(batch => chosen.has(batch.name));
   const { pattern } = aptitude;
@@ -142,25 +179,43 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
     if (endTime <= startTime) return setError('The end time must be after the start time.');
     if (!chosenBatches.length && !extraRolls.length) return setError('Choose at least one batch, or paste roll numbers.');
     if (!batchStudents && !extraRolls.length) return setError('Every student is left out. Tick at least one student.');
+    const check = ++clashCheck.current;
     setReviewing(true);
     setClashState('checking');
-    checkCdcAptitudeClashes(audience())
-      .then(response => setClashState(response.clashes))
-      .catch(() => setClashState('failed'));
+    checkCdcAptitudeClashes(audience(), editing?.id)
+      .then(response => { if (check === clashCheck.current) setClashState(response.clashes); })
+      .catch(() => { if (check === clashCheck.current) setClashState('failed'); });
   };
 
   const schedule = async () => {
     setError('');
     setBusy(true);
     try {
+      if (editing) {
+        setSaved(await editScheduledAptitudeTest(editing.id, { title: title.trim(), ...audience() }));
+        onSaved?.();
+        return;
+      }
       requestId.current ??= crypto.randomUUID();
       setCreated(await createCdcAptitudeTest({ request_id: requestId.current, title: title.trim(), ...audience() }));
+      onSaved?.();
     } catch (failure) {
       setError(message(failure, 'Could not schedule the test.'));
     } finally {
       setBusy(false);
     }
   };
+
+  if (saved) {
+    return (
+      <section role="status" className="mx-auto max-w-2xl space-y-4 rounded-2xl border bg-card p-8 text-card-foreground">
+        <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden="true" />
+        <h2 className="text-2xl font-bold">Aptitude test updated</h2>
+        <p><strong>{title.trim()}</strong> is now {windowText(date, startTime, endTime)}, for {saved.assigned_count} students.</p>
+        <Button onClick={onCancel}>Done</Button>
+      </section>
+    );
+  }
 
   if (created) {
     return (
@@ -265,7 +320,9 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
                       <td className="p-2"><input type="checkbox" className="h-4 w-4 accent-blue-700" aria-label={row.roll_number}
                         checked={!leftOut.has(row.roll_number)} onChange={event => toggleStudent(row.roll_number, event.target.checked)} /></td>
                       <td className="p-2 font-mono">{row.roll_number}</td>
-                      <td className="p-2">{row.name || '—'}</td>
+                      <td className="p-2">{row.name || '—'}
+                        {flagged.has(row.roll_number) && !leftOut.has(row.roll_number) && (
+                          <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">No test attempt yet</span>)}</td>
                       <td className="p-2">{row.branch || '—'}</td>
                       <td className="p-2">{row.batch}</td>
                     </tr>
@@ -284,6 +341,23 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
       <p aria-live="polite" className="font-semibold">
         {chosenBatches.length} batches ({batchStudents} students{excluded.length ? `, ${excluded.length} left out` : ''}){extraRolls.length ? ` + ${extraRolls.length} pasted roll numbers` : ''}.
       </p>
+      {readiness && (readiness.not_in_roster.length > 0 || readiness.no_attempt_yet.length > 0) && (
+        <div aria-label="Students to chase" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" aria-hidden="true" />Students to chase before the test</p>
+          {readiness.not_in_roster.length > 0 && (
+            <p>Not in any batch roster ({readiness.not_in_roster.length}): <span className="font-mono">{readiness.not_in_roster.join(', ')}</span></p>
+          )}
+          {readiness.no_attempt_yet.length > 0 && (
+            <p>{readiness.no_attempt_yet.length} of {readiness.checked} have no Learniverse test attempt yet, so they may never have signed in.
+              {' '}They are marked in the list above.
+              <Button type="button" variant="link" size="sm" className="h-auto p-0 pl-1 text-amber-900 underline"
+                onClick={() => downloadRoster(readiness.no_attempt_yet.map(row => ({ ...row, branch: '' })), 'students to chase.csv')}>
+                Download them (.csv)
+              </Button>
+            </p>
+          )}
+        </div>
+      )}
       {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-destructive">{error}</p>}
       {reviewing ? (
         <section aria-label="Check before scheduling" className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/60 p-4">
@@ -311,13 +385,13 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
             </div>
             : <p className="text-emerald-700">No picked student has another test at this time.</p>)}
           <div className="flex gap-2">
-            <Button onClick={() => void schedule()} disabled={busy}>{busy ? 'Scheduling…' : 'Confirm and schedule'}</Button>
+            <Button onClick={() => void schedule()} disabled={busy}>{busy ? 'Saving…' : editing ? 'Confirm changes' : 'Confirm and schedule'}</Button>
             <Button variant="outline" onClick={() => setReviewing(false)} disabled={busy}>Edit</Button>
           </div>
         </section>
       ) : (
         <div className="flex gap-2">
-          <Button onClick={review}>Review and schedule</Button>
+          <Button onClick={review}>{editing ? 'Review changes' : 'Review and schedule'}</Button>
           <Button variant="outline" onClick={onCancel}>Back</Button>
         </div>
       )}
