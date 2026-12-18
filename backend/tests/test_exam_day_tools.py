@@ -156,3 +156,24 @@ def test_results_workbook_has_batch_and_department_sheets(env, monkeypatch):
     assert rows["MGMT00001"][header.index("Department")] == "CSE"
     assert rows["MGMT00003"][header.index("Result")] == "Absent"
     assert [row[1] for row in workbook["Absent"].iter_rows(min_row=2, values_only=True)] == ["MGMT00003"]
+
+
+def test_resume_picks_up_section_timers_where_they_stopped(env):
+    admin, _, path = env
+    rows = mcq_rows(admin)
+    section = rows[0].get("section_name") or "Aptitude"
+    test_id = upload(admin, rows, section_minutes={section: 15})
+    make_live(path, test_id)
+    student = client("MGMT00001")
+    attempt = start(student, test_id, "MGMT00001").json()["attempt_id"]
+    submit(student, attempt)
+    # Closed 40 minutes ago, 10 minutes into its 15-minute section: that section is long expired by now.
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE test_sessions SET start_time=?, end_time=?, deadline_at=? WHERE session_id=?",
+                   ((now - timedelta(minutes=50)).isoformat(), (now - timedelta(minutes=40)).isoformat(),
+                    (now - timedelta(minutes=35)).isoformat(), attempt))
+    assert admin.post(f"{DAY}/tests/{test_id}/attempts/{attempt}/resume", json={}).json()["minutes"] == 5
+    again = start(client("MGMT00001"), test_id, "MGMT00001").json()
+    (clock,) = again["sections"]
+    assert clock["opens_in"] < 0 and 4 * 60 < clock["closes_in"] <= 5 * 60 + 5

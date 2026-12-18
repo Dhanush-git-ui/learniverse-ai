@@ -209,6 +209,13 @@ def resume_attempt(db, test_id: str, session_id: str, payload: ResumeInput, acto
     # The student may come back on another computer, so the attempt is no longer tied to the first tab.
     db.execute("UPDATE test_sessions SET status='started', end_time=NULL, deadline_at=%s, proctor_token_hash=NULL, "
                "suspicious_events=%s WHERE session_id=%s", (new_deadline, events, session["session_id"]))
+    if _attempts._section_windows(session):
+        # Section timers count from the start time: move it (and early finishes) on by the time the attempt was
+        # closed, so each section picks up with the time it had left instead of reopening already expired.
+        gap = now - ended
+        finished = {name: (moment + gap).isoformat() for name, moment in _attempts._finished_sections(session).items()}
+        db.execute("UPDATE test_sessions SET start_time=%s, section_finished=%s WHERE session_id=%s",
+                   (rules._as_utc(session.get("start_time")) + gap, finished, session["session_id"]))
     sid = str(session["session_id"])
     # Submitting again writes these afresh; the counted strikes move aside so the limit starts from zero.
     db.execute("DELETE FROM section_results WHERE session_id::text=%s", (sid,))
