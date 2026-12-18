@@ -38,8 +38,6 @@ import { ExamResults } from '@/components/exam/ExamResults';
 import { getDefaultCodeTemplate } from '@/utils/codeTemplates';
 import { loadProctorModels } from '@/utils/proctorModels';
 
-// How long the pointer may sit outside a fullscreen exam (on browser UI or an overlay).
-const POINTER_AWAY_MS = 1000;
 
 const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
   navigationUI: 'hide',
@@ -907,17 +905,7 @@ export default function StudentAssessmentPage() {
       growViewportBaseline();
     };
     // Browser AI panels are browser UI, so the page gets no event for them. Watch for their traces:
-    // a narrower viewport when one docks, and a pointer that leaves a fullscreen page to use one.
-    let pointerAway: number | undefined;
-    const onPointerOut = (e: MouseEvent) => {
-      if (e.relatedTarget || !document.fullscreenElement || pausedRef.current) return;
-      window.clearTimeout(pointerAway);
-      pointerAway = window.setTimeout(() => {
-        if (pausedRef.current || !document.fullscreenElement) return;
-        interruptFocus('pointer_left_window', 'The pointer left the fullscreen assessment, for example to use a browser AI panel or overlay.');
-      }, POINTER_AWAY_MS);
-    };
-    const onPointerBack = () => window.clearTimeout(pointerAway);
+    // a narrower viewport when one docks.
     const pollFocus = () => {
       if (!pausedRef.current && !resultReceivedRef.current) checkFocus();
     };
@@ -929,8 +917,10 @@ export default function StudentAssessmentPage() {
     const checkDevices = () => {
       if (resultReceivedRef.current) return;
       if (!hasLiveCamera() && !cameraInterruptedRef.current) {
+        // A lost camera is not a violation: carry on without it and tell the invigilator.
         cameraInterruptedRef.current = true;
-        recordViolation('camera_disconnected', 'The proctoring camera disconnected.');
+        noCameraRef.current = true;
+        setNoCamera(true);
       }
       if (hasExtendedDisplay() && !displayInterruptedRef.current) {
         displayInterruptedRef.current = true;
@@ -944,9 +934,6 @@ export default function StudentAssessmentPage() {
     document.addEventListener('visibilitychange', checkFocus);
     document.addEventListener('fullscreenchange', checkFocus);
     window.addEventListener('resize', pollFocus);
-    document.addEventListener('mouseout', onPointerOut);
-    document.addEventListener('mouseover', onPointerBack);
-    document.addEventListener('mousemove', onPointerBack);
     window.addEventListener('blur', onBlur);
     window.addEventListener('pagehide', onLeave);
     window.addEventListener('popstate', onLeave);
@@ -961,10 +948,6 @@ export default function StudentAssessmentPage() {
       document.removeEventListener('visibilitychange', checkFocus);
       document.removeEventListener('fullscreenchange', checkFocus);
       window.removeEventListener('resize', pollFocus);
-      document.removeEventListener('mouseout', onPointerOut);
-      document.removeEventListener('mouseover', onPointerBack);
-      document.removeEventListener('mousemove', onPointerBack);
-      window.clearTimeout(pointerAway);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pagehide', onLeave);
       window.removeEventListener('popstate', onLeave);
@@ -1092,10 +1075,6 @@ export default function StudentAssessmentPage() {
             if (predictions.length === 0) {
               consecutiveMissingCount++;
               if (isMounted) setProctorWarning("Face not detected. Align yourself in the camera.");
-              if (consecutiveMissingCount >= 5) {
-                consecutiveMissingCount = 0;
-                recordViolation("face_missing", "Candidate left webcam frame");
-              }
             } else {
               consecutiveMissingCount = 0;
               if (isMounted) setProctorWarning(null);
@@ -1550,8 +1529,8 @@ export default function StudentAssessmentPage() {
                 <h2 id="exam-rules" className="font-heading text-lg font-semibold text-ink-950">Test rules</h2>
                 <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-700">
                   <li>Stay in fullscreen and keep this tab in focus. Exiting fullscreen, switching tabs or apps, or leaving or reloading the page counts as a violation.</li>
-                  <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. Opening one, or moving the pointer onto one, counts as a violation.</li>
-                  <li>Use one display and keep your camera connected if you started with it. An extended display or a camera disconnect also counts as a violation.</li>
+                  <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. Opening one counts as a violation.</li>
+                  <li>Use one display. An extended display also counts as a violation. Camera problems do not count as violations.</li>
                   <li>A violation pauses the test while the timer keeps running. Your third violation disqualifies your attempt.</li>
                   <li>If you lose your internet connection, the test pauses and the timer keeps running. Keep this tab open, reconnect, then select Resume in fullscreen.</li>
                 </ul>

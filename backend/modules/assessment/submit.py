@@ -80,6 +80,8 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
     event_id = str(req.event_id) if req.event_id else None
     if event_id and any(event.get("event_id") == event_id for event in events):
         return {"status": "logged", "violation_count": count, "disqualified": False}
+    if req.violation_type in _rules.IGNORED_EVENTS:
+        return {"status": "logged", "violation_count": count, "disqualified": False}
     if req.violation_type == _rules.NO_CAMERA_EVENT:
         if not any(event.get("type") == _rules.NO_CAMERA_EVENT for event in events):
             events.append({"type": _rules.NO_CAMERA_EVENT, "details": "Took the test without a camera.",
