@@ -110,8 +110,8 @@ def list_published_trainer_tests(current_user: User, db, include_test_id: str | 
                                AND ts.student_roll_number=%s AND ts.status='started')) AS submitted
         FROM trainer_tests t LEFT JOIN trainer_test_schedules s ON s.test_id=t.test_id
         WHERE t.status IN ('Published', 'In Progress') AND (SUBSTR(t.test_id, 1, 19) <> 'scheduled-practice-' OR t.test_id=%s)
-          AND (s.test_id IS NULL OR EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id
-                                           AND a.roll_number IN (%s, %s)))
+          AND s.test_id IS NOT NULL AND EXISTS(SELECT 1 FROM trainer_test_assignments a WHERE a.test_id=t.test_id
+                                               AND a.roll_number IN (%s, %s))
         ORDER BY t.updated_at DESC
     """, (roll, roll, roll, include_test_id or "", *(student_rolls(roll, current_user.email) + [roll])[:2]))
     items = [dict(row) for row in db.fetchall()]
@@ -238,37 +238,8 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
         branch = assignment["department"]
         year = assignment["academic_year"]
     elif trainer_test:
-        db.execute(
-            "SELECT q.id, q.category, q.question_type, q.topic, q.difficulty, q.question, q.options, q.correct_option, q.answer, q.explanation, ttq.marks, s.name AS section_name FROM trainer_test_questions ttq JOIN trainer_test_sections s ON s.section_id=ttq.section_id JOIN questions q ON q.id=ttq.question_id WHERE ttq.test_id=%s ORDER BY s.position, ttq.position",
-            (assessment_test_id,),
-        )
-        questions = []
-        for row in db.fetchall():
-            question_type = str(row.get("question_type") or "mcq").casefold()
-            if question_type not in {"mcq", "multiple_choice", "multiple-choice"}:
-                raise HTTPException(status_code=422, detail="This test includes a question type that the assessment runner cannot grade yet. Please publish an MCQ-only test.")
-            options = row.get("options") or []
-            if isinstance(options, str):
-                try:
-                    options = json.loads(options)
-                except (TypeError, ValueError):
-                    options = []
-            if not isinstance(options, list) or len(options) < 2 or not row.get("correct_option"):
-                raise HTTPException(status_code=422, detail="A selected question is missing options or its verified answer key.")
-            raw_category = str(row.get("category") or row.get("section_name") or "").casefold()
-            category = "Verbal" if "verbal" in raw_category else "Computer_Fundamentals" if any(word in raw_category for word in ("computer", "technical", "fundamental", "core cs")) else "Aptitude"
-            questions.append({
-                "id": str(row["id"]), "category": category, "topic": row.get("topic") or "General",
-                "difficulty": row.get("difficulty") or "Medium", "question": row.get("question") or "",
-                "options": [str(option) for option in options], "correct_option": str(row["correct_option"]).strip().upper(),
-                "answer": row.get("answer"), "explanation": row.get("explanation") or "",
-                "marks": float(row.get("marks") or 1), "question_type": "mcq",
-            })
-        if not questions:
-            raise HTTPException(status_code=422, detail="This published test has no questions. Add questions before starting it.")
-        assessment_duration = max(1, int(trainer_test.get("total_time") or 45)) * 60
-        student_name = req.student_name or "Candidate"
-        branch = req.branch or "CSE"
+        # Every published test has a schedule; a test without one is an unfinished draft.
+        raise HTTPException(status_code=404, detail="This published test is unavailable. Ask your instructor to publish it again.")
     else:
         pool = _questions._get_all_questions_cached(db)
         prepared = (

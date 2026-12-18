@@ -6,9 +6,10 @@ sitting differently (the opening time, shuffling, the questions) are refused onc
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
+from types import SimpleNamespace
 import uuid
 from typing import Literal
 
@@ -111,6 +112,8 @@ class ScheduleEditInput(BaseModel):
     shuffle_questions: bool = False
     shuffle_options: bool = False
     audience: AudienceChange = Field(default_factory=AudienceChange)
+    # For a test on hold: False releases it to students for the saved window. Left out, it stays on hold.
+    hold: bool | None = None
 
 
 def _window(scheduled_date: date, start_time: time, end_time: time) -> tuple[datetime, datetime]:
@@ -153,6 +156,11 @@ def edit_schedule(db, test_id: str, payload: ScheduleEditInput, now: datetime, l
     start, end = _window(payload.scheduled_date, payload.start_time, payload.end_time)
     if end <= now and end != old_end:
         raise HTTPException(422, "The closing time must be in the future.")
+    # The same rule as creating the test: section timers need the whole duration inside the window.
+    timed = any(question.get("section_minutes") for question in _decode(schedule["questions"], []))
+    if (timed and (start, end) != (old_start, old_end)
+            and (end - max(start, now)).total_seconds() < int(test["total_time"] or 0) * 60):
+        raise HTTPException(422, "Allow at least the full assessment duration in the remaining window.")
     metadata = _decode(test["test_data"], {})
     if started:
         if start != old_start:
@@ -191,8 +199,11 @@ def edit_schedule(db, test_id: str, payload: ScheduleEditInput, now: datetime, l
         metadata["publishedOn"] = published_on
     metadata["openRegistration"] = open_link
     metadata["assignedCount"] = 0 if open_link else _assigned(db, test_id)
-    # Reopening a finished test brings it back to the student list.
-    status = "Published" if test["status"] in {"Completed"} else test["status"]
+    # Reopening a finished test brings it back to the student list; a test on hold stays hidden
+    # until the admin releases it.
+    status = "Published" if test["status"] == "Completed" else test["status"]
+    if test["status"] == ON_HOLD and payload.hold is False:
+        status = "Published"
     db.execute("UPDATE trainer_tests SET title=%s, status=%s, test_data=%s, updated_at=CURRENT_TIMESTAMP "
                "WHERE test_id=%s", (payload.title.strip(), status, json.dumps(metadata), test_id))
     return {"id": test_id, "title": payload.title.strip(), "assigned_count": metadata["assignedCount"],
@@ -423,8 +434,14 @@ def _rekey(value, old: str, new: str):
     return new + text[len(old):] if text.startswith(old + "-") else value
 
 
+def _copied_questions(questions: list[dict], source_id: str, test_id: str) -> list[dict]:
+    return [{**question, "id": _rekey(question["id"], source_id, test_id),
+             **({"section_id": _rekey(question["section_id"], source_id, test_id)} if "section_id" in question else {})}
+            for question in questions]
+
+
 SCHEDULE_KEYS = {"scheduledStartsAt", "scheduledEndsAt", "startTime", "endTime", "publishedOn", "assignedCount",
-                 "openRegistration", "resultsPublished", "createdBy", "description", "reconductOf"}
+                 "openRegistration", "resultsPublished", "createdBy", "description", "reconductOf", "duplicateOf"}
 
 
 def reconduct(db, source_id: str, payload: ReconductInput, admin_id: str, admin_email: str | None,
@@ -433,9 +450,6 @@ def reconduct(db, source_id: str, payload: ReconductInput, admin_id: str, admin_
     test_id = f"scheduled-{payload.request_id}"
     if saved := scheduled_tests.scheduled_receipt(db, test_id, admin_id):
         return saved
-    db.execute("SELECT section_id, name, section_type, time_limit, questions_count, score, position, section_data "
-               "FROM trainer_test_sections WHERE test_id=%s ORDER BY position", (source_id,))
-    sections = [dict(row) for row in db.fetchall()]
     questions = _decode(schedule["questions"], [])
     duration = int(source["total_time"])
     timed = any(question.get("section_minutes") for question in questions)
@@ -461,14 +475,213 @@ def reconduct(db, source_id: str, payload: ReconductInput, admin_id: str, admin_
     metadata.update(scheduled_tests._schedule_metadata(start, end, now))
     metadata.update(openRegistration=open_link, assignedCount=len(members), reconductOf=source_id,
                     **({"createdBy": admin_email} if admin_email else {}))
+    _copy_into(db, source_id, source, schedule, test_id, payload.title, admin_id, "Published", metadata)
+    copied = _copied_questions(questions, source_id, test_id)
+    scheduled_tests._save_schedule(db, test_id, payload, start, end, copied, members, int(schedule["question_count"]))
+    return {"id": test_id, "title": payload.title.strip(), "question_count": int(schedule["question_count"]),
+            "assigned_count": len(members), **({"open_registration": True} if open_link else {})}
+
+
+# ---------------------------------------------------------------------------
+# Activity log: who changed a test, and how
+# ---------------------------------------------------------------------------
+
+def record(db, test_id: str, actor: str | None, action: str, detail: dict | None = None) -> None:
+    """Keep a line in the test's activity log. Admin changes go straight to the database, so this is
+    the only record of who opened, closed or changed a test."""
+    # The time is written here, to the microsecond, so changes made in the same second keep their order.
+    db.execute("INSERT INTO admin_audit_log (event_id, test_id, actor, action, detail, created_at) "
+               "VALUES (%s,%s,%s,%s,%s,%s)",
+               (str(uuid.uuid4()), test_id, actor or "unknown", action,
+                json.dumps(detail or {}, ensure_ascii=False, default=str),
+                # UTC without a zone, matching the column type on both databases.
+                datetime.now(timezone.utc).replace(tzinfo=None)))
+
+
+def activity(db, test_id: str) -> dict:
+    db.execute("SELECT actor, action, detail, created_at FROM admin_audit_log WHERE test_id=%s "
+               "ORDER BY created_at DESC, event_id LIMIT 200", (test_id,))
+    return {"id": test_id, "items": [{**dict(row), "detail": _decode(row["detail"], {}),
+                                      "created_at": str(row["created_at"] or "")} for row in db.fetchall()]}
+
+
+# ---------------------------------------------------------------------------
+# Start and stop: open a test now, close it now, put it on hold, restore it
+# ---------------------------------------------------------------------------
+
+# A published test that students cannot see or start until an admin opens it.
+ON_HOLD = "On Hold"
+ACTIVE = {"Published", "In Progress"}
+
+
+class OpenInput(BaseModel):
+    # How long the test stays open from now. Left out: exactly the test's duration.
+    window_minutes: int | None = Field(default=None, ge=1, le=7 * 24 * 60)
+
+
+class CloseInput(BaseModel):
+    # Also end the attempts of students who are still writing; their saved answers are submitted.
+    end_attempts: bool = False
+
+
+def _set_window(db, test: dict, test_id: str, start: datetime, end: datetime, now: datetime, status: str) -> None:
+    db.execute("UPDATE trainer_test_schedules SET starts_at=%s, ends_at=%s WHERE test_id=%s", (start, end, test_id))
+    metadata = _decode(test["test_data"], {})
+    published_on = metadata.get("publishedOn")
+    metadata.update(scheduled_tests._schedule_metadata(start, end, now))
+    if published_on:
+        metadata["publishedOn"] = published_on
+    db.execute("UPDATE trainer_tests SET status=%s, test_data=%s, updated_at=CURRENT_TIMESTAMP WHERE test_id=%s",
+               (status, json.dumps(metadata), test_id))
+
+
+def open_now(db, test_id: str, payload: OpenInput, now: datetime, actor: str | None, lock: str = "") -> dict:
+    """Open a test to its students now: an upcoming or on-hold test starts, a closed test reopens."""
+    test, schedule = _scheduled_test(db, test_id, lock)
+    if test["status"] == "Archived":
+        raise HTTPException(409, "Restore this test before opening it.")
+    start = scheduled_tests.as_utc(schedule["starts_at"])
+    end = scheduled_tests.as_utc(schedule["ends_at"])
+    live = start <= now < end
+    if live and test["status"] in ACTIVE:
+        raise HTTPException(409, "This test is already open.")
+    duration = int(test["total_time"] or 1)
+    minutes = payload.window_minutes or duration
+    if minutes < duration:
+        raise HTTPException(422, f"Keep the test open for at least its duration ({duration} minutes).")
+    started = attempt_count(db, test_id)
+    # Once anyone has started, the opening time stays (as when editing); only the closing time moves.
+    new_start = start if started or live else now
+    new_end = max(end, now + timedelta(minutes=minutes)) if live else now + timedelta(minutes=minutes)
+    if any(question.get("question_type") == "coding" for question in _decode(schedule["questions"], [])):
+        scheduled_tests._require_code_runner()
+    _set_window(db, test, test_id, new_start, new_end, now, "Published")
+    record(db, test_id, actor, "opened", {"closes_at": new_end.isoformat(), "reopened": bool(started)})
+    return {"id": test_id, "status": "Live", "starts_at": new_start.isoformat(), "ends_at": new_end.isoformat()}
+
+
+def close_now(db, test_id: str, payload: CloseInput, now: datetime, actor: str | None, lock: str = "") -> dict:
+    """Stop a test: a live test closes now; an upcoming test is put on hold until an admin opens it."""
+    test, schedule = _scheduled_test(db, test_id, lock)
+    if test["status"] == "Archived":
+        raise HTTPException(409, "This test is archived.")
+    if test["status"] == ON_HOLD:
+        raise HTTPException(409, "This test is already on hold.")
+    start = scheduled_tests.as_utc(schedule["starts_at"])
+    end = scheduled_tests.as_utc(schedule["ends_at"])
+    if now < start:
+        db.execute("UPDATE trainer_tests SET status=%s, updated_at=CURRENT_TIMESTAMP WHERE test_id=%s",
+                   (ON_HOLD, test_id))
+        record(db, test_id, actor, "put_on_hold")
+        return {"id": test_id, "status": ON_HOLD, "ended_attempts": 0, "still_writing": 0}
+    if now >= end:
+        raise HTTPException(409, "This test has already closed.")
+    # The window must stay longer than zero: a test opened this very second keeps a one-second window
+    # that has already ended.
+    new_end = now
+    new_start = min(start, now - timedelta(seconds=1))
+    db.execute("UPDATE trainer_test_schedules SET starts_at=%s, ends_at=%s WHERE test_id=%s",
+               (new_start, new_end, test_id))
+    metadata = _decode(test["test_data"], {})
+    metadata.update(scheduledStartsAt=new_start.isoformat(), scheduledEndsAt=new_end.isoformat(),
+                    endTime=new_end.astimezone(KOLKATA).strftime("%d %b %Y, %I:%M %p IST"))
+    db.execute("UPDATE trainer_tests SET test_data=%s, updated_at=CURRENT_TIMESTAMP WHERE test_id=%s",
+               (json.dumps(metadata), test_id))
+    ended = 0
+    if payload.end_attempts:
+        # The background worker submits each one with its saved answers within seconds.
+        db.execute("UPDATE test_sessions SET deadline_at=%s WHERE test_id=%s AND status='started' AND deadline_at>%s",
+                   (now, test_id, now))
+        ended = max(db.rowcount, 0)
+    db.execute("SELECT COUNT(*) AS n FROM test_sessions WHERE test_id=%s AND status='started' AND deadline_at>%s",
+               (test_id, now))
+    writing = int((db.fetchone() or {}).get("n") or 0)
+    record(db, test_id, actor, "closed", {"ended_attempts": ended, "still_writing": writing})
+    return {"id": test_id, "status": "Completed", "ended_attempts": ended, "still_writing": writing}
+
+
+def restore(db, test_id: str, actor: str | None, lock: str = "") -> dict:
+    """Bring an archived test back: a draft becomes a draft again, a published test is put on hold
+    so that it never reaches students without an admin opening it."""
+    db.execute("SELECT test_id, owner_id, status FROM trainer_tests WHERE test_id=%s" + lock, (test_id,))
+    test = db.fetchone()
+    if not test or str(test["owner_id"]).startswith(SYSTEM_OWNER_PREFIX):
+        raise HTTPException(404, "Test not found.")
+    if test["status"] != "Archived":
+        raise HTTPException(409, "Only archived tests can be restored.")
+    if scheduled_tests.schedule_for(db, test_id):
+        status = ON_HOLD
+    else:
+        published = f"scheduled-{uuid.uuid5(uuid.NAMESPACE_URL, f'learniverse:trainer-draft:{test_id}')}"
+        db.execute("SELECT 1 FROM trainer_tests WHERE test_id=%s", (published,))
+        if db.fetchone():
+            raise HTTPException(409, "This draft was published. Duplicate the published test instead.")
+        status = "Draft"
+    db.execute("UPDATE trainer_tests SET status=%s, updated_at=CURRENT_TIMESTAMP WHERE test_id=%s", (status, test_id))
+    record(db, test_id, actor, "restored", {"status": status})
+    return {"id": test_id, "status": status}
+
+
+# ---------------------------------------------------------------------------
+# Duplicate: an independent copy, on hold until an admin opens it
+# ---------------------------------------------------------------------------
+
+class DuplicateInput(BaseModel):
+    request_id: uuid.UUID
+    title: str = Field(min_length=2, max_length=200)
+    # Copy the student list (assigned students; a link test gets a new, empty link).
+    same_students: bool = True
+
+
+def duplicate(db, source_id: str, payload: DuplicateInput, admin_id: str, admin_email: str | None,
+              now: datetime) -> dict:
+    """Copy a published test (questions, marks, timers, settings and, if asked, its students) into a new
+    test that is on hold: students see it only once an admin opens it, independently of the original."""
+    source, schedule = _scheduled_test(db, source_id)
+    test_id = f"scheduled-{payload.request_id}"
+    if saved := scheduled_tests.scheduled_receipt(db, test_id, admin_id):
+        return saved
+    old_meta = _decode(source["test_data"], {})
+    open_link = bool(old_meta.get("openRegistration"))
+    members: list[dict] = []
+    if payload.same_students and not open_link:
+        db.execute("SELECT roll_number, academic_year, department, section FROM trainer_test_assignments a "
+                   "WHERE a.test_id=%s AND NOT EXISTS (SELECT 1 FROM test_registrations r "
+                   "WHERE r.test_id=a.test_id AND r.roll_number=a.roll_number) ORDER BY roll_number", (source_id,))
+        members = [dict(row) for row in db.fetchall()]
+    start = scheduled_tests.as_utc(schedule["starts_at"])
+    end = scheduled_tests.as_utc(schedule["ends_at"])
+    metadata = {key: value for key, value in old_meta.items() if key not in SCHEDULE_KEYS}
+    metadata.update(scheduled_tests._schedule_metadata(start, end, now))
+    metadata.update(openRegistration=open_link, assignedCount=len(members), duplicateOf=source_id,
+                    **({"createdBy": admin_email} if admin_email else {}))
+    _copy_into(db, source_id, source, schedule, test_id, payload.title, admin_id, ON_HOLD, metadata)
+    copied = _copied_questions(_decode(schedule["questions"], []), source_id, test_id)
+    # The copy keeps the original's instructions and shuffling; its window is set when it is opened.
+    settings = SimpleNamespace(description=schedule.get("description") or "",
+                               shuffle_questions=bool(schedule["shuffle_questions"]),
+                               shuffle_options=bool(schedule["shuffle_options"]))
+    scheduled_tests._save_schedule(db, test_id, settings, start, end, copied, members, int(schedule["question_count"]))
+    record(db, test_id, admin_email or admin_id, "created_as_copy", {"source": source_id})
+    record(db, source_id, admin_email or admin_id, "duplicated", {"copy": test_id})
+    return {"id": test_id, "title": payload.title.strip(), "status": ON_HOLD,
+            "question_count": int(schedule["question_count"]), "assigned_count": len(members),
+            **({"open_registration": True} if open_link else {})}
+
+
+def _copy_into(db, source_id: str, source: dict, schedule: dict, test_id: str, title: str, admin_id: str,
+               status: str, metadata: dict) -> None:
+    """The new test row and copies of the source's sections."""
     db.execute("""
         INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)
-        VALUES (%s,%s,%s,%s,'Published',%s,%s,%s) ON CONFLICT(test_id) DO NOTHING
-    """, (test_id, admin_id, payload.title.strip(), source["role_name"], duration, source["total_score"],
-          json.dumps(metadata)))
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(test_id) DO NOTHING
+    """, (test_id, admin_id, title.strip(), source["role_name"], status, int(source["total_time"]),
+          source["total_score"], json.dumps(metadata)))
     if db.rowcount != 1:
         raise HTTPException(409, "This request was already submitted. Refresh the list.")
-    for section in sections:
+    db.execute("SELECT section_id, name, section_type, time_limit, questions_count, score, position, section_data "
+               "FROM trainer_test_sections WHERE test_id=%s ORDER BY position", (source_id,))
+    for section in [dict(row) for row in db.fetchall()]:
         data = _decode(section["section_data"], {})
         section_id = _rekey(section["section_id"], source_id, test_id)
         if section_id == section["section_id"]:
@@ -480,12 +693,174 @@ def reconduct(db, source_id: str, payload: ReconductInput, admin_id: str, admin_
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """, (section_id, test_id, section["name"], section["section_type"], section["time_limit"],
               section["questions_count"], section["score"], section["position"], json.dumps(data, ensure_ascii=False)))
-    copied = [{**question, "id": _rekey(question["id"], source_id, test_id),
-               **({"section_id": _rekey(question["section_id"], source_id, test_id)} if "section_id" in question else {})}
-              for question in questions]
-    scheduled_tests._save_schedule(db, test_id, payload, start, end, copied, members, int(schedule["question_count"]))
-    return {"id": test_id, "title": payload.title.strip(), "question_count": int(schedule["question_count"]),
-            "assigned_count": len(members), **({"open_registration": True} if open_link else {})}
+
+
+# ---------------------------------------------------------------------------
+# Students of a test: see, add, edit, remove
+# ---------------------------------------------------------------------------
+
+FINISHED = {"completed", "auto_submitted", "disqualified"}
+
+
+class StudentsAddInput(BaseModel):
+    academic_year: str = Field(default="", max_length=40)
+    groups: list[AudienceGroup] = Field(default_factory=list, max_length=60)
+    roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
+
+    @field_validator("roll_numbers")
+    @classmethod
+    def _clean_rolls(cls, values: list[str]) -> list[str]:
+        return _clean_roll_numbers(values)
+
+    @model_validator(mode="after")
+    def _require_students(self):
+        if not ((self.academic_year.strip() and self.groups) or self.roll_numbers):
+            raise ValueError("Choose classes or enter roll numbers.")
+        return self
+
+
+class StudentsRemoveInput(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=MAX_ROLL_NUMBERS)
+
+
+class StudentEditInput(BaseModel):
+    academic_year: str = Field(default="", max_length=40)
+    department: str = Field(default="", max_length=100)
+    section: str = Field(default="", max_length=40)
+    # A link registration's name and email (students on the class list take theirs from the roster).
+    full_name: str | None = Field(default=None, min_length=1, max_length=120)
+    email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _changeable(test: dict) -> None:
+    if test["status"] == "Archived":
+        raise HTTPException(409, "Archived tests cannot be changed. Restore it first.")
+
+
+def _refresh_assigned(db, test: dict, test_id: str) -> int:
+    metadata = _decode(test["test_data"], {})
+    metadata["assignedCount"] = 0 if metadata.get("openRegistration") else _assigned(db, test_id)
+    db.execute("UPDATE trainer_tests SET test_data=%s, updated_at=CURRENT_TIMESTAMP WHERE test_id=%s",
+               (json.dumps(metadata), test_id))
+    return metadata["assignedCount"]
+
+
+def _shown_attempt_order(attempt: dict):
+    rank = {"started": 0, "completed": 1, "auto_submitted": 1, "disqualified": 2}.get(attempt["status"], 3)
+    return rank, -float(attempt["total_marks"] or 0)
+
+
+def student_list(db, test_id: str, names: dict[str, str]) -> dict:
+    """Every student of a test with their class, registration and attempt."""
+    test, _schedule = _scheduled_test(db, test_id)
+    db.execute("""
+        SELECT a.roll_number AS student_key, a.academic_year, a.department, a.section,
+               r.roll_number AS registered_roll, r.full_name, r.email, c.record_key AS claimed_by
+        FROM trainer_test_assignments a
+        LEFT JOIN test_registrations r ON r.test_id=a.test_id AND r.record_key=a.roll_number
+        LEFT JOIN trainer_test_claims c ON c.test_id=a.test_id AND c.roll_number=a.roll_number
+        WHERE a.test_id=%s ORDER BY a.roll_number
+    """, (test_id,))
+    rows = [dict(row) for row in db.fetchall()]
+    db.execute("SELECT student_roll_number, status, start_time, end_time, total_marks, percentage FROM test_sessions "
+               "WHERE test_id=%s ORDER BY start_time, session_id", (test_id,))
+    attempts: dict[str, list[dict]] = {}
+    for row in db.fetchall():
+        attempts.setdefault(str(row["student_roll_number"]).strip().upper(), []).append(dict(row))
+    db.execute("SELECT roll_number FROM assessment_retake_grants WHERE test_id=%s AND used_at IS NULL", (test_id,))
+    open_retakes = {str(row["roll_number"]).strip().upper() for row in db.fetchall()}
+    students = []
+    for row in rows:
+        attempt_roll = str(row["claimed_by"] or row["student_key"]).strip().upper()
+        mine = attempts.get(attempt_roll, [])
+        # The attempt the monitor and results sheet show: one in progress, else the best result.
+        # Newest first, so of two equal attempts the later one is shown.
+        latest = min(reversed(mine), key=_shown_attempt_order) if mine else None
+        roll = row["registered_roll"] or row["student_key"]
+        status = "not_started" if not latest else "in_progress" if latest["status"] == "started" else latest["status"]
+        students.append({
+            "key": row["student_key"], "roll_number": roll, "name": row["full_name"] or names.get(roll) or "",
+            "email": row["email"] or "", "registered": row["registered_roll"] is not None,
+            "academic_year": row["academic_year"], "department": row["department"], "section": row["section"],
+            "status": status, "attempts": len(mine),
+            "total_marks": float(latest["total_marks"]) if latest and latest["status"] in FINISHED
+                           and latest["total_marks"] is not None else None,
+            "percentage": float(latest["percentage"]) if latest and latest["status"] in FINISHED
+                          and latest["percentage"] is not None else None,
+            "started_at": str(latest["start_time"] or "") if latest else "",
+            "retake_open": attempt_roll in open_retakes,
+        })
+    metadata = _decode(test["test_data"], {})
+    return {"id": test_id, "title": test["title"], "status": test["status"], "max_marks": float(test["total_score"]),
+            "open_registration": bool(metadata.get("openRegistration")), "students": students}
+
+
+def add_students(db, test_id: str, payload: StudentsAddInput, actor: str | None, lock: str = "") -> dict:
+    test, _schedule = _scheduled_test(db, test_id, lock)
+    _changeable(test)
+    if _decode(test["test_data"], {}).get("openRegistration"):
+        raise HTTPException(409, "Students join this test by registering through its link.")
+    audience = AudienceChange(mode="add", academic_year=payload.academic_year, groups=payload.groups,
+                              roll_numbers=payload.roll_numbers)
+    added = _insert_members(db, test_id, _members(db, audience))
+    total = _refresh_assigned(db, test, test_id)
+    record(db, test_id, actor, "students_added", {"added": added})
+    return {"id": test_id, "added": added, "assigned_count": total}
+
+
+def remove_students(db, test_id: str, payload: StudentsRemoveInput, actor: str | None, lock: str = "") -> dict:
+    """Take students off a test. Anyone who has started keeps their place, so their attempt stays on record."""
+    test, _schedule = _scheduled_test(db, test_id, lock)
+    _changeable(test)
+    removed, kept = [], []
+    for key in dict.fromkeys(" ".join(str(value).split()).upper() for value in payload.keys):
+        if not key:
+            continue
+        if attempt_count_for(db, test_id, scheduled_tests.attempt_key(db, test_id, key)):
+            kept.append(key)
+            continue
+        db.execute("DELETE FROM trainer_test_assignments WHERE test_id=%s AND roll_number=%s", (test_id, key))
+        if db.rowcount:
+            db.execute("DELETE FROM test_registrations WHERE test_id=%s AND record_key=%s", (test_id, key))
+            db.execute("DELETE FROM trainer_test_claims WHERE test_id=%s AND roll_number=%s", (test_id, key))
+            db.execute("DELETE FROM assessment_retake_grants WHERE test_id=%s AND roll_number=%s AND used_at IS NULL",
+                       (test_id, key))
+            removed.append(key)
+    total = _refresh_assigned(db, test, test_id)
+    if removed:
+        record(db, test_id, actor, "students_removed", {"removed": removed})
+    return {"id": test_id, "removed": removed, "kept_started": kept, "assigned_count": total}
+
+
+def attempt_count_for(db, test_id: str, roll: str) -> int:
+    db.execute("SELECT COUNT(*) AS n FROM test_sessions WHERE test_id=%s AND UPPER(TRIM(student_roll_number))=%s",
+               (test_id, roll.strip().upper()))
+    return int((db.fetchone() or {}).get("n") or 0)
+
+
+def edit_student(db, test_id: str, key: str, payload: StudentEditInput, actor: str | None, lock: str = "") -> dict:
+    """Correct a student's class details (and a link registration's name or email). Their attempt is unchanged."""
+    test, _schedule = _scheduled_test(db, test_id, lock)
+    _changeable(test)
+    key = key.strip().upper()
+    db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=%s AND roll_number=%s", (test_id, key))
+    if not db.fetchone():
+        raise HTTPException(404, "This student is not on the test.")
+    year, department, section = payload.academic_year.strip(), payload.department.strip(), payload.section.strip()
+    db.execute("UPDATE trainer_test_assignments SET academic_year=%s, department=%s, section=%s "
+               "WHERE test_id=%s AND roll_number=%s", (year, department, section, test_id, key))
+    db.execute("SELECT full_name, email FROM test_registrations WHERE test_id=%s AND record_key=%s", (test_id, key))
+    registration = db.fetchone()
+    if registration:
+        db.execute("UPDATE test_registrations SET academic_year=%s, department=%s, section=%s, full_name=%s, email=%s "
+                   "WHERE test_id=%s AND record_key=%s",
+                   (year, department, section, (payload.full_name or registration["full_name"]).strip(),
+                    (payload.email or registration["email"]).strip().lower(), test_id, key))
+    elif payload.full_name is not None or payload.email is not None:
+        raise HTTPException(422, "Names of listed students come from the college roster.")
+    record(db, test_id, actor, "student_edited", {"student": key, "department": department, "section": section,
+                                                  "academic_year": year})
+    return {"id": test_id, "key": key, "academic_year": year, "department": department, "section": section}
 
 
 # ---------------------------------------------------------------------------
@@ -522,7 +897,8 @@ def _table_exists(db, name: str) -> bool:
     return db.fetchone() is not None
 
 
-def restart_attempts(db, test_id: str, payload: RestartInput, now: datetime, lock: str = "") -> dict:
+def restart_attempts(db, test_id: str, payload: RestartInput, now: datetime, actor: str | None = None,
+                     lock: str = "") -> dict:
     """Move the chosen students' attempts out of the test, so each can start again from the link.
 
     The old attempts are kept, under a `restarted-...` test id, with their answers and marks. An attempt
@@ -557,4 +933,6 @@ def restart_attempts(db, test_id: str, payload: RestartInput, now: datetime, loc
                        (test_id, str(session["session_id"])))
     rolls = sorted({str(session["student_roll_number"]).strip().upper() for session in sessions})
     db.execute("UPDATE trainer_tests SET updated_at=CURRENT_TIMESTAMP WHERE test_id=%s", (test_id,))
+    record(db, test_id, actor, "restarted", {"students": len(rolls), "everyone": payload.everyone,
+                                             "in_progress_closed": in_progress})
     return {"id": test_id, "restarted": len(rolls), "in_progress_closed": in_progress, "archived_as": archive_id}

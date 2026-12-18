@@ -4,7 +4,8 @@ import { AdminAssessment, AssessmentSection, QuestionItem } from '../types/admin
 const BASE = '/api/admin/question-bank';
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await authorizedFetch(`${BASE}${path}`, {
+  // Paths outside the question bank (such as /api/assessment/...) are given in full.
+  const response = await authorizedFetch(path.startsWith('/api/') ? path : `${BASE}${path}`, {
     ...init,
     headers: getAuthHeaders({ 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) }),
   });
@@ -329,7 +330,7 @@ export const assembleCompanyPattern = (companySlug: string) =>
 export const listTrainerTests = () => request<{ items: AdminAssessment[] }>('/tests');
 
 export const saveTrainerTest = (assessment: AdminAssessment) =>
-  request<{ id: string; question_count: number }>(`/tests/${encodeURIComponent(assessment.id)}`, {
+  request<{ id: string; question_count: number; revision: number }>(`/tests/${encodeURIComponent(assessment.id)}`, {
     method: 'PUT',
     body: JSON.stringify(assessment),
   });
@@ -415,6 +416,8 @@ export type AudienceChange = {
 export type ScheduleEdit = {
   title: string; description: string; scheduled_date: string; start_time: string; end_time: string;
   shuffle_questions: boolean; shuffle_options: boolean; audience: AudienceChange;
+  /** For a test on hold: false releases it to students for the saved window. */
+  hold?: boolean;
 };
 
 /** Change a published test's name, instructions, window, shuffling or students. */
@@ -465,6 +468,82 @@ export const reconductTest = (testId: string, request_: ReconductRequest) =>
   request<CreatedScheduledTest>(`/tests/${encodeURIComponent(testId)}/reconduct`, {
     method: 'POST', body: JSON.stringify(request_),
   });
+
+const testPath = (testId: string, rest = '') => `/tests/${encodeURIComponent(testId)}${rest}`;
+
+/** Start a test now; a closed test reopens. Stays open for `windowMinutes` (default: its duration). */
+export const openTestNow = (testId: string, windowMinutes?: number) =>
+  request<{ id: string; status: 'Live'; starts_at: string; ends_at: string }>(testPath(testId, '/open'), {
+    method: 'POST', body: JSON.stringify(windowMinutes ? { window_minutes: windowMinutes } : {}),
+  });
+
+/** Stop a test now. A live test closes; an upcoming one is put on hold. */
+export const closeTestNow = (testId: string, endAttempts: boolean) =>
+  request<{ id: string; status: 'Completed' | 'On Hold'; ended_attempts: number; still_writing: number }>(
+    testPath(testId, '/close'), { method: 'POST', body: JSON.stringify({ end_attempts: endAttempts }) });
+
+/** Bring an archived test back: a draft as a draft, a published test on hold. */
+export const restoreTest = (testId: string) =>
+  request<{ id: string; status: 'Draft' | 'On Hold' }>(testPath(testId, '/restore'), { method: 'POST' });
+
+/** Copy a published test into a new test that stays on hold until started. */
+export const duplicateTest = (testId: string, requestId: string, title: string, sameStudents: boolean) =>
+  request<CreatedScheduledTest & { status: 'On Hold' }>(testPath(testId, '/duplicate'), {
+    method: 'POST', body: JSON.stringify({ request_id: requestId, title, same_students: sameStudents }),
+  });
+
+export type TestStudent = {
+  /** The id the test stores the student under (a registration key for link tests). */
+  key: string;
+  roll_number: string;
+  name: string;
+  email: string;
+  registered: boolean;
+  academic_year: string;
+  department: string;
+  section: string;
+  status: 'not_started' | 'in_progress' | 'completed' | 'auto_submitted' | 'disqualified';
+  attempts: number;
+  total_marks: number | null;
+  percentage: number | null;
+  started_at: string;
+  retake_open: boolean;
+};
+
+export const listTestStudents = (testId: string) =>
+  request<{ id: string; title: string; status: string; max_marks: number; open_registration: boolean; students: TestStudent[] }>(
+    testPath(testId, '/students'));
+
+export const addTestStudents = (testId: string, students: { academic_year: string; groups: Pick<StudentCohort, 'department' | 'section'>[]; roll_numbers: string[] }) =>
+  request<{ added: number; assigned_count: number }>(testPath(testId, '/students'), {
+    method: 'POST', body: JSON.stringify(students),
+  });
+
+export const removeTestStudents = (testId: string, keys: string[]) =>
+  request<{ removed: string[]; kept_started: string[]; assigned_count: number }>(testPath(testId, '/students/remove'), {
+    method: 'POST', body: JSON.stringify({ keys }),
+  });
+
+export type StudentEdit = { academic_year: string; department: string; section: string; full_name?: string; email?: string };
+
+export const editTestStudent = (testId: string, key: string, edit: StudentEdit) =>
+  request<{ key: string }>(testPath(testId, `/students/${encodeURIComponent(key)}`), {
+    method: 'PATCH', body: JSON.stringify(edit),
+  });
+
+/** Allow one more attempt to a student who has finished (recorded with the reason). */
+export const grantRetake = (testId: string, rollNumber: string, reason: string) =>
+  request<{ grant_id: string }>(`/api/assessment/admin/tests/${encodeURIComponent(testId)}/retake-grants`, {
+    method: 'POST', body: JSON.stringify({ roll_number: rollNumber, reason }),
+  });
+
+export const revokeRetake = (testId: string, key: string) =>
+  request<{ revoked: boolean }>(testPath(testId, `/students/${encodeURIComponent(key)}/retake`), { method: 'DELETE' });
+
+export type ActivityItem = { actor: string; action: string; detail: Record<string, unknown>; created_at: string };
+
+export const getTestActivity = (testId: string) =>
+  request<{ id: string; items: ActivityItem[] }>(testPath(testId, '/activity'));
 
 /** Give everyone who started, or the listed students, a fresh attempt. Old attempts are kept aside. */
 export const restartTest = (testId: string, body: { everyone: boolean; roll_numbers: string[] }) =>

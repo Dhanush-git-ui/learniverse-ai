@@ -632,8 +632,14 @@ def candidate_questions(schedule: dict) -> list[dict]:
     return questions
 
 
-def _section_marks(db, test_id: str) -> dict:
-    """MCQ and coding marks of each finished attempt of one test."""
+def written_sections(saved_questions: list[dict]) -> set[str]:
+    """Sections marked by rubric or query (written and SQL answers) rather than an answer key."""
+    return {q.get("category") or "" for q in saved_questions
+            if q.get("question_type") == "scenario" and q.get("category") != "Coding"}
+
+
+def _section_marks(db, test_id: str, written: set[str] = frozenset()) -> dict:
+    """MCQ, written/SQL and coding marks of each finished attempt of one test."""
     db.execute("""
         SELECT r.session_id, r.section_name, r.marks, r.correct, r.wrong
         FROM section_results r JOIN test_sessions ts ON ts.session_id::text = r.session_id::text
@@ -641,12 +647,14 @@ def _section_marks(db, test_id: str) -> dict:
     """, (test_id,))
     totals = {}
     for row in db.fetchall():
-        entry = totals.setdefault(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
+        entry = totals.setdefault(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0, "written_marks": 0.0,
                                                            "mcq_correct": 0, "mcq_wrong": 0, "section_marks": {}})
         if row["section_name"] != "Coding":
             entry["section_marks"][row["section_name"]] = float(row["marks"] or 0)
         if row["section_name"] == "Coding":
             entry["coding_marks"] += float(row["marks"] or 0)
+        elif row["section_name"] in written:
+            entry["written_marks"] += float(row["marks"] or 0)
         else:
             entry["mcq_marks"] += float(row["marks"] or 0)
             entry["mcq_correct"] += int(row["correct"] or 0)
@@ -783,6 +791,7 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
         if email:
             seen_emails.add(email)
     sections = monitor.get("test", {}).get("sections") or []
+    has_written = bool(monitor.get("test", {}).get("written_sections"))
     topics = [row["topic"] for row in monitor.get("topic_summary") or []]
     scores = sorted((s["total_marks"] for s in students if s["status"] in {"COMPLETED", "AUTO_SUBMITTED"}),
                     reverse=True)
@@ -797,7 +806,8 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
         rows.append([
             rank, *typed, RESULT_LABELS.get(s["status"], s["status"]),
             *(s.get("section_marks", {}).get(name, "") for name in sections),
-            s.get("mcq_marks", ""), s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
+            s.get("mcq_marks", ""), *([s.get("written_marks", "")] if has_written else []),
+            s.get("coding_marks", ""), s.get("total_marks", ""), s.get("max_marks", ""),
             s.get("percentage", ""), s.get("mcq_correct", ""), s.get("mcq_wrong", ""), s.get("violations", ""),
             violation_reasons(s.get("violation_log")),
             "No camera" if s.get("no_camera") else "",
@@ -808,6 +818,8 @@ def result_sheet(monitor: dict, names: dict) -> list[list]:
         ])
     rows.sort(key=lambda row: (row[0] == "", row[0] or 0, row[1]))
     columns = list(RESULT_COLUMNS)
+    if has_written:
+        columns.insert(columns.index("Coding Marks"), "Written/SQL Marks")
     at = columns.index("MCQ Marks")
     columns[at:at] = [f"{name} Marks" for name in sections]
     if topics:
@@ -831,8 +843,14 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
         FROM trainer_test_assignments a JOIN trainer_tests t ON t.test_id=a.test_id
         LEFT JOIN test_registrations r ON r.test_id=a.test_id AND r.record_key=a.roll_number
         LEFT JOIN trainer_test_claims c ON c.test_id=a.test_id AND c.roll_number=a.roll_number
-        LEFT JOIN test_sessions ts ON ts.test_id=a.test_id
-             AND ts.student_roll_number=COALESCE(c.record_key, a.roll_number)
+        LEFT JOIN test_sessions ts ON ts.session_id=(
+            -- One row per student, even after a retake: an attempt in progress, else their best result.
+            SELECT pick.session_id FROM test_sessions pick
+            WHERE pick.test_id=a.test_id AND pick.student_roll_number=COALESCE(c.record_key, a.roll_number)
+            ORDER BY CASE WHEN pick.status='started' THEN 0 WHEN pick.status IN ('completed', 'auto_submitted') THEN 1
+                          WHEN pick.status='disqualified' THEN 2 ELSE 3 END,
+                     pick.total_marks DESC NULLS LAST, pick.start_time DESC, pick.session_id DESC LIMIT 1
+        )
         LEFT JOIN test_candidate_sessions h ON h.id=(
             SELECT live.id FROM test_candidate_sessions live
             WHERE live.test_id=a.test_id AND live.session_id=ts.session_id::text
@@ -841,7 +859,10 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
         WHERE a.test_id=%s ORDER BY a.roll_number
     """, (test_id,))
     rows = db.fetchall()
-    marks = _section_marks(db, test_id)
+    saved = test["questions"]
+    saved = json.loads(saved) if isinstance(saved, str) else (saved or [])
+    written = written_sections(saved)
+    marks = _section_marks(db, test_id, written)
     topic_scores = _topic_scores(db, test_id)
     # Topics are reported only when the questions carry their own (a CDC bank, or a Topic column).
     labelled = {name for scores in topic_scores.values() for name in scores} - UNLABELLED_TOPICS
@@ -866,7 +887,7 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
                 "max_marks": float(row["total_score"]), "percentage": float(row["percentage"] or 0),
                 "submitted_at": str(row["end_time"] or ""), **camera,
                 "started_at": str(row["start_time"] or ""),
-                **marks.get(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0,
+                **marks.get(str(row["session_id"]), {"mcq_marks": 0.0, "coding_marks": 0.0, "written_marks": 0.0,
                                                      "mcq_correct": 0, "mcq_wrong": 0}),
                 **({"topics": topics, "weak_topics": weak_topics(topics)} if labelled else {}),
             })
@@ -881,13 +902,12 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
     data = test["test_data"]
     data = json.loads(data) if isinstance(data, str) else (data or {})
     metrics = {key: len(value) for key, value in groups.items()}
-    saved = test["questions"]
-    saved = json.loads(saved) if isinstance(saved, str) else (saved or [])
     sections = list(dict.fromkeys(q.get("category") for q in saved if q.get("category") not in (None, "Coding")))
     return {
         "status": "success",
         "test": {"id": test_id, "test_name": test["title"], "scheduled_upload": True,
                  "sections": [] if sections == ["Aptitude"] else sections,
+                 "written_sections": sorted(written),
                  "open_registration": bool(data.get("openRegistration")),
                  **({"cdc_training_group": data["cdcTrainingGroup"]} if data.get("cdcTrainingGroup") else {}),
                  "results_published": bool(data.get("resultsPublished"))},

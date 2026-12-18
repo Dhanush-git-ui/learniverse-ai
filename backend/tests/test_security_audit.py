@@ -455,9 +455,11 @@ class TestSecurityAuditRemediation(unittest.TestCase):
             multi_tenant_service.init_multi_tenant_tables(db)
             conn.execute("INSERT INTO startup_companies (id, name, slug) VALUES ('company', 'Synthetic', 'synthetic')")
             conn.execute("""CREATE TABLE fixly_test_submissions (
-                id INTEGER, total_marks INTEGER, max_marks INTEGER, percentage REAL,
+                id INTEGER, session_id TEXT, total_marks INTEGER, max_marks INTEGER, percentage REAL,
                 status TEXT, submitted_at TIMESTAMP, roll_number TEXT
             )""")
+            # The catalog counts each drive's submissions through their sessions, as the live monitor does.
+            conn.execute("CREATE TABLE test_sessions (session_id TEXT PRIMARY KEY, test_id TEXT, student_roll_number TEXT)")
             utc_wall_time = datetime.now(timezone.utc).replace(tzinfo=None)
             conn.executemany(
                 "INSERT INTO assessment_tests (id, company_id, test_name, role_track, start_time, end_time) "

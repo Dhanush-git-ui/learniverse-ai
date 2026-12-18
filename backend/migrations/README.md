@@ -58,6 +58,11 @@ It reads `DATABASE_URL` from the environment or `backend/.env`.
 | 019 | Bulk results and feedback |
 | 020 | Finishing an exam section early |
 | 021 | AI interviews: rounds and sessions |
+| 022 | SQL as a question type |
+| 023 | Weekly cumulative tests |
+| 024 | Student activity events |
+| 025 | Indexes for live-test heartbeats |
+| 026 | Activity log of admin changes to scheduled tests |
 
 Note: 002 dates from the early demo with sample companies. It stays because databases that
 already applied it expect it to exist.

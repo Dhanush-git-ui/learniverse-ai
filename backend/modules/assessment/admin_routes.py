@@ -346,8 +346,9 @@ def export_admin_sessions_csv(test_id: Optional[str] = None, _admin=Depends(requ
     )
 
 @router.get("/catalog")
-def get_assessment_catalog():
-    """Fetch startup catalog with categorized ongoing, upcoming, and past test drives."""
+def get_assessment_catalog(_admin: User = Depends(require_admin)):
+    """Fetch startup catalog with categorized ongoing, upcoming, and past test drives (admins only:
+    it carries roster and completion counts)."""
     with contextmanager(_db.get_db_cursor)() as db:
         return multi_tenant_service.get_all_tests_catalog(db)
 
