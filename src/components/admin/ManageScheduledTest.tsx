@@ -10,16 +10,18 @@ import {
   type ActivityItem, type QuestionEdit, type ScheduledQuestion, type StudentCohort,
 } from '../../services/adminQuestionBankService';
 import type { AdminAssessment } from '../../types/adminAssessment';
-import { kolkataParts, kolkataToday, parseRollNumbers } from '../../utils/adminAssessment';
+import { kolkataParts, kolkataToday, parseRollNumbers, pickChanges } from '../../utils/adminAssessment';
+import { useCurrentStudents } from '@/hooks/useCurrentStudents';
+import { StudentPicker } from './StudentPicker';
 
 const fieldStyle = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const LETTERS = 'ABCD';
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-export type Audience = { year: string; groupKeys: string[]; rolls: string };
+type Audience = { year: string; groupKeys: string[]; rolls: string };
 const groupKey = (group: Pick<StudentCohort, 'department' | 'section'>) => JSON.stringify([group.department, group.section]);
 
-export function useCohorts(enabled: boolean) {
+function useCohorts(enabled: boolean) {
   const [cohorts, setCohorts] = useState<StudentCohort[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -38,7 +40,7 @@ function selectedGroups(cohorts: StudentCohort[], audience: Audience) {
 }
 
 /** Classes and roll numbers for a test's students. */
-export function AudienceFields({ cohorts, error, value, onChange }: {
+function AudienceFields({ cohorts, error, value, onChange }: {
   cohorts: StudentCohort[]; error: string; value: Audience; onChange: (next: Audience) => void;
 }) {
   const yearGroups = cohorts.filter(group => group.academic_year === value.year);
@@ -73,12 +75,12 @@ export function AudienceFields({ cohorts, error, value, onChange }: {
   );
 }
 
-export function audiencePayload(cohorts: StudentCohort[], audience: Audience) {
+function audiencePayload(cohorts: StudentCohort[], audience: Audience) {
   const groups = selectedGroups(cohorts, audience).map(({ department, section }) => ({ department, section }));
   return { academic_year: groups.length ? audience.year : '', groups, roll_numbers: parseRollNumbers(audience.rolls) };
 }
 
-export const emptyAudience: Audience = { year: '', groupKeys: [], rolls: '' };
+const emptyAudience: Audience = { year: '', groupKeys: [], rolls: '' };
 
 /** Edit a published test's details: name, instructions, window, shuffling and students. */
 export function EditTestDialog({ test, onClose, onSaved }: {
@@ -94,25 +96,37 @@ export function EditTestDialog({ test, onClose, onSaved }: {
   const [end, setEnd] = useState(closes.time);
   const [shuffleQuestions, setShuffleQuestions] = useState(!!test.shuffleQuestions);
   const [shuffleOptions, setShuffleOptions] = useState(!!test.shuffleOptions);
-  const [mode, setMode] = useState<'keep' | 'add' | 'replace'>('keep');
+  const [mode, setMode] = useState<'keep' | 'replace'>('keep');
   const [audience, setAudience] = useState<Audience>(emptyAudience);
   const onHold = test.status === 'On Hold';
   const [keepOnHold, setKeepOnHold] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { cohorts, error: cohortError } = useCohorts(mode !== 'keep');
+  // A test with a list of students shows the list to tick and untick; a link test has no list until people register.
+  const listTest = !test.openRegistration;
+  const { cohorts, error: cohortError } = useCohorts(!listTest && mode !== 'keep');
+  const { current, error: studentsError } = useCurrentStudents(test.id, listTest);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  useEffect(() => { if (current) setPicked(new Set(current.initial)); }, [current]);
+  const changes = current && picked ? pickChanges(current.initial, picked) : { added: [], removed: [] };
+  const studentsChanged = changes.added.length + changes.removed.length > 0;
 
   const save = async () => {
     setBusy(true);
     setError('');
     try {
+      const audienceChange = listTest
+        ? (studentsChanged && picked ? { mode: 'set' as const, roll_numbers: [...picked] } : { mode: 'keep' as const })
+        : mode === 'keep' ? { mode } : { mode, ...audiencePayload(cohorts, audience) };
       const result = await editScheduledTest(test.id, {
         title: title.trim(), description, scheduled_date: date, start_time: start, end_time: end,
-        shuffle_questions: shuffleQuestions, shuffle_options: shuffleOptions,
-        audience: mode === 'keep' ? { mode } : { mode, ...audiencePayload(cohorts, audience) },
+        shuffle_questions: shuffleQuestions, shuffle_options: shuffleOptions, audience: audienceChange,
         ...(onHold ? { hold: keepOnHold } : {}),
       });
-      onSaved(`Saved ${result.title}.${mode !== 'keep' ? ` ${result.assigned_count} students assigned.` : ''}`);
+      const studentNote = audienceChange.mode === 'set'
+        ? ` ${result.added?.length ?? 0} added, ${result.removed?.length ?? 0} removed; ${result.assigned_count} students on the test.`
+        : audienceChange.mode !== 'keep' ? ` ${result.assigned_count} students assigned.` : '';
+      onSaved(`Saved ${result.title}.${studentNote}`);
     } catch (cause) {
       setError(errorText(cause, 'Could not save the changes.'));
     } finally {
@@ -156,13 +170,24 @@ export function EditTestDialog({ test, onClose, onSaved }: {
           </div>
           <fieldset className="space-y-3 rounded-lg border p-3">
             <legend className="px-1 text-sm font-medium">Students</legend>
-            <p className="text-sm text-muted-foreground">{test.openRegistration ? 'Students register through the link.' : `${test.assignedCount ?? 0} students assigned.`}</p>
-            <div className="flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-2"><input type="radio" name="audience-mode" checked={mode === 'keep'} onChange={() => setMode('keep')} />Keep as is</label>
-              {!test.openRegistration && <label className="flex items-center gap-2"><input type="radio" name="audience-mode" checked={mode === 'add'} onChange={() => setMode('add')} />Add students</label>}
-              {!started && <label className="flex items-center gap-2"><input type="radio" name="audience-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} />Replace the list</label>}
-            </div>
-            {mode !== 'keep' && <AudienceFields cohorts={cohorts} error={cohortError} value={audience} onChange={setAudience} />}
+            {listTest ? <>
+              <p role="status" className="text-sm text-muted-foreground">
+                {picked ? `${picked.size} selected` : `${test.assignedCount ?? 0} assigned`}
+                {studentsChanged && ` · ${changes.added.length} to add · ${changes.removed.length} to remove when you save`}
+              </p>
+              {studentsError && <p role="alert" className="text-sm text-destructive">{studentsError}</p>}
+              {!picked && !studentsError && <p className="text-sm text-muted-foreground">Loading students…</p>}
+              {picked && current && <StudentPicker selected={picked} locked={current.locked} known={current.known}
+                onChange={setPicked} disabled={busy} />}
+              {picked && picked.size === 0 && <p className="text-sm text-destructive">Pick at least one student.</p>}
+            </> : <>
+              <p className="text-sm text-muted-foreground">Students register through the link.</p>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-2"><input type="radio" name="audience-mode" checked={mode === 'keep'} onChange={() => setMode('keep')} />Keep as is</label>
+                {!started && <label className="flex items-center gap-2"><input type="radio" name="audience-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} />Replace the link with a list</label>}
+              </div>
+              {mode !== 'keep' && <AudienceFields cohorts={cohorts} error={cohortError} value={audience} onChange={setAudience} />}
+            </>}
           </fieldset>
           {onHold && <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={keepOnHold} onChange={event => setKeepOnHold(event.target.checked)} />
@@ -171,7 +196,8 @@ export function EditTestDialog({ test, onClose, onSaved }: {
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy || title.trim().length < 2 || !date || !start || !end}>{busy ? 'Saving…' : 'Save changes'}</Button>
+            <Button type="submit" disabled={busy || title.trim().length < 2 || !date || !start || !end
+              || (listTest && (!picked || picked.size === 0))}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

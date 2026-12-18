@@ -313,3 +313,88 @@ def test_catalog_is_admin_only_and_counts_each_drive_separately(env):
     counts = {t["id"]: t["completed_count"] for t in catalog["ongoing_tests"]}
     assert counts == {alpha: 1, beta: 0}
     assert one.get(f"{ASSESSMENT}/admin/tests/{alpha}/live").json()["metrics"]["completed"] == 1
+
+
+# --- Picking students one by one --------------------------------------------------------------------
+
+def edit_body(admin, path, test_id, audience):
+    """The test's details unchanged, with a change of students."""
+    from modules.assessment.scheduled_tests import KOLKATA
+
+    starts, ends = window(path, test_id)
+    opens, closes = starts.astimezone(KOLKATA), ends.astimezone(KOLKATA)
+    if opens.date() != closes.date():
+        pytest.skip("The window crosses midnight in Asia/Kolkata.")
+    return {"title": listed(admin, test_id)["title"], "description": "", "scheduled_date": opens.date().isoformat(),
+            "start_time": opens.strftime("%H:%M:%S.%f"), "end_time": closes.strftime("%H:%M:%S.%f"),
+            "audience": audience}
+
+
+def assigned_rolls(path, test_id):
+    with sqlite3.connect(path) as db:
+        return {row[0] for row in db.execute("SELECT roll_number FROM trainer_test_assignments WHERE test_id=?",
+                                             (test_id,))}
+
+
+def test_admin_sees_a_years_students_to_pick_from(env, monkeypatch):
+    from modules.assessment import candidates
+
+    one, _, _ = env
+    monkeypatch.setattr(candidates, "_get_roster", lambda: [{"roll_number": "mgmt00002", "name": "Ravi"}])
+    response = one.get(f"{BANK}/custom-tests/audiences/students", params={"academic_year": "3rd Year"})
+    assert response.status_code == 200, response.text
+    assert response.json()["students"] == [
+        {"roll_number": "MGMT00001", "name": "", "academic_year": "3rd Year", "department": "CSE", "section": "A"},
+        {"roll_number": "MGMT00002", "name": "Ravi", "academic_year": "3rd Year", "department": "CSE", "section": "B"},
+        {"roll_number": "MGMT00003", "name": "", "academic_year": "3rd Year", "department": "ECE", "section": "A"},
+    ]
+    assert one.get(f"{BANK}/custom-tests/audiences/students").status_code == 422
+    student = client("MGMT00001")
+    assert student.get(f"{BANK}/custom-tests/audiences/students", params={"academic_year": "3rd Year"}).status_code == 403
+
+
+def test_editing_a_test_sets_exactly_the_ticked_students(env):
+    one, _, path = env
+    test_id = upload(one, mcq_rows(one))  # MGMT00001.
+    body = edit_body(one, path, test_id, {"mode": "set", "roll_numbers": ["MGMT00002", "mgmt00003", "OUTSIDE001"]})
+    response = one.patch(f"{BANK}/tests/{test_id}/schedule", json=body)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["added"] == ["MGMT00002", "MGMT00003", "OUTSIDE001"] and result["removed"] == ["MGMT00001"]
+    assert result["assigned_count"] == 3 and assigned_rolls(path, test_id) == {"MGMT00002", "MGMT00003", "OUTSIDE001"}
+    with sqlite3.connect(path) as db:
+        # Class details come from the roster where it has them.
+        assert db.execute("SELECT department, section FROM trainer_test_assignments WHERE test_id=? AND roll_number=?",
+                          (test_id, "MGMT00003")).fetchone() == ("ECE", "A")
+    assert {"added", "removed"} <= set(one.get(f"{BANK}/tests/{test_id}/activity").json()["items"][0]["detail"])
+    empty = edit_body(one, path, test_id, {"mode": "set", "roll_numbers": []})
+    assert one.patch(f"{BANK}/tests/{test_id}/schedule", json=empty).status_code == 422
+
+
+def test_started_students_cannot_be_unticked(env):
+    one, _, path = env
+    test_id = upload(one, mcq_rows(one))
+    one.put(f"{BANK}/tests/{test_id}/students", json={"roll_numbers": ["MGMT00001", "MGMT00002"]})
+    make_live(path, test_id)
+    student = client("MGMT00001")
+    submit(student, start(student, test_id, "MGMT00001").json()["attempt_id"])
+
+    # Unlike replacing the list, picking still works after someone starts, as long as they stay ticked.
+    refused = one.put(f"{BANK}/tests/{test_id}/students", json={"roll_numbers": ["MGMT00003"]})
+    assert refused.status_code == 409 and "MGMT00001 already started" in refused.json()["detail"]
+    assert assigned_rolls(path, test_id) == {"MGMT00001", "MGMT00002"}  # Nothing changed.
+    edited = one.patch(f"{BANK}/tests/{test_id}/schedule",
+                       json=edit_body(one, path, test_id, {"mode": "set", "roll_numbers": ["MGMT00001", "MGMT00003"]}))
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["added"] == ["MGMT00003"] and edited.json()["removed"] == ["MGMT00002"]
+    assert assigned_rolls(path, test_id) == {"MGMT00001", "MGMT00003"}
+    assert one.put(f"{BANK}/tests/{test_id}/students", json={"roll_numbers": []}).status_code == 422
+    assert "students_changed" in activity(one, test_id)
+
+
+def test_link_tests_have_no_list_to_pick(env):
+    one, _, path = env
+    test_id = upload(one, mcq_rows(one), open_registration=True)
+    assert one.put(f"{BANK}/tests/{test_id}/students", json={"roll_numbers": ["MGMT00001"]}).status_code == 409
+    body = edit_body(one, path, test_id, {"mode": "set", "roll_numbers": ["MGMT00001"]})
+    assert one.patch(f"{BANK}/tests/{test_id}/schedule", json=body).status_code == 409
