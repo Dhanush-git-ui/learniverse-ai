@@ -116,6 +116,12 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
   expect(await screen.findByText(/already have a test at this time/)).toBeInTheDocument();
   expect(screen.getByText(/Morning mock/)).toHaveTextContent('AIML100010');
   expect(clashChecks[0]).toMatchObject({ batches: ['AIML 1', 'AIML 2'], exclude_roll_numbers: ['AIML200020'] });
+  // Changing anything after review closes the summary, so a stale clash check can't be confirmed.
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:30' } });
+  expect(screen.queryByRole('button', { name: 'Confirm and schedule' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review and schedule' }));
+  expect(await screen.findByText(/already have a test at this time/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and schedule' }));
 
   expect(await screen.findByText('Aptitude test scheduled')).toBeInTheDocument();

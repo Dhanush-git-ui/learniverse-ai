@@ -117,6 +117,14 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated, initia
 
   // Who to chase before the test: pasted roll numbers in no roster, students with no test attempt yet.
   const pickKey = JSON.stringify([chosenBatches.map(batch => batch.name), extraRolls, [...leftOut].sort()]);
+  // The summary and clash check describe what was reviewed: any change closes them, and a late answer
+  // for an earlier review is ignored, so Confirm always matches a fresh check.
+  const clashCheck = useRef(0);
+  const reviewedKey = JSON.stringify([pickKey, title.trim(), date, startTime, endTime]);
+  useEffect(() => {
+    clashCheck.current += 1;
+    setReviewing(false);
+  }, [reviewedKey]);
   useEffect(() => {
     const [names, rolls, out] = JSON.parse(pickKey) as [string[], string[], string[]];
     if (!names.length && !rolls.length) {
@@ -166,11 +174,12 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated, initia
     if (endTime <= startTime) return setError('The end time must be after the start time.');
     if (!chosenBatches.length && !extraRolls.length) return setError('Choose at least one batch, or paste roll numbers.');
     if (!batchStudents && !extraRolls.length) return setError('Every student is left out. Tick at least one student.');
+    const check = ++clashCheck.current;
     setReviewing(true);
     setClashState('checking');
     checkCdcAptitudeClashes(audience(), editing?.id)
-      .then(response => setClashState(response.clashes))
-      .catch(() => setClashState('failed'));
+      .then(response => { if (check === clashCheck.current) setClashState(response.clashes); })
+      .catch(() => { if (check === clashCheck.current) setClashState('failed'); });
   };
 
   const schedule = async () => {
