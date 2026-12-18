@@ -379,17 +379,12 @@ def get_all_tests_catalog(db) -> Dict[str, Any]:
     for t in raw_tests:
         test_id = t["id"]
         # Count roster
-        db.execute("SELECT count(*) as cnt FROM test_rosters WHERE test_id = %s;", (test_id,))
-        rcnt = db.fetchone()
-        t["total_candidates"] = (rcnt.get("cnt") or rcnt.get("count") or 0) if rcnt else 0
+        db.execute("SELECT roll_number FROM test_rosters WHERE test_id = %s;", (test_id,))
+        roster_rolls = {str(r.get("roll_number") or "").strip().upper() for r in (db.fetchall() or [])}
+        t["total_candidates"] = len(roster_rolls)
 
-        # Count completed submissions
-        db.execute("""
-            SELECT count(*) as cnt FROM fixly_test_submissions
-            WHERE status IN ('completed', 'disqualified');
-        """)
-        scnt = db.fetchone()
-        t["completed_count"] = (scnt.get("cnt") or scnt.get("count") or 0) if scnt else 0
+        # Rostered candidates with a submission for this drive, matched as the live monitor does.
+        t["completed_count"] = len(roster_rolls & set(_drive_submissions_by_roll(db, test_id))) if roster_rolls else 0
 
         # In-progress sessions
         db.execute("""
@@ -555,25 +550,8 @@ def lookup_candidate_assessment(db, identifier: str, *, exact_roll: bool = False
     }
 
 
-def get_test_live_monitor(db, test_id: str) -> Dict[str, Any]:
-    """Provides full real-time command center data for an active test drive."""
-    init_multi_tenant_tables(db)
-
-    # 1. Fetch test details
-    db.execute("""
-        SELECT t.*, c.name as company_name, c.logo_url as company_logo
-        FROM assessment_tests t
-        LEFT JOIN startup_companies c ON t.company_id = c.id
-        WHERE t.id = %s;
-    """, (test_id,))
-    t_info = db.fetchone()
-    if not t_info:
-        raise HTTPException(status_code=404, detail="Assessment drive not found.")
-
-    # 2. Fetch full roster
-    db.execute("SELECT * FROM test_rosters WHERE test_id = %s ORDER BY full_name ASC;", (test_id,))
-    roster_rows = [dict(r) for r in (db.fetchall() or [])]
-
+def _drive_submissions_by_roll(db, test_id: str) -> Dict[str, Dict[str, Any]]:
+    """Each candidate's latest legacy submission that belongs to this drive, keyed by roll number."""
     # A legacy submission can be assigned to a drive through its exact live
     # session. A test-specific attempt takes precedence over that association.
     db.execute("""
@@ -603,6 +581,29 @@ def get_test_live_monitor(db, test_id: str) -> Dict[str, Any]:
         r_num = str(s.get("roll_number", "")).strip().upper()
         if r_num and r_num not in sub_by_roll:
             sub_by_roll[r_num] = s
+    return sub_by_roll
+
+
+def get_test_live_monitor(db, test_id: str) -> Dict[str, Any]:
+    """Provides full real-time command center data for an active test drive."""
+    init_multi_tenant_tables(db)
+
+    # 1. Fetch test details
+    db.execute("""
+        SELECT t.*, c.name as company_name, c.logo_url as company_logo
+        FROM assessment_tests t
+        LEFT JOIN startup_companies c ON t.company_id = c.id
+        WHERE t.id = %s;
+    """, (test_id,))
+    t_info = db.fetchone()
+    if not t_info:
+        raise HTTPException(status_code=404, detail="Assessment drive not found.")
+
+    # 2. Fetch full roster
+    db.execute("SELECT * FROM test_rosters WHERE test_id = %s ORDER BY full_name ASC;", (test_id,))
+    roster_rows = [dict(r) for r in (db.fetchall() or [])]
+
+    sub_by_roll = _drive_submissions_by_roll(db, test_id)
 
     # 4. Fetch live sessions
     db.execute(

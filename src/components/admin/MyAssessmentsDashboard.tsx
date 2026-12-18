@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, CalendarClock, Copy, CopyPlus, ExternalLink, ListChecks, MoreVertical, Pencil, Plus, Repeat, RotateCw, Search, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarClock, Copy, CopyPlus, ExternalLink, History, ListChecks, MoreVertical, Pause, Pencil, Play, Plus, Repeat, RotateCw, Search, Square, Trash2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -12,18 +12,22 @@ import { trainerTestLink } from '../../utils/trainerTestLink';
 import { canDuplicateAssessment } from '../../utils/adminAssessment';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { JoinLinkCard } from './JoinLinkCard';
-import { EditQuestionsDialog, EditTestDialog, ReconductDialog } from './ManageScheduledTest';
+import { DuplicateTestDialog, EditQuestionsDialog, EditTestDialog, ReconductDialog, StartTestDialog, StopTestDialog, TestActivityDialog } from './ManageScheduledTest';
+import { TestStudentsDialog } from './TestStudentsDialog';
+import { restoreTest } from '../../services/adminQuestionBankService';
 
 const tabs = [
   { label: 'Active', statuses: ['Published', 'In Progress', 'Live'] },
-  { label: 'Scheduled', statuses: ['Upcoming'] },
+  { label: 'Scheduled', statuses: ['Upcoming', 'On Hold'] },
   { label: 'Drafts', statuses: ['Draft'] },
   { label: 'Completed', statuses: ['Completed'] },
   { label: 'Archived', statuses: ['Archived'] },
 ] as const;
 
 function assessmentStatus(assessment: AdminAssessment, now: number) {
-  if (!assessment.scheduledStartsAt || !assessment.scheduledEndsAt || assessment.status === 'Archived') return assessment.status;
+  if (!assessment.scheduledStartsAt || !assessment.scheduledEndsAt || assessment.status === 'Archived' || assessment.status === 'On Hold') {
+    return assessment.status;
+  }
   if (now >= Date.parse(assessment.scheduledEndsAt)) return 'Completed';
   return now < Date.parse(assessment.scheduledStartsAt) ? 'Upcoming' : 'Live';
 }
@@ -48,7 +52,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const [requesting, setRequesting] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
   const [shareTarget, setShareTarget] = useState<AdminAssessment | null>(null);
-  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct'; test: AdminAssessment } | null>(null);
+  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct' | 'start' | 'reopen' | 'stop' | 'hold' | 'duplicate' | 'students' | 'activity'; test: AdminAssessment } | null>(null);
 
   const finishManaging = (message: string) => {
     setManage(null);
@@ -77,6 +81,22 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
       setFeedback('Student link copied.');
     } catch {
       setFeedback('Could not copy the link. Open the student link and copy it from the address bar.');
+    }
+  };
+
+  const restore = async (test: AdminAssessment) => {
+    if (requesting) return;
+    setRequesting(test.id);
+    try {
+      const result = await restoreTest(test.id);
+      setFeedback(result.status === 'On Hold'
+        ? `${test.title} is restored and on hold. Start it when you are ready.`
+        : `${test.title} is restored as a draft.`);
+      await onRefresh?.();
+    } catch (cause) {
+      setFeedback(cause instanceof Error ? cause.message : 'Could not restore the test.');
+    } finally {
+      setRequesting('');
     }
   };
 
@@ -151,16 +171,23 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                     {manageable && attempts > 0 ? ` · ${attempts} started` : ''}</p>
                   {test.createdByMe === false && <p className="mt-0.5 text-xs text-muted-foreground">By {test.createdBy || 'another admin'}</p>}
                 </td>
-                <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${status === 'Live' ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>{status}</span></td>
+                <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${status === 'Live' ? 'bg-emerald-100 text-emerald-800' : status === 'On Hold' ? 'bg-amber-100 text-amber-900' : 'bg-muted text-muted-foreground'}`}>{status === 'On Hold' ? 'On hold' : status}</span></td>
                 <td className="px-4 py-3 text-xs">
-                  {test.scheduledStartsAt ? <><div>{test.startTime}</div><div className="mt-0.5 text-muted-foreground">{test.endTime}</div></> : '—'}
+                  {status === 'On Hold' ? <span className="text-muted-foreground">Starts when you start it</span>
+                    : test.scheduledStartsAt ? <><div>{test.startTime}</div><div className="mt-0.5 text-muted-foreground">{test.endTime}</div></> : '—'}
                 </td>
                 <td className="px-4 py-3 tabular-nums">{test.openRegistration ? 'By link' : test.assignedCount ?? '—'}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
                     {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>Continue editing</Button>}
+                    {changeable && (status === 'Upcoming' || status === 'On Hold') && <Button size="sm" className="gap-1"
+                      onClick={() => setManage({ kind: 'start', test })}><Play className="h-3.5 w-3.5" />Start now</Button>}
+                    {changeable && status === 'Live' && <Button variant="destructive" size="sm" className="gap-1"
+                      onClick={() => setManage({ kind: 'stop', test })}><Square className="h-3.5 w-3.5" />Stop</Button>}
+                    {status === 'Archived' && <Button variant="outline" size="sm" className="gap-1" disabled={requesting === test.id}
+                      onClick={() => void restore(test)}><ArchiveRestore className="h-3.5 w-3.5" />Restore</Button>}
                     {changeable && <Button variant="outline" size="sm" className="gap-1" onClick={() => setManage({ kind: 'details', test })}><Pencil className="h-3.5 w-3.5" />Edit</Button>}
-                    {(test.openRegistration || scheduled) && status !== 'Archived' && status !== 'Completed'
+                    {(test.openRegistration || scheduled) && status !== 'Archived' && status !== 'Completed' && status !== 'On Hold'
                       && <Button variant="outline" size="sm" onClick={() => setShareTarget(test)}>Link & QR</Button>}
                     {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
                     <DropdownMenu>
@@ -170,7 +197,8 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {status !== 'Draft' && <>
+                        {/* A held test is hidden from students, so its link would only show an error. */}
+                        {status !== 'Draft' && status !== 'On Hold' && <>
                           <DropdownMenuItem asChild><a href={trainerTestLink(test.id, test.openRegistration)} target="_blank" rel="noreferrer">
                             <ExternalLink className="mr-2 h-4 w-4" />{scheduled ? 'Open student link' : 'Preview as Candidate'}
                           </a></DropdownMenuItem>
@@ -179,14 +207,29 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                         {changeable && <DropdownMenuItem onSelect={() => setManage({ kind: 'details', test })}>
                           <CalendarClock className="mr-2 h-4 w-4" />Edit details and schedule
                         </DropdownMenuItem>}
+                        {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'students', test })}>
+                          <Users className="mr-2 h-4 w-4" />Students ({test.openRegistration ? 'registered' : test.assignedCount ?? 0})
+                        </DropdownMenuItem>}
+                        {changeable && status === 'Completed' && <DropdownMenuItem onSelect={() => setManage({ kind: 'reopen', test })}>
+                          <Play className="mr-2 h-4 w-4" />Reopen now
+                        </DropdownMenuItem>}
+                        {changeable && status === 'Upcoming' && <DropdownMenuItem onSelect={() => setManage({ kind: 'hold', test })}>
+                          <Pause className="mr-2 h-4 w-4" />Put on hold
+                        </DropdownMenuItem>}
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'questions', test })}>
                           <ListChecks className="mr-2 h-4 w-4" />{changeable && attempts === 0 ? 'Edit questions' : 'View questions'}
                         </DropdownMenuItem>}
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'reconduct', test })}>
                           <Repeat className="mr-2 h-4 w-4" />Re-conduct (new date, same questions)
                         </DropdownMenuItem>}
+                        {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'duplicate', test })}>
+                          <Copy className="mr-2 h-4 w-4" />Duplicate (start separately)
+                        </DropdownMenuItem>}
                         {canDuplicate && <DropdownMenuItem onSelect={() => onDuplicateAssessment?.(test)}>
-                          <CopyPlus className="mr-2 h-4 w-4" />Duplicate as new draft
+                          <CopyPlus className="mr-2 h-4 w-4" />Copy into a new draft
+                        </DropdownMenuItem>}
+                        {status !== 'Draft' && <DropdownMenuItem onSelect={() => setManage({ kind: 'activity', test })}>
+                          <History className="mr-2 h-4 w-4" />Activity log
                         </DropdownMenuItem>}
                         {status !== 'Archived' && status !== 'Live' && <DropdownMenuItem onSelect={() => void mutate(test.id,onArchiveAssessment)}>
                           <Archive className="mr-2 h-4 w-4" />Archive Assessment
@@ -223,6 +266,14 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
       {manage?.kind === 'details' && <EditTestDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
       {manage?.kind === 'questions' && <EditQuestionsDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
       {manage?.kind === 'reconduct' && <ReconductDialog test={manage.test} onClose={() => setManage(null)} onCreated={finishManaging} />}
+      {(manage?.kind === 'start' || manage?.kind === 'reopen') && <StartTestDialog test={manage.test} reopen={manage.kind === 'reopen'}
+        onClose={() => setManage(null)} onDone={finishManaging} />}
+      {(manage?.kind === 'stop' || manage?.kind === 'hold') && <StopTestDialog test={manage.test} live={manage.kind === 'stop'}
+        onClose={() => setManage(null)} onDone={finishManaging} />}
+      {manage?.kind === 'duplicate' && <DuplicateTestDialog test={manage.test} onClose={() => setManage(null)} onCreated={finishManaging} />}
+      {manage?.kind === 'students' && <TestStudentsDialog test={manage.test}
+        onClose={() => { setManage(null); void onRefresh?.(); }} onChanged={setFeedback} />}
+      {manage?.kind === 'activity' && <TestActivityDialog test={manage.test} onClose={() => setManage(null)} />}
     </section>
   );
 }

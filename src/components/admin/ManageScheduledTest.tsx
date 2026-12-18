@@ -5,8 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  editScheduledTest, getScheduledTestQuestions, listScheduledTestCohorts, reconductTest, saveScheduledTestQuestions,
-  type QuestionEdit, type ScheduledQuestion, type StudentCohort,
+  closeTestNow, duplicateTest, editScheduledTest, getScheduledTestQuestions, getTestActivity, listScheduledTestCohorts,
+  openTestNow, reconductTest, saveScheduledTestQuestions,
+  type ActivityItem, type QuestionEdit, type ScheduledQuestion, type StudentCohort,
 } from '../../services/adminQuestionBankService';
 import type { AdminAssessment } from '../../types/adminAssessment';
 import { kolkataParts, kolkataToday, parseRollNumbers } from '../../utils/adminAssessment';
@@ -15,10 +16,10 @@ const fieldStyle = 'w-full rounded-md border border-input bg-background px-3 py-
 const LETTERS = 'ABCD';
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-type Audience = { year: string; groupKeys: string[]; rolls: string };
+export type Audience = { year: string; groupKeys: string[]; rolls: string };
 const groupKey = (group: Pick<StudentCohort, 'department' | 'section'>) => JSON.stringify([group.department, group.section]);
 
-function useCohorts(enabled: boolean) {
+export function useCohorts(enabled: boolean) {
   const [cohorts, setCohorts] = useState<StudentCohort[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -37,7 +38,7 @@ function selectedGroups(cohorts: StudentCohort[], audience: Audience) {
 }
 
 /** Classes and roll numbers for a test's students. */
-function AudienceFields({ cohorts, error, value, onChange }: {
+export function AudienceFields({ cohorts, error, value, onChange }: {
   cohorts: StudentCohort[]; error: string; value: Audience; onChange: (next: Audience) => void;
 }) {
   const yearGroups = cohorts.filter(group => group.academic_year === value.year);
@@ -72,12 +73,12 @@ function AudienceFields({ cohorts, error, value, onChange }: {
   );
 }
 
-function audiencePayload(cohorts: StudentCohort[], audience: Audience) {
+export function audiencePayload(cohorts: StudentCohort[], audience: Audience) {
   const groups = selectedGroups(cohorts, audience).map(({ department, section }) => ({ department, section }));
   return { academic_year: groups.length ? audience.year : '', groups, roll_numbers: parseRollNumbers(audience.rolls) };
 }
 
-const emptyAudience: Audience = { year: '', groupKeys: [], rolls: '' };
+export const emptyAudience: Audience = { year: '', groupKeys: [], rolls: '' };
 
 /** Edit a published test's details: name, instructions, window, shuffling and students. */
 export function EditTestDialog({ test, onClose, onSaved }: {
@@ -95,6 +96,8 @@ export function EditTestDialog({ test, onClose, onSaved }: {
   const [shuffleOptions, setShuffleOptions] = useState(!!test.shuffleOptions);
   const [mode, setMode] = useState<'keep' | 'add' | 'replace'>('keep');
   const [audience, setAudience] = useState<Audience>(emptyAudience);
+  const onHold = test.status === 'On Hold';
+  const [keepOnHold, setKeepOnHold] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { cohorts, error: cohortError } = useCohorts(mode !== 'keep');
@@ -107,6 +110,7 @@ export function EditTestDialog({ test, onClose, onSaved }: {
         title: title.trim(), description, scheduled_date: date, start_time: start, end_time: end,
         shuffle_questions: shuffleQuestions, shuffle_options: shuffleOptions,
         audience: mode === 'keep' ? { mode } : { mode, ...audiencePayload(cohorts, audience) },
+        ...(onHold ? { hold: keepOnHold } : {}),
       });
       onSaved(`Saved ${result.title}.${mode !== 'keep' ? ` ${result.assigned_count} students assigned.` : ''}`);
     } catch (cause) {
@@ -125,6 +129,7 @@ export function EditTestDialog({ test, onClose, onSaved }: {
             {started
               ? `${test.attemptCount} student(s) have started. You can rename it, change instructions, extend the closing time or add students. Their attempts are not affected.`
               : 'No one has started yet, so you can change anything here.'}
+            {onHold && ' This test is on hold: students cannot see it until you start it or release it for the window below.'}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -159,6 +164,10 @@ export function EditTestDialog({ test, onClose, onSaved }: {
             </div>
             {mode !== 'keep' && <AudienceFields cohorts={cohorts} error={cohortError} value={audience} onChange={setAudience} />}
           </fieldset>
+          {onHold && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={keepOnHold} onChange={event => setKeepOnHold(event.target.checked)} />
+            Keep on hold (untick to release it to students for this date and time)
+          </label>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
@@ -394,6 +403,224 @@ export function ReconductDialog({ test, onClose, onCreated }: {
             <Button type="submit" disabled={busy || title.trim().length < 2 || !date || !start || !end}>{busy ? 'Scheduling…' : 'Schedule re-run'}</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Start a test now (or reopen a closed one) for a chosen number of minutes. */
+export function StartTestDialog({ test, reopen, onClose, onDone }: {
+  test: AdminAssessment; reopen: boolean; onClose: () => void; onDone: (message: string) => void;
+}) {
+  const duration = Math.max(1, test.totalTime || 1);
+  const [minutes, setMinutes] = useState(String(duration));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const value = Number(minutes);
+  const valid = Number.isInteger(value) && value >= duration && value <= 7 * 24 * 60;
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await openTestNow(test.id, value);
+      const closes = new Date(result.ends_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+      onDone(`${test.title} is open until ${closes} IST.`);
+    } catch (cause) {
+      setError(errorText(cause, 'Could not start the test.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{reopen ? 'Reopen' : 'Start'} {test.title}</DialogTitle>
+          <DialogDescription>
+            {reopen
+              ? 'Students who have not finished can start again until it closes. Finished attempts are not affected.'
+              : 'Assigned students can start it as soon as you confirm.'}
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (valid) void submit(); }}>
+          <label className="block space-y-1 text-sm">Keep it open for (minutes)
+            <Input type="number" min={duration} step={1} value={minutes} onChange={event => setMinutes(event.target.value)} />
+          </label>
+          <p className="text-xs text-muted-foreground">At least the test's duration ({duration} min). Late starters get the full time only if it is longer.</p>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={busy || !valid}>{busy ? 'Starting…' : reopen ? 'Reopen now' : 'Start now'}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Stop a test: close a live test now, or put an upcoming one on hold. */
+export function StopTestDialog({ test, live, onClose, onDone }: {
+  test: AdminAssessment; live: boolean; onClose: () => void; onDone: (message: string) => void;
+}) {
+  const [endAttempts, setEndAttempts] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await closeTestNow(test.id, live && endAttempts);
+      onDone(result.status === 'On Hold'
+        ? `${test.title} is on hold. Students cannot see it until you start it.`
+        : `${test.title} is closed.${result.ended_attempts ? ` ${result.ended_attempts} attempt(s) in progress are being submitted.` : ''}${result.still_writing ? ` ${result.still_writing} student(s) are finishing their remaining time.` : ''}`);
+    } catch (cause) {
+      setError(errorText(cause, 'Could not stop the test.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{live ? 'Stop' : 'Put on hold'} · {test.title}</DialogTitle>
+          <DialogDescription>
+            {live
+              ? 'No one else can start it. Choose what happens to students who are writing it now.'
+              : 'It will not open at its scheduled time. Students cannot see it until you start it again.'}
+          </DialogDescription>
+        </DialogHeader>
+        {live && <fieldset className="space-y-2 text-sm">
+          <label className="flex items-start gap-2"><input type="radio" name="stop-mode" className="mt-1" checked={!endAttempts} onChange={() => setEndAttempts(false)} />
+            <span>Let them finish their remaining time</span></label>
+          <label className="flex items-start gap-2"><input type="radio" name="stop-mode" className="mt-1" checked={endAttempts} onChange={() => setEndAttempts(true)} />
+            <span>End their attempts now; their saved answers are submitted and graded</span></label>
+        </fieldset>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="destructive" disabled={busy} onClick={() => void submit()}>
+            {busy ? 'Stopping…' : live ? 'Stop test' : 'Put on hold'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Copy a published test into a new one that is started on its own, independent of the original. */
+export function DuplicateTestDialog({ test, onClose, onCreated }: {
+  test: AdminAssessment; onClose: () => void; onCreated: (message: string) => void;
+}) {
+  const [title, setTitle] = useState(`${test.title} (copy)`.slice(0, 200));
+  const [sameStudents, setSameStudents] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const requestId = useRef(crypto.randomUUID());
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await duplicateTest(test.id, requestId.current, title.trim(), sameStudents);
+      onCreated(`Created ${result.title} on hold${result.open_registration ? ' with a new registration link' : ` with ${result.assigned_count} students`}. Start it when you are ready.`);
+    } catch (cause) {
+      setError(errorText(cause, 'Could not duplicate the test.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Duplicate test</DialogTitle>
+          <DialogDescription>
+            A separate test with the same questions, marks, timers and settings. It stays on hold, so you can edit its
+            questions, students or schedule and start it whenever you choose. The original is not changed.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <label className="block space-y-1 text-sm">Name of the copy
+            <Input value={title} maxLength={200} onChange={event => setTitle(event.target.value)} />
+          </label>
+          {!test.openRegistration && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={sameStudents} onChange={event => setSameStudents(event.target.checked)} />
+            Copy the student list ({test.assignedCount ?? 0})
+          </label>}
+          {test.openRegistration && <p className="text-xs text-muted-foreground">The copy gets its own registration link; earlier registrations are not copied.</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={busy || title.trim().length < 2}>{busy ? 'Duplicating…' : 'Duplicate'}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  opened: 'Started / reopened', closed: 'Stopped', put_on_hold: 'Put on hold', restored: 'Restored',
+  archived: 'Archived', deleted: 'Deleted', details_edited: 'Details edited', questions_edited: 'Questions edited',
+  reconducted: 'Re-conducted', created_as_rerun: 'Created as a re-run', duplicated: 'Duplicated',
+  created_as_copy: 'Created as a copy', results_published: 'Results published', results_hidden: 'Results hidden',
+  students_added: 'Students added', students_removed: 'Students removed', student_edited: 'Student edited',
+  retake_granted: 'Retake allowed', retake_revoked: 'Retake withdrawn',
+};
+
+function activityDetail(item: ActivityItem): string {
+  const detail = item.detail ?? {};
+  const parts: string[] = [];
+  if (Array.isArray(detail.removed)) parts.push(`${detail.removed.length} removed`);
+  if (typeof detail.added === 'number') parts.push(`${detail.added} added`);
+  if (typeof detail.student === 'string') parts.push(detail.student);
+  if (typeof detail.reason === 'string') parts.push(`“${detail.reason}”`);
+  if (typeof detail.ended_attempts === 'number' && detail.ended_attempts) parts.push(`${detail.ended_attempts} attempts ended`);
+  if (typeof detail.copy === 'string' || typeof detail.source === 'string') parts.push(String(detail.copy ?? `from ${detail.source}`));
+  return parts.join(' · ');
+}
+
+/** The database keeps UTC times without a zone; show them in IST like the rest of the admin. */
+function istTime(value: string): string {
+  const iso = value.replace(' ', 'T');
+  const moment = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(moment.getTime()) ? value
+    : `${moment.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST`;
+}
+
+/** Who changed this test, and when. */
+export function TestActivityDialog({ test, onClose }: { test: AdminAssessment; onClose: () => void }) {
+  const [items, setItems] = useState<ActivityItem[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    getTestActivity(test.id).then(result => { if (!cancelled) setItems(result.items); })
+      .catch(cause => { if (!cancelled) setError(errorText(cause, 'Could not load the activity.')); });
+    return () => { cancelled = true; };
+  }, [test.id]);
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Activity · {test.title}</DialogTitle>
+          <DialogDescription>Changes made by admins, newest first.</DialogDescription>
+        </DialogHeader>
+        {!items && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {items && !items.length && <p className="text-sm text-muted-foreground">No changes recorded yet.</p>}
+        {items && items.length > 0 && <ol className="divide-y text-sm">
+          {items.map((item, index) => <li key={index} className="flex flex-wrap justify-between gap-x-4 py-2">
+            <span><span className="font-medium">{ACTIVITY_LABELS[item.action] ?? item.action}</span>
+              {activityDetail(item) && <span className="text-muted-foreground"> · {activityDetail(item)}</span>}</span>
+            <span className="text-xs text-muted-foreground">{item.actor} · {istTime(item.created_at)}</span>
+          </li>)}
+        </ol>}
       </DialogContent>
     </Dialog>
   );

@@ -128,6 +128,10 @@ def _apply_question_bank_schema(db, target: str) -> None:
         "CREATE INDEX IF NOT EXISTS idx_learning_plan_students_plan ON learning_plan_students (plan_id, roll_number)",
         "CREATE TABLE IF NOT EXISTS practice_tests (test_id TEXT PRIMARY KEY REFERENCES trainer_tests(test_id) ON DELETE CASCADE, roll_number TEXT NOT NULL, plan_id TEXT NOT NULL, weeks TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         "CREATE INDEX IF NOT EXISTS idx_practice_tests_roll ON practice_tests (roll_number, created_at)",
+        # Who opened, closed, edited or deleted a test (test_management.record).
+        "CREATE TABLE IF NOT EXISTS admin_audit_log (event_id TEXT PRIMARY KEY, test_id TEXT NOT NULL, actor TEXT NOT NULL, "
+        "action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        "CREATE INDEX IF NOT EXISTS idx_admin_audit_log_test ON admin_audit_log (test_id, created_at)",
         # A student signed in without a roster roll number claims the roll in their @hitam.org email.
         "CREATE TABLE IF NOT EXISTS trainer_test_claims (test_id TEXT NOT NULL, roll_number TEXT NOT NULL, "
         "record_key TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (test_id, roll_number))",
@@ -255,6 +259,9 @@ class TrainerTestRequest(BaseModel):
     totalTime: int = Field(default=0, ge=0, le=1440)
     totalScore: float = Field(default=0, ge=0)
     sections: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
+    # The draft revision the admin opened. With it, a save made after another admin's save is refused
+    # instead of silently replacing their work. Older clients leave it out and are not checked.
+    revision: Optional[int] = Field(default=None, ge=0)
 
 
 @router.get("/custom-tests/template")
@@ -326,10 +333,13 @@ class ResultsReleaseInput(BaseModel):
 
 
 @router.post("/tests/{test_id}/results")
-def publish_scheduled_results(test_id: str, payload: ResultsReleaseInput, db=Depends(get_db_cursor)):
+def publish_scheduled_results(test_id: str, payload: ResultsReleaseInput, user: User = Depends(require_admin),
+                              db=Depends(get_db_cursor)):
     """Show (or hide again) each student's marks on a scheduled test."""
     ensure_question_bank_schema(db)
-    return scheduled_tests.set_results_published(db, test_id, payload.published)
+    result = scheduled_tests.set_results_published(db, test_id, payload.published)
+    test_management.record(db, test_id, _actor(user), "results_published" if payload.published else "results_hidden")
+    return result
 
 
 @router.get("/facets")
@@ -614,6 +624,11 @@ def assemble_company_pattern_draft(company_slug: str, db=Depends(get_db_cursor))
     return company_patterns.assemble_company_pattern(db, company_slug)
 
 
+def _actor(user: User) -> str:
+    """How the activity log names an admin."""
+    return user.email or user.id
+
+
 def _creator(user: User) -> dict:
     """Who made a test, shown to the other admins."""
     return {"createdBy": user.email} if user.email else {}
@@ -664,8 +679,9 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
         raise HTTPException(409, "An uploaded assessment is fixed after publication. Archive it or create a replacement.")
     if payload.id and payload.id != test_id:
         raise HTTPException(status_code=422, detail="Path and payload test IDs must match")
-    if payload.status not in {"Draft", "Published", "In Progress", "Completed", "Upcoming"}:
-        raise HTTPException(status_code=422, detail="Unsupported test status")
+    # A test reaches students only through /publish, which gives it a schedule and a frozen copy of
+    # its questions. Saving here always keeps a draft, whatever status an older client sends.
+    payload.status = "Draft"
     all_ids = [str(qid) for section in payload.sections for qid in (section.get("selectedQuestionIds") or [])]
     _assert_approved_questions(db, all_ids)
     _lock_sqlite_writes(db)
@@ -678,8 +694,12 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
         raise HTTPException(status_code=409, detail="Archived assessments cannot be edited.")
     # The first admin to save a draft stays its creator when others edit it.
     previous = _decode_json(existing["test_data"], {}) if existing else {}
+    current_revision = int(previous.get("revision") or 0)
+    if existing and payload.revision is not None and payload.revision != current_revision:
+        raise HTTPException(409, "Another admin saved this draft after you opened it. Reload it to see their changes, then edit again.")
     draft_data = {**(payload.model_dump() if hasattr(payload, "model_dump") else payload.dict()),
-                  **({"createdBy": previous["createdBy"]} if previous.get("createdBy") else _creator(user) if not existing else {})}
+                  **({"createdBy": previous["createdBy"]} if previous.get("createdBy") else _creator(user) if not existing else {}),
+                  "revision": current_revision + 1}
     db.execute(
         "INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(test_id) DO UPDATE SET title=excluded.title, role_name=excluded.role_name, status=excluded.status, total_time=excluded.total_time, total_score=excluded.total_score, test_data=excluded.test_data, updated_at=CURRENT_TIMESTAMP WHERE trainer_tests.status<>'Archived'",
         (test_id, user.id, payload.title.strip(), payload.roleName.strip(), payload.status, payload.totalTime, payload.totalScore, json.dumps(draft_data, ensure_ascii=False)),
@@ -700,7 +720,8 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
                 "INSERT INTO trainer_test_questions (test_id, section_id, question_id, position, marks) VALUES (%s,%s,%s,%s,%s)",
                 (test_id, section_id, str(question_id), question_position, 1),
             )
-    return {"id": test_id, "title": payload.title.strip(), "status": payload.status, "question_count": len(all_ids)}
+    return {"id": test_id, "title": payload.title.strip(), "status": payload.status, "question_count": len(all_ids),
+            "revision": draft_data["revision"]}
 
 
 SUPPORTED_SECTION_TYPES = {"MCQ", "Coding", "SQL", "Written"}
@@ -855,6 +876,10 @@ def delete_trainer_test(test_id: str, user: User = Depends(require_admin), db=De
         raise HTTPException(status_code=409, detail="This assessment has candidate sessions. Archive it to preserve their records.")
 
     db.execute("DELETE FROM trainer_tests WHERE test_id=%s", (test_id,))
+    test_management.record(db, test_id, _actor(user), "deleted")
+    # These name the test without a foreign key, so they would outlive it.
+    db.execute("DELETE FROM assessment_retake_grants WHERE test_id=%s", (test_id,))
+    db.execute("DELETE FROM trainer_test_claims WHERE test_id=%s", (test_id,))
     return {"deleted": True}
 
 
@@ -867,6 +892,7 @@ def archive_trainer_test(test_id: str, user: User = Depends(require_admin), db=D
     )
     if db.rowcount == 0:
         raise HTTPException(status_code=404, detail="Test not found")
+    test_management.record(db, test_id, _actor(user), "archived")
     return {"id": test_id, "status": "Archived"}
 
 
@@ -876,11 +902,15 @@ def _row_lock(db) -> str:
 
 
 @router.patch("/tests/{test_id}/schedule")
-def edit_scheduled_test(test_id: str, payload: test_management.ScheduleEditInput, db=Depends(get_db_cursor)):
+def edit_scheduled_test(test_id: str, payload: test_management.ScheduleEditInput, user: User = Depends(require_admin),
+                        db=Depends(get_db_cursor)):
     """Change a published test's name, instructions, window, shuffling or students."""
     ensure_question_bank_schema(db)
     lock = _row_lock(db)
-    return test_management.edit_schedule(db, test_id, payload, datetime.now(timezone.utc), lock)
+    result = test_management.edit_schedule(db, test_id, payload, datetime.now(timezone.utc), lock)
+    test_management.record(db, test_id, _actor(user), "details_edited",
+                           {"title": payload.title, "students": payload.audience.mode})
+    return result
 
 
 @router.get("/tests/{test_id}/questions")
@@ -891,11 +921,15 @@ def get_scheduled_test_questions(test_id: str, db=Depends(get_db_cursor)):
 
 
 @router.put("/tests/{test_id}/questions")
-def edit_scheduled_test_questions(test_id: str, payload: test_management.QuestionsEditInput, db=Depends(get_db_cursor)):
+def edit_scheduled_test_questions(test_id: str, payload: test_management.QuestionsEditInput,
+                                  user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     """Change, add or remove a published test's questions before any student starts it."""
     ensure_question_bank_schema(db)
     lock = _row_lock(db)
-    return test_management.edit_questions(db, test_id, payload, lock)
+    result = test_management.edit_questions(db, test_id, payload, lock)
+    test_management.record(db, test_id, _actor(user), "questions_edited",
+                           {"question_count": result["question_count"], "total_score": result["total_score"]})
+    return result
 
 
 @router.post("/tests/{test_id}/reconduct", status_code=201)
@@ -906,4 +940,99 @@ def reconduct_scheduled_test(test_id: str, payload: test_management.ReconductInp
     _lock_sqlite_writes(db)
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
-    return test_management.reconduct(db, test_id, payload, user.id, user.email, datetime.now(timezone.utc))
+    result = test_management.reconduct(db, test_id, payload, user.id, user.email, datetime.now(timezone.utc))
+    test_management.record(db, result["id"], _actor(user), "created_as_rerun", {"source": test_id})
+    test_management.record(db, test_id, _actor(user), "reconducted", {"copy": result["id"]})
+    return result
+
+
+@router.post("/tests/{test_id}/open")
+def open_scheduled_test(test_id: str, payload: test_management.OpenInput, user: User = Depends(require_admin),
+                        db=Depends(get_db_cursor)):
+    """Start a test now: an upcoming or on-hold test opens, a closed test reopens."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.open_now(db, test_id, payload, datetime.now(timezone.utc), _actor(user), lock)
+
+
+@router.post("/tests/{test_id}/close")
+def close_scheduled_test(test_id: str, payload: test_management.CloseInput, user: User = Depends(require_admin),
+                         db=Depends(get_db_cursor)):
+    """Stop a test now: a live test closes (optionally ending attempts in progress); an upcoming one goes on hold."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.close_now(db, test_id, payload, datetime.now(timezone.utc), _actor(user), lock)
+
+
+@router.post("/tests/{test_id}/restore")
+def restore_archived_test(test_id: str, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Bring an archived test back (a published test returns on hold)."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.restore(db, test_id, _actor(user), lock)
+
+
+@router.post("/tests/{test_id}/duplicate", status_code=201)
+def duplicate_scheduled_test(test_id: str, payload: test_management.DuplicateInput,
+                             user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Copy a published test into a new one, on hold until an admin starts it."""
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
+    return test_management.duplicate(db, test_id, payload, user.id, user.email, datetime.now(timezone.utc))
+
+
+@router.get("/tests/{test_id}/students")
+def list_test_students(test_id: str, db=Depends(get_db_cursor)):
+    """Every student of a test, with their class, registration and latest attempt."""
+    from modules.assessment.candidates import _get_roster
+
+    ensure_question_bank_schema(db)
+    names = {str(s.get("roll_number") or "").strip().upper(): s.get("name") or "" for s in _get_roster()}
+    return test_management.student_list(db, test_id, names)
+
+
+@router.post("/tests/{test_id}/students")
+def add_test_students(test_id: str, payload: test_management.StudentsAddInput, user: User = Depends(require_admin),
+                      db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.add_students(db, test_id, payload, _actor(user), lock)
+
+
+@router.post("/tests/{test_id}/students/remove")
+def remove_test_students(test_id: str, payload: test_management.StudentsRemoveInput,
+                         user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Take students who have not started off a test."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.remove_students(db, test_id, payload, _actor(user), lock)
+
+
+@router.patch("/tests/{test_id}/students/{student_key}")
+def edit_test_student(test_id: str, student_key: str, payload: test_management.StudentEditInput,
+                      user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.edit_student(db, test_id, student_key, payload, _actor(user), lock)
+
+
+@router.delete("/tests/{test_id}/students/{student_key}/retake")
+def revoke_test_retake(test_id: str, student_key: str, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Withdraw a retake that the student has not used yet."""
+    ensure_question_bank_schema(db)
+    roll = scheduled_tests.attempt_key(db, test_id, student_key.strip().upper())
+    db.execute("DELETE FROM assessment_retake_grants WHERE test_id=%s AND roll_number=%s AND used_at IS NULL",
+               (test_id, roll))
+    if db.rowcount == 0:
+        raise HTTPException(404, "This student has no unused retake.")
+    test_management.record(db, test_id, _actor(user), "retake_revoked", {"student": student_key})
+    return {"id": test_id, "revoked": True}
+
+
+@router.get("/tests/{test_id}/activity")
+def get_test_activity(test_id: str, db=Depends(get_db_cursor)):
+    """Who opened, closed, edited, re-ran or released results of a test, newest first."""
+    ensure_question_bank_schema(db)
+    return test_management.activity(db, test_id)

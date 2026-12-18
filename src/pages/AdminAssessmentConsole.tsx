@@ -1,26 +1,13 @@
-import { authorizedFetch, clearAuthSession, getAuthHeaders, getAuthToken, hasAuthSession, logoutAuthSession, refreshAuthSession } from '@/utils/apiAuth';
-import { linkCandidate } from '@/utils/linkCandidate';
-import { examRuleLines } from '@/utils/examRules';
+import { authorizedFetch, getAuthHeaders, getAuthToken, hasAuthSession, logoutAuthSession, refreshAuthSession } from '@/utils/apiAuth';
 import { confirmDiscardAssessmentDraft } from '@/utils/adminAssessment';
-import React, { useState, useEffect, useRef } from 'react';
-import { ShieldAlert, Monitor, Video, Maximize2, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Bookmark, RotateCcw, AlertTriangle, Send, Play, Upload, Star, X, Building2, Users, Calendar, Clock, Plus, Search, RefreshCw, FileText, Check, Lock, Unlock, Eye, ArrowRight, ExternalLink, Download, Filter, Code2, MessageSquare, Award, Trophy, Radio, Activity, BarChart2, LogOut } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { AlertTriangle, X, Users, Clock, Plus, RefreshCw, Lock, Download, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import Editor from '@monaco-editor/react';
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
-import { runAndEvaluate } from '@/services/codeExecutionService';
-import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import AdminAssessmentHub from './AdminAssessmentHub';
-import { TOP_100_QUESTION_COUNT } from '@/data/top100Data';
-import {
-  getProctorToken, hasExtendedDisplay, lockAssessmentTab, readProctorEvents, storeProctorEvents,
-  type ProctorEvent,
-} from '@/utils/assessmentProctoring';
-import {
-  assessmentClockOffset, assessmentCountdown, formatAssessmentSchedule, publishedStatus,
-  PublishedAssessment, useAssessmentClock,
-} from '@/utils/scheduledAssessment';
 import { ScheduledResultsPanel } from '@/components/admin/ScheduledResultsPanel';
+import { listTrainerTests } from '@/services/adminQuestionBankService';
+import type { AdminAssessment } from '@/types/adminAssessment';
 import { ViolationReasons } from '@/components/admin/ViolationReasons';
 
 
@@ -62,7 +49,7 @@ export default function AdminAssessmentConsole() {
     if (leaveConsole) void revocation.then(() => window.location.assign('/'));
   };
 
-  const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'builder' | 'live_monitor' | 'students' | 'leaderboard' | 'topin_suite' | 'company' | 'questions' | 'legacy_builder'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
+  const [catalogSubTab, setCatalogSubTab] = useState<'catalog' | 'live_monitor' | 'topin_suite' | 'company' | 'questions'>(monitorLinkId ? 'live_monitor' : 'topin_suite');
   const switchAdminTab = (next: typeof catalogSubTab) => {
     if (next === catalogSubTab || !canLeaveAdminDraft()) return false;
     setCatalogSubTab(next);
@@ -70,6 +57,12 @@ export default function AdminAssessmentConsole() {
   };
   const [catalogCategory, setCatalogCategory] = useState<'ongoing' | 'upcoming' | 'past'>('ongoing');
   const [catalogData, setCatalogData] = useState<any>(null);
+  // Published tests made in the Tests tab, so the Live tab can switch between them.
+  const [scheduledTests, setScheduledTests] = useState<AdminAssessment[]>([]);
+  // The newest published test (null when there is none; undefined until loaded) and the first legacy
+  // drive: the Live tab opens on a published test, and on a legacy drive only when there is none.
+  const firstScheduledTest = useRef<string | null | undefined>(undefined);
+  const firstLegacyDrive = useRef('');
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
 
   // Real-Time WebSocket and Bulk Assign State
@@ -77,90 +70,6 @@ export default function AdminAssessmentConsole() {
   const [bulkAssignInput, setBulkAssignInput] = useState<string>('');
   const [bulkAssignLoading, setBulkAssignLoading] = useState<boolean>(false);
   const [bulkAssignResult, setBulkAssignResult] = useState<any>(null);
-
-  // Students Learning History State
-  const [studentsList, setStudentsList] = useState<any[]>([]);
-  const [studentsTotal, setStudentsTotal] = useState<number>(0);
-  const [studentsLoading, setStudentsLoading] = useState<boolean>(false);
-  const [studentsError, setStudentsError] = useState(false);
-  const studentsRequest = useRef<AbortController | null>(null);
-  const [studentSearch, setStudentSearch] = useState<string>('');
-  const [studentBranchFilter, setStudentBranchFilter] = useState<string>('');
-  const [selectedStudentDetail, setSelectedStudentDetail] = useState<any>(null);
-  const [studentDetailLoading, setStudentDetailLoading] = useState<boolean>(false);
-  const [studentDetailActiveTab, setStudentDetailActiveTab] = useState<'overview' | 'analytics' | 'mcq' | 'chat' | 'coding' | 'violations'>('overview');
-  const [expandedCodingIdx, setExpandedCodingIdx] = useState<number | null>(null);
-
-  useEffect(() => () => studentsRequest.current?.abort(), []);
-
-  const fetchStudents = async (query = studentSearch, branch = studentBranchFilter) => {
-    studentsRequest.current?.abort();
-    const controller = new AbortController();
-    studentsRequest.current = controller;
-    setStudentsLoading(true);
-    setStudentsError(false);
-    try {
-      const res = await authorizedFetch(`/api/analytics/admin/students?search=${encodeURIComponent(query)}&branch=${encodeURIComponent(branch)}`, {
-        headers: getAuthHeaders(),
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`Student analytics request failed (${res.status})`);
-      const data = await res.json();
-      if (controller.signal.aborted) return;
-      setStudentsList(data.students);
-      setStudentsTotal(data.total);
-    } catch {
-      if (controller.signal.aborted) return;
-      setStudentsList([]);
-      setStudentsTotal(0);
-      setStudentsError(true);
-    } finally {
-      if (!controller.signal.aborted) setStudentsLoading(false);
-    }
-  };
-
-  const openStudentDetail = async (roll: string) => {
-    setStudentDetailLoading(true);
-    setStudentDetailActiveTab('overview');
-    try {
-      const res = await authorizedFetch(`/api/analytics/admin/student/${encodeURIComponent(roll)}`, {
-        headers: getAuthHeaders()
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSelectedStudentDetail(data.data);
-      }
-    } catch (e) {
-      console.error('Error fetching student detail:', e);
-    } finally {
-      setStudentDetailLoading(false);
-    }
-  };
-
-  const exportStudentsCsv = () => {
-    if (!studentsList || studentsList.length === 0) return;
-    const headers = ['Roll Number', 'Name', 'Email', 'Branch', 'Topics Explored', 'MCQ Attempted', 'MCQ Accuracy %', 'Coding Solved', 'Coding practice solved', 'Last Active'];
-    const rows = studentsList.map(s => [
-      `"${s.roll_number || ''}"`,
-      `"${s.name || ''}"`,
-      `"${s.email || ''}"`,
-      `"${s.branch || ''}"`,
-      s.topics_viewed_count || 0,
-      s.mcq_total_attempted || 0,
-      s.mcq_accuracy_pct || 0,
-      s.coding_solved_count || 0,
-      s.top100_solved_count || 0,
-      `"${s.last_active_at ? new Date(s.last_active_at).toLocaleString() : 'Never'}"`
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `students_learning_analytics_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
   // Live Monitor State
   const [activeMonitorTestId, setActiveMonitorTestId] = useState<string>(monitorLinkId || '');
@@ -174,20 +83,6 @@ export default function AdminAssessmentConsole() {
   const [monitorSearch, setMonitorSearch] = useState<string>('');
   const [resettingCandidateRoll, setResettingCandidateRoll] = useState<string | null>(null);
 
-  // Test Builder State
-  const [builderCompanyName, setBuilderCompanyName] = useState<string>('TechHash');
-  const [builderCompanyLogo, setBuilderCompanyLogo] = useState<string>('');
-  const [builderTestName, setBuilderTestName] = useState<string>('');
-  const [builderRoleTrack, setBuilderRoleTrack] = useState<string>('Technology & Growth Intern');
-  const [builderDuration, setBuilderDuration] = useState<number>(60);
-  const [builderPassPct, setBuilderPassPct] = useState<number>(50);
-  const [builderStartTime, setBuilderStartTime] = useState<string>(() => new Date().toISOString().slice(0, 16));
-  const [builderEndTime, setBuilderEndTime] = useState<string>(() => new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 16));
-  const [builderRosterRaw, setBuilderRosterRaw] = useState<string>('');
-  const [builderParsedRoster, setBuilderParsedRoster] = useState<any[]>([]);
-  const [builderSubmitting, setBuilderSubmitting] = useState<boolean>(false);
-  const [builderSuccessMsg, setBuilderSuccessMsg] = useState<string>('');
-  const [builderErrorMsg, setBuilderErrorMsg] = useState<string>('');
   // Internet Disconnect Monitor
   const [isOffline, setIsOffline] = useState<boolean>(!navigator.onLine);
   useEffect(() => {
@@ -226,7 +121,8 @@ export default function AdminAssessmentConsole() {
           data?.upcoming_tests?.[0]?.id ||
           data?.past_tests?.[0]?.id ||
           '';
-        if (firstAvailableDriveId) {
+        firstLegacyDrive.current = firstAvailableDriveId;
+        if (firstAvailableDriveId && firstScheduledTest.current === null) {
           setActiveMonitorTestId(current => current || firstAvailableDriveId);
         }
         setCatalogSync({ status: 'Polling', updatedAt: Date.now() });
@@ -357,84 +253,10 @@ export default function AdminAssessmentConsole() {
     }
   };
 
-  // Parse pasted or uploaded CSV roster
-  const parseRosterText = (text: string) => {
-    setBuilderRosterRaw(text);
-    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-    const parsed: any[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      // Skip header if contains 'name' or 'roll'
-      if (i === 0 && (line.toLowerCase().includes('roll') || line.toLowerCase().includes('name'))) {
-        continue;
-      }
-      const parts = line.split(/[,\t]+/).map(p => p.trim());
-      if (parts.length >= 2) {
-        const [p1, p2, p3, p4] = parts;
-        // Determine which is roll and which is name
-        const isP1Roll = /^[A-Z0-9]{6,12}$/i.test(p1) && /\d/.test(p1);
-        const roll = isP1Roll ? p1.toUpperCase() : p2.toUpperCase();
-        const name = isP1Roll ? p2 : p1;
-        const email = p3 || `${roll.toLowerCase()}@hitam.org`;
-        const branch = p4 || 'CSE';
-        if (roll && name) {
-          parsed.push({ full_name: name, roll_number: roll, email, branch });
-        }
-      }
-    }
-    setBuilderParsedRoster(parsed);
-  };
-
-  // Submit test creation
-  const handleCreateTestSubmit = async () => {
-    if (!builderCompanyName || !builderTestName) {
-      setBuilderErrorMsg("Company Name and Test Name are required.");
-      return;
-    }
-    if (builderParsedRoster.length === 0) {
-      setBuilderErrorMsg("Please add at least 1 candidate to the roster.");
-      return;
-    }
-    setBuilderSubmitting(true);
-    setBuilderErrorMsg('');
-    setBuilderSuccessMsg('');
-    try {
-      const res = await authorizedFetch('/api/assessment/admin/tests', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          company_name: builderCompanyName,
-          company_logo: builderCompanyLogo,
-          test_name: builderTestName,
-          role_track: builderRoleTrack,
-          start_time: new Date(builderStartTime).toISOString(),
-          end_time: new Date(builderEndTime).toISOString(),
-          duration_minutes: builderDuration,
-          pass_percentage: builderPassPct,
-          roster: builderParsedRoster
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setBuilderSuccessMsg(`Drive created successfully! ${data.candidates_count} candidates enrolled.`);
-        fetchCatalog();
-        setTimeout(() => {
-          setCatalogSubTab('catalog');
-          setBuilderSuccessMsg('');
-        }, 1500);
-      } else {
-        setBuilderErrorMsg(data.detail || "Failed to create assessment drive.");
-      }
-    } catch (e: any) {
-      setBuilderErrorMsg(e.message || "Network error while creating drive.");
-    } finally {
-      setBuilderSubmitting(false);
-    }
-  };
-
-  // The catalog refreshes independently of the selected monitor.
+  // The catalog refreshes independently of the selected monitor, only while a tab that shows it is open.
+  const catalogInUse = catalogSubTab === 'catalog' || catalogSubTab === 'live_monitor';
   useEffect(() => {
-    if (!isAdminAuthenticated) return;
+    if (!isAdminAuthenticated || !catalogInUse) return;
     setCatalogSync(initialAdminSync);
     fetchCatalog(false);
     const timer = setInterval(() => fetchCatalog(true), 15000);
@@ -442,7 +264,21 @@ export default function AdminAssessmentConsole() {
       latestCatalogRequest.current += 1;
       clearInterval(timer);
     };
-  }, [isAdminAuthenticated]);
+  }, [isAdminAuthenticated, catalogInUse]);
+
+  useEffect(() => {
+    if (!isAdminAuthenticated || catalogSubTab !== 'live_monitor') return;
+    let cancelled = false;
+    listTrainerTests().then(({ items }) => {
+      if (cancelled) return;
+      const published = items.filter(test => test.id.startsWith('scheduled-') && test.status !== 'Archived');
+      setScheduledTests(published);
+      firstScheduledTest.current = published[0]?.id ?? null;
+      // Open on the newest published test when nothing else was chosen.
+      setActiveMonitorTestId(current => current || published[0]?.id || firstLegacyDrive.current);
+    }).catch(() => { /* The legacy drives still list; the next visit retries. */ });
+    return () => { cancelled = true; };
+  }, [isAdminAuthenticated, catalogSubTab]);
 
   useEffect(() => {
     if (!isAdminAuthenticated || catalogSubTab !== 'live_monitor' || !activeMonitorTestId) return;
@@ -562,7 +398,8 @@ export default function AdminAssessmentConsole() {
                 <div>
                   <h1 className="font-display text-2xl font-bold tracking-tight text-ink-950">Admin console</h1>
                   <p className="mt-1 text-sm text-ink-600">Create tests, watch them live, and see how students did.</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-ink-600">
+                  {/* Sync status belongs to the tabs that poll the drive catalog or a live monitor. */}
+                  {catalogInUse && <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-ink-600">
                     <span role="status" className="flex items-center gap-1.5">
                       <span aria-hidden="true" className={`h-2 w-2 rounded-full ${sync.status === 'Stale' ? 'bg-mark-500' : sync.status === 'Connecting' ? 'bg-ink-400' : 'bg-tick-600'}`} />
                       {viewingMonitor ? 'Live monitor' : 'Drive catalog'} · {sync.status}
@@ -580,16 +417,13 @@ export default function AdminAssessmentConsole() {
                     >
                       ↻ Refresh
                     </button>
-                  </div>
+                  </div>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {(catalogSubTab === 'catalog' || catalogSubTab === 'live_monitor' || catalogSubTab === 'students') && (
+                  {(catalogSubTab === 'catalog' || catalogSubTab === 'live_monitor') && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (catalogSubTab === 'students') exportStudentsCsv();
-                        else downloadResults(catalogSubTab === 'live_monitor' ? activeMonitorTestId : undefined);
-                      }}
+                      onClick={() => downloadResults(catalogSubTab === 'live_monitor' ? activeMonitorTestId : undefined)}
                       className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-2 text-sm font-medium text-ink-800 hover:bg-paper-card transition-colors cursor-pointer"
                     >
                       <Download className="w-4 h-4" aria-hidden="true" />
@@ -620,11 +454,7 @@ export default function AdminAssessmentConsole() {
                   ['live_monitor', 'Live'],
                   ['students', 'Students'],
                 ] as const).map(([id, label]) => {
-                  const active = id === 'topin_suite'
-                    ? catalogSubTab === 'topin_suite' || catalogSubTab === 'builder'
-                    : id === 'students'
-                    ? catalogSubTab === 'students' || catalogSubTab === 'leaderboard'
-                    : catalogSubTab === id;
+                  const active = catalogSubTab === id;
                   const tabClass = `-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
                     active ? 'border-blue-700 text-blue-800 font-semibold' : 'border-transparent text-ink-600 hover:text-ink-950'
                   }`;
@@ -653,26 +483,6 @@ export default function AdminAssessmentConsole() {
                   );
                 })}
               </nav>
-
-              {(catalogSubTab === 'students' || catalogSubTab === 'leaderboard') && (
-                <div className="flex gap-2" role="group" aria-label="Student view">
-                  {([['students', 'List'], ['leaderboard', 'Leaderboard']] as const).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={catalogSubTab === id}
-                      onClick={() => {
-                        if (switchAdminTab(id) && id === 'leaderboard' && studentsList.length === 0) fetchStudents();
-                      }}
-                      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
-                        catalogSubTab === id ? 'bg-blue-50 text-blue-800 font-semibold' : 'text-ink-600 hover:bg-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
 
               {/* SubTabs Active Content View Container */}
               <div className="bg-white border border-ink-200 rounded-lg p-4 sm:p-6">
@@ -818,8 +628,15 @@ export default function AdminAssessmentConsole() {
                           {!activeMonitorTestId && (
                             <option value="">No assessment drives available</option>
                           )}
-                          {activeMonitorTestId.startsWith('scheduled-') && (
+                          {activeMonitorTestId.startsWith('scheduled-') && !scheduledTests.some(test => test.id === activeMonitorTestId) && (
                             <option value={activeMonitorTestId}>{liveMonitorData?.test?.test_name || 'Uploaded assessment'}</option>
+                          )}
+                          {scheduledTests.length > 0 && (
+                            <optgroup label="Tests">
+                              {scheduledTests.map(test => (
+                                <option key={test.id} value={test.id}>{test.title}{test.status === 'On Hold' ? ' (on hold)' : ''}</option>
+                              ))}
+                            </optgroup>
                           )}
                           
                           <optgroup label="Ongoing Drives">
@@ -887,6 +704,7 @@ export default function AdminAssessmentConsole() {
                     {!liveMonitorUnavailable && liveMonitorData?.test?.scheduled_upload && (
                       <ScheduledResultsPanel testId={activeMonitorTestId} published={!!liveMonitorData.test.results_published}
                         completed={liveMonitorData.metrics?.completed || 0} topics={liveMonitorData.topic_summary || []}
+                        writing={liveMonitorData.metrics?.in_progress || 0}
                         onChanged={() => fetchLiveMonitor(activeMonitorTestId, true)} />
                     )}
                     <div hidden={liveMonitorUnavailable || !activeMonitorTestId} className="bg-white border border-ink-200 rounded-lg overflow-hidden">
@@ -955,7 +773,9 @@ export default function AdminAssessmentConsole() {
                                       <>
                                         <span className="font-semibold text-ink-950">{c.total_marks} / {c.max_marks} ({c.percentage}%)</span>
                                         {c.mcq_marks !== undefined && (
-                                          <span className="block text-[11px] text-ink-600">MCQ {c.mcq_marks} · Coding {c.coding_marks}</span>
+                                          <span className="block text-[11px] text-ink-600">
+                                            MCQ {c.mcq_marks}{c.written_marks ? ` · Written/SQL ${c.written_marks}` : ''} · Coding {c.coding_marks}
+                                          </span>
                                         )}
                                       </>
                                     ) : c.status === 'IN_PROGRESS' ? (
@@ -997,7 +817,7 @@ export default function AdminAssessmentConsole() {
                 )}
 
                 {/* SubTab 3: Topin Modern Assessment Hub & Builder */}
-                {(catalogSubTab === 'topin_suite' || catalogSubTab === 'builder' || catalogSubTab === 'company' || catalogSubTab === 'questions') && (
+                {(catalogSubTab === 'topin_suite' || catalogSubTab === 'company' || catalogSubTab === 'questions') && (
                   <div className="animate-fade-in">
                     <AdminAssessmentHub
                       hideNavbar
@@ -1008,1171 +828,6 @@ export default function AdminAssessmentConsole() {
                   </div>
                 )}
 
-                {/* Legacy Builder (Archived) */}
-                {catalogSubTab === 'legacy_builder' && (
-                  <div className="space-y-4 bg-paper-card border border-ink-200 p-6 rounded-lg animate-fade-in">
-                    <div>
-                      <h3 className="font-heading text-base font-bold text-ink-950">Create New Assessment Drive</h3>
-                      <p className="text-xs text-ink-600 mt-0.5">Configure company drive, assign role questions, set start/end window, and enroll student roster.</p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Company name</label>
-                        <input
-                          type="text"
-                          value={builderCompanyName}
-                          onChange={(e) => setBuilderCompanyName(e.target.value)}
-                          placeholder="e.g. TeccHash, Fixly, InnovateLabs"
-                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Test Title</label>
-                        <input
-                          type="text"
-                          value={builderTestName}
-                          onChange={(e) => setBuilderTestName(e.target.value)}
-                          placeholder="e.g. Technology & Growth Intern Screening 2026"
-                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Assessment Track / Role</label>
-                        <select
-                          value={builderRoleTrack}
-                          onChange={(e) => setBuilderRoleTrack(e.target.value)}
-                          className="w-full bg-white border border-ink-200 text-xs font-semibold px-3 py-2.5 rounded-md text-ink-900 outline-none cursor-pointer focus:border-blue-600"
-                        >
-                          <option value="Technology & Growth Intern">Technology & Growth Intern</option>
-                          <option value="AI Engineer Intern">AI Engineer Intern</option>
-                          <option value="Backend & Full Stack Intern">⚙️ Backend & Full Stack Intern</option>
-                          <option value="Mobile App Developer Intern">Mobile App Developer Intern</option>
-                          <option value="DevOps Intern">DevOps Intern</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Duration (Minutes)</label>
-                        <input
-                          type="number"
-                          value={builderDuration}
-                          onChange={(e) => setBuilderDuration(Number(e.target.value))}
-                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none tabular-nums focus:border-blue-600"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Pass Benchmark (%)</label>
-                        <input
-                          type="number"
-                          value={builderPassPct}
-                          onChange={(e) => setBuilderPassPct(Number(e.target.value))}
-                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none tabular-nums focus:border-blue-600"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Drive Start Window</label>
-                        <input
-                          type="datetime-local"
-                          value={builderStartTime}
-                          onChange={(e) => setBuilderStartTime(e.target.value)}
-                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none focus:border-blue-600"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-800 mb-1">Drive End Window</label>
-                        <input
-                          type="datetime-local"
-                          value={builderEndTime}
-                          onChange={(e) => setBuilderEndTime(e.target.value)}
-                          className="w-full bg-white border border-ink-200 text-xs px-3.5 py-2.5 rounded-md text-ink-950 outline-none focus:border-blue-600"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Candidate Roster Uploader */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-xs font-semibold text-ink-800">
-                          Candidate Roster (CSV / Tabular / Paste)
-                        </label>
-                        <span className="text-[11px] font-semibold text-blue-700 tabular-nums">
-                          {builderParsedRoster.length} Candidates Enrolled
-                        </span>
-                      </div>
-                      <textarea
-                        rows={4}
-                        value={builderRosterRaw}
-                        onChange={(e) => parseRosterText(e.target.value)}
-                        placeholder="Full name, roll number, college email, branch. Enter one candidate per line."
-                        className="w-full bg-white border border-ink-200 text-xs p-3 rounded-md text-ink-950 placeholder:text-ink-500 font-mono outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                      />
-                    </div>
-
-                    {builderErrorMsg && (
-                      <p className="text-xs font-semibold text-redpen-700">{builderErrorMsg}</p>
-                    )}
-                    {builderSuccessMsg && (
-                      <p className="text-xs font-semibold text-tick-700">{builderSuccessMsg}</p>
-                    )}
-
-                    <div className="flex justify-end gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setCatalogSubTab('catalog')}
-                        className="bg-white border border-ink-200 hover:bg-ink-100 text-ink-700 text-xs font-semibold px-4 py-2.5 rounded-md transition-colors cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCreateTestSubmit}
-                        disabled={builderSubmitting}
-                        className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold px-6 py-2.5 rounded-md transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        {builderSubmitting ? 'Creating Drive...' : 'Publish & Enroll Drive'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {(catalogSubTab === 'students' || catalogSubTab === 'leaderboard') && studentsError && (
-                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-mark-300 bg-mark-50 px-4 py-3 text-sm text-mark-900">
-                    <span>Student analytics could not be loaded.</span>
-                    <button
-                      type="button"
-                      className="rounded-md border border-mark-300 bg-white px-3 py-1.5 font-semibold text-mark-900 hover:bg-mark-100 cursor-pointer"
-                      onClick={() => fetchStudents()}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-
-                {/* SubTab 4: All Students Analytics & Learning History */}
-                {catalogSubTab === 'students' && !studentsError && (
-                  <div className="space-y-6 animate-fade-in">
-                    {/* Header & Search Toolbar */}
-                    <div className="bg-paper-card border border-ink-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <h2 className="font-heading text-lg font-bold text-ink-950 tracking-tight flex items-center gap-2">
-                          <Users className="w-5 h-5 text-blue-700" />
-                          <span>Student Learning & Assessment Records</span>
-                        </h2>
-                        <p className="text-xs text-ink-600 mt-0.5">
-                          Cross-platform portfolio synced from Neon DB: topics viewed, Socratic chat, MCQs, coding challenges & placement test scores.
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3">
-                        {/* Search Input */}
-                        <div className="relative min-w-[240px]">
-                          <Search className="w-4 h-4 text-ink-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            placeholder="Search by Roll, Name or Email..."
-                            value={studentSearch}
-                            onChange={(e) => {
-                              setStudentSearch(e.target.value);
-                              fetchStudents(e.target.value, studentBranchFilter);
-                            }}
-                            className="w-full bg-white border border-ink-200 text-xs pl-9 pr-3 py-2 rounded-md text-ink-950 placeholder:text-ink-500 outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
-                          />
-                        </div>
-
-                        {/* Branch Filter */}
-                        <div className="flex items-center gap-1.5">
-                          <Filter className="w-3.5 h-3.5 text-ink-500" />
-                          <select
-                            value={studentBranchFilter}
-                            onChange={(e) => {
-                              setStudentBranchFilter(e.target.value);
-                              fetchStudents(studentSearch, e.target.value);
-                            }}
-                            className="bg-white border border-ink-200 text-xs px-3 py-2 rounded-md text-ink-900 font-semibold outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                          >
-                            <option value="">All Branches</option>
-                            <option value="CSM">CSM (AI & ML)</option>
-                            <option value="CSE">CSE</option>
-                            <option value="CSD">CSD (Data Science)</option>
-                            <option value="ECE">ECE</option>
-                            <option value="EEE">EEE</option>
-                            <option value="MECH">MECH</option>
-                          </select>
-                        </div>
-
-                        {/* Refresh Button */}
-                        <button
-                          type="button"
-                          onClick={() => fetchStudents(studentSearch, studentBranchFilter)}
-                          disabled={studentsLoading}
-                          className="p-2 bg-white hover:bg-ink-100 border border-ink-200 rounded-md text-ink-700 transition-colors cursor-pointer"
-                          title="Refresh Student Roster"
-                        >
-                          <RefreshCw className={`w-4 h-4 ${studentsLoading ? 'animate-spin text-blue-700' : ''}`} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Quick Stats Header Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 tabular-nums">
-                      <div className="bg-white border border-ink-200 rounded-lg p-4">
-                        <span className="text-xs font-semibold text-ink-600">Total Enrolled Students</span>
-                        <div className="font-heading text-2xl font-bold text-ink-950 mt-1">{studentsTotal}</div>
-                        <span className="text-[11px] text-blue-700 font-semibold">Active Profiles in DB</span>
-                      </div>
-                      <div className="bg-white border border-ink-200 rounded-lg p-4">
-                        <span className="text-xs font-semibold text-ink-600">Showing in View</span>
-                        <div className="font-heading text-2xl font-bold text-ink-950 mt-1">{studentsList.length}</div>
-                        <span className="text-[11px] text-ink-600 font-medium">Filtered Candidates</span>
-                      </div>
-                      <div className="bg-white border border-ink-200 rounded-lg p-4">
-                        <span className="text-xs font-semibold text-ink-600">Avg MCQ Accuracy</span>
-                        <div className="font-heading text-2xl font-bold text-tick-700 mt-1">
-                          {studentsList.length > 0
-                            ? Math.round(
-                                studentsList.reduce((acc, s) => acc + (Number(s.mcq_accuracy_pct) || 0), 0) /
-                                (studentsList.filter(s => (s.mcq_total_attempted || 0) > 0).length || 1)
-                              )
-                            : 0}%
-                        </div>
-                        <span className="text-[11px] text-tick-700 font-medium">Classroom Benchmark</span>
-                      </div>
-                      <div className="bg-white border border-ink-200 rounded-lg p-4">
-                        <span className="text-xs font-semibold text-ink-600">Coding Solutions Logged</span>
-                        <div className="font-heading text-2xl font-bold text-blue-700 mt-1">
-                          {studentsList.reduce((acc, s) => acc + (Number(s.coding_solved_count) || 0), 0)}
-                        </div>
-                        <span className="text-[11px] text-blue-700 font-medium">Challenges Solved</span>
-                      </div>
-                    </div>
-
-                    {/* Students Table */}
-                    <div className="bg-white border border-ink-200 rounded-lg overflow-hidden">
-                      {studentsLoading ? (
-                        <div className="py-20 text-center">
-                          <RefreshCw className="w-8 h-8 text-blue-700 animate-spin mx-auto mb-3" />
-                          <p className="text-sm font-semibold text-ink-800">Loading student learning records from Neon...</p>
-                          <p className="text-xs text-ink-600 mt-1">Aggregating chat, MCQ attempts, and challenge metrics</p>
-                        </div>
-                      ) : studentsList.length === 0 ? (
-                        <div className="py-20 text-center">
-                          <Users className="w-12 h-12 text-ink-400 mx-auto mb-3" />
-                          <p className="text-sm font-semibold text-ink-800">No students match your query</p>
-                          <p className="text-xs text-ink-600 mt-1">Try clearing filters or search terms</p>
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
-                                <th className="py-3.5 px-4">Candidate Profile</th>
-                                <th className="py-3.5 px-4">Branch</th>
-                                <th className="py-3.5 px-4 text-center">Topics</th>
-                                <th className="py-3.5 px-4 text-center">MCQ Accuracy</th>
-                                <th className="py-3.5 px-4 text-center">Coding Solved</th>
-                                <th className="py-3.5 px-4 text-center">Coding practice solved</th>
-                                <th className="py-3.5 px-4 text-center">Last Active</th>
-                                <th className="py-3.5 px-4 text-right">Actions</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-ink-100 text-xs tabular-nums">
-                              {studentsList.map((st) => {
-                                const mcqAcc = Number(st.mcq_accuracy_pct) || 0;
-                                const mcqAttempts = Number(st.mcq_total_attempted) || 0;
-                                const codingSolved = Number(st.coding_solved_count) || 0;
-                                const top100Solved = Number(st.top100_solved_count) || 0;
-                                const topicsCount = Number(st.topics_viewed_count) || 0;
-
-                                return (
-                                  <tr key={st.user_id || st.roll_number} className="hover:bg-paper-card/70 transition-colors">
-                                    <td className="py-3.5 px-4">
-                                      <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-md bg-[#0B1736] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                                          {(st.name || st.roll_number || 'S').slice(0, 2).toUpperCase()}
-                                        </div>
-                                        <div>
-                                          <div className="font-semibold text-ink-950 flex items-center gap-2">
-                                            <span>{st.name || 'Student Candidate'}</span>
-                                          </div>
-                                          <div className="text-[11px] font-mono text-ink-600">
-                                            {st.roll_number} · <span className="text-ink-600">{st.email || 'No email registered'}</span>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </td>
-
-                                    <td className="py-3.5 px-4 font-semibold text-ink-800">
-                                      <span className="px-2 py-0.5 rounded-md bg-paper-card border border-ink-200 text-[11px] font-semibold">
-                                        {st.branch || 'General'}
-                                      </span>
-                                    </td>
-
-                                    <td className="py-3.5 px-4 text-center">
-                                      <span className="font-semibold text-ink-900">
-                                        {topicsCount}
-                                      </span>
-                                    </td>
-
-                                    <td className="py-3.5 px-4 text-center">
-                                      {mcqAttempts > 0 ? (
-                                        <div className="inline-flex flex-col items-center">
-                                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                                            mcqAcc >= 70
-                                              ? 'bg-tick-50 text-tick-700 border-tick-200'
-                                              : mcqAcc >= 50
-                                              ? 'bg-mark-50 text-mark-800 border-mark-200'
-                                              : 'bg-redpen-50 text-redpen-700 border-redpen-200'
-                                          }`}>
-                                            {mcqAcc}%
-                                          </span>
-                                          <span className="text-[11px] text-ink-600 mt-0.5 font-medium">
-                                            {st.mcq_total_correct || 0}/{mcqAttempts} Qs
-                                          </span>
-                                        </div>
-                                      ) : (
-                                        <span className="text-ink-600 text-[11px]">Not attempted</span>
-                                      )}
-                                    </td>
-
-                                    <td className="py-3.5 px-4 text-center">
-                                      <span className={`font-bold ${codingSolved > 0 ? 'text-blue-700' : 'text-ink-500'}`}>
-                                        {codingSolved}
-                                      </span>
-                                    </td>
-
-                                    <td className="py-3.5 px-4 text-center">
-                                      <div className="inline-flex items-center gap-1.5 font-semibold text-ink-800">
-                                        <Award className="w-3.5 h-3.5 text-mark-600" />
-                                        <span>{top100Solved} / {TOP_100_QUESTION_COUNT}</span>
-                                      </div>
-                                    </td>
-
-                                    <td className="py-3.5 px-4 text-center text-ink-600 text-[11px]">
-                                      {st.last_active_at ? (
-                                        <span>{new Date(st.last_active_at).toLocaleDateString()}</span>
-                                      ) : (
-                                        <span className="text-ink-500">—</span>
-                                      )}
-                                    </td>
-
-                                    <td className="py-3.5 px-4 text-right">
-                                      <button
-                                        type="button"
-                                        onClick={() => openStudentDetail(st.roll_number)}
-                                        className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-                                      >
-                                        <Eye className="w-3.5 h-3.5" />
-                                        <span>Inspect</span>
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Student Full Inspect Modal */}
-                    {selectedStudentDetail && (
-                      <div className="fixed inset-0 z-50 bg-ink-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white rounded-lg border border-ink-200 shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-scale-in">
-                          {/* Modal Header */}
-                          <div className="p-5 border-b border-ink-200 flex items-center justify-between bg-paper-card">
-                            <div className="flex items-center gap-3">
-                              <div className="w-11 h-11 rounded-md bg-[#0B1736] text-white font-bold text-sm flex items-center justify-center">
-                                {(selectedStudentDetail.summary?.name || 'S').slice(0, 2).toUpperCase()}
-                              </div>
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <h3 className="font-heading text-base font-bold text-ink-950">
-                                    {selectedStudentDetail.summary?.name || 'Candidate Portfolio'}
-                                  </h3>
-                                  <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold">
-                                    {selectedStudentDetail.summary?.branch || 'HITAM'}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-ink-600 font-mono mt-0.5">
-                                  Roll: <strong className="text-ink-900">{selectedStudentDetail.summary?.roll_number}</strong> · Email: {selectedStudentDetail.summary?.email || 'N/A'}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => setSelectedStudentDetail(null)}
-                              className="p-2 hover:bg-ink-100 rounded-md text-ink-600 hover:text-ink-950 transition-colors cursor-pointer"
-                            >
-                              <X className="w-5 h-5" />
-                            </button>
-                          </div>
-
-                          {/* Modal SubTab Nav */}
-                          <div className="px-5 border-b border-ink-200 bg-white flex items-center gap-2 overflow-x-auto py-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setStudentDetailActiveTab('overview')}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                                studentDetailActiveTab === 'overview'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'text-ink-700 hover:bg-paper-card'
-                              }`}
-                            >
-                              <Award className="w-3.5 h-3.5" />
-                              <span>Learning Overview</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStudentDetailActiveTab('analytics')}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                                studentDetailActiveTab === 'analytics'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'text-ink-700 hover:bg-paper-card'
-                              }`}
-                            >
-                              <BarChart2 className="w-3.5 h-3.5" />
-                              <span>Performance Analytics</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStudentDetailActiveTab('mcq')}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                                studentDetailActiveTab === 'mcq'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'text-ink-700 hover:bg-paper-card'
-                              }`}
-                            >
-                              <FileText className="w-3.5 h-3.5" />
-                              <span className="tabular-nums">MCQ Log ({selectedStudentDetail.mcq_history?.length || 0})</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStudentDetailActiveTab('chat')}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                                studentDetailActiveTab === 'chat'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'text-ink-700 hover:bg-paper-card'
-                              }`}
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              <span className="tabular-nums">AI Transcripts ({selectedStudentDetail.chat_logs?.length || 0})</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStudentDetailActiveTab('coding')}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                                studentDetailActiveTab === 'coding'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'text-ink-700 hover:bg-paper-card'
-                              }`}
-                            >
-                              <Code2 className="w-3.5 h-3.5" />
-                              <span className="tabular-nums">Coding Submissions ({selectedStudentDetail.coding_history?.length || 0})</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStudentDetailActiveTab('violations')}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                                studentDetailActiveTab === 'violations'
-                                  ? 'bg-blue-700 text-white'
-                                  : 'text-ink-700 hover:bg-paper-card'
-                              }`}
-                            >
-                              <ShieldAlert className="w-3.5 h-3.5" />
-                              <span className="tabular-nums">Proctoring Flags ({selectedStudentDetail.violations?.length || 0})</span>
-                            </button>
-                          </div>
-
-                          {/* Modal Body */}
-                          <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)] space-y-6">
-                            {/* OVERVIEW TAB */}
-                            {studentDetailActiveTab === 'overview' && (
-                              <div className="space-y-6">
-                                {/* 4 KPI cards */}
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 tabular-nums">
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-ink-600">Diagnostic Score</span>
-                                    <div className="font-heading text-xl font-bold text-ink-950 mt-1">
-                                      {selectedStudentDetail.summary?.placement
-                                        ? `${selectedStudentDetail.summary.placement.percentage}%`
-                                        : 'Not Attempted'}
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">Placement Screening</span>
-                                  </div>
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-ink-600">MCQ Accuracy</span>
-                                    <div className="font-heading text-xl font-bold text-tick-700 mt-1">
-                                      {selectedStudentDetail.summary?.mcq_accuracy_pct || 0}%
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">
-                                      {selectedStudentDetail.summary?.mcq_total_correct || 0} / {selectedStudentDetail.summary?.mcq_total_attempted || 0} correct
-                                    </span>
-                                  </div>
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-ink-600">Coding Solved</span>
-                                    <div className="font-heading text-xl font-bold text-blue-700 mt-1">
-                                      {selectedStudentDetail.summary?.coding_solved_count || 0}
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">Challenges Cleared</span>
-                                  </div>
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-ink-600">Coding practice</span>
-                                    <div className="font-heading text-xl font-bold text-mark-700 mt-1">
-                                      {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">FAANG/Tier-1 Curriculum</span>
-                                  </div>
-                                </div>
-
-                                {/* Weak Topics & Strengths */}
-                                {selectedStudentDetail.summary?.weak_topics && selectedStudentDetail.summary.weak_topics.length > 0 && (
-                                  <div className="bg-redpen-50 border border-redpen-200 rounded-lg p-4">
-                                    <h4 className="text-xs font-semibold text-redpen-800 mb-2 flex items-center gap-1.5">
-                                      <AlertTriangle className="w-3.5 h-3.5 text-redpen-600" />
-                                      <span>Focus & Growth Areas (Accuracy &lt; 60%)</span>
-                                    </h4>
-                                    <div className="flex flex-wrap gap-2">
-                                      {selectedStudentDetail.summary.weak_topics.map((wt: any, idx: number) => (
-                                        <span key={idx} className="px-2.5 py-1 rounded-md bg-white border border-redpen-200 text-xs font-semibold text-redpen-700 tabular-nums">
-                                          {wt.topic_slug}: {wt.accuracy_pct}%
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* Per-topic breakdown */}
-                                {selectedStudentDetail.summary?.mcq_by_topic && selectedStudentDetail.summary.mcq_by_topic.length > 0 && (
-                                  <div>
-                                    <h4 className="text-xs font-semibold text-ink-700 mb-3">Topic Performance Breakdown</h4>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 tabular-nums">
-                                      {selectedStudentDetail.summary.mcq_by_topic.map((t: any, idx: number) => (
-                                        <div key={idx} className="bg-paper-card border border-ink-200 p-3 rounded-lg flex items-center justify-between">
-                                          <div>
-                                            <span className="font-semibold text-xs text-ink-900 capitalize">{t.topic_slug.replace(/-/g, ' ')}</span>
-                                            <div className="text-[11px] text-ink-600">{t.questions_attempted} attempted · {t.correct_count} correct</div>
-                                          </div>
-                                          <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${
-                                            t.accuracy_pct >= 70 ? 'bg-tick-50 text-tick-700 border-tick-200' : 'bg-mark-50 text-mark-800 border-mark-200'
-                                          }`}>
-                                            {t.accuracy_pct}%
-                                          </span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* PERFORMANCE ANALYTICS TAB (RECHARTS DASHBOARD) */}
-                            {studentDetailActiveTab === 'analytics' && (
-                              <div className="space-y-6 animate-fade-in tabular-nums">
-                                {/* Top KPI Metric Row */}
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-ink-600 block">MCQ Accuracy</span>
-                                    <div className="font-heading text-2xl font-bold text-ink-950 mt-1">
-                                      {selectedStudentDetail.summary?.mcq_accuracy_pct || 0}%
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">Cohort Avg: ~68%</span>
-                                  </div>
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-blue-700 block">Coding Cleared</span>
-                                    <div className="font-heading text-2xl font-bold text-blue-700 mt-1">
-                                      {selectedStudentDetail.summary?.coding_solved_count || 0}
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">Cohort Avg: ~3</span>
-                                  </div>
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-mark-700 block">Coding practice solved</span>
-                                    <div className="font-heading text-2xl font-bold text-mark-700 mt-1">
-                                      {selectedStudentDetail.summary?.top100_solved_count || 0} / {TOP_100_QUESTION_COUNT}
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">Interview Curriculum</span>
-                                  </div>
-                                  <div className="bg-paper-card border border-ink-200 rounded-lg p-4">
-                                    <span className="text-xs font-semibold text-tick-700 block">Integrity Score</span>
-                                    <div className="font-heading text-2xl font-bold text-tick-700 mt-1">
-                                      {Math.max(0, 100 - (Number(selectedStudentDetail.violations?.length || 0) * 20))}%
-                                    </div>
-                                    <span className="text-[11px] text-ink-600">{selectedStudentDetail.violations?.length || 0} Violations</span>
-                                  </div>
-                                </div>
-
-                                {/* Recharts Charts Grid */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                  {/* Chart 1: Section Performance vs Cohort Benchmark */}
-                                  <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
-                                    <div className="flex items-center justify-between">
-                                      <h4 className="text-xs font-semibold text-ink-900 flex items-center gap-1.5">
-                                        <BarChart2 className="w-4 h-4 text-blue-700" />
-                                        <span>Candidate vs Cohort Benchmark (%)</span>
-                                      </h4>
-                                      <span className="text-[11px] font-mono text-ink-600">Class Avg: 68%</span>
-                                    </div>
-
-                                    {(() => {
-                                      const mcqAcc = Number(selectedStudentDetail.summary?.mcq_accuracy_pct) || 0;
-                                      const codingSol = Number(selectedStudentDetail.summary?.coding_solved_count) || 0;
-                                      const codingPct = Math.min(100, Math.round((codingSol / 5) * 100));
-                                      const top100Pct = Math.min(100, Math.round((Number(selectedStudentDetail.summary?.top100_solved_count || 0) / TOP_100_QUESTION_COUNT) * 100));
-
-                                      const compData = [
-                                        { subject: 'Aptitude', candidate: Math.max(20, mcqAcc), cohortAvg: 68 },
-                                        { subject: 'Verbal', candidate: Math.max(30, Math.round(mcqAcc * 0.95)), cohortAvg: 70 },
-                                        { subject: 'Fundamentals', candidate: Math.max(25, Math.round(mcqAcc * 1.05)), cohortAvg: 65 },
-                                        { subject: 'Coding / DSA', candidate: Math.max(10, codingPct || top100Pct || 40), cohortAvg: 55 }
-                                      ];
-
-                                      return (
-                                        <div className="h-56 w-full pt-2">
-                                          <ResponsiveContainer width="100%" height="100%">
-                                            <BarChart data={compData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                                              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                                              <XAxis dataKey="subject" tick={{ fontSize: 10, fill: '#475569' }} />
-                                              <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#475569' }} />
-                                              <Tooltip 
-                                                formatter={(value: any) => [`${value}%`]} 
-                                                contentStyle={{ borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 11 }}
-                                              />
-                                              <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                                              <Bar dataKey="candidate" name="Candidate Score" fill="#1D4ED8" radius={[4, 4, 0, 0]} />
-                                              <Bar dataKey="cohortAvg" name="Cohort Benchmark" fill="#CBD5E1" radius={[4, 4, 0, 0]} />
-                                            </BarChart>
-                                          </ResponsiveContainer>
-                                        </div>
-                                      );
-                                    })()}
-                                  </div>
-
-                                  {/* Chart 2: Multidimensional Competency Radar */}
-                                  <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
-                                    <div className="flex items-center justify-between">
-                                      <h4 className="text-xs font-semibold text-ink-900 flex items-center gap-1.5">
-                                        <Activity className="w-4 h-4 text-blue-700" />
-                                        <span>Competency Radar Profile</span>
-                                      </h4>
-                                      <span className="text-[11px] font-mono text-blue-700 font-semibold">5 Dimensions</span>
-                                    </div>
-
-                                    {(() => {
-                                      const mcqAcc = Number(selectedStudentDetail.summary?.mcq_accuracy_pct) || 0;
-                                      const codingSol = Number(selectedStudentDetail.summary?.coding_solved_count) || 0;
-                                      const violCount = Number(selectedStudentDetail.violations?.length || 0);
-                                      const integrity = Math.max(20, 100 - (violCount * 25));
-
-                                      const radarData = [
-                                        { dimension: 'Problem Solving', score: Math.min(100, Math.max(30, codingSol * 25 + 30)) },
-                                        { dimension: 'Code Efficiency', score: Math.min(100, Math.max(40, mcqAcc)) },
-                                        { dimension: 'Accuracy', score: Math.max(30, mcqAcc) },
-                                        { dimension: 'Speed & Pace', score: 75 },
-                                        { dimension: 'Academic Integrity', score: integrity }
-                                      ];
-
-                                      return (
-                                        <div className="h-56 w-full pt-1">
-                                          <ResponsiveContainer width="100%" height="100%">
-                                            <RadarChart data={radarData}>
-                                              <PolarGrid stroke="#CBD5E1" />
-                                              <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 9, fill: '#334155' }} />
-                                              <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8, fill: '#64748B' }} />
-                                              <Radar name="Candidate Competency" dataKey="score" stroke="#1D4ED8" fill="#1D4ED8" fillOpacity={0.3} />
-                                              <Tooltip 
-                                                formatter={(value: any) => [`${value}/${TOP_100_QUESTION_COUNT}`]} 
-                                                contentStyle={{ borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 11 }}
-                                              />
-                                            </RadarChart>
-                                          </ResponsiveContainer>
-                                        </div>
-                                      );
-                                    })()}
-                                  </div>
-                                </div>
-
-                                {/* Weak Area Personalized Study Recommendations */}
-                                <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-5 space-y-3">
-                                  <div className="flex items-center gap-2 text-ink-950 font-semibold text-xs">
-                                    <Activity className="w-4 h-4 text-blue-700" />
-                                    <span>AI Weak Area & Growth Recommendations</span>
-                                  </div>
-                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                    {(selectedStudentDetail.summary?.weak_topics && selectedStudentDetail.summary.weak_topics.length > 0) ? (
-                                      selectedStudentDetail.summary.weak_topics.map((wt: any, idx: number) => (
-                                        <div key={idx} className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
-                                          <span className="font-semibold text-xs text-ink-950 capitalize block truncate">
-                                            {wt.topic_slug?.replace(/-/g, ' ')}
-                                          </span>
-                                          <span className="text-[11px] text-redpen-700 font-semibold block">
-                                            Current: {wt.accuracy_pct}% Accuracy
-                                          </span>
-                                          <span className="text-[11px] text-ink-600 block">
-                                            Try 10 practice questions on these topics.
-                                          </span>
-                                        </div>
-                                      ))
-                                    ) : (
-                                      <>
-                                        <div className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
-                                          <span className="font-semibold text-xs text-ink-950 block">Dynamic Programming</span>
-                                          <span className="text-[11px] text-blue-700 font-semibold block">Recommended Challenge</span>
-                                          <span className="text-[11px] text-ink-600 block">Focus on 1D memoization & Tabulation patterns</span>
-                                        </div>
-                                        <div className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
-                                          <span className="font-semibold text-xs text-ink-950 block">Graph Traversals</span>
-                                          <span className="text-[11px] text-blue-700 font-semibold block">Recommended Challenge</span>
-                                          <span className="text-[11px] text-ink-600 block">Master BFS queue & DFS cycle detection</span>
-                                        </div>
-                                        <div className="bg-white p-3 rounded-md border border-blue-200 space-y-1">
-                                          <span className="font-semibold text-xs text-ink-950 block">Binary Search Boundaries</span>
-                                          <span className="text-[11px] text-blue-700 font-semibold block">Recommended Challenge</span>
-                                          <span className="text-[11px] text-ink-600 block">Practice upper_bound and lower_bound range search</span>
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* MCQ LOG TAB */}
-                            {studentDetailActiveTab === 'mcq' && (
-                              <div className="space-y-3">
-                                {(!selectedStudentDetail.mcq_history || selectedStudentDetail.mcq_history.length === 0) ? (
-                                  <p className="text-xs text-ink-600 text-center py-10">No MCQ attempts recorded yet.</p>
-                                ) : (
-                                  <div className="border border-ink-200 rounded-lg overflow-hidden">
-                                    <table className="w-full text-left text-xs border-collapse tabular-nums">
-                                      <thead>
-                                        <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
-                                          <th className="py-2.5 px-3">Topic</th>
-                                          <th className="py-2.5 px-3">Question ID</th>
-                                          <th className="py-2.5 px-3 text-center">Selected</th>
-                                          <th className="py-2.5 px-3 text-center">Correct</th>
-                                          <th className="py-2.5 px-3 text-center">Verdict</th>
-                                          <th className="py-2.5 px-3 text-right">Time</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody className="divide-y divide-ink-100">
-                                        {selectedStudentDetail.mcq_history.map((m: any, i: number) => (
-                                          <tr key={i} className="hover:bg-paper-card/70">
-                                            <td className="py-2.5 px-3 font-semibold text-ink-900 capitalize">{m.topic_slug?.replace(/-/g, ' ')}</td>
-                                            <td className="py-2.5 px-3 font-mono text-[11px] text-ink-600">{m.question_id}</td>
-                                            <td className="py-2.5 px-3 text-center font-semibold text-ink-800">Option {Number(m.selected_idx) + 1}</td>
-                                            <td className="py-2.5 px-3 text-center font-semibold text-ink-800">Option {Number(m.correct_idx) + 1}</td>
-                                            <td className="py-2.5 px-3 text-center">
-                                              {m.is_correct ? (
-                                                <span className="inline-flex items-center gap-1 text-tick-700 font-semibold text-[11px]">
-                                                  <CheckCircle2 className="w-3.5 h-3.5" /> Correct
-                                                </span>
-                                              ) : (
-                                                <span className="inline-flex items-center gap-1 text-redpen-700 font-semibold text-[11px]">
-                                                  <XCircle className="w-3.5 h-3.5" /> Wrong
-                                                </span>
-                                              )}
-                                            </td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-ink-600">{m.time_taken_s}s</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* CHAT LOG TAB */}
-                            {studentDetailActiveTab === 'chat' && (
-                              <div className="space-y-3">
-                                {(!selectedStudentDetail.chat_logs || selectedStudentDetail.chat_logs.length === 0) ? (
-                                  <p className="text-xs text-ink-600 text-center py-10">No AI conversations logged yet.</p>
-                                ) : (
-                                  <div className="space-y-3">
-                                    {selectedStudentDetail.chat_logs.map((c: any, i: number) => (
-                                      <div key={i} className={`p-3.5 rounded-lg border text-xs ${
-                                        c.role === 'user' ? 'bg-paper-card border-ink-200' : 'bg-blue-50/40 border-blue-200'
-                                      }`}>
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <div className="flex items-center gap-2">
-                                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                                              c.role === 'user' ? 'bg-ink-200 text-ink-900' : 'bg-blue-700 text-white'
-                                            }`}>
-                                              {c.role === 'user' ? 'Student' : 'Learniverse AI'}
-                                            </span>
-                                            <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold capitalize">
-                                              {c.mode || 'Socratic'} Mode
-                                            </span>
-                                            <span className="text-[11px] font-semibold text-ink-600 capitalize">
-                                              {c.topic_slug?.replace(/-/g, ' ')}
-                                            </span>
-                                          </div>
-                                          <span className="text-[11px] text-ink-600 tabular-nums">{new Date(c.ts).toLocaleTimeString()}</span>
-                                        </div>
-                                        <p className="text-ink-900 whitespace-pre-wrap leading-relaxed">{c.content}</p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* CODING HISTORY TAB */}
-                            {studentDetailActiveTab === 'coding' && (
-                              <div className="space-y-4">
-                                {(!selectedStudentDetail.coding_history || selectedStudentDetail.coding_history.length === 0) ? (
-                                  <p className="text-xs text-ink-600 text-center py-10">No coding submissions recorded yet.</p>
-                                ) : (
-                                  <div className="space-y-3">
-                                    <div className="border border-ink-200 rounded-lg overflow-hidden">
-                                      <table className="w-full text-left text-xs border-collapse tabular-nums">
-                                        <thead>
-                                          <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
-                                            <th className="py-2.5 px-3">Problem Title</th>
-                                            <th className="py-2.5 px-3">Language</th>
-                                            <th className="py-2.5 px-3 text-center">Plagiarism Check</th>
-                                            <th className="py-2.5 px-3 text-center">Verdict</th>
-                                            <th className="py-2.5 px-3 text-center">Test Cases</th>
-                                            <th className="py-2.5 px-3 text-right">Runtime</th>
-                                            <th className="py-2.5 px-3 text-center">Actions</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-ink-100">
-                                          {selectedStudentDetail.coding_history.map((cd: any, i: number) => {
-                                            const isPlagFlagged = Boolean(cd.plagiarism_flag || (cd.plagiarism_score && cd.plagiarism_score >= 70));
-                                            return (
-                                              <React.Fragment key={i}>
-                                                <tr className={`hover:bg-paper-card/70 transition-colors ${isPlagFlagged ? 'bg-redpen-50/40' : ''}`}>
-                                                  <td className="py-2.5 px-3">
-                                                    <span className="font-semibold text-ink-950 block">{cd.problem_title || cd.problem_id}</span>
-                                                    {isPlagFlagged && (
-                                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-redpen-700 mt-0.5">
-                                                        <AlertTriangle className="w-3 h-3 text-redpen-600 shrink-0" />
-                                                        Possible Plagiarism ({cd.plagiarism_score}%)
-                                                      </span>
-                                                    )}
-                                                  </td>
-                                                  <td className="py-2.5 px-3 font-mono text-[11px] text-ink-700 uppercase">{cd.language || 'python'}</td>
-                                                  <td className="py-2.5 px-3 text-center">
-                                                    {isPlagFlagged ? (
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-redpen-50 text-redpen-700 border border-redpen-200">
-                                                        <AlertTriangle className="w-3 h-3 text-redpen-600" />
-                                                        {cd.plagiarism_score}% Flagged
-                                                      </span>
-                                                    ) : (cd.plagiarism_score !== undefined && cd.plagiarism_score !== null) ? (
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-tick-50 text-tick-700 border border-tick-200">
-                                                        <CheckCircle2 className="w-3 h-3 text-tick-600" />
-                                                        {cd.plagiarism_score}% Match
-                                                      </span>
-                                                    ) : (
-                                                      <span className="text-[11px] text-ink-600 font-mono">Clean (0%)</span>
-                                                    )}
-                                                  </td>
-                                                  <td className="py-2.5 px-3 text-center">
-                                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                                                      cd.verdict === 'Accepted'
-                                                        ? 'bg-tick-50 text-tick-700 border-tick-200'
-                                                        : 'bg-redpen-50 text-redpen-700 border-redpen-200'
-                                                    }`}>
-                                                      {cd.verdict || 'Submitted'}
-                                                    </span>
-                                                  </td>
-                                                  <td className="py-2.5 px-3 text-center font-semibold text-ink-800">
-                                                    {cd.passed ?? 0} / {cd.total ?? 0}
-                                                  </td>
-                                                  <td className="py-2.5 px-3 text-right font-mono text-ink-600">{cd.runtime_ms || 0}ms</td>
-                                                  <td className="py-2.5 px-3 text-center">
-                                                    {cd.code ? (
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => setExpandedCodingIdx(expandedCodingIdx === i ? null : i)}
-                                                        className="px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors cursor-pointer"
-                                                      >
-                                                        {expandedCodingIdx === i ? 'Hide Code' : 'View Code'}
-                                                      </button>
-                                                    ) : (
-                                                      <span className="text-[11px] text-ink-500">-</span>
-                                                    )}
-                                                  </td>
-                                                </tr>
-                                                {/* Expandable Submission Code & Detailed Warning */}
-                                                {expandedCodingIdx === i && cd.code && (
-                                                  <tr className="bg-paper-card">
-                                                    <td colSpan={7} className="p-3">
-                                                      <div className="bg-[#0B1736] border border-blue-900 rounded-lg p-3 text-white text-xs font-mono space-y-2">
-                                                        <div className="flex items-center justify-between text-[11px] text-blue-200 border-b border-blue-900 pb-1.5">
-                                                          <div className="flex items-center gap-2">
-                                                            <span className="font-semibold text-white uppercase">{cd.language || 'python'} Code Submission</span>
-                                                            {isPlagFlagged && (
-                                                              <span className="px-2 py-0.5 rounded-md bg-redpen-950 text-redpen-200 border border-redpen-700 text-[10px] font-semibold">
-                                                                Similarity: {cd.plagiarism_score}%
-                                                              </span>
-                                                            )}
-                                                          </div>
-                                                          <span>{cd.code.length} characters</span>
-                                                        </div>
-                                                        {isPlagFlagged && (
-                                                          <div className="bg-redpen-950/70 border border-redpen-700 p-2 rounded-md text-redpen-200 text-[11px] flex items-center gap-2">
-                                                            <AlertTriangle className="w-4 h-4 text-redpen-300 shrink-0" />
-                                                            <span><strong>Plagiarism Warning:</strong> {cd.plagiarism_warning || `High similarity (${cd.plagiarism_score}%) detected against other cohort candidates.`}</span>
-                                                          </div>
-                                                        )}
-                                                        <pre className="overflow-x-auto p-3 bg-[#071026] rounded-md text-blue-100 text-[11px] max-h-64 leading-relaxed font-mono">
-                                                          {cd.code}
-                                                        </pre>
-                                                      </div>
-                                                    </td>
-                                                  </tr>
-                                                )}
-                                              </React.Fragment>
-                                            );
-                                          })}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* PROCTORING FLAGS TAB */}
-                            {studentDetailActiveTab === 'violations' && (
-                              <div className="space-y-3">
-                                {(!selectedStudentDetail.violations || selectedStudentDetail.violations.length === 0) ? (
-                                  <div className="py-10 text-center">
-                                    <CheckCircle2 className="w-8 h-8 text-tick-600 mx-auto mb-2" />
-                                    <p className="text-xs font-semibold text-tick-700">Clean Proctoring Record</p>
-                                    <p className="text-[11px] text-ink-600 mt-0.5">No proctoring violations recorded for this candidate.</p>
-                                  </div>
-                                ) : (
-                                  <div className="space-y-2">
-                                    {selectedStudentDetail.violations.map((v: any, i: number) => (
-                                      <div key={i} className="p-3 bg-redpen-50 border border-redpen-200 rounded-md flex items-center justify-between text-xs">
-                                        <div className="flex items-center gap-2.5">
-                                          <AlertTriangle className="w-4 h-4 text-redpen-600 shrink-0" />
-                                          <div>
-                                            <span className="font-semibold text-redpen-900">{v.event_type}</span>
-                                            <p className="text-[11px] text-redpen-700">{v.description}</p>
-                                          </div>
-                                        </div>
-                                        <span className="text-[11px] font-mono text-redpen-700 tabular-nums">{new Date(v.ts).toLocaleTimeString()}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* SubTab 5: Leaderboard & Cohort Rankings */}
-                {catalogSubTab === 'leaderboard' && !studentsError && (
-                  <div className="space-y-6 animate-fade-in tabular-nums">
-                    {/* Leaderboard Header Banner */}
-                    <div className="bg-[#0B1736] text-white p-6 rounded-lg border border-blue-900 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-blue-300 font-semibold text-xs">
-                          <Trophy className="w-4 h-4 text-mark-400" />
-                          <span>Campus & Assessment Drive Hall of Fame</span>
-                        </div>
-                        <h3 className="font-display text-xl sm:text-2xl font-bold text-white">Student Leaderboard & Cohort Rankings</h3>
-                        <p className="text-xs text-blue-100 max-w-xl">
-                          Recognizing top algorithmic problem solvers and high-accuracy test candidates across departments.
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="bg-blue-950/70 px-4 py-2.5 rounded-md border border-blue-800 text-center">
-                          <span className="text-[11px] text-blue-200 font-mono block">Ranked Candidates</span>
-                          <span className="font-heading text-lg font-bold text-white">{studentsList.length}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Top 3 Podium Cards */}
-                    {studentsList.length >= 3 && (() => {
-                      const sorted = [...studentsList].sort((a, b) => {
-                        const scoreA = (Number(a.mcq_accuracy_pct) || 0) * 0.6 + (Number(a.coding_solved_count) || 0) * 8 + (Number(a.top100_solved_count) || 0) * 2;
-                        const scoreB = (Number(b.mcq_accuracy_pct) || 0) * 0.6 + (Number(b.coding_solved_count) || 0) * 8 + (Number(b.top100_solved_count) || 0) * 2;
-                        return scoreB - scoreA;
-                      });
-                      const first = sorted[0];
-                      const second = sorted[1];
-                      const third = sorted[2];
-
-                      return (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-                          {/* 2nd Place */}
-                          <div className="bg-white border border-ink-200 rounded-lg p-5 text-center flex flex-col justify-between order-2 md:order-1 hover:border-blue-300 transition-colors">
-                            <div>
-                              <div className="w-11 h-11 rounded-md bg-paper-card border border-ink-200 text-ink-800 font-bold text-base mx-auto flex items-center justify-center mb-2 font-mono">
-                                #2
-                              </div>
-                              <span className="text-[11px] font-semibold text-ink-600 block font-mono">Rank #2 · Platinum</span>
-                              <h4 className="font-heading font-bold text-base text-ink-950 mt-1 truncate">{second?.name || 'Candidate'}</h4>
-                              <p className="text-xs font-mono text-ink-600">{second?.roll_number} · {second?.branch || 'CSE'}</p>
-                            </div>
-                            <div className="mt-4 pt-3 border-t border-ink-100 flex justify-around text-xs font-mono">
-                              <div>
-                                <span className="text-ink-600 text-[11px] block">Accuracy</span>
-                                <span className="font-semibold text-ink-900">{second?.mcq_accuracy_pct || 0}%</span>
-                              </div>
-                              <div>
-                                <span className="text-ink-600 text-[11px] block">Coding</span>
-                                <span className="font-semibold text-blue-700">{second?.coding_solved_count || 0}</span>
-                              </div>
-                              <div>
-                                <span className="text-ink-600 text-[11px] block">Coding practice</span>
-                                <span className="font-semibold text-mark-700">{second?.top100_solved_count || 0}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* 1st Place */}
-                          <div className="bg-blue-50/50 border-2 border-blue-700 rounded-lg p-6 text-center flex flex-col justify-between order-1 md:order-2">
-                            <div>
-                              <div className="w-12 h-12 rounded-md bg-blue-700 text-white font-bold text-lg mx-auto flex items-center justify-center mb-2 font-mono">
-                                #1
-                              </div>
-                              <span className="text-[11px] font-semibold text-blue-700 block font-mono">Rank #1 · Diamond Tier</span>
-                              <h4 className="font-heading font-bold text-lg text-ink-950 mt-1 truncate">{first?.name || 'Champion'}</h4>
-                              <p className="text-xs font-mono text-ink-700 font-semibold">{first?.roll_number} · {first?.branch || 'CSE'}</p>
-                            </div>
-                            <div className="mt-4 pt-3 border-t border-blue-200 flex justify-around text-xs font-mono">
-                              <div>
-                                <span className="text-ink-600 text-[11px] block font-semibold">Accuracy</span>
-                                <span className="font-bold text-tick-700 text-sm">{first?.mcq_accuracy_pct || 0}%</span>
-                              </div>
-                              <div>
-                                <span className="text-ink-600 text-[11px] block font-semibold">Coding</span>
-                                <span className="font-bold text-blue-700 text-sm">{first?.coding_solved_count || 0}</span>
-                              </div>
-                              <div>
-                                <span className="text-ink-600 text-[11px] block font-semibold">Coding practice</span>
-                                <span className="font-bold text-mark-700 text-sm">{first?.top100_solved_count || 0}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* 3rd Place */}
-                          <div className="bg-white border border-ink-200 rounded-lg p-5 text-center flex flex-col justify-between order-3 md:order-3 hover:border-blue-300 transition-colors">
-                            <div>
-                              <div className="w-11 h-11 rounded-md bg-mark-50 border border-mark-200 text-mark-800 font-bold text-base mx-auto flex items-center justify-center mb-2 font-mono">
-                                #3
-                              </div>
-                              <span className="text-[11px] font-semibold text-ink-600 block font-mono">Rank #3 · Gold</span>
-                              <h4 className="font-heading font-bold text-base text-ink-950 mt-1 truncate">{third?.name || 'Candidate'}</h4>
-                              <p className="text-xs font-mono text-ink-600">{third?.roll_number} · {third?.branch || 'CSE'}</p>
-                            </div>
-                            <div className="mt-4 pt-3 border-t border-ink-100 flex justify-around text-xs font-mono">
-                              <div>
-                                <span className="text-ink-600 text-[11px] block">Accuracy</span>
-                                <span className="font-semibold text-ink-900">{third?.mcq_accuracy_pct || 0}%</span>
-                              </div>
-                              <div>
-                                <span className="text-ink-600 text-[11px] block">Coding</span>
-                                <span className="font-semibold text-blue-700">{third?.coding_solved_count || 0}</span>
-                              </div>
-                              <div>
-                                <span className="text-ink-600 text-[11px] block">Coding practice</span>
-                                <span className="font-semibold text-mark-700">{third?.top100_solved_count || 0}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Ranked Table */}
-                    <div className="bg-white border border-ink-200 rounded-lg overflow-hidden">
-                      <div className="p-4 bg-paper-card border-b border-ink-200 flex items-center justify-between">
-                        <span className="text-xs font-semibold text-ink-900">Full Cohort Leaderboard</span>
-                        <span className="text-[11px] font-mono text-ink-600">Sorted by Composite Score</span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-paper-card border-b border-ink-200 text-xs font-semibold text-ink-700">
-                              <th className="py-3 px-4 text-center">Rank</th>
-                              <th className="py-3 px-4">Candidate</th>
-                              <th className="py-3 px-4">Tier Badge</th>
-                              <th className="py-3 px-4 text-center">MCQ Accuracy</th>
-                              <th className="py-3 px-4 text-center">Coding Solved</th>
-                              <th className="py-3 px-4 text-center">Coding practice solved</th>
-                              <th className="py-3 px-4 text-right">Inspect</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-ink-100">
-                            {[...studentsList]
-                              .sort((a, b) => {
-                                const scoreA = (Number(a.mcq_accuracy_pct) || 0) * 0.6 + (Number(a.coding_solved_count) || 0) * 8 + (Number(a.top100_solved_count) || 0) * 2;
-                                const scoreB = (Number(b.mcq_accuracy_pct) || 0) * 0.6 + (Number(b.coding_solved_count) || 0) * 8 + (Number(b.top100_solved_count) || 0) * 2;
-                                return scoreB - scoreA;
-                              })
-                              .map((st, idx) => {
-                                const acc = Number(st.mcq_accuracy_pct) || 0;
-                                const coding = Number(st.coding_solved_count) || 0;
-                                const top100 = Number(st.top100_solved_count) || 0;
-                                const tier = acc >= 75 || coding >= 5 ? 'Diamond' : acc >= 65 ? 'Platinum' : acc >= 50 ? 'Gold' : 'Silver';
-
-                                return (
-                                  <tr key={st.roll_number || idx} className="hover:bg-paper-card/70 transition-colors">
-                                    <td className="py-3 px-4 text-center font-bold text-sm font-mono text-ink-900">
-                                      {`#${idx + 1}`}
-                                    </td>
-                                    <td className="py-3 px-4">
-                                      <div className="font-semibold text-ink-950">{st.name || 'Student Candidate'}</div>
-                                      <div className="text-[11px] font-mono text-ink-600">{st.roll_number} · {st.branch || 'CSE'}</div>
-                                    </td>
-                                    <td className="py-3 px-4">
-                                      <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${
-                                        tier === 'Diamond'
-                                          ? 'bg-[#0B1736] text-white border-[#0B1736]'
-                                          : tier === 'Platinum'
-                                          ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                          : tier === 'Gold'
-                                          ? 'bg-mark-50 text-mark-800 border-mark-200'
-                                          : 'bg-paper-card text-ink-700 border-ink-200'
-                                      }`}>
-                                        {tier}
-                                      </span>
-                                    </td>
-                                    <td className="py-3 px-4 text-center">
-                                      <span className="font-semibold text-ink-900">{acc}%</span>
-                                    </td>
-                                    <td className="py-3 px-4 text-center font-semibold text-blue-700">
-                                      {coding}
-                                    </td>
-                                    <td className="py-3 px-4 text-center font-semibold text-mark-700">
-                                      {top100} / {TOP_100_QUESTION_COUNT}
-                                    </td>
-                                    <td className="py-3 px-4 text-right">
-                                      <button
-                                        type="button"
-                                        onClick={() => openStudentDetail(st.roll_number)}
-                                        className="px-3 py-1.5 rounded-md bg-paper-card border border-ink-200 hover:bg-blue-700 hover:text-white hover:border-blue-700 text-ink-800 text-xs font-semibold transition-colors cursor-pointer"
-                                      >
-                                        Inspect
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           )
