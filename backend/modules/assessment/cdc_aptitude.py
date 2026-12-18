@@ -16,10 +16,11 @@ student, so drawing them from the main section would never be random.
 
 ``cdc_training_rosters.json``::
 
-    {"groups": [{"name": "AIML 1", "roll_numbers": ["25E51A0501", ...]}, ...]}
+    {"groups": [{"name": "AIML 1", "students": [{"roll_number": "...", "name": "...", "branch": "..."}]}, ...]}
 
-The admin ticks batches (several or all) and may paste more roll numbers; the server
-turns the batches into roll numbers. The test runs 60 minutes, 1 mark per question.
+(``"roll_numbers": [...]`` in place of ``"students"`` also works, without names.)
+The admin ticks batches (several or all), sees their students and can leave some out,
+and may paste more roll numbers; the server turns the batches into roll numbers. The test runs 60 minutes, 1 mark per question.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from modules.assessment import bank_files
 from modules.assessment.assessment_workbooks import MAX_QUESTIONS, MCQ, WorkbookQuestion
@@ -86,14 +87,31 @@ class AptitudeBank(BaseModel):
         return {"name": self.name, "track": self.track, "bank_questions": len(self.questions), "pattern": self.pattern()}
 
 
+class Student(BaseModel):
+    roll_number: str = Field(min_length=1, max_length=20)
+    name: str = Field(default="", max_length=200)
+    branch: str = Field(default="", max_length=60)
+
+    @field_validator("roll_number")
+    @classmethod
+    def _roll(cls, value: str) -> str:
+        return " ".join(value.split()).upper()
+
+
 class Batch(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    students: list[Student] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
     roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
 
-    @field_validator("roll_numbers")
-    @classmethod
-    def _clean(cls, values: list[str]) -> list[str]:
-        return list(dict.fromkeys(" ".join(str(value).split()).upper() for value in values if str(value).strip()))
+    @model_validator(mode="after")
+    def _merge(self):
+        # Older files list roll numbers only; both shapes end up as students, in file order, once each.
+        known = {student.roll_number for student in self.students}
+        extra = [Student(roll_number=roll) for roll in self.roll_numbers if roll.strip()]
+        merged = {student.roll_number: student for student in [*self.students, *(s for s in extra if s.roll_number not in known)]}
+        self.students = list(merged.values())
+        self.roll_numbers = list(merged)
+        return self
 
 
 def _bank_path(name: str, label: str) -> Path:
@@ -142,6 +160,14 @@ def batch_summaries() -> list[dict]:
     return [{"name": batch.name, "student_count": len(batch.roll_numbers)} for batch in batches()]
 
 
+def batch_students(name: str) -> dict:
+    """One batch's roster for the admin: roll number, name and branch of every student."""
+    for batch in batches():
+        if batch.name == name:
+            return {"name": batch.name, "students": [student.model_dump() for student in batch.students]}
+    raise HTTPException(404, f'There is no training batch named "{name}".')
+
+
 class AptitudeTestInput(BaseModel):
     request_id: uuid.UUID
     title: str = Field(default="", max_length=200)
@@ -151,8 +177,10 @@ class AptitudeTestInput(BaseModel):
     end_time: time
     batches: list[str] = Field(default_factory=list, max_length=60)
     roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
+    # Students of the ticked batches whom the admin left out.
+    exclude_roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
 
-    @field_validator("roll_numbers")
+    @field_validator("roll_numbers", "exclude_roll_numbers")
     @classmethod
     def _clean(cls, values: list[str]) -> list[str]:
         rolls = [" ".join(str(value).split()).upper() for value in values]
@@ -169,15 +197,18 @@ def roll_numbers_for(payload: AptitudeTestInput) -> list[str]:
     missing = [name for name in payload.batches if name not in known]
     if missing:
         raise HTTPException(404, "There is no training batch named " + ", ".join(f'"{name}"' for name in missing) + ".")
-    rolls = [roll for name in payload.batches for roll in known[name].roll_numbers] + payload.roll_numbers
-    rolls = list(dict.fromkeys(rolls))
+    left_out = set(payload.exclude_roll_numbers)
+    rolls = [roll for name in payload.batches for roll in known[name].roll_numbers if roll not in left_out]
+    rolls = list(dict.fromkeys(rolls + payload.roll_numbers))
     if not rolls:
         raise HTTPException(422, "Choose at least one batch or paste the roll numbers of the students who take this test.")
     return rolls
 
 
 def _row(row: WorkbookQuestion, number: int, section: str) -> WorkbookQuestion:
-    return row.model_copy(update={"row_number": number, "sheet": "", "section": section, "marks": "1",
+    # One difficulty for every row: the draw balances (topic, difficulty) pairs, and uneven
+    # difficulties within a topic could otherwise move a question from one topic to another.
+    return row.model_copy(update={"row_number": number, "sheet": "", "section": section, "marks": "1", "difficulty": "",
                                   "topic": row.topic.strip() if section == MAIN_SECTION else "Mixed"})
 
 
