@@ -465,3 +465,9 @@ export const reconductTest = (testId: string, request_: ReconductRequest) =>
   request<CreatedScheduledTest>(`/tests/${encodeURIComponent(testId)}/reconduct`, {
     method: 'POST', body: JSON.stringify(request_),
   });
+
+/** Give everyone who started, or the listed students, a fresh attempt. Old attempts are kept aside. */
+export const restartTest = (testId: string, body: { everyone: boolean; roll_numbers: string[] }) =>
+  request<{ id: string; restarted: number; in_progress_closed: number }>(`/tests/${encodeURIComponent(testId)}/restart`, {
+    method: 'POST', body: JSON.stringify(body),
+  });

@@ -486,3 +486,75 @@ def reconduct(db, source_id: str, payload: ReconductInput, admin_id: str, admin_
     scheduled_tests._save_schedule(db, test_id, payload, start, end, copied, members, int(schedule["question_count"]))
     return {"id": test_id, "title": payload.title.strip(), "question_count": int(schedule["question_count"]),
             "assigned_count": len(members), **({"open_registration": True} if open_link else {})}
+
+
+# ---------------------------------------------------------------------------
+# Restart: give students a fresh attempt at the same test
+# ---------------------------------------------------------------------------
+
+RESTARTED_PREFIX = "restarted-"
+
+
+class RestartInput(BaseModel):
+    """Everyone who has started, or only the listed roll numbers."""
+    everyone: bool = False
+    roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
+
+    @field_validator("roll_numbers")
+    @classmethod
+    def _clean_rolls(cls, values: list[str]) -> list[str]:
+        return _clean_roll_numbers(values)
+
+    @model_validator(mode="after")
+    def _require_students(self):
+        if not self.everyone and not self.roll_numbers:
+            raise ValueError("Choose everyone, or enter the roll numbers to restart.")
+        return self
+
+
+def _table_exists(db, name: str) -> bool:
+    from modules.assessment.db import SQLiteCursorAdapter
+
+    if isinstance(db, SQLiteCursorAdapter):
+        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=%s", (name,))
+    else:
+        db.execute("SELECT 1 WHERE to_regclass(%s) IS NOT NULL", (name,))
+    return db.fetchone() is not None
+
+
+def restart_attempts(db, test_id: str, payload: RestartInput, now: datetime, lock: str = "") -> dict:
+    """Move the chosen students' attempts out of the test, so each can start again from the link.
+
+    The old attempts are kept, under a `restarted-...` test id, with their answers and marks. An attempt
+    still in progress is closed; the student reopens the link to start a fresh one.
+    """
+    test, _ = _scheduled_test(db, test_id, lock)
+    if test["status"] == "Archived":
+        raise HTTPException(409, "Archived tests cannot be restarted. Re-conduct it instead.")
+    if payload.everyone:
+        db.execute("SELECT session_id, student_roll_number, status FROM test_sessions WHERE test_id=%s", (test_id,))
+    else:
+        keys = list(dict.fromkeys(scheduled_tests.attempt_key(db, test_id, roll) for roll in payload.roll_numbers))
+        db.execute("SELECT session_id, student_roll_number, status FROM test_sessions WHERE test_id=%s AND "
+                   "UPPER(TRIM(student_roll_number)) IN (" + ",".join(["%s"] * len(keys)) + ")", (test_id, *keys))
+    sessions = db.fetchall()
+    if not sessions:
+        raise HTTPException(409, "None of these students has started this test, so there is nothing to restart.")
+    archive_id = f"{RESTARTED_PREFIX}{now.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}-{test_id}"
+    in_progress = 0
+    live_table = _table_exists(db, "test_candidate_sessions")
+    for session in sessions:
+        active = session["status"] not in {"completed", "auto_submitted", "disqualified"}
+        in_progress += active
+        db.execute(
+            "UPDATE test_sessions SET test_id=%s" + (", status='disqualified', end_time=%s" if active else "")
+            + " WHERE session_id=%s",
+            (archive_id, *((now,) if active else ()), session["session_id"]),
+        )
+        if live_table:
+            # Clear the live-monitor row of the closed attempt.
+            db.execute("DELETE FROM test_candidate_sessions WHERE test_id=%s AND session_id=%s",
+                       (test_id, str(session["session_id"])))
+    rolls = sorted({str(session["student_roll_number"]).strip().upper() for session in sessions})
+    db.execute("UPDATE trainer_tests SET updated_at=CURRENT_TIMESTAMP WHERE test_id=%s", (test_id,))
+    return {"id": test_id, "restarted": len(rolls), "in_progress_closed": in_progress, "archived_as": archive_id}

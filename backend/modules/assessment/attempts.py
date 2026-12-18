@@ -179,6 +179,9 @@ def _saved_result(db, session):
             result = json.loads(result)
     else:
         result = _results._existing_submission_result(db, str(session["session_id"]))
+    if result is None and str(session.get("test_id") or "").startswith("restarted-"):
+        raise HTTPException(status_code=409, detail="The placement team restarted this test for you. "
+                                                    "Reopen the test link to start again.")
     if result is None:
         raise HTTPException(status_code=409, detail="This attempt is closed and its result is unavailable. Contact the placement team.")
     shown = _candidate_result(session, result)

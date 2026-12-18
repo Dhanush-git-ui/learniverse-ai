@@ -907,3 +907,11 @@ def reconduct_scheduled_test(test_id: str, payload: test_management.ReconductInp
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
     return test_management.reconduct(db, test_id, payload, user.id, user.email, datetime.now(timezone.utc))
+
+
+@router.post("/tests/{test_id}/restart")
+def restart_scheduled_test(test_id: str, payload: test_management.RestartInput, db=Depends(get_db_cursor)):
+    """Give everyone, or the listed students, a fresh attempt; old attempts are kept aside."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.restart_attempts(db, test_id, payload, datetime.now(timezone.utc), lock)

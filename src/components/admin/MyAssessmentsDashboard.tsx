@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, CalendarClock, Copy, CopyPlus, ExternalLink, ListChecks, MoreVertical, Pencil, Plus, Repeat, RotateCw, Search, Trash2 } from 'lucide-react';
+import { Archive, CalendarClock, RotateCcw, Copy, CopyPlus, ExternalLink, ListChecks, MoreVertical, Pencil, Plus, Repeat, RotateCw, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -12,7 +12,7 @@ import { trainerTestLink } from '../../utils/trainerTestLink';
 import { canDuplicateAssessment } from '../../utils/adminAssessment';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { JoinLinkCard } from './JoinLinkCard';
-import { EditQuestionsDialog, EditTestDialog, ReconductDialog } from './ManageScheduledTest';
+import { EditQuestionsDialog, EditTestDialog, ReconductDialog, RestartDialog } from './ManageScheduledTest';
 
 const tabs = [
   { label: 'Active', statuses: ['Published', 'In Progress', 'Live'] },
@@ -48,7 +48,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const [requesting, setRequesting] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
   const [shareTarget, setShareTarget] = useState<AdminAssessment | null>(null);
-  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct'; test: AdminAssessment } | null>(null);
+  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct' | 'restart'; test: AdminAssessment } | null>(null);
 
   const finishManaging = (message: string) => {
     setManage(null);
@@ -182,6 +182,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'questions', test })}>
                           <ListChecks className="mr-2 h-4 w-4" />{changeable && attempts === 0 ? 'Edit questions' : 'View questions'}
                         </DropdownMenuItem>}
+                        {changeable && attempts > 0 && <DropdownMenuItem onSelect={() => setManage({ kind: 'restart', test })}>
+                          <RotateCcw className="mr-2 h-4 w-4" />Restart for students
+                        </DropdownMenuItem>}
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'reconduct', test })}>
                           <Repeat className="mr-2 h-4 w-4" />Re-conduct (new date, same questions)
                         </DropdownMenuItem>}
@@ -220,7 +223,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {manage?.kind === 'details' && <EditTestDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
+      {manage?.kind === 'details' && <EditTestDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging}
+        onRestart={() => setManage({ kind: 'restart', test: manage.test })} />}
+      {manage?.kind === 'restart' && <RestartDialog test={manage.test} onClose={() => setManage(null)} onRestarted={finishManaging} />}
       {manage?.kind === 'questions' && <EditQuestionsDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
       {manage?.kind === 'reconduct' && <ReconductDialog test={manage.test} onClose={() => setManage(null)} onCreated={finishManaging} />}
     </section>

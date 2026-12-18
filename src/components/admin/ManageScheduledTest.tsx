@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  editScheduledTest, getScheduledTestQuestions, listScheduledTestCohorts, reconductTest, saveScheduledTestQuestions,
+  editScheduledTest, getScheduledTestQuestions, listScheduledTestCohorts, reconductTest, restartTest, saveScheduledTestQuestions,
   type QuestionEdit, type ScheduledQuestion, type StudentCohort,
 } from '../../services/adminQuestionBankService';
 import type { AdminAssessment } from '../../types/adminAssessment';
@@ -80,8 +80,10 @@ function audiencePayload(cohorts: StudentCohort[], audience: Audience) {
 const emptyAudience: Audience = { year: '', groupKeys: [], rolls: '' };
 
 /** Edit a published test's details: name, instructions, window, shuffling and students. */
-export function EditTestDialog({ test, onClose, onSaved }: {
+export function EditTestDialog({ test, onClose, onSaved, onRestart }: {
   test: AdminAssessment; onClose: () => void; onSaved: (message: string) => void;
+  /** Opens the restart dialog for a test students have started. */
+  onRestart?: () => void;
 }) {
   const opens = kolkataParts(test.scheduledStartsAt);
   const closes = kolkataParts(test.scheduledEndsAt);
@@ -125,6 +127,7 @@ export function EditTestDialog({ test, onClose, onSaved }: {
             {started
               ? `${test.attemptCount} student(s) have started. You can rename it, change instructions, extend the closing time or add students. Their attempts are not affected.`
               : 'No one has started yet, so you can change anything here.'}
+            {started && onRestart && <> To change the rest, <button type="button" className="font-medium text-blue-700 hover:underline" onClick={onRestart}>restart the test</button> for everyone first.</>}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -392,6 +395,65 @@ export function ReconductDialog({ test, onClose, onCreated }: {
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={busy || title.trim().length < 2 || !date || !start || !end}>{busy ? 'Scheduling…' : 'Schedule re-run'}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Restart a test for everyone who started it, or for chosen students. */
+export function RestartDialog({ test, onClose, onRestarted }: {
+  test: AdminAssessment; onClose: () => void; onRestarted: (message: string) => void;
+}) {
+  const [everyone, setEveryone] = useState(false);
+  const [rolls, setRolls] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const chosen = parseRollNumbers(rolls);
+  const ended = !!test.scheduledEndsAt && Date.parse(test.scheduledEndsAt) <= Date.now();
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await restartTest(test.id, { everyone, roll_numbers: everyone ? [] : chosen });
+      onRestarted(`Restarted ${test.title} for ${result.restarted} student(s).`
+        + (result.in_progress_closed ? ` ${result.in_progress_closed} attempt(s) in progress were closed; those students reopen the link.` : '')
+        + (ended ? ' The window has closed, so use Edit to set a later closing time.' : ''));
+    } catch (cause) {
+      setError(errorText(cause, 'Could not restart the test.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Restart test</DialogTitle>
+          <DialogDescription>
+            Students you restart can open the link and take {test.title} again from the start, within its window.
+            Their earlier attempt is kept aside with its answers, and no longer counts in this test's results.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2"><input type="radio" name="restart-who" checked={!everyone} onChange={() => setEveryone(false)} />Chosen students</label>
+            <label className="flex items-center gap-2"><input type="radio" name="restart-who" checked={everyone} onChange={() => setEveryone(true)} />Everyone who started ({test.attemptCount ?? 0})</label>
+          </div>
+          {!everyone && <label className="block space-y-1 text-sm">Roll numbers (one per line or comma separated)
+            <Textarea rows={4} value={rolls} onChange={event => setRolls(event.target.value)} />
+          </label>}
+          <p className="text-sm text-amber-800">Anyone restarted while still writing the test has that attempt closed at once and must reopen the link.</p>
+          {ended && <p className="text-sm text-muted-foreground">This test's window has closed. After restarting, use Edit to set a later closing time.</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="destructive" disabled={busy || (!everyone && chosen.length === 0)}>
+              {busy ? 'Restarting…' : everyone ? 'Restart for everyone' : `Restart for ${chosen.length} student(s)`}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
