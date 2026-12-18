@@ -212,3 +212,43 @@ def test_reconduct_copies_questions_into_a_new_window(env):
     assert one.post(f"{BANK}/tests/{test_id}/reconduct", json=link).json()["open_registration"] is True
     past = {**payload, "request_id": str(uuid4()), "scheduled_date": "2020-01-01"}
     assert one.post(f"{BANK}/tests/{test_id}/reconduct", json=past).status_code == 422
+
+
+def test_restart_gives_chosen_students_a_fresh_attempt(env):
+    one, _, path = env
+    test_id = upload(one, mcq_rows(one), groups=[{"department": "CSE", "section": "A"},
+                                                 {"department": "CSE", "section": "B"}])
+    make_live(path, test_id)
+    first, second = client("MGMT00001"), client("MGMT00002")
+    old = start(first, test_id, "MGMT00001").json()["attempt_id"]
+    assert start(second, test_id, "MGMT00002").status_code == 200
+    assert listed(one, test_id)["attemptCount"] == 2
+
+    assert one.post(f"{BANK}/tests/{test_id}/restart", json={}).status_code == 422
+    nobody = one.post(f"{BANK}/tests/{test_id}/restart", json={"roll_numbers": ["MGMT00003"]})
+    assert nobody.status_code == 409
+    response = one.post(f"{BANK}/tests/{test_id}/restart", json={"roll_numbers": ["mgmt00001"]})
+    assert response.status_code == 200, response.text
+    assert response.json()["restarted"] == 1 and response.json()["in_progress_closed"] == 1
+    assert listed(one, test_id)["attemptCount"] == 1
+    # The old attempt is kept aside; the student's open page is told to reopen the link.
+    with sqlite3.connect(path) as db:
+        moved, status = db.execute("SELECT test_id, status FROM test_sessions WHERE session_id=?", (old,)).fetchone()
+    assert moved.startswith("restarted-") and moved.endswith(test_id) and status == "disqualified"
+    # The browser still remembers the old attempt id; starting with it gives a fresh attempt.
+    remembered = {"trainer_test_id": test_id, "roll_number": "MGMT00001", "attempt_id": old,
+                  "proctor_token": PROCTOR_TOKEN}
+    fresh = first.post(f"{ASSESSMENT}/start", json=remembered)
+    assert fresh.status_code == 200, fresh.text
+    assert fresh.json()["attempt_id"] != old and not fresh.json().get("result")
+    again = first.post(f"{ASSESSMENT}/start", json=remembered)
+    assert again.json()["attempt_id"] == fresh.json()["attempt_id"]
+    # Another student can't use someone else's restarted attempt id.
+    assert second.post(f"{ASSESSMENT}/start", json={**remembered, "roll_number": "MGMT00002"}).status_code in (403, 404, 409)
+
+    everyone = one.post(f"{BANK}/tests/{test_id}/restart", json={"everyone": True})
+    assert everyone.json()["restarted"] == 2
+    assert listed(one, test_id)["attemptCount"] == 0
+    # With nobody started, every detail can change again.
+    view = one.get(f"{BANK}/tests/{test_id}/questions").json()
+    assert view["attempts"] == 0

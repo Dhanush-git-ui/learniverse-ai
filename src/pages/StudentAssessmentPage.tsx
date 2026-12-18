@@ -459,6 +459,11 @@ export default function StudentAssessmentPage() {
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) throw new Error('Your sign-in expired. Return to setup to sign in again.');
       if (!response.ok) throw new Error(data.detail || 'The assessment could not start. Please retry.');
+      if (data.attempt_id && data.attempt_id !== id) {
+        // The server started a fresh attempt (for example after the placement team restarted the test).
+        requestedAttemptRef.current = { roll, testId: trainerTestId, id: data.attempt_id };
+        writeAttemptStorage(attemptStorageKey(roll), data.attempt_id);
+      }
       if (data.result) {
         attemptIdRef.current = data.attempt_id;
         setAttemptId(data.attempt_id);

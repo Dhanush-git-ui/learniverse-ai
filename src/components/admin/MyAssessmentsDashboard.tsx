@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, ArchiveRestore, CalendarClock, Copy, CopyPlus, ExternalLink, History, ListChecks, MoreVertical, Pause, Pencil, Play, Plus, Repeat, RotateCw, Search, Square, Trash2, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarClock, Copy, CopyPlus, ExternalLink, History, ListChecks, MoreVertical, Pause, Pencil, Play, Plus, Repeat, RotateCcw, RotateCw, Search, Square, Trash2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -12,7 +12,7 @@ import { trainerTestLink } from '../../utils/trainerTestLink';
 import { canDuplicateAssessment } from '../../utils/adminAssessment';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { JoinLinkCard } from './JoinLinkCard';
-import { DuplicateTestDialog, EditQuestionsDialog, EditTestDialog, ReconductDialog, StartTestDialog, StopTestDialog, TestActivityDialog } from './ManageScheduledTest';
+import { DuplicateTestDialog, EditQuestionsDialog, EditTestDialog, ReconductDialog, RestartDialog, StartTestDialog, StopTestDialog, TestActivityDialog } from './ManageScheduledTest';
 import { TestStudentsDialog } from './TestStudentsDialog';
 import { restoreTest } from '../../services/adminQuestionBankService';
 
@@ -52,7 +52,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const [requesting, setRequesting] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
   const [shareTarget, setShareTarget] = useState<AdminAssessment | null>(null);
-  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct' | 'start' | 'reopen' | 'stop' | 'hold' | 'duplicate' | 'students' | 'activity'; test: AdminAssessment } | null>(null);
+  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct' | 'start' | 'reopen' | 'stop' | 'hold' | 'duplicate' | 'students' | 'activity' | 'restart'; test: AdminAssessment } | null>(null);
 
   const finishManaging = (message: string) => {
     setManage(null);
@@ -219,6 +219,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'questions', test })}>
                           <ListChecks className="mr-2 h-4 w-4" />{changeable && attempts === 0 ? 'Edit questions' : 'View questions'}
                         </DropdownMenuItem>}
+                        {changeable && (test.attemptCount ?? 0) > 0 && <DropdownMenuItem onSelect={() => setManage({ kind: 'restart', test })}>
+                          <RotateCcw className="mr-2 h-4 w-4" />Restart for students
+                        </DropdownMenuItem>}
                         {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'reconduct', test })}>
                           <Repeat className="mr-2 h-4 w-4" />Re-conduct (new date, same questions)
                         </DropdownMenuItem>}
@@ -263,7 +266,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {manage?.kind === 'details' && <EditTestDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
+      {manage?.kind === 'details' && <EditTestDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging}
+        onRestart={() => setManage({ kind: 'restart', test: manage.test })} />}
+      {manage?.kind === 'restart' && <RestartDialog test={manage.test} onClose={() => setManage(null)} onRestarted={finishManaging} />}
       {manage?.kind === 'questions' && <EditQuestionsDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
       {manage?.kind === 'reconduct' && <ReconductDialog test={manage.test} onClose={() => setManage(null)} onCreated={finishManaging} />}
       {(manage?.kind === 'start' || manage?.kind === 'reopen') && <StartTestDialog test={manage.test} reopen={manage.kind === 'reopen'}

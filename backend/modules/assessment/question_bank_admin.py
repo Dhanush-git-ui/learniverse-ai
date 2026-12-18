@@ -1036,3 +1036,12 @@ def get_test_activity(test_id: str, db=Depends(get_db_cursor)):
     """Who opened, closed, edited, re-ran or released results of a test, newest first."""
     ensure_question_bank_schema(db)
     return test_management.activity(db, test_id)
+
+
+@router.post("/tests/{test_id}/restart")
+def restart_scheduled_test(test_id: str, payload: test_management.RestartInput, user: User = Depends(require_admin),
+                           db=Depends(get_db_cursor)):
+    """Give everyone, or the listed students, a fresh attempt; old attempts are kept aside."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.restart_attempts(db, test_id, payload, datetime.now(timezone.utc), _actor(user), lock)

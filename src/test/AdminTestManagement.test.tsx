@@ -107,3 +107,23 @@ it('reads stored times in Asia/Kolkata and parses pasted roll numbers', () => {
   expect(kolkataParts('2026-12-18T04:30:15Z').time).toBe('10:00:15');
   expect(parseRollNumbers('23e51a0561, 23E51A0562\n23e51a0561')).toEqual(['23E51A0561', '23E51A0562']);
 });
+
+it('restarts a started test for chosen students', async () => {
+  const started = { ...scheduled, attemptCount: 13, scheduledStartsAt: new Date(Date.now() - 60_000).toISOString() };
+  const sent = vi.fn();
+  const refresh = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    sent(url, JSON.parse(String(init?.body)));
+    return Response.json({ id: started.id, restarted: 2, in_progress_closed: 1 });
+  }));
+  renderDashboard([started], refresh);
+  await openMenu(started.title);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit details and schedule' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'restart the test' }));
+  fireEvent.change(await screen.findByLabelText(/Roll numbers/), { target: { value: '23e51a0561, 23E51A0562' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Restart for 2 student(s)' })); });
+  expect(sent).toHaveBeenCalledWith(expect.stringMatching(/\/tests\/scheduled-abc\/restart$/),
+    { everyone: false, roll_numbers: ['23E51A0561', '23E51A0562'] });
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(screen.getByText(/Restarted Domain test for 2 student\(s\)/)).toBeInTheDocument();
+});
