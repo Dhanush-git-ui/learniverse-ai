@@ -160,6 +160,25 @@ def test_result_sheet_ranks_ties_and_lists_everyone():
     assert rows[3][2] == "'=cmd"
 
 
+def test_result_sheet_lists_each_violation_with_its_reason_and_time():
+    from modules.assessment import rules
+
+    log = rules.violation_log([
+        {"type": "no_camera", "details": "Took the test without a camera.", "timestamp": "2026-12-18T05:00:00+00:00"},
+        {"type": "fullscreen_exit", "details": "Left fullscreen.", "timestamp": "2026-12-18T05:12:05+00:00"},
+        {"type": "viewport_shrunk", "details": "Panel open.", "timestamp": "2026-12-18T05:14:31+00:00"},
+        {"type": "new_signal", "timestamp": "2026-12-18T05:15:00+00:00"},
+    ])
+    assert [v["label"] for v in log] == ["Exited fullscreen",
+                                         "Exam view shrank (side panel such as Gemini/Copilot)", "New signal"]
+    assert log[0]["details"] == "Left fullscreen."
+    student = {"roll_number": "R1", "full_name": "R1", "branch": "CSE", "section": "A", "status": "COMPLETED",
+               "total_marks": 9, "violations": 3, "violation_log": log}
+    header, row = scheduled_tests.result_sheet({"completed": [student], "in_progress": [], "not_started": []}, {})
+    assert row[header.index("Violation Reasons (IST)")] == (
+        "10:42:05 Exited fullscreen; 10:44:31 Exam view shrank (side panel such as Gemini/Copilot); 10:45:00 New signal")
+
+
 def test_creation_is_refused_when_coding_is_wanted_but_cannot_run(clients, monkeypatch):
     admin, _, _ = clients
     monkeypatch.setattr(settings, "SCHEDULED_TEST_CODING_QUESTIONS", 1)

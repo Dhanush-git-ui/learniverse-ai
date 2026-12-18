@@ -60,3 +60,15 @@ it('publishes results and lists topics weakest first', async () => {
   await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
   expect(calls[0]).toContain('/tests/scheduled-abc/results {"published":true}');
 });
+
+it('lists each violation with its time and reason for the admin', async () => {
+  const { ViolationReasons } = await import('@/components/admin/ViolationReasons');
+  render(<ViolationReasons log={[
+    { type: 'tab_switch', label: 'Switched tab or app', details: 'The student switched tabs.', at: '2026-12-18T05:12:05+00:00' },
+    { type: 'dual_screen', label: 'Second screen connected', at: '2026-12-18T05:20:00+00:00' },
+  ]} />);
+  expect(screen.getByText('Switched tab or app')).toBeInTheDocument();
+  expect(screen.getByText('The student switched tabs.')).toBeInTheDocument();
+  expect(screen.getByText('Second screen connected')).toBeInTheDocument();
+  expect(screen.getByText(/10:42:05/)).toBeInTheDocument();
+});

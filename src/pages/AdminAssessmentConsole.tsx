@@ -21,6 +21,7 @@ import {
   PublishedAssessment, useAssessmentClock,
 } from '@/utils/scheduledAssessment';
 import { ScheduledResultsPanel } from '@/components/admin/ScheduledResultsPanel';
+import { ViolationReasons } from '@/components/admin/ViolationReasons';
 
 
 type AdminSync = { status: 'Connecting' | 'Live' | 'Polling' | 'Stale'; updatedAt?: number };
@@ -972,6 +973,7 @@ export default function AdminAssessmentConsole() {
                                     {c.no_camera && (
                                       <span className="ml-1 rounded bg-mark-50 border border-mark-200 px-2 py-0.5 text-[10px] font-semibold text-mark-800">NO CAMERA</span>
                                     )}
+                                    <ViolationReasons log={c.violation_log} />
                                   </td>
                                   <td className="p-3 text-right">
                                     {c.status === 'IN_PROGRESS' && c.session_id && !activeMonitorTestId.startsWith('scheduled-') && (
