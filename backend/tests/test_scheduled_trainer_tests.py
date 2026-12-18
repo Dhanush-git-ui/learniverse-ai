@@ -286,7 +286,8 @@ def test_publish_bank_draft_freezes_mixed_sections_and_assigns_cohorts(clients, 
     schedule["groups"] = [{"department": "CSE", "section": "A"}]
     publish_url = f"{bank}/tests/{draft_id}/publish"
     assert student.post(publish_url, json=schedule).status_code == 403
-    assert client("other-admin", "admin").post(publish_url, json=schedule).status_code == 404
+    # Any admin may publish a shared draft; this one is refused only for its too-short window.
+    assert client("other-admin", "admin").post(publish_url, json={**schedule, "end_time": "10:05"}).status_code == 422
     assert admin.post(publish_url, json={**schedule, "end_time": "10:05"}).status_code == 422
     created = admin.post(publish_url, json=schedule)
     assert created.status_code == 201, created.text

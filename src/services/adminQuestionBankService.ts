@@ -402,3 +402,66 @@ export const setScheduledResultsPublished = (testId: string, published: boolean)
     method: 'POST',
     body: JSON.stringify({ published }),
   });
+
+/** Students to add to a published test, or (before anyone starts) its whole new list. */
+export type AudienceChange = {
+  mode: 'keep' | 'add' | 'replace';
+  academic_year?: string;
+  groups?: Pick<StudentCohort, 'department' | 'section'>[];
+  roll_numbers?: string[];
+  open_registration?: boolean;
+};
+
+export type ScheduleEdit = {
+  title: string; description: string; scheduled_date: string; start_time: string; end_time: string;
+  shuffle_questions: boolean; shuffle_options: boolean; audience: AudienceChange;
+};
+
+/** Change a published test's name, instructions, window, shuffling or students. */
+export const editScheduledTest = (testId: string, edit: ScheduleEdit) =>
+  request<{ id: string; title: string; assigned_count: number; attempts: number; open_registration?: boolean }>(
+    `/tests/${encodeURIComponent(testId)}/schedule`, { method: 'PATCH', body: JSON.stringify(edit) });
+
+export type ScheduledQuestion = {
+  id: string;
+  section: string;
+  question_type: 'mcq' | 'fill_blank' | 'scenario' | 'coding' | 'coding_slot' | string;
+  question: string;
+  options?: string[];
+  correct_option?: string;
+  accepted_answers?: string[];
+  marks: number;
+  penalty?: number;
+  explanation?: string;
+  topic?: string;
+  difficulty?: string;
+  section_draw?: number | null;
+  editable: boolean;
+};
+
+export const getScheduledTestQuestions = (testId: string) =>
+  request<{ id: string; title: string; attempts: number; questions: ScheduledQuestion[] }>(
+    `/tests/${encodeURIComponent(testId)}/questions`);
+
+export type QuestionEdit = {
+  id?: string; section: string; question: string; options?: string[]; correct_option?: string;
+  accepted_answers?: string[]; marks: string; explanation?: string;
+};
+
+/** Replace a published test's questions; refused once a student has started. */
+export const saveScheduledTestQuestions = (testId: string, questions: QuestionEdit[]) =>
+  request<{ id: string; question_count: number; total_score: number }>(`/tests/${encodeURIComponent(testId)}/questions`, {
+    method: 'PUT', body: JSON.stringify({ questions }),
+  });
+
+export type ReconductRequest = {
+  request_id: string; title: string; description: string; scheduled_date: string; start_time: string; end_time: string;
+  shuffle_questions: boolean; shuffle_options: boolean; same_students: boolean; open_registration: boolean;
+  academic_year: string; groups: Pick<StudentCohort, 'department' | 'section'>[]; roll_numbers: string[];
+};
+
+/** Run a published test again with the same questions in a new window. */
+export const reconductTest = (testId: string, request_: ReconductRequest) =>
+  request<CreatedScheduledTest>(`/tests/${encodeURIComponent(testId)}/reconduct`, {
+    method: 'POST', body: JSON.stringify(request_),
+  });

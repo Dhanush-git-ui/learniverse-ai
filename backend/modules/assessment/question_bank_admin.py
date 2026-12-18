@@ -20,7 +20,7 @@ from config import settings
 from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
 from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from modules.assessment import cdc_training, coding_grader, company_patterns, scheduled_tests
+from modules.assessment import cdc_training, coding_grader, company_patterns, scheduled_tests, test_management
 
 
 router = APIRouter(
@@ -295,7 +295,8 @@ def publish_uploaded_assessment(
     _lock_sqlite_writes(db)
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
-    return scheduled_tests.create_scheduled_test(db, user.id, payload, datetime.now(timezone.utc))
+    return scheduled_tests.create_scheduled_test(db, user.id, payload, datetime.now(timezone.utc),
+                                                 extra_metadata=_creator(user))
 
 
 @router.get("/cdc-training/groups")
@@ -314,7 +315,8 @@ def create_cdc_training_test(
     if isinstance(db, PostgresCursorAdapter):
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{scheduled.request_id}",))
     created = scheduled_tests.create_scheduled_test(db, user.id, scheduled, datetime.now(timezone.utc),
-                                                    extra_metadata={"cdcTrainingGroup": group.name}, pool_coding=False)
+                                                    extra_metadata={"cdcTrainingGroup": group.name, **_creator(user)},
+                                                    pool_coding=False)
     return {**created, "group": group.name, "total_marks": group.pattern()["total_marks"],
             "duration_minutes": cdc_training.TEST_MINUTES}
 
@@ -612,30 +614,46 @@ def assemble_company_pattern_draft(company_slug: str, db=Depends(get_db_cursor))
     return company_patterns.assemble_company_pattern(db, company_slug)
 
 
+def _creator(user: User) -> dict:
+    """Who made a test, shown to the other admins."""
+    return {"createdBy": user.email} if user.email else {}
+
+
 @router.get("/tests")
 def list_trainer_tests(user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Every admin's tests: any admin can open, run and change a test, whoever made it."""
     ensure_question_bank_schema(db)
     db.execute("""
-        SELECT test_id AS id, title, role_name AS "roleName", status, total_time AS "totalTime",
-               total_score AS "totalScore", test_data, created_at, updated_at
-        FROM trainer_tests WHERE owner_id=%s ORDER BY updated_at DESC, test_id
-    """, (user.id,))
+        SELECT t.test_id AS id, t.owner_id, t.title, t.role_name AS "roleName", t.status, t.total_time AS "totalTime",
+               t.total_score AS "totalScore", t.test_data, t.created_at, t.updated_at,
+               s.description, s.shuffle_questions, s.shuffle_options
+        FROM trainer_tests t LEFT JOIN trainer_test_schedules s ON s.test_id=t.test_id
+        WHERE t.owner_id NOT LIKE %s ORDER BY t.updated_at DESC, t.test_id
+    """, (test_management.SYSTEM_OWNER_PREFIX + "%",))
     tests = db.fetchall()
     sections: dict[str, list[dict]] = {}
     if tests:
         db.execute("""
             SELECT s.test_id, s.section_data FROM trainer_test_sections s
             JOIN trainer_tests t ON t.test_id=s.test_id
-            WHERE t.owner_id=%s ORDER BY s.test_id, s.position
-        """, (user.id,))
+            WHERE t.owner_id NOT LIKE %s ORDER BY s.test_id, s.position
+        """, (test_management.SYSTEM_OWNER_PREFIX + "%",))
         for row in db.fetchall():
             sections.setdefault(row["test_id"], []).append(_decode_json(row["section_data"], {}))
+    attempts = test_management.attempt_counts(db, [test["id"] for test in tests if test["id"].startswith("scheduled-")])
     for test in tests:
         metadata = _decode_json(test.pop("test_data", None), {})
         for key, value in metadata.items():
             if key not in test:
                 test[key] = value
         test["sections"] = sections.get(test["id"], test.get("sections", []))
+        owner = test.pop("owner_id")
+        test["createdByMe"] = owner == user.id
+        description = test.pop("description")
+        shuffle_questions, shuffle_options = test.pop("shuffle_questions"), test.pop("shuffle_options")
+        if shuffle_questions is not None:
+            test.update(description=description or "", shuffleQuestions=bool(shuffle_questions),
+                        shuffleOptions=bool(shuffle_options), attemptCount=attempts.get(test["id"], 0))
     return {"items": tests}
 
 
@@ -652,15 +670,19 @@ def save_trainer_test(test_id: str, payload: TrainerTestRequest, user: User = De
     _assert_approved_questions(db, all_ids)
     _lock_sqlite_writes(db)
     lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
-    db.execute("SELECT owner_id, status FROM trainer_tests WHERE test_id=%s" + lock, (test_id,))
+    db.execute("SELECT owner_id, status, test_data FROM trainer_tests WHERE test_id=%s" + lock, (test_id,))
     existing = db.fetchone()
-    if existing and existing["owner_id"] != user.id:
+    if existing and str(existing["owner_id"]).startswith(test_management.SYSTEM_OWNER_PREFIX):
         raise HTTPException(status_code=404, detail="Test not found")
     if existing and existing.get("status") == "Archived":
         raise HTTPException(status_code=409, detail="Archived assessments cannot be edited.")
+    # The first admin to save a draft stays its creator when others edit it.
+    previous = _decode_json(existing["test_data"], {}) if existing else {}
+    draft_data = {**(payload.model_dump() if hasattr(payload, "model_dump") else payload.dict()),
+                  **({"createdBy": previous["createdBy"]} if previous.get("createdBy") else _creator(user) if not existing else {})}
     db.execute(
-        "INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(test_id) DO UPDATE SET title=excluded.title, role_name=excluded.role_name, status=excluded.status, total_time=excluded.total_time, total_score=excluded.total_score, test_data=excluded.test_data, updated_at=CURRENT_TIMESTAMP WHERE trainer_tests.owner_id=excluded.owner_id AND trainer_tests.status<>'Archived'",
-        (test_id, user.id, payload.title.strip(), payload.roleName.strip(), payload.status, payload.totalTime, payload.totalScore, json.dumps(payload.model_dump() if hasattr(payload, "model_dump") else payload.dict(), ensure_ascii=False)),
+        "INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(test_id) DO UPDATE SET title=excluded.title, role_name=excluded.role_name, status=excluded.status, total_time=excluded.total_time, total_score=excluded.total_score, test_data=excluded.test_data, updated_at=CURRENT_TIMESTAMP WHERE trainer_tests.status<>'Archived'",
+        (test_id, user.id, payload.title.strip(), payload.roleName.strip(), payload.status, payload.totalTime, payload.totalScore, json.dumps(draft_data, ensure_ascii=False)),
     )
     if db.rowcount == 0:
         raise HTTPException(409, "This assessment changed. Refresh before saving again.")
@@ -788,13 +810,14 @@ def publish_trainer_draft(draft_id: str, payload: scheduled_tests.BankDraftSched
     ensure_question_bank_schema(db)
     _lock_sqlite_writes(db)
     lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
-    db.execute("SELECT test_id, title, role_name, status FROM trainer_tests WHERE test_id=%s AND owner_id=%s" + lock,
-               (draft_id, user.id))
+    db.execute("SELECT test_id, owner_id, title, role_name, status FROM trainer_tests WHERE test_id=%s" + lock,
+               (draft_id,))
     draft = db.fetchone()
-    if not draft:
+    if not draft or str(draft["owner_id"]).startswith(test_management.SYSTEM_OWNER_PREFIX):
         raise HTTPException(404, "Assessment draft not found.")
     test_id = f"scheduled-{uuid.uuid5(uuid.NAMESPACE_URL, f'learniverse:trainer-draft:{draft_id}')}"
-    if saved := scheduled_tests.scheduled_receipt(db, test_id, user.id):
+    # Another admin may have just published the same draft; return that test.
+    if saved := scheduled_tests.scheduled_receipt(db, test_id, None):
         return saved
     if draft["status"] != "Draft":
         raise HTTPException(409, "Open a draft to schedule or assign it.")
@@ -804,6 +827,7 @@ def publish_trainer_draft(draft_id: str, payload: scheduled_tests.BankDraftSched
     compiled_sections, snapshots = _compile_trainer_sections(db, sections, test_id)
     return scheduled_tests.publish_bank_draft(
         db, user.id, test_id, draft, payload, compiled_sections, snapshots, datetime.now(timezone.utc),
+        extra_metadata=_creator(user),
     )
 
 
@@ -812,8 +836,9 @@ def delete_trainer_test(test_id: str, user: User = Depends(require_admin), db=De
     ensure_question_bank_schema(db)
     _lock_sqlite_writes(db)
     lock = " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
-    db.execute("SELECT test_id FROM trainer_tests WHERE test_id=%s AND owner_id=%s" + lock, (test_id, user.id))
-    if not db.fetchone():
+    db.execute("SELECT test_id, owner_id FROM trainer_tests WHERE test_id=%s" + lock, (test_id,))
+    found = db.fetchone()
+    if not found or str(found["owner_id"]).startswith(test_management.SYSTEM_OWNER_PREFIX):
         raise HTTPException(status_code=404, detail="Test not found")
 
     db.execute("SELECT 1 FROM test_sessions WHERE test_id=%s LIMIT 1", (test_id,))
@@ -829,7 +854,7 @@ def delete_trainer_test(test_id: str, user: User = Depends(require_admin), db=De
     if has_sessions:
         raise HTTPException(status_code=409, detail="This assessment has candidate sessions. Archive it to preserve their records.")
 
-    db.execute("DELETE FROM trainer_tests WHERE test_id=%s AND owner_id=%s", (test_id, user.id))
+    db.execute("DELETE FROM trainer_tests WHERE test_id=%s", (test_id,))
     return {"deleted": True}
 
 
@@ -837,9 +862,48 @@ def delete_trainer_test(test_id: str, user: User = Depends(require_admin), db=De
 def archive_trainer_test(test_id: str, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
     ensure_question_bank_schema(db)
     db.execute(
-        "UPDATE trainer_tests SET status='Archived', updated_at=CURRENT_TIMESTAMP WHERE test_id=%s AND owner_id=%s",
-        (test_id, user.id),
+        "UPDATE trainer_tests SET status='Archived', updated_at=CURRENT_TIMESTAMP WHERE test_id=%s AND owner_id NOT LIKE %s",
+        (test_id, test_management.SYSTEM_OWNER_PREFIX + "%"),
     )
     if db.rowcount == 0:
         raise HTTPException(status_code=404, detail="Test not found")
     return {"id": test_id, "status": "Archived"}
+
+
+def _row_lock(db) -> str:
+    _lock_sqlite_writes(db)
+    return " FOR UPDATE" if isinstance(db, PostgresCursorAdapter) else ""
+
+
+@router.patch("/tests/{test_id}/schedule")
+def edit_scheduled_test(test_id: str, payload: test_management.ScheduleEditInput, db=Depends(get_db_cursor)):
+    """Change a published test's name, instructions, window, shuffling or students."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.edit_schedule(db, test_id, payload, datetime.now(timezone.utc), lock)
+
+
+@router.get("/tests/{test_id}/questions")
+def get_scheduled_test_questions(test_id: str, db=Depends(get_db_cursor)):
+    """A published test's questions with their answer keys, for the admin to check or change."""
+    ensure_question_bank_schema(db)
+    return test_management.question_view(db, test_id)
+
+
+@router.put("/tests/{test_id}/questions")
+def edit_scheduled_test_questions(test_id: str, payload: test_management.QuestionsEditInput, db=Depends(get_db_cursor)):
+    """Change, add or remove a published test's questions before any student starts it."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.edit_questions(db, test_id, payload, lock)
+
+
+@router.post("/tests/{test_id}/reconduct", status_code=201)
+def reconduct_scheduled_test(test_id: str, payload: test_management.ReconductInput,
+                             user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Run a published test again, with the same questions, in a new window for new or the same students."""
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{payload.request_id}",))
+    return test_management.reconduct(db, test_id, payload, user.id, user.email, datetime.now(timezone.utc))
