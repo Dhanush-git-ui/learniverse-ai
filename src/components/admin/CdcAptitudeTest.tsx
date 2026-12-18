@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  CdcAptitude, CdcBatch, CreatedCdcAptitudeTest, createCdcAptitudeTest,
+  CdcAptitude, CdcBatch, CdcBatchStudent, CreatedCdcAptitudeTest, createCdcAptitudeTest, getCdcBatchStudents,
 } from '@/services/adminQuestionBankService';
 import { parseRollNumbers } from '@/utils/rollNumbers';
 import { JoinLinkCard } from './JoinLinkCard';
@@ -16,6 +16,18 @@ export function aptitudePatternText(aptitude: CdcAptitude): string {
   const { pattern } = aptitude;
   const base = `${pattern.per_topic} from each of ${pattern.topics.length} topics`;
   return pattern.extra ? `${base} + ${pattern.extra} random` : base;
+}
+
+const csvCell = (value: string) => /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+
+function downloadRoster(rows: Array<CdcBatchStudent & { batch: string }>, fileName: string) {
+  const lines = [['Roll Number', 'Student Name', 'Branch', 'Batch'], ...rows.map(row => [row.roll_number, row.name, row.branch, row.batch])];
+  const blob = new Blob(['\ufeff' + lines.map(line => line.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 /** Schedule the CDC aptitude test for whole training batches (several or all), plus any pasted roll numbers. */
@@ -32,10 +44,40 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
   const [error, setError] = useState('');
   const [created, setCreated] = useState<CreatedCdcAptitudeTest | null>(null);
   const requestId = useRef<string | null>(null);
+  const [rosters, setRosters] = useState<Record<string, CdcBatchStudent[] | 'loading' | 'error'>>({});
+  const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set());
   const extraRolls = useMemo(() => parseRollNumbers(rollText), [rollText]);
   const selectable = batches.filter(batch => batch.student_count > 0);
-  const chosenBatches = batches.filter(batch => chosen.has(batch.name));
-  const batchStudents = chosenBatches.reduce((sum, batch) => sum + batch.student_count, 0);
+  const chosenBatches = useMemo(() => batches.filter(batch => chosen.has(batch.name)), [batches, chosen]);
+  const rosterRows = useMemo(() => {
+    const seen = new Set<string>();
+    return chosenBatches.flatMap(batch => {
+      const roster = rosters[batch.name];
+      return Array.isArray(roster) ? roster.filter(student => !seen.has(student.roll_number) && seen.add(student.roll_number))
+        .map(student => ({ ...student, batch: batch.name })) : [];
+    });
+  }, [chosenBatches, rosters]);
+  const takingRows = rosterRows.filter(row => !leftOut.has(row.roll_number));
+  const excluded = rosterRows.filter(row => leftOut.has(row.roll_number)).map(row => row.roll_number);
+  const batchStudents = chosenBatches.reduce((sum, batch) => sum + batch.student_count, 0) - excluded.length;
+  const rosterLoading = chosenBatches.some(batch => rosters[batch.name] === 'loading' || rosters[batch.name] === undefined);
+  const rosterFailed = chosenBatches.filter(batch => rosters[batch.name] === 'error').map(batch => batch.name);
+
+  useEffect(() => {
+    for (const batch of chosenBatches) {
+      if (rosters[batch.name] !== undefined) continue;
+      setRosters(current => ({ ...current, [batch.name]: 'loading' }));
+      getCdcBatchStudents(batch.name)
+        .then(response => setRosters(current => ({ ...current, [batch.name]: response.students })))
+        .catch(() => setRosters(current => ({ ...current, [batch.name]: 'error' })));
+    }
+  }, [chosenBatches, rosters]);
+
+  const toggleStudent = (roll: string, taking: boolean) => setLeftOut(current => {
+    const next = new Set(current);
+    if (taking) next.delete(roll); else next.add(roll);
+    return next;
+  });
   const allChosen = selectable.length > 0 && selectable.every(batch => chosen.has(batch.name));
   const { pattern } = aptitude;
 
@@ -55,6 +97,7 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
       setCreated(await createCdcAptitudeTest({
         request_id: requestId.current, title: title.trim(), scheduled_date: date, start_time: startTime,
         end_time: endTime, batches: chosenBatches.map(batch => batch.name), roll_numbers: extraRolls,
+        ...(excluded.length ? { exclude_roll_numbers: excluded } : {}),
       }));
     } catch (failure) {
       setError(message(failure, 'Could not schedule the test.'));
@@ -116,13 +159,50 @@ export function CdcAptitudeTest({ aptitude, batches, onCancel, onCreated }: {
           </ul>
           : <p className="text-muted-foreground">No training batches are installed. Paste roll numbers below instead.</p>}
       </fieldset>
+      {chosenBatches.length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className="font-medium">Students in the ticked batches</legend>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Button type="button" variant="outline" size="sm" disabled={!rosterRows.length}
+              onClick={() => downloadRoster(takingRows, `${chosenBatches.map(batch => batch.name).join(', ')} - roster.csv`)}>
+              <Download className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Download roster (.csv)
+            </Button>
+            {excluded.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setLeftOut(new Set())}>Include everyone</Button>}
+            <span className="text-muted-foreground">Untick a student to leave them out of this test.</span>
+          </div>
+          {rosterLoading && <p className="text-muted-foreground">Loading the roster…</p>}
+          {rosterFailed.length > 0 && <p role="alert" className="text-destructive">Could not load the roster of {rosterFailed.join(', ')}. Its students are still assigned.</p>}
+          {rosterRows.length > 0 && (
+            <div className="max-h-80 overflow-y-auto rounded-md border border-input">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-muted">
+                  <tr><th className="w-8 p-2"><span className="sr-only">Takes the test</span></th><th className="p-2">Roll number</th>
+                    <th className="p-2">Name</th><th className="p-2">Branch</th><th className="p-2">Batch</th></tr>
+                </thead>
+                <tbody>
+                  {rosterRows.map(row => (
+                    <tr key={row.roll_number} className={`border-t ${leftOut.has(row.roll_number) ? 'text-muted-foreground line-through' : ''}`}>
+                      <td className="p-2"><input type="checkbox" className="h-4 w-4 accent-blue-700" aria-label={row.roll_number}
+                        checked={!leftOut.has(row.roll_number)} onChange={event => toggleStudent(row.roll_number, event.target.checked)} /></td>
+                      <td className="p-2 font-mono">{row.roll_number}</td>
+                      <td className="p-2">{row.name || '—'}</td>
+                      <td className="p-2">{row.branch || '—'}</td>
+                      <td className="p-2">{row.batch}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </fieldset>
+      )}
       <label className="block space-y-1">More roll numbers (optional)
         <textarea className={`${fieldClass} min-h-20 font-mono`} value={rollText}
           placeholder="Students outside the ticked batches: one per line, or separated by commas"
           onChange={event => setRollText(event.target.value)} />
       </label>
       <p aria-live="polite" className="font-semibold">
-        {chosenBatches.length} batches ({batchStudents} students){extraRolls.length ? ` + ${extraRolls.length} pasted roll numbers` : ''}.
+        {chosenBatches.length} batches ({batchStudents} students{excluded.length ? `, ${excluded.length} left out` : ''}){extraRolls.length ? ` + ${extraRolls.length} pasted roll numbers` : ''}.
       </p>
       {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-destructive">{error}</p>}
       <div className="flex gap-2">

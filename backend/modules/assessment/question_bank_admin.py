@@ -352,6 +352,12 @@ def cdc_aptitude_overview():
     return {"aptitude": cdc_aptitude.aptitude_bank().summary(), "batches": cdc_aptitude.batch_summaries()}
 
 
+@router.get("/cdc-training/batches/{name}/students")
+def cdc_batch_students(name: str):
+    """A training batch's roster (roll number, name, branch) so the admin can check who takes the test."""
+    return cdc_aptitude.batch_students(name)
+
+
 @router.post("/cdc-training/aptitude/tests", status_code=201)
 def create_cdc_aptitude_test(
     payload: cdc_aptitude.AptitudeTestInput, user: User = Depends(require_admin), db=Depends(get_db_cursor),

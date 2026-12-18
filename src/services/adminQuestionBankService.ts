@@ -406,11 +406,16 @@ export type CdcAptitude = {
 
 export type CdcBatch = { name: string; student_count: number };
 
-export type CdcAptitudeTestDraft = Omit<CdcTrainingTestDraft, 'group'> & { batches: string[] };
+export type CdcBatchStudent = { roll_number: string; name: string; branch: string };
+
+export type CdcAptitudeTestDraft = Omit<CdcTrainingTestDraft, 'group'> & { batches: string[]; exclude_roll_numbers?: string[] };
 
 export type CreatedCdcAptitudeTest = CreatedCdcTrainingTest & { batches: string[] };
 
 export const getCdcAptitude = () => request<{ aptitude: CdcAptitude; batches: CdcBatch[] }>('/cdc-training/aptitude');
+
+export const getCdcBatchStudents = (name: string) =>
+  request<{ name: string; students: CdcBatchStudent[] }>(`/cdc-training/batches/${encodeURIComponent(name)}/students`);
 
 export const createCdcAptitudeTest = (draft: CdcAptitudeTestDraft) => request<CreatedCdcAptitudeTest>('/cdc-training/aptitude/tests', {
   method: 'POST',

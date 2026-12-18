@@ -33,7 +33,8 @@ def bank(tmp_path, monkeypatch):
     (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps(
         {"name": "Aptitude", "track": "Reasoning", "per_topic": 2, "extra": 2, "questions": bank_rows()}), encoding="utf-8")
     (tmp_path / cdc_aptitude.ROSTER_FILE).write_text(json.dumps({"groups": [
-        {"name": "AIML 1", "roll_numbers": ["SCHED0001", "sched0002"]},
+        {"name": "AIML 1", "students": [{"roll_number": "SCHED0001", "name": "Synthetic One", "branch": "CSM"},
+                                        {"roll_number": "sched0002", "name": "Synthetic Two", "branch": "CSM"}]},
         {"name": "AIML 2", "roll_numbers": ["SCHED0002", "SCHED0003"]},
         {"name": "VLSI", "roll_numbers": []},
     ]}), encoding="utf-8")
@@ -77,6 +78,39 @@ def test_batches_become_roll_numbers_and_each_student_gets_every_topic(clients, 
     attempt = start(student, created["id"]).json()
     topics = Counter(q["topic"] for q in attempt["questions"])
     assert topics == {"Ages": 2, "Percentages": 2, "Syllogisms": 2, "Mixed": 2}
+
+
+def test_batch_roster_shows_names_and_left_out_students_are_not_assigned(clients, bank):
+    admin, student, _ = clients
+    roster = f"{OVERVIEW.rsplit('/', 1)[0]}/batches/AIML 1/students"
+    assert student.get(roster).status_code == 403
+    assert admin.get(roster.replace("AIML 1", "AIML 9")).status_code == 404
+    body = admin.get(roster).json()
+    assert body == {"name": "AIML 1", "students": [
+        {"roll_number": "SCHED0001", "name": "Synthetic One", "branch": "CSM"},
+        {"roll_number": "SCHED0002", "name": "Synthetic Two", "branch": "CSM"}]}
+    # A batch listed by roll numbers only still has a roster, without names.
+    assert admin.get(roster.replace("AIML 1", "AIML 2")).json()["students"][0] == {
+        "roll_number": "SCHED0002", "name": "", "branch": ""}
+    response = admin.post(TESTS, json=payload(batches=["AIML 1", "AIML 2"], exclude_roll_numbers=["sched0002"]))
+    assert response.status_code == 201, response.text
+    assert response.json()["assigned_count"] == 2  # SCHED0001 and SCHED0003
+
+
+def test_uneven_difficulties_still_give_each_topic_its_share(clients, tmp_path, monkeypatch):
+    admin, student, path = clients
+    # Balancing (topic, difficulty) pairs here would give 5 from A and 3 from B.
+    rows = [{**mcq(n, "A"), "difficulty": "Hard" if n == 5 else "Medium"} for n in range(6)]
+    rows += [{**mcq(10 + n, "B"), "difficulty": ("Easy", "Medium", "Hard")[n % 3]} for n in range(6)]
+    rows += [mcq(20 + n, "A", "Mixed aptitude") for n in range(3)]
+    (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps({"per_topic": 4, "extra": 2, "questions": rows}), encoding="utf-8")
+    (tmp_path / cdc_aptitude.ROSTER_FILE).write_text(json.dumps({"groups": [{"name": "X", "roll_numbers": ["SCHED0001"]}]}),
+                                                     encoding="utf-8")
+    monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
+    created = admin.post(TESTS, json=payload(batches=["X"])).json()
+    open_now(path, created["id"])
+    topics = Counter(q["topic"] for q in start(student, created["id"]).json()["questions"])
+    assert topics == {"A": 4, "B": 4, "Mixed": 2}
 
 
 def test_bank_without_an_exact_topic_split_is_refused(clients, tmp_path, monkeypatch):

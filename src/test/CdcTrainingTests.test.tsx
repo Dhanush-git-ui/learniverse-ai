@@ -57,6 +57,13 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/cdc-training/groups')) return Response.json({ groups });
     if (url.endsWith('/cdc-training/aptitude')) return Response.json(aptitude);
+    const roster = url.match(/\/cdc-training\/batches\/([^/]+)\/students$/);
+    if (roster) {
+      const name = decodeURIComponent(roster[1]);
+      return Response.json({ name, students: [
+        { roll_number: `${name.replace(/\W/g, '')}0001`.padEnd(10, '0'), name: `Synthetic ${name} A`, branch: 'CSM' },
+        { roll_number: `${name.replace(/\W/g, '')}0002`.padEnd(10, '0'), name: `Synthetic ${name} B`, branch: 'CSM' }] });
+    }
     if (url.endsWith('/cdc-training/aptitude/tests')) {
       sent.push(JSON.parse(String(init?.body)));
       return Response.json({ id: 'scheduled-apt', title: 'Aptitude test', question_count: 14, assigned_count: 130,
@@ -76,14 +83,18 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Select all batches' }));
   expect(screen.getByText('3 batches (158 students).')).toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText(/VLSI/));
+  fireEvent.click(screen.getByLabelText(/^VLSI/));
+  // The ticked batches' roster, with names; unticking a student leaves them out.
+  expect(await screen.findByText('Synthetic AIML 2 B')).toBeInTheDocument();
+  expect(screen.queryByText('Synthetic VLSI A')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('AIML200020'));
   fireEvent.change(screen.getByLabelText(/More roll numbers/), { target: { value: 'synth00009' } });
-  expect(screen.getByText('2 batches (129 students) + 1 pasted roll numbers.')).toBeInTheDocument();
+  expect(screen.getByText('2 batches (128 students, 1 left out) + 1 pasted roll numbers.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Schedule aptitude test' }));
 
   expect(await screen.findByText('Aptitude test scheduled')).toBeInTheDocument();
   expect(sent[0]).toMatchObject({ title: 'Aptitude test', scheduled_date: '2027-01-05', start_time: '10:00',
-    end_time: '11:00', batches: ['AIML 1', 'AIML 2'], roll_numbers: ['SYNTH00009'] });
+    end_time: '11:00', batches: ['AIML 1', 'AIML 2'], roll_numbers: ['SYNTH00009'], exclude_roll_numbers: ['AIML200020'] });
 });
 
 it('publishes results and lists topics weakest first', async () => {

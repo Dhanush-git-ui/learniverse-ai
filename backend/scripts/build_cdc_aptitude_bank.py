@@ -6,7 +6,8 @@ The workbook uses the upload template: an MCQ sheet with Section and Topic colum
 Rows in the "Mixed aptitude" section are the pool for the random extra questions; every
 other row needs a Topic, and every topic needs the same number of questions.
 --rolls is a folder of "<batch> - roll numbers.csv" files (a Roll Number column, or else
-the first column). Writes cdc_aptitude_bank.json and cdc_training_rosters.json. Both hold
+the first column; Student Name and Branch columns are kept for the roster view).
+Writes cdc_aptitude_bank.json and cdc_training_rosters.json. Both hold
 private data: keep them out of Git and upload them next to the other bank files
 (QUESTION_BANK_DIR, Render Secret Files in production). Nothing is written on any error.
 """
@@ -51,10 +52,14 @@ def build_batches(folder: Path) -> tuple[list[dict], list[str]]:
             problems.append(f"{path.name}: empty file")
             continue
         header = [cell.strip().casefold() for cell in rows[0]]
-        column = header.index("roll number") if "roll number" in header else 0
-        start = 1 if "roll number" in header else 0
-        rolls = [row[column] for row in rows[start:] if len(row) > column and row[column].strip()]
-        batches.append(Batch.model_validate({"name": name, "roll_numbers": rolls}).model_dump())
+        titled = "roll number" in header
+        column = header.index("roll number") if titled else 0
+        cell = lambda row, title: row[header.index(title)].strip() if title in header and len(row) > header.index(title) else ""  # noqa: E731
+        students = [{"roll_number": row[column], "name": cell(row, "student name") or cell(row, "name"),
+                     "branch": cell(row, "branch")}
+                    for row in rows[1 if titled else 0:] if len(row) > column and row[column].strip()]
+        batch = Batch.model_validate({"name": name, "students": students})
+        batches.append({"name": batch.name, "students": [student.model_dump() for student in batch.students]})
     return batches, problems
 
 
@@ -81,7 +86,7 @@ def main() -> int:
     summary = AptitudeBank.model_validate(bank).pattern()
     print(f"{BANK_FILE}: {len(bank['questions'])} questions, {len(summary['topics'])} topics, "
           f"{summary['questions']} per student")
-    print(f"{ROSTER_FILE}: {len(batches)} batches, {sum(len(b['roll_numbers']) for b in batches)} roll numbers")
+    print(f"{ROSTER_FILE}: {len(batches)} batches, {sum(len(b['students']) for b in batches)} roll numbers")
     return 0
 
 
