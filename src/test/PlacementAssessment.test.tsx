@@ -412,7 +412,7 @@ it('shows the score, marks per week and topics to revise after a practice test',
   expect(result).toHaveTextContent('Syllogisms (Week 3, missed 3 of 3)');
 });
 
-it('flags a browser AI side panel that shrinks the view or draws the pointer out of fullscreen', async () => {
+it('flags a browser AI side panel that shrinks the view, but not the pointer leaving fullscreen', async () => {
   const roll = 'RECOVERY010';
   allowProctoredBrowser();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
@@ -450,15 +450,12 @@ it('flags a browser AI side panel that shrinks the view or draws the pointer out
   fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
   await waitFor(() => expect(question).toBeVisible());
 
-  // A quick brush of the screen edge is fine; staying on a floating AI overlay is not.
+  // The pointer leaving the fullscreen page is not a violation.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const logged = log.mock.calls.length;
   fireEvent.mouseOut(document.body, { relatedTarget: null });
-  fireEvent.mouseOver(document.body);
-  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
   expect(question).toBeVisible();
-  fireEvent.mouseOut(document.body, { relatedTarget: null });
-  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
-  expect(screen.getByRole('dialog', { name: 'Assessment paused' })).toBeVisible();
   vi.useRealTimers();
-  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ violation_type: 'pointer_left_window' })));
+  expect(log).toHaveBeenCalledTimes(logged);
 });

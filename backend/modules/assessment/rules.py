@@ -10,8 +10,8 @@ logger = logging.getLogger("learniverse.assessment")
 MAX_ALLOWED_VIOLATIONS = 3
 # A note for the invigilator, not misconduct: it never counts towards the limit.
 NO_CAMERA_EVENT = "no_camera"
-# Camera signals are never violations: older pages may still send them, and they are ignored.
-CAMERA_EVENTS = {"camera_disconnected", "face_missing"}
+# Signals that are never violations (too many false strikes): older pages may still send them, and they are ignored.
+IGNORED_EVENTS = {"camera_disconnected", "face_missing", "pointer_left_window"}
 
 
 def counted_events(events) -> list:
