@@ -294,6 +294,24 @@ def list_assessment_audiences(db=Depends(get_db_cursor)):
     return {"groups": scheduled_tests.audience_groups(db)}
 
 
+def _roster_names() -> dict[str, str]:
+    from modules.assessment.candidates import _get_roster
+
+    return {str(s.get("roll_number") or "").strip().upper(): s.get("name") or "" for s in _get_roster()}
+
+
+@router.get("/custom-tests/audiences/students")
+def list_audience_students(academic_year: str = Query(min_length=1, max_length=40), db=Depends(get_db_cursor)):
+    """Every student of one academic year, by class, for picking students one at a time."""
+    ensure_question_bank_schema(db)
+    names = _roster_names()
+    db.execute("SELECT roll_number, academic_year, department, section FROM student_cohort_memberships "
+               "WHERE academic_year=%s ORDER BY department, section, roll_number", (academic_year.strip(),))
+    return {"students": [{"roll_number": row["roll_number"], "name": names.get(str(row["roll_number"]).upper(), ""),
+                          "academic_year": row["academic_year"], "department": row["department"],
+                          "section": row["section"]} for row in db.fetchall()]}
+
+
 @router.post("/custom-tests", status_code=201)
 def publish_uploaded_assessment(
     payload: scheduled_tests.ScheduledTestInput, user: User = Depends(require_admin), db=Depends(get_db_cursor),
@@ -909,7 +927,9 @@ def edit_scheduled_test(test_id: str, payload: test_management.ScheduleEditInput
     lock = _row_lock(db)
     result = test_management.edit_schedule(db, test_id, payload, datetime.now(timezone.utc), lock)
     test_management.record(db, test_id, _actor(user), "details_edited",
-                           {"title": payload.title, "students": payload.audience.mode})
+                           {"title": payload.title, "students": payload.audience.mode,
+                            **({"added": result["added"], "removed": result["removed"]}
+                               if result["added"] or result["removed"] else {})})
     return result
 
 
@@ -986,11 +1006,17 @@ def duplicate_scheduled_test(test_id: str, payload: test_management.DuplicateInp
 @router.get("/tests/{test_id}/students")
 def list_test_students(test_id: str, db=Depends(get_db_cursor)):
     """Every student of a test, with their class, registration and latest attempt."""
-    from modules.assessment.candidates import _get_roster
-
     ensure_question_bank_schema(db)
-    names = {str(s.get("roll_number") or "").strip().upper(): s.get("name") or "" for s in _get_roster()}
-    return test_management.student_list(db, test_id, names)
+    return test_management.student_list(db, test_id, _roster_names())
+
+
+@router.put("/tests/{test_id}/students")
+def replace_test_students(test_id: str, payload: test_management.StudentsSetInput,
+                          user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Set the students of a test to the ones picked; anyone who has started stays."""
+    ensure_question_bank_schema(db)
+    lock = _row_lock(db)
+    return test_management.replace_students(db, test_id, payload, _actor(user), lock)
 
 
 @router.post("/tests/{test_id}/students")

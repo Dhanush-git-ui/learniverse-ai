@@ -404,9 +404,12 @@ export const setScheduledResultsPublished = (testId: string, published: boolean)
     body: JSON.stringify({ published }),
   });
 
-/** Students to add to a published test, or (before anyone starts) its whole new list. */
+/**
+ * Students to add to a published test, or (before anyone starts) its whole new list. `set` names every
+ * student who should be on it, picked one by one; anyone left out is taken off unless they have started.
+ */
 export type AudienceChange = {
-  mode: 'keep' | 'add' | 'replace';
+  mode: 'keep' | 'add' | 'replace' | 'set';
   academic_year?: string;
   groups?: Pick<StudentCohort, 'department' | 'section'>[];
   roll_numbers?: string[];
@@ -422,7 +425,8 @@ export type ScheduleEdit = {
 
 /** Change a published test's name, instructions, window, shuffling or students. */
 export const editScheduledTest = (testId: string, edit: ScheduleEdit) =>
-  request<{ id: string; title: string; assigned_count: number; attempts: number; open_registration?: boolean }>(
+  request<{ id: string; title: string; assigned_count: number; attempts: number; open_registration?: boolean;
+    added?: string[]; removed?: string[] }>(
     `/tests/${encodeURIComponent(testId)}/schedule`, { method: 'PATCH', body: JSON.stringify(edit) });
 
 export type ScheduledQuestion = {
@@ -514,9 +518,17 @@ export const listTestStudents = (testId: string) =>
   request<{ id: string; title: string; status: string; max_marks: number; open_registration: boolean; students: TestStudent[] }>(
     testPath(testId, '/students'));
 
-export const addTestStudents = (testId: string, students: { academic_year: string; groups: Pick<StudentCohort, 'department' | 'section'>[]; roll_numbers: string[] }) =>
-  request<{ added: number; assigned_count: number }>(testPath(testId, '/students'), {
-    method: 'POST', body: JSON.stringify(students),
+/** A student of the college roster, for picking students one at a time. */
+export type RosterStudent = { roll_number: string; name: string; academic_year: string; department: string; section: string };
+
+/** Every student of one academic year, by class. */
+export const listYearStudents = (academicYear: string) =>
+  request<{ students: RosterStudent[] }>(`/custom-tests/audiences/students?academic_year=${encodeURIComponent(academicYear)}`);
+
+/** Make a test's students exactly the ones picked. Students who have started cannot be left out. */
+export const setTestStudents = (testId: string, rollNumbers: string[]) =>
+  request<{ added: string[]; removed: string[]; assigned_count: number }>(testPath(testId, '/students'), {
+    method: 'PUT', body: JSON.stringify({ roll_numbers: rollNumbers }),
   });
 
 export const removeTestStudents = (testId: string, keys: string[]) =>

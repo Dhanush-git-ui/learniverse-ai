@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  addTestStudents, editTestStudent, grantRetake, listTestStudents, removeTestStudents, revokeRetake,
+  editTestStudent, grantRetake, listTestStudents, removeTestStudents, revokeRetake, setTestStudents,
   type TestStudent,
 } from '../../services/adminQuestionBankService';
 import type { AdminAssessment } from '../../types/adminAssessment';
-import { AudienceFields, audiencePayload, emptyAudience, useCohorts, type Audience } from './ManageScheduledTest';
+import { pickChanges } from '../../utils/adminAssessment';
+import { StudentPicker, type KnownStudent } from './StudentPicker';
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
@@ -35,15 +36,14 @@ export function TestStudentsDialog({ test, onClose, onChanged }: {
   const [maxMarks, setMaxMarks] = useState(0);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [adding, setAdding] = useState(false);
-  const [audience, setAudience] = useState<Audience>(emptyAudience);
+  // While choosing students: the ticked list, starting from who is on the test now.
+  const [picked, setPicked] = useState<Set<string> | null>(null);
   const [editing, setEditing] = useState<Edit | null>(null);
   const [retakeFor, setRetakeFor] = useState<TestStudent | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const { cohorts, error: cohortError } = useCohorts(adding);
   const readOnly = test.status === 'Archived';
   const openLink = !!test.openRegistration;
 
@@ -87,11 +87,17 @@ export function TestStudentsDialog({ test, onClose, onChanged }: {
     }
   };
 
-  const add = () => run(async () => {
-    const result = await addTestStudents(test.id, audiencePayload(cohorts, audience));
-    setAudience(emptyAudience);
-    setAdding(false);
-    return `Added ${result.added} student${result.added === 1 ? '' : 's'}; ${result.assigned_count} on the test.`;
+  const onTest = useMemo(() => new Set((students ?? []).map(student => student.key)), [students]);
+  const started = useMemo(() => new Set((students ?? []).filter(student => student.attempts > 0).map(student => student.key)), [students]);
+  const known = useMemo(() => new Map<string, KnownStudent>((students ?? []).map(student => [student.key, {
+    name: student.name, academic_year: student.academic_year, department: student.department, section: student.section,
+  }])), [students]);
+  const pickedChanges = picked ? pickChanges(onTest, picked) : { added: [], removed: [] };
+
+  const savePicked = () => picked && run(async () => {
+    const result = await setTestStudents(test.id, [...picked]);
+    setPicked(null);
+    return `${result.added.length} added, ${result.removed.length} removed; ${result.assigned_count} on the test.`;
   });
 
   const remove = () => {
@@ -158,20 +164,28 @@ export function TestStudentsDialog({ test, onClose, onChanged }: {
             <Input aria-label="Search students" placeholder="Search roll, name, email, class" className="h-9 pl-9"
               value={search} onChange={event => setSearch(event.target.value)} />
           </div>
-          {!readOnly && !openLink && <Button type="button" size="sm" variant="outline" className="gap-1" disabled={busy}
-            onClick={() => setAdding(value => !value)}><UserPlus className="h-4 w-4" />Add students</Button>}
+          {!readOnly && !openLink && <Button type="button" size="sm" variant="outline" className="gap-1" disabled={busy || !students}
+            aria-expanded={!!picked} onClick={() => setPicked(current => current ? null : new Set(onTest))}>
+            <UserPlus className="h-4 w-4" />Choose students</Button>}
           {!readOnly && <Button type="button" size="sm" variant="outline" className="gap-1 text-destructive" disabled={busy || !selected.size}
             onClick={remove}><Trash2 className="h-4 w-4" />Remove selected ({selected.size})</Button>}
           <Button type="button" size="sm" variant="outline" className="gap-1" disabled={!students?.length} onClick={exportCsv}>
             <Download className="h-4 w-4" />Export CSV</Button>
         </div>
 
-        {adding && <section aria-label="Add students" className="space-y-3 rounded-lg border p-3">
-          <AudienceFields cohorts={cohorts} error={cohortError} value={audience} onChange={setAudience} />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAdding(false)}>Cancel</Button>
-            <Button type="button" size="sm" disabled={busy || !(audiencePayload(cohorts, audience).groups.length || audiencePayload(cohorts, audience).roll_numbers.length)}
-              onClick={() => void add()}>{busy ? 'Adding…' : 'Add'}</Button>
+        {picked && <section aria-label="Choose students" className="space-y-3 rounded-lg border p-3">
+          <p className="text-sm text-muted-foreground">
+            Tick students to put them on the test and untick to take them off. Students who have started stay on it.
+          </p>
+          <StudentPicker selected={picked} locked={started} known={known} onChange={setPicked} disabled={busy} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span role="status" className="mr-auto text-sm text-muted-foreground">
+              {picked.size} selected · {pickedChanges.added.length} to add · {pickedChanges.removed.length} to remove
+            </span>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPicked(null)}>Cancel</Button>
+            <Button type="button" size="sm" onClick={() => void savePicked()}
+              disabled={busy || !picked.size || !(pickedChanges.added.length || pickedChanges.removed.length)}>
+              {busy ? 'Saving…' : 'Save students'}</Button>
           </div>
         </section>}
 

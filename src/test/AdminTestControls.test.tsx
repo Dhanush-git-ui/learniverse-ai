@@ -147,3 +147,91 @@ it('lists a test\'s students and removes, edits and allows a retake', async () =
   await act(async () => { fireEvent.click(within(retake).getByRole('button', { name: 'Allow retake' })); });
   expect(calls.find(call => call.url.endsWith('/retake-grants'))?.body).toEqual({ roll_number: 'R1', reason: 'Power cut in lab' });
 });
+
+const BANK = '/api/admin/question-bank';
+const pickerRoutes = {
+  [`GET ${BANK}/tests/scheduled-abc/students`]: roster,
+  [`GET ${BANK}/custom-tests/audiences`]: { groups: [
+    { academic_year: '3rd Year', department: 'CSE', section: 'A', student_count: 2 },
+    { academic_year: '3rd Year', department: 'CSE', section: 'B', student_count: 2 },
+  ] },
+  [`GET ${BANK}/custom-tests/audiences/students`]: { students: [
+    { roll_number: 'R1', name: 'Asha', academic_year: '3rd Year', department: 'CSE', section: 'A' },
+    { roll_number: 'R3', name: 'Meena', academic_year: '3rd Year', department: 'CSE', section: 'A' },
+    { roll_number: 'R2', name: 'Ravi', academic_year: '3rd Year', department: 'CSE', section: 'B' },
+    { roll_number: 'R4', name: 'Kiran', academic_year: '3rd Year', department: 'CSE', section: 'B' },
+  ] },
+};
+
+it('shows the test\'s students ticked when editing, to tick and untick one by one', async () => {
+  const calls = stubApi({ ...pickerRoutes,
+    [`PATCH ${BANK}/tests/scheduled-abc/schedule`]: { id: base.id, title: base.title, assigned_count: 3, attempts: 1,
+      added: ['R3', 'R4'], removed: ['R2'] } });
+  renderDashboard([live]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const picker = await screen.findByRole('checkbox', { name: 'Select R3' });
+  // Current students are ticked; one who has started can't be unticked.
+  expect(screen.getByRole('checkbox', { name: 'Select R1' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Select R1' })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: 'Select R2' })).toBeChecked();
+  expect(picker).not.toBeChecked();
+  expect(screen.getByText('Meena')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select R2' }));
+  fireEvent.click(picker);
+  expect(screen.getByText(/2 selected · 1 to add · 1 to remove/)).toBeInTheDocument();
+  // A whole class at once; unticking a class keeps the student who started.
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all of CSE · B' }));
+  expect(screen.getByRole('checkbox', { name: 'Select R4' })).toBeChecked();
+  const classA = screen.getByRole('checkbox', { name: 'Select all of CSE · A' });
+  expect(classA).toBeChecked();
+  fireEvent.click(classA);
+  expect(screen.getByRole('checkbox', { name: 'Select R1' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Select R3' })).not.toBeChecked();
+  expect(classA).not.toBeChecked();
+  expect((classA as HTMLInputElement).indeterminate).toBe(true);
+  fireEvent.click(classA);
+  expect(screen.getByRole('checkbox', { name: 'Select R3' })).toBeChecked();
+  // Search narrows the list; a typed roll number joins "Other students".
+  fireEvent.change(screen.getByLabelText('Search students to pick'), { target: { value: 'kiran' } });
+  expect(screen.queryByRole('checkbox', { name: 'Select R3' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Search students to pick'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('Add roll numbers'), { target: { value: 'x9, R4' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  expect(within(screen.getByRole('region', { name: 'Other students' })).getByRole('checkbox', { name: 'Select X9' })).toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select X9' }));
+
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+  const body = calls.find(call => call.method === 'PATCH')!.body as { audience: { mode: string; roll_numbers: string[] } };
+  expect(body.audience.mode).toBe('set');
+  expect([...body.audience.roll_numbers].sort()).toEqual(['R1', 'R2', 'R3', 'R4']);
+  expect(await screen.findByText(/2 added, 1 removed; 3 students on the test/)).toBeInTheDocument();
+});
+
+it('keeps the students as they are when the ticks are unchanged', async () => {
+  const calls = stubApi({ ...pickerRoutes,
+    [`PATCH ${BANK}/tests/scheduled-abc/schedule`]: { id: base.id, title: base.title, assigned_count: 2, attempts: 0 } });
+  renderDashboard([base]);
+  fireEvent.click(screen.getByRole('button', { name: 'Scheduled (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  await screen.findByRole('checkbox', { name: 'Select R3' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select R3' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select R3' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); });
+  expect((calls.find(call => call.method === 'PATCH')!.body as { audience: unknown }).audience).toEqual({ mode: 'keep' });
+});
+
+it('chooses students from the students window', async () => {
+  const calls = stubApi({ ...pickerRoutes,
+    [`PUT ${BANK}/tests/scheduled-abc/students`]: { added: ['R4'], removed: [], assigned_count: 3 } });
+  renderDashboard([live]);
+  await openMenu(base.title);
+  fireEvent.click(screen.getByRole('menuitem', { name: /Students/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Choose students' }));
+  const region = screen.getByRole('region', { name: 'Choose students' });
+  fireEvent.click(await within(region).findByRole('checkbox', { name: 'Select R4' }));
+  expect(within(region).getByText(/3 selected · 1 to add · 0 to remove/)).toBeInTheDocument();
+  await act(async () => { fireEvent.click(within(region).getByRole('button', { name: 'Save students' })); });
+  expect(calls.find(call => call.method === 'PUT')?.body).toEqual({ roll_numbers: ['R1', 'R2', 'R4'] });
+  expect(await screen.findAllByText(/1 added, 0 removed; 3 on the test/)).not.toHaveLength(0);
+});

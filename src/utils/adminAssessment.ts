@@ -105,3 +105,11 @@ export function kolkataParts(iso?: string): { date: string; time: string } {
 export function parseRollNumbers(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).map(roll => roll.trim().toUpperCase()).filter(Boolean))];
 }
+
+/** How a picked list differs from the test's current one. */
+export function pickChanges(initial: Set<string>, picked: Set<string>) {
+  return {
+    added: [...picked].filter(roll => !initial.has(roll)),
+    removed: [...initial].filter(roll => !picked.has(roll)),
+  };
+}
