@@ -131,7 +131,7 @@ def candidate_heartbeat(req: _schemas.HeartbeatRequest, current_user: User, db):
     session_id = req.session_id or ""
     if not session_id:
         raise HTTPException(404, "Assessment attempt not found.")
-    session = _attempts._find_assessment_session(db, attempt_id=session_id)
+    session = _attempts._find_assessment_session(db, attempt_id=session_id, fields=_attempts.HEARTBEAT_FIELDS)
     if not session or session["student_roll_number"] != req.roll_number.strip().upper():
         raise HTTPException(404, "Assessment attempt not found.")
     _assert_session_owner(current_user, session)
