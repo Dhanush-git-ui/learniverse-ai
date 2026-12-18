@@ -9,16 +9,20 @@ type Props = {
   published: boolean;
   completed: number;
   topics: TopicSummaryRow[];
+  /** Students still writing; publishing now would show them their classmates' marks are out. */
+  writing?: number;
   /** Reload the monitor after the release state changes. */
   onChanged: () => void;
 };
 
 /** The group's topic-wise report and the switch that releases marks to students. */
-export function ScheduledResultsPanel({ testId, published, completed, topics, onChanged }: Props) {
+export function ScheduledResultsPanel({ testId, published, completed, topics, writing = 0, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const toggle = async () => {
+    if (!published && writing > 0 && !window.confirm(
+      `${writing} student${writing === 1 ? ' is' : 's are'} still writing this test. Publish the results now anyway?`)) return;
     setBusy(true);
     setError('');
     try {

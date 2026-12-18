@@ -62,6 +62,10 @@ def grant_retake(test_id: str, req: _schemas.RetakeGrantRequest, admin: User = D
         "INSERT INTO assessment_retake_grants (grant_id, test_id, roll_number, granted_by, reason) VALUES (%s, %s, %s, %s, %s)",
         (grant_id, test_id, roll, admin.id, req.reason.strip()),
     )
+    from modules.assessment import test_management
+
+    test_management.record(db, test_id, admin.email or admin.id, "retake_granted",
+                           {"student": req.roll_number.strip().upper(), "reason": req.reason.strip()})
     db.commit()
     logger.info("Retake granted on %s by admin %s (grant %s)", test_id, admin.id, grant_id)
     return {"status": "success", "grant_id": grant_id}

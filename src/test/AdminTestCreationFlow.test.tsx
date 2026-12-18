@@ -49,7 +49,7 @@ it('duplicates a published test into a new draft and publishes it by open link w
   expect(screen.getByRole('button', { name: 'Archived (0)' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Placement round 1' }), { key: 'ArrowDown' });
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate as new draft' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy into a new draft' }));
 
   expect(screen.getByLabelText('Assessment name')).toHaveValue('Placement round 1 (copy)');
   fireEvent.click(screen.getByLabelText(/Time each section separately/));

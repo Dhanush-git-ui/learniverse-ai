@@ -139,6 +139,9 @@ it('keeps the last successful sync time when the catalog fails and clears stale 
     url === '/api/assessment/catalog' ? loadCatalog() : Response.json({ items: [] })
   )));
   render(<PlacementAssessment />);
+  // The catalog loads, and its sync status shows, only on the tabs that use it.
+  expect(loadCatalog).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Scheduled drives' }));
   expect(screen.getByText(/Drive catalog · Connecting/)).toBeInTheDocument();
   expect(screen.queryByText(/Last synced/)).not.toBeInTheDocument();
   await act(async () => settleInitial(Response.json({})));

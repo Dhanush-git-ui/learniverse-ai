@@ -21,7 +21,10 @@ interface FinalReviewPublishProps {
   initialStep?: 'review' | 'schedule';
   onBackToSections: () => void;
   onSaveDraft: (assessment: AdminAssessment) => Promise<boolean>;
-  onDraftStored: () => void;
+  /** The draft was saved before publishing; it now has this revision. */
+  onDraftStored: (revision: number) => void;
+  /** The revision of the draft as it was opened, checked by the server on save. */
+  revision?: number;
   onReturnToAssessments: () => void;
   onRemoveQuestion: (sectionId: string, questionId: string, topic?: string, difficulty?: string) => void;
 }
@@ -31,6 +34,7 @@ const marksPattern = /^\d+(?:\.\d{1,2})?$/;
 
 export function FinalReviewPublish({
   draftId, roleTitle, sections, initialStep = 'review', onBackToSections, onSaveDraft, onDraftStored, onReturnToAssessments, onRemoveQuestion,
+  revision,
 }: FinalReviewPublishProps) {
   const [step, setStep] = useState<'review' | 'schedule'>(initialStep);
   const [busy, setBusy] = useState(false);
@@ -120,8 +124,8 @@ export function FinalReviewPublish({
         if (!await onSaveDraft(assessment)) setError('Could not save the draft. Try again.');
         return;
       }
-      await saveTrainerTest(assessment);
-      onDraftStored();
+      const saved = await saveTrainerTest({ ...assessment, revision });
+      onDraftStored(saved.revision);
       const schedule: BankDraftSchedule = {
         description, scheduled_date: date, start_time: startTime, end_time: endTime,
         shuffle_questions: shuffleQuestions, shuffle_options: shuffleOptions,

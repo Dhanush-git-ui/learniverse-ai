@@ -45,7 +45,8 @@ export interface AdminAssessment {
   endTime: string;
   totalScore: number;
   totalTime: number; // in minutes
-  status: 'Published' | 'In Progress' | 'Draft' | 'Completed' | 'Upcoming' | 'Archived';
+  /** 'On Hold': published but hidden from students until an admin starts it. */
+  status: 'Published' | 'In Progress' | 'Draft' | 'Completed' | 'Upcoming' | 'Archived' | 'On Hold';
   sections: AssessmentSection[];
   createdBy?: string;
   scheduledUpload?: boolean;
@@ -64,7 +65,11 @@ export interface AdminAssessment {
   shuffleOptions?: boolean;
   /** The test this one re-runs. */
   reconductOf?: string;
+  /** The test this one was copied from. */
+  duplicateOf?: string;
   cdcTrainingGroup?: string;
+  /** A draft's save count: sent back on save so one admin cannot overwrite another's newer save. */
+  revision?: number;
 }
 
 export interface RoleTemplate {

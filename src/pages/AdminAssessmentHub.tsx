@@ -68,6 +68,8 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     setView('dashboard');
   }, [workspace]);
   const [draftId, setDraftId] = useState('');
+  // The revision of the draft as this admin last loaded or saved it (none for a new draft).
+  const [draftRevision, setDraftRevision] = useState<number | undefined>(undefined);
   const [title, setTitle] = useState('');
   const [sections, setSections] = useState<AssessmentSection[]>([]);
   const [assemblySummary, setAssemblySummary] = useState<SectionAssemblySummary[] | null>(null);
@@ -106,15 +108,25 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     setLoading(true);
     try {
       const result = await listTrainerTests();
+      // Drafts an older version kept in this browser move to the server one by one. Any that
+      // cannot be saved stay here, so nothing is lost; the server keeps every one as a draft.
       const legacy = stored<AdminAssessment[]>(draftStorage, []);
-      if (legacy.length && result.items.length === 0) {
-        for (const assessment of legacy) await saveTrainerTest(assessment);
-        setAssessments((await listTrainerTests()).items);
-      } else {
-        setAssessments(result.items);
+      const known = new Set(result.items.map(item => item.id));
+      const kept: AdminAssessment[] = [];
+      for (const assessment of legacy) {
+        if (known.has(assessment.id)) continue;
+        try {
+          await saveTrainerTest({ ...assessment, status: 'Draft' });
+        } catch {
+          kept.push(assessment);
+        }
       }
-      if (legacy.length) localStorage.removeItem(draftStorage);
-      setStorageError('');
+      if (kept.length) localStorage.setItem(draftStorage, JSON.stringify(kept));
+      else if (legacy.length) localStorage.removeItem(draftStorage);
+      setAssessments(legacy.length > kept.length ? (await listTrainerTests()).items : result.items);
+      setStorageError(kept.length
+        ? `${kept.length} draft${kept.length === 1 ? '' : 's'} saved in this browser could not be moved to the server. They are kept here; check their questions are approved.`
+        : '');
     } catch (error) {
       setStorageError(errorText(error, 'Could not load assessments. Try again.'));
     } finally {
@@ -155,6 +167,7 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     setAssemblySummary(summary);
     setAutoFillMessage('');
     setDraftId(crypto.randomUUID());
+    setDraftRevision(undefined);
     setSavedDraftSnapshot(JSON.stringify(['', []]));
     setSavedFromBuilder(false);
     setTitle(nextTitle);
@@ -188,6 +201,7 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
     setAssemblySummary(null);
     setAutoFillMessage('');
     setDraftId(assessment.id);
+    setDraftRevision(assessment.revision ?? 0);
     setTitle(assessment.title);
     setSections(assessment.sections);
     setSavedDraftSnapshot(JSON.stringify([assessment.title, assessment.sections]));
@@ -310,8 +324,10 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
 
   const persistAssessment = async (assessment: AdminAssessment) => {
     try {
-      await saveTrainerTest(assessment);
-      setAssessments(current => [assessment, ...current.filter(item => item.id !== assessment.id)]);
+      const saved = await saveTrainerTest({ ...assessment, revision: draftRevision });
+      setDraftRevision(saved.revision);
+      const stored = { ...assessment, revision: saved.revision };
+      setAssessments(current => [stored, ...current.filter(item => item.id !== assessment.id)]);
       setStorageError('');
       return true;
     } catch (error) {
@@ -403,9 +419,10 @@ export function AdminAssessmentHub({ hideNavbar = false, onDraftDirtyChange, wor
             onAutoFill={() => void autoFill(editingSection.id)} autoFilling={autoFilling} autoFillMessage={autoFillMessage}
             onSave={updated => setSections(current => current.map(section => section.id === updated.id ? updated : section))} />}
           {view === 'review' && <FinalReviewPublish key={reviewStep} draftId={draftId} roleTitle={title} sections={sections}
+            revision={draftRevision}
             initialStep={reviewStep} onRemoveQuestion={removeQuestion}
             onSaveDraft={save} onBackToSections={() => setView('builder')}
-            onDraftStored={() => setSavedDraftSnapshot(draftSnapshot)}
+            onDraftStored={revision => { setDraftRevision(revision); setSavedDraftSnapshot(draftSnapshot); }}
             onReturnToAssessments={() => { returnToDashboard(); void refresh(); }} />}
         </>}
       </main>
