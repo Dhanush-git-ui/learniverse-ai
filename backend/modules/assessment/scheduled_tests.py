@@ -156,7 +156,8 @@ def _audience_members(db, academic_year: str, groups: list[AudienceGroup]) -> li
     return members
 
 
-def scheduled_receipt(db, test_id: str, admin_id: str) -> dict | None:
+def scheduled_receipt(db, test_id: str, admin_id: str | None) -> dict | None:
+    """The test a create request already made. With an admin, a test made by someone else is a clash."""
     db.execute("""
         SELECT t.title, t.owner_id, t.test_data, s.question_count,
                (SELECT COUNT(*) FROM trainer_test_assignments a WHERE a.test_id=t.test_id) AS assigned_count
@@ -165,7 +166,7 @@ def scheduled_receipt(db, test_id: str, admin_id: str) -> dict | None:
     saved = db.fetchone()
     if not saved:
         return None
-    if saved["owner_id"] != admin_id:
+    if admin_id is not None and saved["owner_id"] != admin_id:
         raise HTTPException(409, "This request ID is already in use.")
     data = saved["test_data"]
     data = json.loads(data) if isinstance(data, str) else (data or {})
@@ -233,7 +234,8 @@ def _schedule_metadata(start: datetime, end: datetime, now: datetime) -> dict:
 
 
 def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: BankDraftScheduleInput,
-                       sections: list[dict], questions: list[dict], now: datetime) -> dict:
+                       sections: list[dict], questions: list[dict], now: datetime,
+                       extra_metadata: dict | None = None) -> dict:
     duration = sum(section["timeLimit"] for section in sections)
     if not 1 <= duration <= 480:
         raise HTTPException(422, "The combined section duration must be between 1 and 480 minutes.")
@@ -253,6 +255,7 @@ def publish_bank_draft(db, admin_id: str, test_id: str, draft: dict, payload: Ba
         "sourceDraftId": draft["test_id"],
         "openRegistration": payload.open_registration,
         "assignedCount": len(members),
+        **(extra_metadata or {}),
     }
     db.execute("""
         INSERT INTO trainer_tests (test_id, owner_id, title, role_name, status, total_time, total_score, test_data)

@@ -55,6 +55,16 @@ export interface AdminAssessment {
   sourceDraftId?: string;
   scheduledStartsAt?: string;
   scheduledEndsAt?: string;
+  /** False when another admin made the test; every admin can still manage it. */
+  createdByMe?: boolean;
+  /** Students who have started a scheduled test (attempts are never changed by edits). */
+  attemptCount?: number;
+  description?: string;
+  shuffleQuestions?: boolean;
+  shuffleOptions?: boolean;
+  /** The test this one re-runs. */
+  reconductOf?: string;
+  cdcTrainingGroup?: string;
 }
 
 export interface RoleTemplate {

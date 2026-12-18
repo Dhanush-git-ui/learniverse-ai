@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Archive, Copy, CopyPlus, ExternalLink, MoreVertical, Plus, RotateCw, Search, Trash2 } from 'lucide-react';
+import { Archive, CalendarClock, Copy, CopyPlus, ExternalLink, ListChecks, MoreVertical, Pencil, Plus, Repeat, RotateCw, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -12,6 +12,7 @@ import { trainerTestLink } from '../../utils/trainerTestLink';
 import { canDuplicateAssessment } from '../../utils/adminAssessment';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { JoinLinkCard } from './JoinLinkCard';
+import { EditQuestionsDialog, EditTestDialog, ReconductDialog } from './ManageScheduledTest';
 
 const tabs = [
   { label: 'Active', statuses: ['Published', 'In Progress', 'Live'] },
@@ -47,6 +48,13 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const [requesting, setRequesting] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminAssessment | null>(null);
   const [shareTarget, setShareTarget] = useState<AdminAssessment | null>(null);
+  const [manage, setManage] = useState<{ kind: 'details' | 'questions' | 'reconduct'; test: AdminAssessment } | null>(null);
+
+  const finishManaging = (message: string) => {
+    setManage(null);
+    setFeedback(message);
+    void onRefresh?.();
+  };
 
   const hasSchedule = assessments.some(test => test.scheduledStartsAt && test.scheduledEndsAt);
   useEffect(() => {
@@ -61,7 +69,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
     .filter(test => !(test.status === 'Archived' && publishedDrafts.has(test.id)))
     .map(test => ({ test, status: assessmentStatus(test, now) }));
   const visible = tests.filter(({ test, status }) => tabs.find(tab => tab.label === selected)?.statuses.some(value => value === status)
-    && `${test.title} ${test.roleName ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+    && `${test.title} ${test.roleName ?? ''} ${test.createdBy ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   const copyStudentLink = async (test: AdminAssessment) => {
     try {
@@ -86,8 +94,8 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
     <section className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">My Assessments</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Build tests, schedule cohorts, and review outcomes.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Assessments</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Every admin's tests. Build, edit, re-conduct and review outcomes.</p>
         </div>
         <Button className="gap-2" onClick={onCreateClick}><Plus className="h-4 w-4" /> Create Assessment</Button>
       </header>
@@ -131,11 +139,17 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
               const scheduled = test.scheduled || test.scheduledUpload || test.id.startsWith('scheduled-');
               const monitor = `/assessment?admin=true&monitorTestId=${encodeURIComponent(test.id)}`;
               const canEdit = status === 'Draft';
-              const canDuplicate = !!onDuplicateAssessment && status !== 'Draft' && canDuplicateAssessment(test);
+              const canDuplicate = !!onDuplicateAssessment && canDuplicateAssessment(test);
+              const manageable = scheduled && !!test.scheduledStartsAt;
+              const attempts = test.attemptCount ?? 0;
+              const changeable = manageable && status !== 'Archived';
+              const canDelete = status === 'Draft' || (manageable && attempts === 0);
               return <tr key={test.id}>
                 <td className="px-4 py-3">
                   <p className="font-medium">{test.title}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{test.sections?.length || 0} sections · {test.totalTime} min · {test.totalScore} marks</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{test.sections?.length || 0} sections · {test.totalTime} min · {test.totalScore} marks
+                    {manageable && attempts > 0 ? ` · ${attempts} started` : ''}</p>
+                  {test.createdByMe === false && <p className="mt-0.5 text-xs text-muted-foreground">By {test.createdBy || 'another admin'}</p>}
                 </td>
                 <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${status === 'Live' ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>{status}</span></td>
                 <td className="px-4 py-3 text-xs">
@@ -145,6 +159,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
                     {canEdit && <Button variant="outline" size="sm" onClick={() => onEditAssessment(test)}>Continue editing</Button>}
+                    {changeable && <Button variant="outline" size="sm" className="gap-1" onClick={() => setManage({ kind: 'details', test })}><Pencil className="h-3.5 w-3.5" />Edit</Button>}
                     {(test.openRegistration || scheduled) && status !== 'Archived' && status !== 'Completed'
                       && <Button variant="outline" size="sm" onClick={() => setShareTarget(test)}>Link & QR</Button>}
                     {scheduled && <Button variant="outline" size="sm" asChild><a href={monitor}>{status === 'Completed' || status === 'Archived' ? 'View results' : 'Monitor'}</a></Button>}
@@ -161,14 +176,23 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
                           </a></DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => void copyStudentLink(test)}><Copy className="mr-2 h-4 w-4" />Copy student link</DropdownMenuItem>
                         </>}
+                        {changeable && <DropdownMenuItem onSelect={() => setManage({ kind: 'details', test })}>
+                          <CalendarClock className="mr-2 h-4 w-4" />Edit details and schedule
+                        </DropdownMenuItem>}
+                        {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'questions', test })}>
+                          <ListChecks className="mr-2 h-4 w-4" />{changeable && attempts === 0 ? 'Edit questions' : 'View questions'}
+                        </DropdownMenuItem>}
+                        {manageable && <DropdownMenuItem onSelect={() => setManage({ kind: 'reconduct', test })}>
+                          <Repeat className="mr-2 h-4 w-4" />Re-conduct (new date, same questions)
+                        </DropdownMenuItem>}
                         {canDuplicate && <DropdownMenuItem onSelect={() => onDuplicateAssessment?.(test)}>
                           <CopyPlus className="mr-2 h-4 w-4" />Duplicate as new draft
                         </DropdownMenuItem>}
                         {status !== 'Archived' && status !== 'Live' && <DropdownMenuItem onSelect={() => void mutate(test.id,onArchiveAssessment)}>
                           <Archive className="mr-2 h-4 w-4" />Archive Assessment
                         </DropdownMenuItem>}
-                        {status === 'Draft' && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteTarget(test)}>
-                          <Trash2 className="mr-2 h-4 w-4" />Delete draft
+                        {canDelete && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteTarget(test)}>
+                          <Trash2 className="mr-2 h-4 w-4" />{status === 'Draft' ? 'Delete draft' : 'Delete test'}
                         </DropdownMenuItem>}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -187,15 +211,18 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
       </Dialog>
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Delete this draft?</AlertDialogTitle>
-            <AlertDialogDescription>{deleteTarget?.title} will be removed from your assessments.</AlertDialogDescription>
+          <AlertDialogHeader><AlertDialogTitle>{deleteTarget?.status === 'Draft' ? 'Delete this draft?' : 'Delete this test?'}</AlertDialogTitle>
+            <AlertDialogDescription>{deleteTarget?.title} will be removed for every admin{deleteTarget?.status === 'Draft' ? '' : ' and its students (no one has started it)'}. This can't be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (deleteTarget) void mutate(deleteTarget.id,onDeleteAssessment); }}>Delete draft</AlertDialogAction>
+            <AlertDialogAction onClick={() => { if (deleteTarget) void mutate(deleteTarget.id,onDeleteAssessment); }}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {manage?.kind === 'details' && <EditTestDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
+      {manage?.kind === 'questions' && <EditQuestionsDialog test={manage.test} onClose={() => setManage(null)} onSaved={finishManaging} />}
+      {manage?.kind === 'reconduct' && <ReconductDialog test={manage.test} onClose={() => setManage(null)} onCreated={finishManaging} />}
     </section>
   );
 }

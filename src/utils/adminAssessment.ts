@@ -89,3 +89,19 @@ export function scheduleWindowError(date: string, start: string, end: string, du
   }
   return null;
 }
+
+/** A stored instant as the Asia/Kolkata date and time the admin typed (seconds kept if it had any). */
+export function kolkataParts(iso?: string): { date: string; time: string } {
+  if (!iso) return { date: '', time: '' };
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(iso)).map(part => [part.type, part.value]));
+  const time = `${parts.hour}:${parts.minute}${parts.second !== '00' ? `:${parts.second}` : ''}`;
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time };
+}
+
+/** Roll numbers typed or pasted, one per line or separated by commas or spaces. */
+export function parseRollNumbers(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map(roll => roll.trim().toUpperCase()).filter(Boolean))];
+}
