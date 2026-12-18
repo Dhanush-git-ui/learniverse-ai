@@ -1,0 +1,95 @@
+"""CDC aptitude test: a per-topic draw plus random extras, scheduled for whole training batches."""
+from collections import Counter
+from datetime import datetime, timedelta
+import json
+import sqlite3
+from uuid import uuid4
+
+import pytest
+
+from modules.assessment import cdc_aptitude
+from modules.assessment.scheduled_tests import KOLKATA
+from test_cdc_training_tests import open_now
+from test_scheduled_trainer_tests import clients, published, start  # noqa: F401
+
+OVERVIEW = "/api/admin/question-bank/cdc-training/aptitude"
+TESTS = "/api/admin/question-bank/cdc-training/aptitude/tests"
+TOPICS = ["Ages", "Percentages", "Syllogisms"]
+
+
+def mcq(number: int, topic: str, section: str = "Aptitude") -> dict:
+    return {"row_number": number + 2, "sheet": "MCQ", "type": "MCQ", "section": section, "topic": topic,
+            "question": f"Synthetic aptitude {number} ({topic})?", "options": ["a", "b", "c", "d"],
+            "correct_option": "A"}
+
+
+def bank_rows(per_topic_pool: int = 6, extras: int = 5) -> list[dict]:
+    rows = [mcq(len(TOPICS) * n + i, topic) for n in range(per_topic_pool) for i, topic in enumerate(TOPICS)]
+    return rows + [mcq(100 + n, TOPICS[n % 3], "Mixed aptitude") for n in range(extras)]
+
+
+@pytest.fixture
+def bank(tmp_path, monkeypatch):
+    (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps(
+        {"name": "Aptitude", "track": "Reasoning", "per_topic": 2, "extra": 2, "questions": bank_rows()}), encoding="utf-8")
+    (tmp_path / cdc_aptitude.ROSTER_FILE).write_text(json.dumps({"groups": [
+        {"name": "AIML 1", "roll_numbers": ["SCHED0001", "sched0002"]},
+        {"name": "AIML 2", "roll_numbers": ["SCHED0002", "SCHED0003"]},
+        {"name": "VLSI", "roll_numbers": []},
+    ]}), encoding="utf-8")
+    monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
+    return tmp_path
+
+
+def payload(**extra) -> dict:
+    return {"request_id": str(uuid4()), "scheduled_date": (datetime.now(KOLKATA).date() + timedelta(days=1)).isoformat(),
+            "start_time": "10:00", "end_time": "12:00", **extra}
+
+
+def test_overview_lists_pattern_and_batch_sizes_only(clients, bank):
+    admin, student, _ = clients
+    assert student.get(OVERVIEW).status_code == 403
+    response = admin.get(OVERVIEW)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "Synthetic" not in response.text and "SCHED0001" not in response.text
+    assert body["aptitude"]["pattern"] == {"topics": TOPICS, "per_topic": 2, "extra": 2, "questions": 8,
+                                           "total_marks": 8, "minutes": 60}
+    assert body["batches"] == [{"name": "AIML 1", "student_count": 2}, {"name": "AIML 2", "student_count": 2},
+                               {"name": "VLSI", "student_count": 0}]
+
+
+def test_batches_become_roll_numbers_and_each_student_gets_every_topic(clients, bank):
+    admin, student, path = clients
+    assert admin.post(TESTS, json=payload(batches=["AIML 9"])).status_code == 404
+    assert admin.post(TESTS, json=payload(batches=["VLSI"])).status_code == 422
+    response = admin.post(TESTS, json=payload(batches=["AIML 1", "AIML 2"], roll_numbers=["sched0004"]))
+    assert response.status_code == 201, response.text
+    created = response.json()
+    # AIML 1 and AIML 2 share SCHED0002; a pasted roll number is added.
+    assert created["assigned_count"] == 4 and created["question_count"] == 8 and created["total_marks"] == 8
+    assert created["batches"] == ["AIML 1", "AIML 2"] and created["title"] == "Aptitude test"
+    with sqlite3.connect(path) as db:
+        data = json.loads(db.execute("SELECT test_data FROM trainer_tests WHERE test_id=?", (created["id"],)).fetchone()[0])
+    assert data["cdcAptitudeBatches"] == ["AIML 1", "AIML 2"]
+
+    open_now(path, created["id"])
+    attempt = start(student, created["id"]).json()
+    topics = Counter(q["topic"] for q in attempt["questions"])
+    assert topics == {"Ages": 2, "Percentages": 2, "Syllogisms": 2, "Mixed": 2}
+
+
+def test_bank_without_an_exact_topic_split_is_refused(clients, tmp_path, monkeypatch):
+    admin, _, _ = clients
+    rows = bank_rows()[:-6] + bank_rows()[-5:]  # one topic is short
+    (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps({"per_topic": 2, "extra": 2, "questions": rows}), encoding="utf-8")
+    monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
+    response = admin.get(OVERVIEW)
+    assert response.status_code == 503 and "same number of questions" in response.text
+
+
+def test_missing_files_are_reported(clients, tmp_path, monkeypatch):
+    admin, _, _ = clients
+    monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
+    response = admin.get(OVERVIEW)
+    assert response.status_code == 503 and "not installed" in response.text

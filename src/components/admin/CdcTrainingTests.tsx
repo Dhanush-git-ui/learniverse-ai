@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, GraduationCap } from 'lucide-react';
+import { ArrowLeft, Calculator, CheckCircle2, GraduationCap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  CdcTrainingGroup, CreatedCdcTrainingTest, createCdcTrainingTest, listCdcTrainingGroups,
+  CdcAptitude, CdcBatch, CdcTrainingGroup, CreatedCdcTrainingTest, createCdcTrainingTest, getCdcAptitude, listCdcTrainingGroups,
 } from '@/services/adminQuestionBankService';
+import { CdcAptitudeTest, aptitudePatternText } from './CdcAptitudeTest';
 import { parseRollNumbers, readText, rollColumn } from '@/utils/rollNumbers';
 import { JoinLinkCard } from './JoinLinkCard';
 
@@ -30,6 +31,9 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
   const [groups, setGroups] = useState<CdcTrainingGroup[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [group, setGroup] = useState<CdcTrainingGroup | null>(null);
+  const [aptitude, setAptitude] = useState<{ aptitude: CdcAptitude; batches: CdcBatch[] } | null>(null);
+  const [aptitudeError, setAptitudeError] = useState('');
+  const [aptitudeOpen, setAptitudeOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -53,6 +57,9 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
     listCdcTrainingGroups()
       .then(response => { if (live) setGroups(response.groups); })
       .catch(failure => { if (live) setLoadError(message(failure, 'Could not load the training groups.')); });
+    getCdcAptitude()
+      .then(response => { if (live) setAptitude(response); })
+      .catch(failure => { if (live) setAptitudeError(message(failure, 'Could not load the aptitude test.')); });
     return () => { live = false; };
   }, []);
 
@@ -101,19 +108,35 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
   return (
     <section className="mx-auto max-w-5xl space-y-6 px-4 py-6">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" aria-label="Back" onClick={group ? () => setGroup(null) : onBack}>
+        <Button variant="ghost" size="icon" aria-label="Back"
+          onClick={group ? () => setGroup(null) : aptitudeOpen ? () => setAptitudeOpen(false) : onBack}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="font-heading text-2xl font-bold">CDC Training{group ? `: ${group.name}` : ''}</h1>
+          <h1 className="font-heading text-2xl font-bold">CDC Training{group ? `: ${group.name}` : aptitudeOpen && aptitude ? `: ${aptitude.aptitude.name}` : ''}</h1>
           <p className="text-sm text-muted-foreground">
-            {group ? group.track : 'Domain tests for each training group. Every student gets a random set of questions and options from the group’s bank.'}
+            {group ? group.track : aptitudeOpen && aptitude ? 'One aptitude test for any training batches you pick.'
+              : 'Domain tests for each training group, and one aptitude test for any batches. Every student gets a random set of questions and options.'}
           </p>
         </div>
       </div>
       {loadError && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{loadError}</p>}
-      {!group && !groups && !loadError && <p className="text-sm text-muted-foreground">Loading training groups…</p>}
-      {!group && groups && (groups.length
+      {aptitudeOpen && aptitude && (
+        <CdcAptitudeTest aptitude={aptitude.aptitude} batches={aptitude.batches} onCancel={() => setAptitudeOpen(false)} onCreated={onCreated} />
+      )}
+      {!group && !aptitudeOpen && (aptitude || aptitudeError) && (
+        <button type="button" disabled={!aptitude} onClick={() => setAptitudeOpen(true)}
+          className="w-full rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-left transition-colors enabled:hover:border-amber-400 enabled:hover:bg-amber-50 disabled:cursor-not-allowed">
+          <span className="flex items-center gap-2 font-semibold"><Calculator className="h-4 w-4 text-amber-700" aria-hidden="true" />{aptitude?.aptitude.name ?? 'Aptitude'}</span>
+          <span className="mt-0.5 block text-sm text-muted-foreground">{aptitude ? `${aptitude.aptitude.track || 'Aptitude'} · for any batches: AIML 1, AIML 2, … or all` : aptitudeError}</span>
+          {aptitude && <>
+            <span className="mt-3 block text-sm">{aptitude.aptitude.pattern.questions} MCQ ({aptitude.aptitude.pattern.total_marks} marks) · {aptitudePatternText(aptitude.aptitude)}</span>
+            <span className="mt-1 block text-xs text-muted-foreground">Bank: {aptitude.aptitude.bank_questions} MCQs · {aptitude.batches.length} batches</span>
+          </>}
+        </button>
+      )}
+      {!group && !aptitudeOpen && !groups && !loadError && <p className="text-sm text-muted-foreground">Loading training groups…</p>}
+      {!group && !aptitudeOpen && groups && (groups.length
         ? <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Training groups">
           {groups.map(item => (
             <li key={item.name}>
