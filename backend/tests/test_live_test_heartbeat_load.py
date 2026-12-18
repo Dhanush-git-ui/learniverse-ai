@@ -93,3 +93,31 @@ def test_heartbeat_reads_only_the_columns_it_needs():
     (sql,) = cursor.statements
     assert "questions" not in sql and "answers" not in sql and "*" not in sql
     assert sql.endswith("FOR UPDATE")
+
+
+def test_busy_index_lock_does_not_block_readiness(monkeypatch):
+    monkeypatch.setattr(multi_tenant_service, "_postgres_tables_ready", False)
+
+    class _IndexBusyConn(_FakeConn):
+        def cursor(self):
+            inner = super().cursor()
+            conn = self
+
+            class _Cur:
+                def execute(self, query, params=None):
+                    if "CREATE INDEX" in query:
+                        raise RuntimeError("canceling statement due to lock timeout")
+                    inner.execute(query, params)
+
+                def close(self):
+                    pass
+
+            return _Cur()
+
+    conn = _IndexBusyConn()
+    _use_pool(monkeypatch, conn)
+    request = _RecordingCursor()
+    multi_tenant_service.init_multi_tenant_tables(request)
+    assert multi_tenant_service._postgres_tables_ready is True
+    assert any("lock_timeout" in sql for sql in conn.statements)
+    assert request.statements == []
