@@ -45,7 +45,7 @@ No student list, import or Google sign-in is needed.
 Know before you share it:
 - **Laptops or desktops only**, with a webcam, in Chrome or Edge. Phones cannot run the test, even though they can scan the QR code.
 - Anyone who has the link can register while the test is live. Emails are not verified, so share it only with that college and compare the result sheet with their student list.
-- **A student who closes the tab cannot get back in.** Their saved answers are submitted when their time ends. Reloading the page works but counts as 1 of 3 violations.
+- **A student who closes the tab cannot get back in.** Their saved answers are submitted when their time ends. Reloading the page works: the first time is a warning, after that each reload counts as a violation.
 
 ## Students (only for HITAM students; skip for a link test)
 Make one sheet with the columns Roll Number, Name, Email, Academic Year, Department, Section. Then, in the backend folder:
@@ -102,14 +102,14 @@ On the Judge0 CE pricing page, check the Pro column: "+ $..." means extra runs a
 If anything here fails, use the fallback.
 
 ## What the proctoring does and does not do
-It checks: fullscreen, tab or window switching, reload, camera disconnected, second screen, copy/paste and developer-tool shortcuts, no face in view. Three violations disqualify. Other faces in view are not flagged, so a neighbour in the picture also satisfies the face check.
+It checks: fullscreen, tab or window switching, reload, camera disconnected, second screen and browser shortcuts. The third violation flags the attempt for review and the student may carry on; the fifth submits and disqualifies it. In the live monitor an admin can **Clear flag**, **Cancel attempt** (ends it as disqualified) or **Mark zero** on a flagged attempt of a scheduled test, and each decision is in the test's activity log. Signals within 10 seconds of a counted violation are logged but belong to the same violation. These are logged as warnings and do not count: losing focus or fullscreen in the first 60 seconds, the first page exit or reload, blocked browser shortcuts (new tab, reload, print, save, developer tools), and a shrunken exam view (side panel). A tab switch counts from the start. Copy and paste are blocked and logged. They only show a warning, unless the student tries to paste after leaving the test (within 60 seconds, or later with nothing typed in between), which is a violation. Camera problems and no face in view do not count. Other faces in view are not flagged, so a neighbour in the picture also satisfies the face check.
 A student whose camera does not work can choose **Continue without camera**. They show **NO CAMERA** in the monitor and in the **Camera** column of the export. Anyone can press it, so check each of them in the room.
 It does **not** record video or photos, listen to audio, detect phones, or stop a student using a second device. Keep invigilators in the room.
 
 ## Tell students
 - Wrong answers cost 0.25. Leave a question blank (or press **Clear Answer**) if unsure.
 - Each section has its own timer. You cannot return to a finished section.
-- **No copy, paste or save shortcuts (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+S), even in the code editor.** Three violations of any kind disqualify.
+- **No copy, paste or save shortcuts (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+S), even in the code editor.** Copy and paste show a warning, but trying to paste after leaving the test is a violation. Save shortcuts show a warning. Three violations flag the attempt for review and five disqualify.
 - Press **Submit code** before finishing. Code that was only "Run" scores nothing.
 - If the code runner says busy, wait a few seconds and press it again.
 

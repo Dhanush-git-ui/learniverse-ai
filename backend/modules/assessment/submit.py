@@ -78,8 +78,9 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
     count = db.fetchone()["count"]
     events = session.get("suspicious_events") or []
     event_id = str(req.event_id) if req.event_id else None
-    if event_id and any(event.get("event_id") == event_id for event in events):
-        return {"status": "logged", "violation_count": count, "disqualified": False}
+    saved = next((event for event in events if event_id and event.get("event_id") == event_id), None)
+    if saved:
+        return {"status": "logged", "violation_count": count, "disqualified": False, "counted": saved.get("counted", True)}
     if req.violation_type in _rules.IGNORED_EVENTS:
         return {"status": "logged", "violation_count": count, "disqualified": False}
     if req.violation_type == _rules.NO_CAMERA_EVENT:
@@ -88,24 +89,28 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
                            "timestamp": now.isoformat()})
             db.execute("UPDATE test_sessions SET suspicious_events = %s WHERE session_id = %s", (events, attempt_id))
         return {"status": "logged", "violation_count": count, "disqualified": False}
-    focus_events = {"fullscreen_exit", "window_blur", "tab_switch", "tab_switch_attempt", "viewport_shrunk", "pointer_left_window"}
-    if not event_id and events:
-        previous = events[-1]
-        previous_time = _rules._as_utc(previous.get("timestamp"))
-        same_interruption = previous.get("type") in focus_events and req.violation_type in focus_events
-        if previous_time and same_interruption and (now - previous_time).total_seconds() < 2:
-            return {"status": "logged", "violation_count": count, "disqualified": False}
-
-    db.execute(
-        "INSERT INTO violations (attempt_id, type, details) VALUES (%s, %s, %s)",
-        (attempt_id, req.violation_type, req.details),
-    )
-    count += 1
-    event = {"type": req.violation_type, "details": req.details, "timestamp": now.isoformat()}
+    kind = req.violation_type
+    if kind == _rules.PASTE_EVENT and _rules.is_paste_after_leaving(events, req.nothing_typed_since_leaving, now):
+        kind = _rules.PASTE_AFTER_LEAVING
+    counted = _rules.is_new_violation(events, kind, now, session.get("start_time"))
+    # A page exit is always stored: the next one counts only if this one is on record.
+    if (not counted and kind != _rules.PAGE_EXIT
+            and sum(not event.get("counted", True) for event in events) >= _rules.MAX_UNCOUNTED_EVENTS):
+        return {"status": "logged", "violation_count": count, "disqualified": False}
+    event = {"type": kind, "details": req.details, "timestamp": now.isoformat()}
+    if counted:
+        # The violations table holds only what counts; every event is kept in suspicious_events.
+        db.execute(
+            "INSERT INTO violations (attempt_id, type, details) VALUES (%s, %s, %s)",
+            (attempt_id, kind, req.details),
+        )
+        count += 1
+    else:
+        event["counted"] = False
     if event_id:
         event["event_id"] = event_id
     events.append(event)
-    violation = req.violation_type.lower()
+    violation = kind.lower()
     db.execute(
         """
         UPDATE test_sessions
@@ -115,14 +120,16 @@ def log_violation(req: _schemas.LogViolationRequest, background_tasks: Backgroun
             suspicion_score = %s, suspicious_events = %s
         WHERE session_id = %s
         """,
-        (int("tab" in violation), int("fullscreen" in violation), int("copy" in violation),
+        (int(counted and "tab" in violation), int(counted and "fullscreen" in violation), 
+         int("copy" in violation or "paste" in violation),
          _grading._calculate_suspicion_score(events, count), events, attempt_id),
     )
-    if count >= _rules.MAX_ALLOWED_VIOLATIONS:
+    if counted and count >= _rules.MAX_ALLOWED_VIOLATIONS:
         result = _attempts._candidate_result(session, _finalize_assessment(db, session, _attempts._draft_submission(session), background_tasks, "disqualified"))
         return {"status": "finalized", "violation_count": count, "disqualified": True, "result": result}
     db.commit()
-    return {"status": "logged", "violation_count": count, "disqualified": False}
+    return {"status": "logged", "violation_count": count, "disqualified": False, "counted": counted,
+            "flagged": _rules.review_state(events) == "flagged"}
 
 
 @router.post("/autosave", name="auto_save")

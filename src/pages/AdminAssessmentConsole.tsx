@@ -8,6 +8,7 @@ import AdminAssessmentHub from './AdminAssessmentHub';
 import { ScheduledResultsPanel } from '@/components/admin/ScheduledResultsPanel';
 import { listTrainerTests } from '@/services/adminQuestionBankService';
 import type { AdminAssessment } from '@/types/adminAssessment';
+import { AttemptReview } from '@/components/admin/AttemptReview';
 import { ViolationReasons } from '@/components/admin/ViolationReasons';
 
 
@@ -793,6 +794,9 @@ export default function AdminAssessmentConsole() {
                                     {c.no_camera && (
                                       <span className="ml-1 rounded bg-mark-50 border border-mark-200 px-2 py-0.5 text-[10px] font-semibold text-mark-800">NO CAMERA</span>
                                     )}
+                                    <AttemptReview testId={activeMonitorTestId} sessionId={c.session_id} state={c.review}
+                                      student={`${c.roll_number} ${c.full_name || ''}`.trim()} finished={c.status !== 'IN_PROGRESS'}
+                                      onChanged={() => fetchLiveMonitor(activeMonitorTestId, true)} />
                                     <ViolationReasons log={c.violation_log} />
                                   </td>
                                   <td className="p-3 text-right">

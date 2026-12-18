@@ -43,7 +43,7 @@ export function AssessmentCandidatePreview({ assessment, instructions, shuffled,
         <div className="space-y-2 rounded-md border bg-muted/40 p-4 text-sm">
           <h3 className="font-semibold">Assessment instructions</h3>
           {instructions.trim() && <p className="whitespace-pre-wrap break-words">{instructions.trim()}</p>}
-          <p>Full screen and a webcam are required. {sectionTimers ? 'Each section has its own timer and closes when it runs out.' : 'One timer covers all sections.'} Leaving full screen or switching tabs pauses the assessment. The third violation disqualifies the attempt.</p>
+          <p>Full screen and a webcam are required. {sectionTimers ? 'Each section has its own timer and closes when it runs out.' : 'One timer covers all sections.'} Leaving full screen or switching tabs pauses the assessment. The third violation flags the attempt for review; the fifth submits and disqualifies it.</p>
           {negativeMarks > 0 && <p>A wrong multiple-choice answer costs {negativeMarks} marks. Unanswered questions cost nothing.</p>}
           {shuffled && <p className="text-muted-foreground">The preview shows the original order. Enabled shuffle settings apply during the assessment.</p>}
         </div>

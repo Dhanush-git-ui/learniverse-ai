@@ -1,6 +1,8 @@
 export interface ProctorEvent {
   event_id: string;
   violation_type: string;
+  /** Pastes only: nothing was typed since the student last left the test. */
+  nothing_typed_since_leaving?: boolean;
   details: string;
 }
 

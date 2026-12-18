@@ -61,14 +61,38 @@ it('publishes results and lists topics weakest first', async () => {
   expect(calls[0]).toContain('/tests/scheduled-abc/results {"published":true}');
 });
 
+it('lets an admin decide on a flagged attempt', async () => {
+  const { AttemptReview } = await import('@/components/admin/AttemptReview');
+  const sent: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    sent.push(`${url} ${String(options?.body)}`);
+    return Response.json({ session_id: 'a1', review: 'zeroed', status: 'completed' });
+  }));
+  const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce(null).mockReturnValueOnce('Phone seen');
+  const onChanged = vi.fn();
+  const props = { testId: 'scheduled-abc', sessionId: 'a1', student: 'R1', finished: true, onChanged };
+  const { rerender } = render(<AttemptReview {...props} state="flagged" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel attempt' }));
+  expect(sent).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Mark zero' }));
+  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(prompt).toHaveBeenCalledTimes(2);
+  expect(sent[0]).toContain('/tests/scheduled-abc/attempts/a1/review {"action":"zero","reason":"Phone seen"}');
+  rerender(<AttemptReview {...props} state="zeroed" />);
+  expect(screen.getByText('Marked zero')).toBeInTheDocument();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
 it('lists each violation with its time and reason for the admin', async () => {
   const { ViolationReasons } = await import('@/components/admin/ViolationReasons');
   render(<ViolationReasons log={[
     { type: 'tab_switch', label: 'Switched tab or app', details: 'The student switched tabs.', at: '2026-12-18T05:12:05+00:00' },
     { type: 'dual_screen', label: 'Second screen connected', at: '2026-12-18T05:20:00+00:00' },
+    { type: 'copy_paste_attempt', label: 'Tried to copy or paste', at: '2026-12-18T05:21:00+00:00', counted: false },
   ]} />);
   expect(screen.getByText('Switched tab or app')).toBeInTheDocument();
   expect(screen.getByText('The student switched tabs.')).toBeInTheDocument();
   expect(screen.getByText('Second screen connected')).toBeInTheDocument();
   expect(screen.getByText(/10:42:05/)).toBeInTheDocument();
+  expect(screen.getAllByText('(not counted)')).toHaveLength(1);
 });

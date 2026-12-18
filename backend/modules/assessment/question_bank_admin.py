@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -20,7 +20,7 @@ from config import settings
 from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
 from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from modules.assessment import cdc_training, coding_grader, company_patterns, scheduled_tests, test_management
+from modules.assessment import cdc_training, coding_grader, company_patterns, scheduled_tests, strike_review, test_management
 
 
 router = APIRouter(
@@ -1055,6 +1055,16 @@ def revoke_test_retake(test_id: str, student_key: str, user: User = Depends(requ
         raise HTTPException(404, "This student has no unused retake.")
     test_management.record(db, test_id, _actor(user), "retake_revoked", {"student": student_key})
     return {"id": test_id, "revoked": True}
+
+
+@router.post("/tests/{test_id}/attempts/{session_id}/review")
+def review_flagged_attempt(test_id: str, session_id: str, payload: strike_review.ReviewInput,
+                           background_tasks: BackgroundTasks, user: User = Depends(require_admin),
+                           db=Depends(get_db_cursor)):
+    """Decide on an attempt flagged for violations: clear the flag, cancel it or mark it zero."""
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    return strike_review.review_attempt(db, test_id, session_id, payload, _actor(user), background_tasks)
 
 
 @router.get("/tests/{test_id}/activity")

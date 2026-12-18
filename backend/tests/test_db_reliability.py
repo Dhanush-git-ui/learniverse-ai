@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
+from datetime import timedelta
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BACKEND_DIR not in sys.path:
@@ -1002,7 +1003,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                  patch.object(assessment_candidates, "_get_roster", return_value=[]), \
                  patch.object(assessment_results, "_save_submission_file_backup"), \
                  patch("modules.college_sync.cdc.save_to_bulk_test_table", return_value=True), \
-                 patch("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync"):
+                 patch("modules.college_sync.cdc.dispatch_to_cdc_hitam_sync"), \
+                 patch("modules.assessment.rules.SAME_INTERRUPTION", timedelta(seconds=-1)):
+                # Every signal counts on its own here, so five of them end the attempt.
                 client = TestClient(app)
                 readiness = client.get("/readiness")
                 self.assertEqual(readiness.status_code, 200, readiness.text)
@@ -1015,7 +1018,7 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
                 })
                 self.assertEqual(restored.status_code, 200, restored.text)
                 self.assertEqual(restored.json()["saved_answers"], {"synthetic-q1": "A"})
-                for event in ("fullscreen_exit", "copy_attempt", "paste_attempt"):
+                for event in ("tab_switch", "copy_attempt", "screenshot_attempt", "tab_switch", "dual_screen", "tab_switch"):
                     flagged = client.post("/api/assessment/log-violation", headers=student, json={
                         "attempt_id": session, "violation_type": event, "details": "Synthetic",
                     })
@@ -1042,9 +1045,9 @@ class IsolatedPostgresReliabilityTests(unittest.TestCase):
             self.assertEqual(placement["total_marks"], result.json()["score"]["total"])
             self.assertEqual(placement["percentage"], result.json()["score"]["percentage"])
             self.assertEqual(placement["proctoring_clearance"], "DISQUALIFIED")
-            self.assertEqual(placement["violations_count"], 3)
+            self.assertEqual(placement["violations_count"], 5)
             self.assertEqual(student_view.json()["data"]["recent_mcq_attempts"][0]["selected_answer"], "Synthetic answer")
-            self.assertEqual(len(admin_view.json()["data"]["violations"]), 3)
+            self.assertEqual(len(admin_view.json()["data"]["violations"]), 5)
         finally:
             self._delete_synthetic_assessment(session)
             conn = psycopg2.connect(POSTGRES_TEST_URL, connect_timeout=5)
