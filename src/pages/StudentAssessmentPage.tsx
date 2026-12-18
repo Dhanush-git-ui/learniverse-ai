@@ -39,6 +39,12 @@ import { getDefaultCodeTemplate } from '@/utils/codeTemplates';
 import { loadProctorModels } from '@/utils/proctorModels';
 
 
+const COPY_EVENT = 'copy_paste_attempt';
+const PASTE_EVENT = 'paste_attempt';
+const CLIPBOARD_EVENTS = [COPY_EVENT, PASTE_EVENT];
+const LEAVING_EVENTS = ['tab_switch', 'window_blur', 'fullscreen_exit', 'page_exit'];
+const MODIFIER_KEYS = ['control', 'shift', 'alt', 'meta'];
+
 const examFullscreenOptions: FullscreenOptions & { keyboardLock: 'browser' } = {
   navigationUI: 'hide',
   keyboardLock: 'browser',
@@ -124,6 +130,9 @@ export default function StudentAssessmentPage() {
   const proctorTokenRef = useRef('');
   const releaseTabLockRef = useRef<(() => void) | null>(null);
   const pendingProctorEventsRef = useRef<ProctorEvent[]>([]);
+  // True until the student types after leaving the test. Starts true so a reload cannot hide an earlier exit;
+  // the server ignores it when the attempt has no such exit.
+  const nothingTypedSinceLeavingRef = useRef(true);
   const sendingProctorEventsRef = useRef<Promise<boolean> | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [activeTestId, setActiveTestId] = useState<string | null>(null);
@@ -172,6 +181,7 @@ export default function StudentAssessmentPage() {
   const [model, setModel] = useState<any>(null);
   const [reportData, setReportData] = useState<any[]>([]);
   const [proctorWarning, setProctorWarning] = useState<string | null>(null);
+  const [clipboardWarnings, setClipboardWarnings] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -855,6 +865,10 @@ export default function StudentAssessmentPage() {
         pendingProctorEventsRef.current.shift();
         storeProctorEvents(id, pendingProctorEventsRef.current);
         setViolations(count => Math.max(count, data.violation_count));
+        if (event.violation_type === PASTE_EVENT && data.counted) {
+          setClipboardWarnings(0);
+          pauseExam('You tried to paste after leaving the test. This counts as a violation.');
+        }
         if (data.result) showAssessmentResult(data.result);
       }
       return true;
@@ -870,16 +884,41 @@ export default function StudentAssessmentPage() {
     if (!id || resultReceivedRef.current) return;
     pauseExam(details);
     // The server finalizes at three violations. Keep the queue bounded even offline.
-    if (pendingProctorEventsRef.current.length < 3) {
-      pendingProctorEventsRef.current.push({ event_id: crypto.randomUUID(), violation_type: type, details });
-      storeProctorEvents(id, pendingProctorEventsRef.current);
+    const waiting = pendingProctorEventsRef.current.filter(event => !CLIPBOARD_EVENTS.includes(event.violation_type));
+    if (waiting.length < 3) queueProctorEvent(id, type, details);
+    void flushProctorEvents();
+  }
+
+  function queueProctorEvent(id: string, type: string, details: string) {
+    pendingProctorEventsRef.current.push({
+      event_id: crypto.randomUUID(), violation_type: type, details,
+      ...(type === PASTE_EVENT ? { nothing_typed_since_leaving: nothingTypedSinceLeavingRef.current } : {}),
+    });
+    storeProctorEvents(id, pendingProctorEventsRef.current);
+  }
+
+  /** Copy and paste stay blocked and only warn, unless the server finds that a paste followed leaving the test. */
+  function warnClipboard(type: string, details: string) {
+    const id = attemptIdRef.current;
+    if (!id || resultReceivedRef.current) return;
+    setClipboardWarnings(count => count + 1);
+    // One waiting event of each kind is enough, so warnings never crowd out violations.
+    if (!pendingProctorEventsRef.current.some(event => event.violation_type === type)) {
+      queueProctorEvent(id, type, details);
     }
     void flushProctorEvents();
   }
 
+  useEffect(() => {
+    if (!clipboardWarnings) return;
+    const hide = window.setTimeout(() => setClipboardWarnings(0), 5000);
+    return () => window.clearTimeout(hide);
+  }, [clipboardWarnings]);
+
   function interruptFocus(type: string, details: string) {
     if (focusInterruptionRef.current) return;
     focusInterruptionRef.current = true;
+    if (LEAVING_EVENTS.includes(type)) nothingTypedSinceLeavingRef.current = true;
     recordViolation(type, details);
   }
 
@@ -977,21 +1016,29 @@ export default function StudentAssessmentPage() {
       const devtools = ['f1', 'f12'].includes(key) || (modifier && key === 'u')
         || (modifier && (e.shiftKey || e.altKey) && ['i', 'j', 'c'].includes(key));
       const exportAttempt = modifier && ['s', 'p'].includes(key);
-      if (!navigation && !clipboard && !screenshot && !devtools && !exportAttempt) return;
+      if (!navigation && !clipboard && !screenshot && !devtools && !exportAttempt) {
+        if (!pausedRef.current && !MODIFIER_KEYS.includes(key)) nothingTypedSinceLeavingRef.current = false;
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
       if (navigation) interruptFocus('tab_switch_attempt', 'A browser navigation shortcut was blocked.');
       else if (screenshot) recordViolation('screenshot_attempt', 'A screen capture shortcut was detected.');
       else if (devtools) recordViolation('devtools_attempt', 'A developer tools shortcut was blocked.');
-      else if (clipboard) recordViolation('copy_paste_attempt', 'A clipboard action was blocked.');
+      else if (clipboard) {
+        const paste = key === 'v' || (key === 'insert' && e.shiftKey);
+        warnClipboard(paste ? PASTE_EVENT : COPY_EVENT, 'A clipboard action was blocked.');
+      }
       else if (exportAttempt) recordViolation('export_attempt', 'A print or save shortcut was blocked.');
     };
 
     const blockClipboard = (e: Event) => {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.type !== 'dragover') recordViolation('copy_paste_attempt', 'A clipboard or drag-and-drop action was blocked.');
+      if (e.type !== 'dragover') {
+        warnClipboard(e.type === 'paste' ? PASTE_EVENT : COPY_EVENT, 'A clipboard or drag-and-drop action was blocked.');
+      }
     };
     const blockContextMenu = (e: Event) => {
       e.preventDefault();
@@ -1503,6 +1550,13 @@ export default function StudentAssessmentPage() {
           <span>{proctorWarning}</span>
         </div>
       )}
+
+      {clipboardWarnings > 0 && step === 'test' && (
+        <div role="status" className="bg-mark-100 text-ink-950 border border-mark-300 rounded-lg px-4 py-2.5 text-sm font-semibold z-50 fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4" />
+          <span>Copy and paste are blocked in this test. This is a warning. Pasting after leaving the test is a violation.</span>
+        </div>
+      )}
       
       {step === 'landing' && (
           <div className="max-w-4xl w-full bg-white border border-ink-200 p-6 sm:p-10 rounded-lg text-ink-950 animate-fade-in my-8">
@@ -1536,6 +1590,7 @@ export default function StudentAssessmentPage() {
                   <li>Stay in fullscreen and keep this tab in focus. Exiting fullscreen, switching tabs or apps, or leaving or reloading the page counts as a violation.</li>
                   <li>Close browser AI assistants and side panels (Gemini in Chrome, Copilot in Edge, extensions) before you start. Opening one counts as a violation.</li>
                   <li>Use one display. An extended display also counts as a violation. Camera problems do not count as violations.</li>
+                  <li>Copy, cut, paste and drag-and-drop are blocked, even in the code editor. Trying shows a warning and is logged. Trying to paste after leaving the test counts as a violation.</li>
                   <li>A violation pauses the test while the timer keeps running. Your third violation disqualifies your attempt.</li>
                   <li>If you lose your internet connection, the test pauses and the timer keeps running. Keep this tab open, reconnect, then select Resume in fullscreen.</li>
                 </ul>
@@ -1814,7 +1869,7 @@ export default function StudentAssessmentPage() {
               </li>
               <li className="flex items-start gap-3">
                 <span className="text-blue-700 mt-1 select-none font-bold">•</span>
-                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked. Your face must stay in view.</span>
+                <span>Keep your camera connected and use a single display. Copy, paste, and drag-and-drop are blocked and show a warning. Trying to paste after leaving the test is a violation. Your face must stay in view.</span>
               </li>
               {examRuleLines(publishedTest).map(line => <li key={line} className="flex items-start gap-3">
                 <span className="text-blue-700 mt-1 select-none font-bold">•</span>

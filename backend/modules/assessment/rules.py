@@ -12,10 +12,41 @@ MAX_ALLOWED_VIOLATIONS = 3
 NO_CAMERA_EVENT = "no_camera"
 # Signals that are never violations (too many false strikes): older pages may still send them, and they are ignored.
 IGNORED_EVENTS = {"camera_disconnected", "face_missing", "pointer_left_window"}
+# Blocked and logged for the invigilator, but only a warning: these never count towards the limit.
+WARNING_EVENTS = {"copy_paste_attempt", "copy_attempt", "paste_attempt"}
+# The exception: a paste soon after leaving the test may bring in outside text, so it is a violation.
+PASTE_EVENT = "paste_attempt"
+PASTE_AFTER_LEAVING = "paste_after_leaving"
+LEAVING_EVENTS = {"tab_switch", "window_blur", "fullscreen_exit", "page_exit"}
+PASTE_AFTER_LEAVING_WINDOW = timedelta(seconds=60)
+# One interruption often sends several signals. Anything this soon after a counted violation belongs to it.
+SAME_INTERRUPTION = timedelta(seconds=10)
+# Warnings do not end an attempt, so cap how many uncounted events one attempt can store.
+MAX_UNCOUNTED_EVENTS = 200
 
 
 def counted_events(events) -> list:
-    return [event for event in events or [] if event.get("type") != NO_CAMERA_EVENT]
+    """The violations that count towards the limit. Events saved before "counted" existed all count."""
+    return [event for event in events or []
+            if event.get("type") != NO_CAMERA_EVENT and event.get("counted", True)]
+
+
+def is_paste_after_leaving(events, nothing_typed_since, now) -> bool:
+    """Whether a paste follows leaving the test: within a minute, or later with nothing typed in between."""
+    left = [event for event in events or [] if event.get("type") in LEAVING_EVENTS]
+    if not left:
+        return False
+    left_at = _as_utc(left[-1].get("timestamp"))
+    return bool(nothing_typed_since) or (left_at is not None and now - left_at <= PASTE_AFTER_LEAVING_WINDOW)
+
+
+def is_new_violation(events, kind, now) -> bool:
+    """Whether this signal is a violation of its own, not a warning or part of the previous interruption."""
+    if kind in WARNING_EVENTS:
+        return False
+    counted = counted_events(events)
+    previous = _as_utc(counted[-1].get("timestamp")) if counted else None
+    return previous is None or now - previous > SAME_INTERRUPTION
 
 
 # Plain words for each proctoring signal, shown to admins next to every violation.
@@ -30,6 +61,8 @@ VIOLATION_LABELS = {
     "dual_screen": "Second screen connected",
     "camera_disconnected": "Camera turned off or disconnected",
     "copy_paste_attempt": "Tried to copy or paste",
+    "paste_attempt": "Tried to paste",
+    "paste_after_leaving": "Paste after leaving the test",
     "devtools_attempt": "Tried to open developer tools",
     "screenshot_attempt": "Tried to take a screenshot",
     "export_attempt": "Tried to save or print the page",
@@ -42,10 +75,11 @@ def violation_label(kind) -> str:
 
 
 def violation_log(events) -> list:
-    """Each counted violation with its reason and time, oldest first."""
+    """Each proctoring event with its reason, its time and whether it counted, oldest first."""
     return [{"type": str(event.get("type") or "unknown"), "label": violation_label(event.get("type")),
-             "details": str(event.get("details") or ""), "at": str(event.get("timestamp") or "")}
-            for event in counted_events(events)]
+             "details": str(event.get("details") or ""), "at": str(event.get("timestamp") or ""),
+             "counted": event.get("counted", True)}
+            for event in events or [] if event.get("type") != NO_CAMERA_EVENT]
 PLACEMENT_TEST_ID = "placement_assessment_v1"
 FINAL_ASSESSMENT_STATUSES = {"completed", "auto_submitted", "disqualified"}
 

@@ -268,7 +268,7 @@ it('hides exam controls while away, retries the offline violation, and shows ser
     if (url === '/api/assessment/resume') return Response.json(attempt);
     if (url === '/api/assessment/log-violation') {
       log(JSON.parse(String(options?.body)));
-      const count = log.mock.calls.length;
+      const count = log.mock.calls.filter(([event]) => !['copy_paste_attempt', 'paste_attempt'].includes(event.violation_type)).length;
       return Response.json({
         violation_count: count,
         result: count === 3 ? { assessment_status: 'disqualified', score: {}, report: [], violation_count: 3 } : undefined,
@@ -302,15 +302,58 @@ it('hides exam controls while away, retries the offline violation, and shows ser
   expect(log).toHaveBeenCalledTimes(1);
   expect(log).toHaveBeenCalledWith(expect.objectContaining({ event_id: pending.event_id, violation_type: 'tab_switch' }));
 
+  // Pasting is blocked and logged, but the test carries on.
   expect(fireEvent.paste(document.body)).toBe(false);
+  expect(await screen.findByText(/This is a warning\./)).toBeVisible();
+  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({
+    violation_type: 'paste_attempt', nothing_typed_since_leaving: true,
+  })));
+  expect(question).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: 'Assessment paused' })).toBeNull();
+
+  fireEvent.keyDown(window, { key: 's', ctrlKey: true });
   await screen.findByText('Violations confirmed by the server 2 / 3');
   fireEvent.click(screen.getByRole('button', { name: 'Resume in fullscreen' }));
   await waitFor(() => expect(question).toBeVisible());
   Reflect.deleteProperty(document, 'fullscreenElement');
   fireEvent(document, new Event('fullscreenchange'));
   expect(await screen.findByText('Assessment Disqualified')).toBeVisible();
-  expect(log).toHaveBeenCalledTimes(3);
+  expect(log).toHaveBeenCalledTimes(4);
   expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ violation_type: 'fullscreen_exit' }));
+});
+
+it('pauses the test when the server counts a paste after leaving, and tells it whether the student typed', async () => {
+  const roll = 'RECOVERY011';
+  allowProctoredBrowser();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const log = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/assessment/start') return Response.json(activeAttempt(JSON.parse(String(options?.body)).attempt_id, roll));
+    if (url === '/api/assessment/log-violation') {
+      log(JSON.parse(String(options?.body)));
+      const counted = log.mock.calls.length === 3;
+      return Response.json({ violation_count: counted ? 1 : 0, counted });
+    }
+    return Response.json({});
+  }));
+  fireEvent.click(await openFullscreenGate(roll));
+  await screen.findByText('Synthetic assessment question');
+
+  fireEvent.keyDown(window, { key: 'a' });
+  fireEvent.keyDown(window, { key: 'Control', ctrlKey: true });
+  fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
+  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({
+    violation_type: 'paste_attempt', nothing_typed_since_leaving: false,
+  })));
+  fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+  await waitFor(() => expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ violation_type: 'copy_paste_attempt' })));
+  expect(screen.queryByRole('dialog', { name: 'Assessment paused' })).toBeNull();
+
+  await waitFor(() => expect(Object.keys(sessionStorage).some(key => key.startsWith('assessment_events_'))).toBe(false));
+  fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
+  expect(await screen.findByRole('dialog', { name: 'Assessment paused' })).toHaveTextContent('paste after leaving the test');
+  expect(screen.getByText('Violations confirmed by the server 1 / 3')).toBeVisible();
 });
 
 it('blocks the start when the same assessment is already open in another tab', async () => {

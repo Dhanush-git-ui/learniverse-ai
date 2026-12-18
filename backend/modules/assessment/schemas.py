@@ -35,6 +35,8 @@ class LogViolationRequest(ProctoredAttemptRequest):
     event_id: Optional[uuid.UUID] = None
     violation_type: str = Field(..., max_length=50)
     details: str = Field(..., max_length=1000)
+    # Pastes only: the page saw no typing since the student last left the test.
+    nothing_typed_since_leaving: bool = False
 
 class AutoSaveRequest(ProctoredAttemptRequest):
     draft_revision: Optional[int] = Field(None, ge=0)

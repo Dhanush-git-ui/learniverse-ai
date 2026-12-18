@@ -764,7 +764,8 @@ def violation_reasons(log) -> str:
         moment = _rules._as_utc(value)
         return moment.astimezone(KOLKATA).strftime("%H:%M:%S") if moment else ""
 
-    return "; ".join(f"{clock(v.get('at'))} {v.get('label') or v.get('type')}".strip() for v in log or [])
+    return "; ".join(f"{clock(v.get('at'))} {v.get('label') or v.get('type')}"
+                     f"{'' if v.get('counted', True) else ' (not counted)'}".strip() for v in log or [])
 
 
 def result_sheet(monitor: dict, names: dict) -> list[list]:
@@ -870,9 +871,9 @@ def get_scheduled_monitor(db, test_id: str) -> dict:
     for row in rows:
         roll = row["registered_roll"] or row["roll_number"]
         events = row.get("suspicious_events") or []
-        violations = _rules.violation_log(events)
-        camera = {"violations": len(violations), "no_camera": len(violations) < len(events),
-                  "violation_log": violations}
+        camera = {"violations": len(_rules.counted_events(events)),
+                  "no_camera": any(event.get("type") == _rules.NO_CAMERA_EVENT for event in events),
+                  "violation_log": _rules.violation_log(events)}
         common = {"roll_number": roll, "branch": row["department"], "section": row["section"],
                   "year": row["academic_year"], "email": row["email"] or "",
                   "full_name": row["registered_name"] or row["student_name"] or roll,

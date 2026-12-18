@@ -102,14 +102,14 @@ On the Judge0 CE pricing page, check the Pro column: "+ $..." means extra runs a
 If anything here fails, use the fallback.
 
 ## What the proctoring does and does not do
-It checks: fullscreen, tab or window switching, reload, camera disconnected, second screen, copy/paste and developer-tool shortcuts, no face in view. Three violations disqualify. Other faces in view are not flagged, so a neighbour in the picture also satisfies the face check.
+It checks: fullscreen, tab or window switching, reload, camera disconnected, second screen and developer-tool shortcuts. Three violations disqualify. Signals within 10 seconds of a counted violation are logged but belong to the same violation. Copy and paste are blocked and logged. They only show a warning, unless the student tries to paste after leaving the test (within 60 seconds, or later with nothing typed in between), which is a violation. Camera problems and no face in view do not count. Other faces in view are not flagged, so a neighbour in the picture also satisfies the face check.
 A student whose camera does not work can choose **Continue without camera**. They show **NO CAMERA** in the monitor and in the **Camera** column of the export. Anyone can press it, so check each of them in the room.
 It does **not** record video or photos, listen to audio, detect phones, or stop a student using a second device. Keep invigilators in the room.
 
 ## Tell students
 - Wrong answers cost 0.25. Leave a question blank (or press **Clear Answer**) if unsure.
 - Each section has its own timer. You cannot return to a finished section.
-- **No copy, paste or save shortcuts (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+S), even in the code editor.** Three violations of any kind disqualify.
+- **No copy, paste or save shortcuts (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+S), even in the code editor.** Copy and paste show a warning, but trying to paste after leaving the test is a violation. Save shortcuts count as a violation, and three violations disqualify.
 - Press **Submit code** before finishing. Code that was only "Run" scores nothing.
 - If the code runner says busy, wait a few seconds and press it again.
 
