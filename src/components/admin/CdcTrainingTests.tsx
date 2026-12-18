@@ -39,7 +39,14 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
   const [error, setError] = useState('');
   const [created, setCreated] = useState<CreatedCdcTrainingTest | null>(null);
   const requestId = useRef<string | null>(null);
-  const rollNumbers = useMemo(() => parseRollNumbers(rollText), [rollText]);
+  const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set());
+  const foundRolls = useMemo(() => parseRollNumbers(rollText), [rollText]);
+  const rollNumbers = useMemo(() => foundRolls.filter(roll => !unchecked.has(roll)), [foundRolls, unchecked]);
+  const toggleRoll = (roll: string, checked: boolean) => setUnchecked(current => {
+    const next = new Set(current);
+    if (checked) next.delete(roll); else next.add(roll);
+    return next;
+  });
 
   useEffect(() => {
     let live = true;
@@ -60,7 +67,9 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
     if (!group) return;
     setError('');
     if (!title.trim() || !date || !startTime || !endTime) return setError('Enter a test name, date, start time and end time.');
-    if (!rollNumbers.length) return setError('Paste the roll numbers of the students who take this test.');
+    if (!rollNumbers.length) return setError(foundRolls.length
+      ? 'Tick at least one roll number.'
+      : 'Paste the roll numbers of the students who take this test.');
     setBusy(true);
     try {
       requestId.current ??= crypto.randomUUID();
@@ -154,7 +163,30 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
                 }
               }} />
           </label>
-          <p aria-live="polite" className="font-semibold">{rollNumbers.length} roll numbers found.</p>
+          <p aria-live="polite" className="font-semibold">
+            {foundRolls.length} roll numbers found{foundRolls.length ? `, ${rollNumbers.length} selected` : ''}.
+          </p>
+          {foundRolls.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="sr-only">Students who take this test</legend>
+              <div className="flex items-center gap-2 text-xs">
+                <Button type="button" variant="outline" size="sm" onClick={() => setUnchecked(new Set())}>Select all</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setUnchecked(new Set(foundRolls))}>Clear all</Button>
+                <span className="text-muted-foreground">Untick a student to leave them out of this test.</span>
+              </div>
+              <ul className="grid max-h-72 grid-cols-2 gap-x-4 gap-y-1 overflow-y-auto rounded-md border border-input p-3 font-mono sm:grid-cols-3 lg:grid-cols-4">
+                {foundRolls.map(roll => (
+                  <li key={roll}>
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input type="checkbox" className="h-4 w-4 accent-blue-700" checked={!unchecked.has(roll)}
+                        onChange={event => toggleRoll(roll, event.target.checked)} />
+                      {roll}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          )}
           {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-destructive">{error}</p>}
           <div className="flex gap-2">
             <Button onClick={() => void schedule()} disabled={busy}>{busy ? 'Scheduling…' : `Schedule for ${rollNumbers.length} students`}</Button>

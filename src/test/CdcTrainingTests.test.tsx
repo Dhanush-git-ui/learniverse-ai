@@ -34,8 +34,10 @@ it('schedules a training group test for pasted roll numbers and shows the studen
   fireEvent.change(screen.getByLabelText('Test date'), { target: { value: '2027-01-05' } });
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '10:00' } });
   fireEvent.change(screen.getByLabelText('End time'), { target: { value: '11:30' } });
-  fireEvent.change(screen.getByLabelText(/Roll numbers of SW 1/), { target: { value: 'synth00001, Name Here\nsynth00002\nSYNTH00001' } });
-  expect(screen.getByText('2 roll numbers found.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Roll numbers of SW 1/), { target: { value: 'synth00001, Name Here\nsynth00002\nSYNTH00001\nsynth00003' } });
+  expect(screen.getByText('3 roll numbers found, 3 selected.')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('SYNTH00003'));
+  expect(screen.getByText('3 roll numbers found, 2 selected.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Schedule for 2 students' }));
 
   expect(await screen.findByText('Training test scheduled')).toBeInTheDocument();
