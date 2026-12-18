@@ -11,6 +11,10 @@ from fastapi import HTTPException
 
 from modules.assessment.db import PostgresCursorAdapter
 
+_HEARTBEAT_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS idx_candidate_sessions_test_roll ON test_candidate_sessions (test_id, roll_number)",
+    "CREATE INDEX IF NOT EXISTS idx_test_rosters_test_roll ON test_rosters (test_id, roll_number)",
+)
 _postgres_tables_ready = False
 _tables_lock = threading.Lock()
 
@@ -18,22 +22,62 @@ _tables_lock = threading.Lock()
 def init_multi_tenant_tables(db):
     """Creates the multi-tenant tables in PostgreSQL or SQLite if they do not exist.
 
-    On PostgreSQL this runs once per worker: the live-test heartbeat calls it every
-    15 seconds per student, and five CREATE TABLE round trips each time slowed every
-    request during large tests.
+    On PostgreSQL the check is skipped once this worker has committed the tables: the
+    live-test heartbeat calls this every 15 seconds per student, and five CREATE TABLE
+    round trips each time slowed every request during large tests.
     """
-    global _postgres_tables_ready
-    is_postgres = isinstance(db, PostgresCursorAdapter)
-    if is_postgres and _postgres_tables_ready:
-        return
-    if is_postgres:
-        with _tables_lock:
-            if _postgres_tables_ready:
-                return
-            _create_multi_tenant_tables(db)
-            _postgres_tables_ready = True
-        return
+    if isinstance(db, PostgresCursorAdapter):
+        if _postgres_tables_ready or _commit_postgres_tables():
+            return
     _create_multi_tenant_tables(db)
+
+
+def _commit_postgres_tables() -> bool:
+    """Create the tables on a separate connection and commit, so readiness is only
+    remembered for tables that really exist. Returns False (caller runs the DDL on its
+    own transaction, as before) when another thread is already doing this or the
+    separate connection is not available."""
+    global _postgres_tables_ready
+    if not _tables_lock.acquire(blocking=False):
+        return False
+    conn = pool = None
+    try:
+        if _postgres_tables_ready:
+            return True
+        from modules.assessment import db as assessment_db
+
+        pool = assessment_db._get_pool()
+        if pool is None:
+            return False
+        conn = assessment_db._get_live_conn(pool)
+        cur = conn.cursor()
+        try:
+            _create_multi_tenant_tables(PostgresCursorAdapter(cur, conn))
+            conn.commit()
+            # Heartbeat lookups. Kept in their own short transaction: CREATE INDEX takes a
+            # table lock, which must never be held inside a request's transaction.
+            # Migration 025 adds the same indexes where the tables already existed.
+            for statement in _HEARTBEAT_INDEXES:
+                cur.execute(statement)
+            conn.commit()
+        finally:
+            cur.close()
+        _postgres_tables_ready = True
+        return True
+    except Exception:
+        if conn is not None and conn.closed == 0:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        return False
+    finally:
+        if conn is not None and pool is not None:
+            try:
+                pool.putconn(conn, close=conn.closed != 0)
+            except Exception:
+                pass
+        _tables_lock.release()
 
 
 def _create_multi_tenant_tables(db):
