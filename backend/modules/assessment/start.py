@@ -185,8 +185,14 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
         open_registration.lock_registration_email(db, assessment_test_id, email)
     _retake._lock_attempt_identity(db, assessment_test_id, clean_roll)
 
+    restarted_attempt = False
     if req.attempt_id:
         session = _attempts._find_assessment_session(db, attempt_id=str(req.attempt_id))
+        if session and str(session["test_id"]).startswith("restarted-") \
+                and str(session["test_id"]).endswith(f"-{assessment_test_id}"):
+            # The placement team restarted this student's attempt; the browser still remembers it.
+            _candidates._assert_session_owner(current_user, session)
+            session, restarted_attempt = None, True
         if session:
             _candidates._assert_session_owner(current_user, session)
             if session["student_roll_number"].strip().upper() != clean_roll or session["test_id"] != assessment_test_id:
@@ -278,7 +284,7 @@ def _start_attempt(req: _schemas.StartAttemptRequest, background_tasks: Backgrou
     if not questions:
         raise HTTPException(status_code=503, detail="Assessment questions are unavailable.")
 
-    session_id = str(req.attempt_id or uuid.uuid4())
+    session_id = str(uuid.uuid4() if restarted_attempt else req.attempt_id or uuid.uuid4())
     token_hash = _attempts._proctor_token_hash(req.proctor_token)
     now = datetime.now(timezone.utc)
     deadline = now + timedelta(seconds=assessment_duration)

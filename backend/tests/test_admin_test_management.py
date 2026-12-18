@@ -235,12 +235,16 @@ def test_restart_gives_chosen_students_a_fresh_attempt(env):
     with sqlite3.connect(path) as db:
         moved, status = db.execute("SELECT test_id, status FROM test_sessions WHERE session_id=?", (old,)).fetchone()
     assert moved.startswith("restarted-") and moved.endswith(test_id) and status == "disqualified"
-    stale = first.post(f"{ASSESSMENT}/start", json={"trainer_test_id": test_id, "roll_number": "MGMT00001",
-                                                     "attempt_id": old, "proctor_token": PROCTOR_TOKEN})
-    fresh = start(first, test_id, "MGMT00001")
+    # The browser still remembers the old attempt id; starting with it gives a fresh attempt.
+    remembered = {"trainer_test_id": test_id, "roll_number": "MGMT00001", "attempt_id": old,
+                  "proctor_token": PROCTOR_TOKEN}
+    fresh = first.post(f"{ASSESSMENT}/start", json=remembered)
     assert fresh.status_code == 200, fresh.text
-    assert fresh.json()["attempt_id"] != old
-    assert stale.status_code in (200, 409)
+    assert fresh.json()["attempt_id"] != old and not fresh.json().get("result")
+    again = first.post(f"{ASSESSMENT}/start", json=remembered)
+    assert again.json()["attempt_id"] == fresh.json()["attempt_id"]
+    # Another student can't use someone else's restarted attempt id.
+    assert second.post(f"{ASSESSMENT}/start", json={**remembered, "roll_number": "MGMT00002"}).status_code in (403, 404, 409)
 
     everyone = one.post(f"{BANK}/tests/{test_id}/restart", json={"everyone": True})
     assert everyone.json()["restarted"] == 2
