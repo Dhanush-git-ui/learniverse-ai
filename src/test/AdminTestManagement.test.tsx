@@ -128,13 +128,13 @@ it('restarts a started test for chosen students', async () => {
   expect(screen.getByText(/Restarted Domain test for 2 student\(s\)/)).toBeInTheDocument();
 });
 
-it('labels aptitude tests with the domain of their batches, and search finds them by it', () => {
+it('labels aptitude tests with their batches, and search finds them by batch or domain', () => {
   const aiml = { ...scheduled, id: 'scheduled-aiml', title: 'Aptitude test', cdcAptitudeBatches: ['AIML 4', 'AIML 5'] };
   const core = { ...scheduled, id: 'scheduled-core', title: 'Aptitude test', cdcAptitudeBatches: ['DES', 'VLSI', 'SW 1'] };
   renderDashboard([aiml, core, scheduled]);
   fireEvent.click(screen.getByRole('button', { name: 'Scheduled (3)' }));
-  expect(screen.getByText('AIML')).toHaveAttribute('title', 'AIML 4, AIML 5');
-  expect(screen.getByText('Software, Core')).toBeInTheDocument();
+  expect(screen.getByText('AIML 4, AIML 5')).toHaveAttribute('title', 'AIML');
+  expect(screen.getByText('DES, VLSI, SW 1')).toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'aiml' } });
   expect(screen.getAllByText('Aptitude test')).toHaveLength(1);
   expect(screen.queryByText('Domain test')).not.toBeInTheDocument();
