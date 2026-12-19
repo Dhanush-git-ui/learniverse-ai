@@ -68,6 +68,8 @@ export interface AdminAssessment {
   /** The test this one was copied from. */
   duplicateOf?: string;
   cdcTrainingGroup?: string;
+  /** Training batches an aptitude test from the CDC Training page was scheduled for. */
+  cdcAptitudeBatches?: string[];
   /** A draft's save count: sent back on save so one admin cannot overwrite another's newer save. */
   revision?: number;
 }
