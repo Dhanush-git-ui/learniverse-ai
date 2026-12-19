@@ -7,6 +7,7 @@ import {
   checkCdcAptitudeClashes, checkCdcAptitudeReadiness, createCdcAptitudeTest, editScheduledAptitudeTest, getCdcBatchStudents,
 } from '@/services/adminQuestionBankService';
 import { parseRollNumbers } from '@/utils/rollNumbers';
+import { DOMAIN_ORDER, domainOf } from '@/utils/trainingDomains';
 import { JoinLinkCard } from './JoinLinkCard';
 
 const fieldClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
@@ -30,18 +31,6 @@ function downloadRoster(rows: Array<CdcBatchStudent & { batch: string }>, fileNa
   link.click();
   URL.revokeObjectURL(link.href);
 }
-
-/** The domain a training batch belongs to, for grouping the picker: AIML n, CDS n, software (SW n, FSD) or core. */
-function domainOf(name: string): string {
-  const prefix = name.trim().replace(/\s*\d+$/, '').toUpperCase();
-  if (prefix === 'AIML') return 'AIML';
-  if (prefix === 'CDS') return 'CDS';
-  if (prefix === 'SW' || prefix === 'FSD') return 'Software';
-  if (['DES', 'ES', 'EV', 'VLSI'].includes(prefix)) return 'Core';
-  return 'Other';
-}
-
-const DOMAIN_ORDER = ['AIML', 'CDS', 'Software', 'Core', 'Other'];
 
 /** "19 Dec 2026, 1:00 PM to 2:00 PM" from the form's date and 24-hour times. */
 function windowText(date: string, start: string, end: string): string {

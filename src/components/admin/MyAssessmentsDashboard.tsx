@@ -10,6 +10,7 @@ import {
 import type { AdminAssessment } from '../../types/adminAssessment';
 import { trainerTestLink } from '../../utils/trainerTestLink';
 import { canDuplicateAssessment } from '../../utils/adminAssessment';
+import { domainLabel } from '../../utils/trainingDomains';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { JoinLinkCard } from './JoinLinkCard';
 import { DuplicateTestDialog, EditQuestionsDialog, EditTestDialog, ReconductDialog, RestartDialog, StartTestDialog, StopTestDialog, TestActivityDialog } from './ManageScheduledTest';
@@ -77,7 +78,7 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
   const liveIds = tests.filter(({ test, status }) => status === 'Live' && test.id.startsWith('scheduled-')).map(({ test }) => test.id);
   const { counts, refresh: refreshCounts } = useLiveCounts(liveIds);
   const visible = tests.filter(({ test, status }) => tabs.find(tab => tab.label === selected)?.statuses.some(value => value === status)
-    && `${test.title} ${test.roleName ?? ''} ${test.createdBy ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+    && `${test.title} ${test.roleName ?? ''} ${test.createdBy ?? ''} ${test.cdcAptitudeBatches?.join(' ') ?? ''} ${domainLabel(test.cdcAptitudeBatches)}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   const copyStudentLink = async (test: AdminAssessment) => {
     try {
@@ -170,7 +171,9 @@ export function MyAssessmentsDashboard({ assessments, loading, onCreateClick, on
               const canDelete = status === 'Draft' || (manageable && attempts === 0);
               return <tr key={test.id}>
                 <td className="px-4 py-3">
-                  <p className="font-medium">{test.title}</p>
+                  <p className="font-medium">{test.title}
+                    {!!test.cdcAptitudeBatches?.length && <span className="ml-2 rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900"
+                      title={domainLabel(test.cdcAptitudeBatches)}>{test.cdcAptitudeBatches.join(', ')}</span>}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{test.sections?.length || 0} sections · {test.totalTime} min · {test.totalScore} marks
                     {manageable && attempts > 0 ? ` · ${attempts} started` : ''}</p>
                   {test.createdByMe === false && <p className="mt-0.5 text-xs text-muted-foreground">By {test.createdBy || 'another admin'}</p>}
