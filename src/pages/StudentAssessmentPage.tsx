@@ -2415,6 +2415,13 @@ export default function StudentAssessmentPage() {
                 You won&apos;t be able to come back to {openSection} or change its answers.
                 {' '}{sectionClock[sectionIndex + 1]?.name} starts right away with its full time.
               </p>
+              {(() => {
+                const blank = questions.filter(q => q.category === openSection
+                  && !((answers[q.id] !== undefined && answers[q.id] !== '') || Boolean(codingSubmissions[q.id]?.code))).length;
+                return blank > 0
+                  ? <p className="text-sm font-medium text-redpen-700">{blank} question{blank === 1 ? '' : 's'} in {openSection} {blank === 1 ? 'is' : 'are'} unanswered and will score nothing.</p>
+                  : null;
+              })()}
               {finishSectionError && <p role="alert" className="text-sm text-redpen-700">{finishSectionError}</p>}
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setShowFinishSection(false)} disabled={finishingSection}>

@@ -1,4 +1,4 @@
-import { Building2, ClipboardList, FileSpreadsheet, GraduationCap, Layers, PencilRuler } from 'lucide-react';
+import { Building2, ClipboardList, FileSpreadsheet, GraduationCap, Layers, PencilRuler, School } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -11,9 +11,10 @@ interface CreationModeModalProps {
   onSelectCustom: () => void;
   onSelectWorkbook: () => void;
   onSelectCdcTraining?: () => void;
+  onSelectCollegeTest?: () => void;
 }
 
-export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelectCompanyBased, onSelectAIPowered, onSelectCustom, onSelectWorkbook, onSelectCdcTraining }: CreationModeModalProps) {
+export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelectCompanyBased, onSelectAIPowered, onSelectCustom, onSelectWorkbook, onSelectCdcTraining, onSelectCollegeTest }: CreationModeModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-lg">
@@ -30,6 +31,11 @@ export function CreationModeModal({ isOpen, onClose, onSelectRoleBased, onSelect
           {onSelectCdcTraining && (
             <Button variant="outline" onClick={onSelectCdcTraining} className="col-span-2 h-16 gap-2.5 border-blue-200 bg-blue-50/50 text-blue-900 hover:bg-blue-50">
               <GraduationCap className="h-5 w-5 text-blue-700" /> CDC Training
+            </Button>
+          )}
+          {onSelectCollegeTest && (
+            <Button variant="outline" onClick={onSelectCollegeTest} className="col-span-2 h-16 gap-2.5 border-amber-200 bg-amber-50/60 text-amber-950 hover:bg-amber-50">
+              <School className="h-5 w-5 text-amber-700" /> College test (visiting college, link + roster)
             </Button>
           )}
           <Button variant="outline" onClick={onSelectRoleBased} className="h-20 flex-col gap-2"><Layers className="h-5 w-5" />Role template</Button>

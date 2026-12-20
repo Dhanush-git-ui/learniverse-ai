@@ -176,8 +176,8 @@ def finish_section_route(req: _schemas.FinishSectionRequest, current_user: User 
 def finish_section(req: _schemas.FinishSectionRequest, current_user: User, db):
     """Save the draft, close the open section and open the next one with its full time.
 
-    Allowed only for the section that is open now, only when every question in it is
-    answered, and never for the last section (that one ends with Submit).
+    Allowed only for the section that is open now, answered or not (the student is warned
+    about blank questions first), and never for the last section (that one ends with Submit).
     """
     _db._lock_sqlite_writes(db)
     session = _attempts._find_assessment_session(db, attempt_id=req.attempt_id)
@@ -203,13 +203,6 @@ def finish_section(req: _schemas.FinishSectionRequest, current_user: User, db):
         raise HTTPException(status_code=409, detail="This is the last section. Submit the test to finish.")
 
     answers, coding = _attempts._keep_closed_sections(session, req.answers, req.coding_submissions)
-    in_section = [question for question in session.get("questions") or [] if question.get("category") == req.section]
-    left = sum(not _attempts._question_answered(question, answers, coding) for question in in_section)
-    if left:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Answer all questions in {req.section} before moving on. {left} left.",
-        )
 
     finished = {name: value.isoformat() for name, value in _attempts._finished_sections(session).items()}
     finished[req.section] = now.isoformat()

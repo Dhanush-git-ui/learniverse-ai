@@ -69,15 +69,13 @@ def test_gec_paper_students_move_on_when_a_section_is_complete(clients, monkeypa
     def finish(section, answers):
         return student.post(f"{ASSESSMENT}/finish-section", json={**base, "section": section, "answers": answers})
 
-    # Not every Quant question answered: the student stays in Quant.
     partial = {quant[0]["id"]: "A", quant[1]["id"]: "B"}
-    blocked = finish("Quantitative Aptitude", partial)
-    assert blocked.status_code == 409 and "1 left" in blocked.json()["detail"]
     # Only the open section can be finished, and never the last one.
     assert finish("Logical Reasoning", partial).status_code == 409
     assert finish("Coding", partial).status_code == 409
 
-    answers = {**partial, quant[2]["id"]: "C"}
+    # A student may move on with questions left blank (they score nothing).
+    answers = partial
     moved = finish("Quantitative Aptitude", answers)
     assert moved.status_code == 200, moved.text
     body = moved.json()

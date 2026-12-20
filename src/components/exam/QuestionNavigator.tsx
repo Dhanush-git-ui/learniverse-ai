@@ -120,7 +120,7 @@ export function QuestionNavigator(props: QuestionNavigatorProps) {
           <div className="mt-4 space-y-2">
             <Button
               onClick={() => { setFinishSectionError(''); setShowFinishSection(true); }}
-              disabled={left > 0 || finishingSection || isSubmitting || submittingCode}
+              disabled={finishingSection || isSubmitting || submittingCode}
               className="w-full py-3 h-auto"
             >
               <ArrowRight className="w-4 h-4 mr-2" />
@@ -128,7 +128,7 @@ export function QuestionNavigator(props: QuestionNavigatorProps) {
             </Button>
             <p role="status" className="text-xs text-ink-600 leading-relaxed">
               {left > 0
-                ? `Answer all questions in this section to move on early (${left} left). Otherwise the next section opens when this one's time ends.`
+                ? `${left} unanswered in this section. You can still move on now; the next section starts with its full time.`
                 : 'All questions answered. You can move on now; the next section starts with its full time.'}
             </p>
           </div>

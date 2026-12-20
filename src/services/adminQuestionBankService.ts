@@ -619,3 +619,30 @@ export const restartTest = (testId: string, body: { everyone: boolean; roll_numb
   request<{ id: string; restarted: number; in_progress_closed: number }>(`/tests/${encodeURIComponent(testId)}/restart`, {
     method: 'POST', body: JSON.stringify(body),
   });
+
+export type CollegeSection = { name: string; minutes: number; questions: number; marks: number };
+export type CollegeBatchPattern = {
+  name: string; papers: string[]; sections: CollegeSection[]; questions: number; total_marks: number; minutes: number;
+};
+export type CollegeTestSummary = {
+  id: string; title: string; batch: string; starts_at: string; ends_at: string; window: string;
+  student_count: number; registered: number; past: boolean;
+};
+export type CollegeStudent = { roll_number: string; name: string };
+export type CreatedCollegeTest = {
+  id: string; title: string; batch: string; papers: string[]; student_count: number; question_count: number;
+  total_marks: number; duration_minutes: number; sections: CollegeSection[];
+};
+
+export const getCollegeTests = () =>
+  request<{ college: string; batches: CollegeBatchPattern[]; tests: CollegeTestSummary[] }>('/college-tests');
+
+export const createCollegeTest = (draft: {
+  request_id: string; batch: string; title: string; scheduled_date: string; start_time: string; end_time: string;
+  students: CollegeStudent[];
+}) => request<CreatedCollegeTest>('/college-tests', { method: 'POST', body: JSON.stringify(draft) });
+
+export const addCollegeTestStudents = (testId: string, students: CollegeStudent[]) =>
+  request<{ added: string[]; student_count: number }>(`/college-tests/${encodeURIComponent(testId)}/students`, {
+    method: 'POST', body: JSON.stringify({ students }),
+  });
