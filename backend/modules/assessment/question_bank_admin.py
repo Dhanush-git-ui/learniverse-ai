@@ -20,7 +20,7 @@ from config import settings
 from modules.assessment.db import PostgresCursorAdapter, SQLiteCursorAdapter, _lock_sqlite_writes, get_db_cursor
 from modules.assessment.questions import _sanitize_questions_for_candidate
 from modules.assessment.assessment_workbooks import LETTERS, MAX_QUESTIONS, MAX_UPLOAD_BYTES, parse_workbook, template_bytes
-from modules.assessment import cdc_aptitude, cdc_training, coding_grader, company_patterns, scheduled_tests, strike_review, test_management
+from modules.assessment import cdc_aptitude, cdc_training, coding_grader, college_tests, company_patterns, scheduled_tests, strike_review, test_management
 
 
 router = APIRouter(
@@ -406,6 +406,40 @@ def create_cdc_aptitude_test(
         pool_coding=False)
     return {**created, "group": group, "batches": batch_names, "total_marks": bank.pattern()["total_marks"],
             "duration_minutes": cdc_aptitude.TEST_MINUTES}
+
+
+@router.get("/college-tests")
+def college_tests_overview(db=Depends(get_db_cursor)):
+    """The visiting college's batches and their patterns (no questions), and the tests made so far."""
+    ensure_question_bank_schema(db)
+    return {**college_tests.overview(), "tests": college_tests.tests_list(db, datetime.now(timezone.utc))}
+
+
+@router.post("/college-tests", status_code=201)
+def create_college_test(payload: college_tests.CollegeTestInput, user: User = Depends(require_admin),
+                        db=Depends(get_db_cursor)):
+    """One batch's test with a registration link that only the listed (present) roll numbers can use."""
+    scheduled, batch, college = college_tests.test_input(payload)
+    ensure_question_bank_schema(db)
+    _lock_sqlite_writes(db)
+    if isinstance(db, PostgresCursorAdapter):
+        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"scheduled-create:{scheduled.request_id}",))
+    created = scheduled_tests.create_scheduled_test(
+        db, user.id, scheduled, datetime.now(timezone.utc),
+        extra_metadata={**college_tests.roster_metadata(batch, college, payload.students), **_creator(user)},
+        pool_coding=False)
+    db.commit()
+    pattern = batch.pattern()
+    return {**created, "batch": batch.name, "papers": batch.papers, "student_count": len(payload.students),
+            "total_marks": pattern["total_marks"], "duration_minutes": pattern["minutes"],
+            "sections": pattern["sections"]}
+
+
+@router.post("/college-tests/{test_id}/students")
+def add_college_test_students(test_id: str, payload: college_tests.AddStudentsInput, db=Depends(get_db_cursor)):
+    """Let more roll numbers (latecomers) register for a college test."""
+    ensure_question_bank_schema(db)
+    return college_tests.add_students(db, test_id, payload, _row_lock(db))
 
 
 class ResultsReleaseInput(BaseModel):

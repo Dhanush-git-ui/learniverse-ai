@@ -19,7 +19,7 @@ from rate_limiter import _extract_client_ip, limiter
 
 GUEST_KEY = re.compile(r"GU[0-9A-F]{32}")
 MAX_REGISTRATIONS_PER_TEST = 1500
-_ASSESSMENT_ACTIONS = ("published-tests", "start", "resume", "log-violation", "autosave", "run-code",
+_ASSESSMENT_ACTIONS = ("published-tests", "start", "resume", "log-violation", "autosave", "run-code", "finish-section",
                        "grade-code", "submit", "heartbeat", "feedback")
 GUEST_PATHS = frozenset(
     [f"/api/assessment/{action}" for action in _ASSESSMENT_ACTIONS] + ["/api/auth/refresh", "/api/auth/logout"]
@@ -186,12 +186,16 @@ def register(request: Request, response: Response, test_id: str, form: Registrat
     from modules.identity import create_access_token
     from modules.identity import set_session_cookies as _set_session_cookies
     from modules.identity import ACCESS_TOKEN_TTL_MINUTES, create_session
+    from modules.assessment import college_tests
 
     with _database() as db:
-        _test, status = _open_test(db, test_id)
+        test, status = _open_test(db, test_id)
         if status != "Live":
             raise HTTPException(409, "The test has not started yet." if status == "Upcoming"
                                 else "This test has closed.")
+        if not college_tests.allowed_to_join(test["test_data"], form.roll_number):
+            raise HTTPException(403, f"Roll number {form.roll_number} is not on the attendance list for this test. "
+                                     "Check it, or ask the invigilator to add you.")
         principal, key = _save_registration(db, test_id, form)
 
     bundle = create_session(user_id=principal, role="student", student_record_key=key,

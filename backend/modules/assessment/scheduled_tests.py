@@ -313,8 +313,11 @@ def _uploaded_question(question_id: str, section: str, row: WorkbookQuestion, pa
     kind = row.kind
     timer = {"section_minutes": timers[section]} if timers else {}
     topic = row.topic.strip() or (section if kind in {SQL, WRITTEN} else "Uploaded questions")
+    # A row of one paper of a multi-paper test (college tests): each student sits one whole paper.
+    paper = str(getattr(row, "paper", "") or "").strip()
     base = {"id": question_id, "category": section, "topic": topic,
-            "difficulty": row.difficulty.strip().title() or "Medium", "question": row.question.strip(), **timer}
+            "difficulty": row.difficulty.strip().title() or "Medium", "question": row.question.strip(), **timer,
+            **({"paper_set": paper} if paper else {})}
     if kind == MCQ:
         return {**base, "question_type": "mcq", "options": [option.strip() for option in row.options],
                 "correct_option": row.correct_option.strip().upper(),
@@ -594,6 +597,11 @@ def candidate_questions(schedule: dict) -> list[dict]:
     questions = json.loads(saved) if isinstance(saved, str) else [dict(question) for question in saved]
     slots = [question for question in questions if question.get("coding_slot")]
     questions = [question for question in questions if not question.get("coding_slot")]
+    # A test with several papers gives each student one whole paper, plus the questions every paper shares.
+    papers = sorted({str(question["paper_set"]) for question in questions if question.get("paper_set")})
+    if papers:
+        paper = random.choice(papers)
+        questions = [question for question in questions if question.get("paper_set") in (None, "", paper)]
     # Each student gets their own random set from sections with a draw, in the original order.
     pools: dict[str, list[int]] = {}
     for index, question in enumerate(questions):
