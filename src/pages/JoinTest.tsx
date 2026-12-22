@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { clearAuthSession, hasAuthSession, setAuthSession } from '@/utils/apiAuth';
-import { linkCandidate } from '@/utils/linkCandidate';
+import { linkCandidate, rememberGuestTest } from '@/utils/linkCandidate';
 import { trainerTestLink } from '@/utils/trainerTestLink';
 
 import { examRuleLines, type ExamRules } from '@/utils/examRules';
@@ -89,6 +89,7 @@ export default function JoinTest() {
       // A shared computer may still hold the previous student's session.
       clearAuthSession();
       setAuthSession(body);
+      if (details) rememberGuestTest(testId, details.ends_at);
       window.location.assign(trainerTestLink(testId));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not register. Try again.');
