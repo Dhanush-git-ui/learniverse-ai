@@ -5,13 +5,15 @@ import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { openGuestTest } from '@/utils/linkCandidate';
 
-/** Pages anyone may read without signing in (Google sign-in requires a public privacy policy). */
-const PUBLIC_PATHS = new Set(['/privacy']);
+/** Pages anyone may read without signing in: the home page and the pages it links to, so a visitor from
+ *  outside the college sees what Learniverse is before any sign-in (Google sign-in also needs a public privacy policy).
+ *  Everything with student data, tests or admin still needs an account. */
+const PUBLIC_PATHS = new Set(['/', '/about', '/how-it-works', '/privacy']);
 /** Test registration links: students from other colleges have no account here, so the link must open signed out. */
 const isPublic = (path: string) => PUBLIC_PATHS.has(path) || path.startsWith('/join/');
 
 /**
- * Nothing in the app is shown until the visitor signs in. Signed-out visitors
+ * Apart from the public pages, nothing in the app is shown until the visitor signs in. Signed-out visitors
  * see only the sign-in card; after signing in they land back on the page they asked for.
  * The server still checks the session on every request.
  */

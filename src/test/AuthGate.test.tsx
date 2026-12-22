@@ -24,6 +24,8 @@ const app = (path: string) => render(
         <Route path="/join/:testId" element={<p>Registration form</p>} />
         <Route path="/assessment" element={<p>Assessment page</p>} />
         <Route path="/admin" element={<p>Admin page</p>} />
+        <Route path="/" element={<p>Home page</p>} />
+        <Route path="/dashboard" element={<p>Dashboard</p>} />
       </Routes>
     </AuthGate>
   </MemoryRouter>,
@@ -46,4 +48,14 @@ it('shows the college sign-in once the visiting student\'s test has closed', asy
   app('/assessment');
   expect(await screen.findByText('HITAM Portal Login')).toBeInTheDocument();
   expect(openGuestTest()).toBeNull();
+});
+
+it('shows the home page to signed-out visitors and asks for sign-in only on private pages', async () => {
+  app('/');
+  expect(screen.getByText('Home page')).toBeInTheDocument();
+  cleanup();
+  app('/dashboard');
+  expect(await screen.findByText('HITAM Portal Login')).toBeInTheDocument();
+  expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Home page' })).toHaveAttribute('href', '/');
 });

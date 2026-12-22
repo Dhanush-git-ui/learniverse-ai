@@ -295,6 +295,10 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
         className="relative w-full max-w-[440px] bg-white border border-ink-200 rounded-lg shadow-xl p-5 sm:p-7 space-y-3.5 my-auto animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* A full-page sign-in (a private page opened while signed out) offers the way back to the public home page. */}
+        {!dismissible && !adminOnly && (
+          <a href="/" className="absolute top-4 right-5 font-sans text-xs font-semibold text-blue-700 underline">Home page</a>
+        )}
         {/* Close Button */}
         {dismissible && <button
           type="button"
