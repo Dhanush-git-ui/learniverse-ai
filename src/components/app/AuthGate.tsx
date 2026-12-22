@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { getAuthToken, refreshAuthSession } from '@/utils/apiAuth';
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { openGuestTest } from '@/utils/linkCandidate';
 
 /** Pages anyone may read without signing in (Google sign-in requires a public privacy policy). */
 const PUBLIC_PATHS = new Set(['/privacy']);
+/** Test registration links: students from other colleges have no account here, so the link must open signed out. */
+const isPublic = (path: string) => PUBLIC_PATHS.has(path) || path.startsWith('/join/');
 
 /**
  * Nothing in the app is shown until the visitor signs in. Signed-out visitors
@@ -31,7 +34,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     };
   }, [status]);
 
-  if (status === 'in' || PUBLIC_PATHS.has(location.pathname)) return <>{children}</>;
+  if (status === 'in' || isPublic(location.pathname)) return <>{children}</>;
+
+  // A visiting student who registered through a link on this browser goes back to that link (to resume or
+  // register again), not to the college sign-in, while their test is open.
+  const guestTest = status === 'out' && !location.pathname.startsWith('/admin') ? openGuestTest() : null;
+  if (guestTest) return <Navigate to={`/join/${encodeURIComponent(guestTest)}`} replace />;
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 bg-paper-deep p-6">
