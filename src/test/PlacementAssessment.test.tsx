@@ -88,7 +88,7 @@ it('offers Google sign-in for the admin console and does not save a student sess
   fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
   expect(screen.getByRole('heading', { name: 'HITAM Admin Sign-In' })).toBeInTheDocument();
   expect(screen.queryByText('Roll Number Fallback')).not.toBeInTheDocument();
-  expect(screen.queryByPlaceholderText('Enter password')).not.toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Enter password')).toBeInTheDocument();
 
   const [{ callback }] = initializeGoogle.mock.calls[0];
   await act(async () => callback({ credential: 'test-google-credential' }));
