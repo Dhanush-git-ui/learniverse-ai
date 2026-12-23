@@ -37,6 +37,8 @@ FORBIDDEN_PATTERNS = [
     ("answer-bearing question bank", "placement_coding_questions.json"),
     ("answer-bearing question bank", "assessment_coding_suite.json"),
     ("answer-bearing question bank", "backend/data/*.xlsx"),
+    ("answer-bearing question bank", "cdc_training_banks*.json"), ("answer-bearing question bank", "cdc_aptitude_bank.json"),
+    ("student data", "cdc_training_rosters*.json"),
 ]
 ALLOWED_EXCEPTIONS = {".env.example", "backend/.env.example"}
 # Synthetic banks for the tests carry the real file names on purpose. The AI tutor

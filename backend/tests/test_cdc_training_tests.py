@@ -1,4 +1,5 @@
 """CDC training tests: a group's bank becomes a 60-minute, 50-mark test with a random draw per student."""
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
@@ -9,7 +10,7 @@ import io
 
 import pytest
 
-from modules.assessment import cdc_training
+from modules.assessment import cdc_aptitude, cdc_training
 from modules.assessment.grading import _score_coding_submission
 from modules.assessment.scheduled_tests import KOLKATA, balanced_sample, draw_quotas
 from test_scheduled_trainer_tests import ASSESSMENT, PROCTOR_TOKEN, clients, published, start  # noqa: F401
@@ -36,7 +37,7 @@ def bank(tmp_path, monkeypatch):
     groups = [
         {"name": "SW 1", "track": "Software Engineering", "questions": [mcq(n) for n in range(1, 31)]
          + [coding(n) for n in range(1, 4)]},
-        {"name": "DES", "track": "Design & CAE", "questions": [mcq(n) for n in range(1, 61)]},
+        {"name": "DES", "track": "Design & CAE", "year": 2, "questions": [mcq(n) for n in range(1, 61)]},
         {"name": "VLSI", "track": "VLSI & Semiconductor", "questions": [mcq(n) for n in range(1, 41)]},
     ]
     (tmp_path / cdc_training.BANK_FILE).write_text(json.dumps({"groups": groups}), encoding="utf-8")
@@ -64,11 +65,103 @@ def test_groups_list_counts_and_pattern_without_questions(clients, bank):
     assert response.status_code == 200, response.text
     groups = {group["name"]: group for group in response.json()["groups"]}
     assert "Synthetic" not in response.text
+    assert (groups["SW 1"]["year"], groups["DES"]["year"]) == (None, 2)
     assert groups["SW 1"]["question_counts"] == {"mcq": 30, "coding": 3, "sql": 0}
     assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "practical_type": "Coding",
                                          "practical_questions": 2, "practical_marks": 30, "total_marks": 50,
+                                         "aptitude_questions": 0, "aptitude_marks": 0,
                                          "minutes": 60}
     assert groups["DES"]["pattern"]["mcq_questions"] == 50 and groups["DES"]["pattern"]["total_marks"] == 50
+
+
+def test_a_year_bank_file_adds_its_groups(clients, bank, tmp_path):
+    admin, _, _ = clients
+    path = tmp_path / cdc_training.YEAR_BANK_FILES[3]
+    path.write_text(json.dumps({"groups": [{"name": "CST-M", "questions": [mcq(n) for n in range(1, 31)]}]}), encoding="utf-8")
+    groups = {group["name"]: group["year"] for group in admin.get(GROUPS).json()["groups"]}
+    assert groups == {"SW 1": None, "DES": 2, "VLSI": None, "CST-M": 3}
+    created = admin.post(TESTS, json=payload("CST-M", ["SCHED0001"]))
+    assert created.status_code == 201 and created.json()["question_count"] == 30
+    path.write_text(json.dumps({"groups": [{"name": "SW 1", "questions": [mcq(1)]}]}), encoding="utf-8")
+    response = admin.get(GROUPS)
+    assert response.status_code == 503 and "twice: SW 1" in response.text
+    path.write_text(json.dumps({"groups": [{"name": "CST-M", "year": 5, "questions": [mcq(1)]}]}), encoding="utf-8")
+    response = admin.get(GROUPS)
+    assert response.status_code == 503 and path.name in response.text
+
+
+def test_every_year_can_have_its_own_bank_file(clients, bank, tmp_path):
+    admin, _, _ = clients
+    for year, name in cdc_training.YEAR_BANK_FILES.items():
+        assert name == f"cdc_training_banks_year{year}.json"
+        # The file decides the year, whatever the group itself says.
+        (tmp_path / name).write_text(json.dumps({"groups": [{"name": f"Y{year}", "year": 1, "questions": [mcq(1)]}]}), encoding="utf-8")
+    years = {group["name"]: group["year"] for group in admin.get(GROUPS).json()["groups"]}
+    assert {name: years[name] for name in ("Y1", "Y2", "Y3", "Y4")} == {"Y1": 1, "Y2": 2, "Y3": 3, "Y4": 4}
+
+
+def test_a_group_can_mix_in_aptitude_questions(clients, bank, tmp_path):
+    admin, student, path = clients
+    (tmp_path / cdc_training.YEAR_BANK_FILES[3]).write_text(json.dumps({"groups": [
+        {"name": "CST-M", "aptitude_percent": 40, "questions": [mcq(n) for n in range(1, 101)]},
+        {"name": "CST-X", "aptitude_percent": 40, "questions": [mcq(n) for n in range(1, 16)]}]}), encoding="utf-8")
+    patterns = {group["name"]: group["pattern"] for group in admin.get(GROUPS).json()["groups"]}
+    assert [patterns["CST-M"][key] for key in ("mcq_questions", "aptitude_questions", "total_marks")] == [30, 20, 50]
+    assert [patterns["CST-X"][key] for key in ("mcq_questions", "aptitude_questions", "total_marks")] == [15, 10, 25]
+    assert admin.post(TESTS, json=payload("CST-M", ["SCHED0001"])).status_code == 503  # no aptitude bank yet
+
+    rows = [{**mcq(n), "section": "Aptitude", "topic": f"Topic {n % 12}", "question": f"Synthetic aptitude {n}?"}
+            for n in range(1, 481)]
+    (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps({"extra": 0, "questions": rows}), encoding="utf-8")
+    created = admin.post(TESTS, json=payload("CST-M", ["SCHED0001"]))
+    assert created.status_code == 201, created.text
+    assert (created.json()["question_count"], created.json()["total_marks"]) == (50, 50)
+    open_now(path, created.json()["id"])
+    started = start(student, created.json()["id"])
+    assert started.status_code == 200, started.text
+    questions = started.json()["questions"]
+    texts = [question["question"] for question in questions]
+    assert len(set(texts)) == 50 and sum("aptitude" in text for text in texts) == 20
+    assert {question["marks"] for question in questions} == {1}
+    with sqlite3.connect(path) as db:
+        saved, *shuffle = db.execute("SELECT questions, shuffle_questions, shuffle_options FROM trainer_test_schedules "
+                                     "WHERE test_id=?", (created.json()["id"],)).fetchone()
+        minutes = db.execute("SELECT total_time FROM trainer_tests WHERE test_id=?", (created.json()["id"],)).fetchone()[0]
+    assert shuffle == [1, 1] and minutes == 60
+    # The whole domain bank is in the pool; aptitude fills the rest with the same number from every topic.
+    pool = json.loads(saved)
+    topics = Counter(question["topic"] for question in pool if "aptitude" in question["question"])
+    assert len(pool) - sum(topics.values()) == 100
+    assert len(topics) == 12 and set(topics.values()) == {33}
+    # A bank under 30 MCQs keeps the 60/40 split with a smaller total.
+    other = admin.post(TESTS, json=payload("CST-X", ["SCHED0001"]))
+    assert other.status_code == 201 and (other.json()["question_count"], other.json()["total_marks"]) == (25, 25)
+
+
+def test_an_aptitude_bank_that_is_too_small_is_reported(clients, bank, tmp_path):
+    admin, _, _ = clients
+    (tmp_path / cdc_training.YEAR_BANK_FILES[3]).write_text(json.dumps({"groups": [
+        {"name": "CST-M", "aptitude_percent": 40, "questions": [mcq(n) for n in range(1, 101)]}]}), encoding="utf-8")
+    rows = [{**mcq(n), "topic": f"Topic {n % 4}", "section": "Aptitude"} for n in range(1, 17)]
+    (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps({"extra": 0, "questions": rows}), encoding="utf-8")
+    response = admin.post(TESTS, json=payload("CST-M", ["SCHED0001"]))
+    assert response.status_code == 422 and "aptitude question bank has too few questions" in response.text
+
+
+@pytest.mark.parametrize("mcqs, codes, percent, expected", [
+    (100, 0, 0, (50, 0, 0, 50)),   # Year 2, MCQs only: unchanged
+    (100, 3, 0, (20, 0, 2, 50)),   # Year 2 with coding: unchanged
+    (40, 0, 0, (40, 0, 0, 40)),    # Year 2 VLSI, a small bank: unchanged
+    (100, 3, 40, (20, 0, 2, 50)),  # only a group of MCQs mixes in aptitude
+    (100, 0, 40, (30, 20, 0, 50)),
+    (30, 0, 40, (30, 20, 0, 50)),  # CST-VLSI has exactly 30
+    (18, 0, 40, (18, 12, 0, 30)),
+])
+def test_patterns(mcqs, codes, percent, expected):
+    group = cdc_training.TrainingGroup.model_validate({"name": "G", "aptitude_percent": percent, "questions": [
+        *(mcq(n) for n in range(1, mcqs + 1)), *(coding(n) for n in range(1, codes + 1))]})
+    pattern = group.pattern()
+    assert tuple(pattern[key] for key in ("mcq_questions", "aptitude_questions", "practical_questions", "total_marks")) == expected
 
 
 def test_missing_bank_is_reported(clients, tmp_path, monkeypatch):

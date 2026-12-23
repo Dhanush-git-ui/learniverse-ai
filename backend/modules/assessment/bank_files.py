@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
+from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 
 ENV_VAR = "QUESTION_BANK_DIR"
@@ -60,6 +62,11 @@ def optional_bank_file(name: str) -> Path | None:
             _warned.add(name)
             logger.error("%s", exc)
         return None
+
+
+def repeated_names(names: Iterable[str]) -> str:
+    """The names that occur more than once, as a comma-separated list, or "" when all are unique."""
+    return ", ".join(name for name, count in Counter(names).items() if count > 1)
 
 
 def missing_runtime_files() -> list[str]:
