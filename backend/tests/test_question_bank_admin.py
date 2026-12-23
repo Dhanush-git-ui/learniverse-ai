@@ -16,7 +16,8 @@ from modules.identity.auth import User, require_admin
 from modules.assessment.api import SQLiteCursorAdapter
 from modules.assessment import question_bank_admin
 from modules.assessment.question_bank_admin import (
-    TrainerTestRequest, QuestionReviewRequest, CreateQuestionRequest, list_questions, review_question,
+    BulkApproveRequest, BulkApproveSelection, TrainerTestRequest, QuestionReviewRequest, CreateQuestionRequest,
+    bulk_approve_questions, list_questions, preview_bulk_approve, review_question,
     create_question, save_trainer_test, delete_trainer_test, archive_trainer_test,
     get_question_bank_facets, router as question_bank_router,
 )
@@ -176,6 +177,66 @@ class TestAdminQuestionBank(unittest.TestCase):
         self.assertEqual(save_trainer_test("authored-test", test_request, admin, self.db)["question_count"], 1)
         event = self.connection.execute("SELECT question_id, status, reviewer_id FROM question_review_events").fetchone()
         self.assertEqual(tuple(event), (created["id"], "Approved", admin.id))
+
+    def _add_bulk_questions(self):
+        rows = [
+            ("bulk-keyed", "mcq", "Arrays", ["A", "B"], "B", None),
+            ("bulk-unkeyed", "mcq", "Arrays", ["A", "B"], None, None),
+            ("bulk-bad-key", "mcq", "Arrays", ["A", "B"], "D", None),
+            ("bulk-coding", "coding", "Arrays", None, None, [{"stdin": "1", "expected": "1"}]),
+            ("bulk-coding-untested", "coding", "Arrays", None, None, []),
+            ("bulk-other-topic", "mcq", "Graphs", ["A", "B"], "A", None),
+        ]
+        for question_id, kind, topic, options, key, cases in rows:
+            self.db.execute(
+                "INSERT INTO questions (id, category, question_type, topic, difficulty, question, options, correct_option, test_cases, review_status) "
+                "VALUES (%s, 'Bulk', %s, %s, 'Easy', 'Bulk question?', %s, %s, %s, 'Pending Review')",
+                (question_id, kind, topic, options, key, cases),
+            )
+        self.connection.commit()
+
+    def _status(self, question_id):
+        return self.connection.execute("SELECT review_status FROM questions WHERE id=?", (question_id,)).fetchone()[0]
+
+    def test_bulk_approve_by_filter_leaves_unusable_questions_pending(self):
+        self._add_bulk_questions()
+        admin = User(id="admin-1", role="admin")
+        filters = {"category": "Bulk", "topic": "Arrays"}
+        preview = preview_bulk_approve(BulkApproveSelection(filters=filters), admin, self.db)
+        self.assertEqual(preview, {"approvable": 2, "skipped": {"missing_answer_key": 2, "missing_test_cases": 1}})
+        self.assertEqual(self._status("bulk-keyed"), "Pending Review")
+
+        evidence = "Answer keys checked against the source workbook."
+        with self.assertRaises(HTTPException) as stale:
+            bulk_approve_questions(BulkApproveRequest(filters=filters, evidence=evidence, expected_count=5), admin, self.db)
+        self.assertEqual(stale.exception.status_code, 409)
+        self.assertEqual(self._status("bulk-keyed"), "Pending Review")
+
+        result = bulk_approve_questions(BulkApproveRequest(filters=filters, evidence=evidence, expected_count=2), admin, self.db)
+        self.assertEqual(result["approved"], 2)
+        for question_id, status in (("bulk-keyed", "Approved"), ("bulk-coding", "Approved"), ("bulk-unkeyed", "Pending Review"),
+                                    ("bulk-bad-key", "Pending Review"), ("bulk-coding-untested", "Pending Review"),
+                                    ("bulk-other-topic", "Pending Review"), ("pending-1", "Pending Review")):
+            self.assertEqual(self._status(question_id), status, question_id)
+        events = self.connection.execute(
+            "SELECT question_id, status, reviewer_id, answer_status, evidence FROM question_review_events ORDER BY question_id").fetchall()
+        self.assertEqual([tuple(event) for event in events], [
+            (question_id, "Approved", "admin-1", "Answer Verified", evidence) for question_id in ("bulk-coding", "bulk-keyed")])
+
+    def test_bulk_approve_ticked_questions_only_touches_pending_ones(self):
+        self._add_bulk_questions()
+        admin = User(id="admin-1", role="admin")
+        ids = ["bulk-keyed", "bulk-keyed", "approved-1", "missing"]
+        self.assertEqual(preview_bulk_approve(BulkApproveSelection(question_ids=ids), admin, self.db),
+                         {"approvable": 1, "skipped": {"not_pending": 2}})
+        bulk_approve_questions(BulkApproveRequest(question_ids=ids, evidence="Checked each answer by hand.", expected_count=1), admin, self.db)
+        self.assertEqual(self._status("bulk-keyed"), "Approved")
+        self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM question_review_events").fetchone()[0], 1)
+        for invalid in ({}, {"question_ids": []}, {"question_ids": ["a"], "filters": {}}, {"filters": {"status": "Rejected"}}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                BulkApproveSelection(**invalid)
+        with self.assertRaises(ValidationError):
+            BulkApproveRequest(question_ids=["a"], evidence=" " * 30, expected_count=1)
 
     def test_attempts_and_monitor_sessions_block_delete_but_allow_archive(self):
         admin = User(id="admin-1", role="admin")

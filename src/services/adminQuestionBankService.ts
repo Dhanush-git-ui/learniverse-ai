@@ -256,6 +256,26 @@ export const reviewQuestion = (questionId: string, status: string, note: string,
       : { status, note }),
   });
 
+/** Ticked questions, or every pending question matching the bank filters. */
+export type BulkApproveSelection =
+  | { question_ids: string[] }
+  | { filters: { search: string; category: string; topic: string; difficulty: string; company: string; mine: boolean } };
+
+export type BulkSkipReason = 'missing_answer_key' | 'missing_test_cases' | 'incomplete' | 'unsupported_type' | 'not_pending';
+export type BulkSkipped = Partial<Record<BulkSkipReason, number>>;
+
+/** Count what a bulk approval would approve and leave pending, without changing anything. */
+export const previewBulkApprove = (selection: BulkApproveSelection) =>
+  request<{ approvable: number; skipped: BulkSkipped }>('/questions/bulk-approve/preview', {
+    method: 'POST', body: JSON.stringify(selection),
+  });
+
+/** Approve the selection; refused when the count no longer matches the one the admin confirmed. */
+export const bulkApproveQuestions = (selection: BulkApproveSelection, evidence: string, expectedCount: number) =>
+  request<{ approved: number; skipped: BulkSkipped }>('/questions/bulk-approve', {
+    method: 'POST', body: JSON.stringify({ ...selection, evidence, expected_count: expectedCount }),
+  });
+
 export interface CompanyPatternSectionSummary {
   key: string;
   name: string;

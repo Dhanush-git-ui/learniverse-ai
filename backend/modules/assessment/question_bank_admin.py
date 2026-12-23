@@ -215,6 +215,40 @@ class QuestionReviewRequest(BaseModel):
     correct_option: Optional[str] = Field(default=None, max_length=10)
 
 
+class BulkApproveFilters(BaseModel):
+    """The question list's own filters. Review status is left out: only pending questions are approved."""
+    model_config = ConfigDict(extra="forbid")
+
+    search: str = Field(default="", max_length=200)
+    category: str = Field(default="", max_length=100)
+    topic: str = Field(default="", max_length=100)
+    difficulty: str = Field(default="", max_length=20)
+    question_type: str = Field(default="", max_length=50)
+    company: str = Field(default="", max_length=100)
+    role: str = Field(default="", max_length=100)
+    mine: bool = False
+
+
+class BulkApproveSelection(BaseModel):
+    """Either the ticked questions or every pending question matching the filters."""
+    model_config = ConfigDict(extra="forbid")
+
+    question_ids: Optional[Annotated[List[str], Field(min_length=1, max_length=500)]] = None
+    filters: Optional[BulkApproveFilters] = None
+
+    @model_validator(mode="after")
+    def one_selection(self):
+        if (self.question_ids is None) == (self.filters is None):
+            raise ValueError("Send either question_ids or filters.")
+        return self
+
+
+class BulkApproveRequest(BulkApproveSelection):
+    evidence: Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=4000)]
+    # The count the admin confirmed. If the bank changed since, nothing is approved.
+    expected_count: int = Field(ge=1)
+
+
 class CreateQuestionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -481,37 +515,16 @@ def get_question_bank_facets(db=Depends(get_db_cursor)):
     return result
 
 
-@router.get("/questions")
-def list_questions(
-    search: str = Query(default="", max_length=200),
-    category: str = Query(default="", max_length=100),
-    topic: str = Query(default="", max_length=100),
-    difficulty: str = Query(default="", max_length=20),
-    question_type: str = Query(default="", max_length=50),
-    company: str = Query(default="", max_length=100),
-    role: str = Query(default="", max_length=100),
-    status: str = Query(default="Approved", max_length=32),
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
-    sample: bool = False,
-    exclude_ids: Annotated[list[str] | None, Query(max_length=MAX_QUESTIONS)] = None,
-    mine: bool = False,
-    user: User = Depends(require_admin),
-    db=Depends(get_db_cursor),
-):
-    ensure_question_bank_schema(db)
+def _question_filters(
+    *, search: str = "", category: str = "", topic: str = "", difficulty: str = "", question_type: str = "",
+    company: str = "", role: str = "", author_id: Optional[str] = None,
+) -> tuple[List[str], List[Any]]:
+    """WHERE conditions (on questions q) and parameters shared by the bank list and bulk approval."""
     where: List[str] = []
     params: List[Any] = []
-    if mine:
+    if author_id is not None:
         where.append("q.author_id = %s")
-        params.append(user.id)
-    if sample or status != "all":
-        where.append("q.review_status = %s")
-        params.append("Approved" if sample else status)
-    if sample and exclude_ids:
-        marks = ",".join(["%s"] * len(exclude_ids))
-        where.append(f"q.id NOT IN ({marks})")
-        params.extend(exclude_ids)
+        params.append(author_id)
     if category:
         cats = [part.strip() for part in category.split(",") if part.strip()]
         if len(cats) == 1:
@@ -547,6 +560,39 @@ def list_questions(
     elif role:
         params.extend([role, role])
         where.append("(EXISTS (SELECT 1 FROM question_role_links qrl WHERE qrl.question_id=q.id AND qrl.role_slug=%s) OR EXISTS (SELECT 1 FROM question_company_roles qr WHERE qr.question_id=q.id AND qr.role_slug=%s))")
+    return where, params
+
+
+@router.get("/questions")
+def list_questions(
+    search: str = Query(default="", max_length=200),
+    category: str = Query(default="", max_length=100),
+    topic: str = Query(default="", max_length=100),
+    difficulty: str = Query(default="", max_length=20),
+    question_type: str = Query(default="", max_length=50),
+    company: str = Query(default="", max_length=100),
+    role: str = Query(default="", max_length=100),
+    status: str = Query(default="Approved", max_length=32),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    sample: bool = False,
+    exclude_ids: Annotated[list[str] | None, Query(max_length=MAX_QUESTIONS)] = None,
+    mine: bool = False,
+    user: User = Depends(require_admin),
+    db=Depends(get_db_cursor),
+):
+    ensure_question_bank_schema(db)
+    where, params = _question_filters(
+        search=search, category=category, topic=topic, difficulty=difficulty, question_type=question_type,
+        company=company, role=role, author_id=user.id if mine else None,
+    )
+    if sample or status != "all":
+        where.append("q.review_status = %s")
+        params.append("Approved" if sample else status)
+    if sample and exclude_ids:
+        marks = ",".join(["%s"] * len(exclude_ids))
+        where.append(f"q.id NOT IN ({marks})")
+        params.extend(exclude_ids)
     predicate = " WHERE " + " AND ".join(where) if where else ""
 
     db.execute(f"SELECT COUNT(*) AS total FROM questions q{predicate}", tuple(params))
@@ -637,6 +683,89 @@ def review_question(question_id: str, payload: QuestionReviewRequest, user: User
         (str(uuid.uuid4()), question_id, payload.status, user.id, payload.note.strip(), payload.structural_status, payload.answer_status, payload.source_status, payload.expert_review_status, payload.evidence),
     )
     return {"question_id": question_id, "review_status": payload.status, "structural_status": payload.structural_status, "answer_status": payload.answer_status, "source_status": payload.source_status, "expert_review_status": payload.expert_review_status}
+
+
+_SECTION_TYPE_BY_KIND = {
+    "mcq": "MCQ", "multiple_choice": "MCQ", "multiple-choice": "MCQ", "coding": "Coding", "sql": "SQL",
+    "scenario": "Written", "written": "Written", "textual": "Written",
+}
+
+
+def _bulk_skip_reason(row: dict) -> Optional[str]:
+    """Why a question must be reviewed on its own, or None when a test could use it as it is."""
+    kind = str(row.get("question_type") or "mcq").casefold()
+    section_type = _SECTION_TYPE_BY_KIND.get(kind)
+    if section_type is None:
+        return "unsupported_type"
+    try:
+        _question_snapshot({**row, "question_type": kind}, {"id": "", "name": "", "type": section_type}, Decimal(1))
+    except HTTPException:
+        return {"MCQ": "missing_answer_key", "Coding": "missing_test_cases"}.get(section_type, "incomplete")
+    return None
+
+
+def _bulk_approve_candidates(db, selection: BulkApproveSelection, user: User, lock: str = "") -> tuple[List[str], dict]:
+    """Ids that can be approved together, and a summary of what is left out and why."""
+    if selection.filters is not None:
+        filters = selection.filters.model_dump(exclude={"mine"})
+        where, params = _question_filters(**filters, author_id=user.id if selection.filters.mine else None)
+        requested = None
+    else:
+        requested = list(dict.fromkeys(selection.question_ids or []))
+        where, params = [f"q.id IN ({','.join(['%s'] * len(requested))})"], list(requested)
+    where.append("q.review_status = 'Pending Review'")
+    db.execute(
+        "SELECT q.id, q.question_type, q.question, q.options, q.correct_option, q.answer, q.test_cases "
+        f"FROM questions q WHERE {' AND '.join(where)} ORDER BY q.id{lock}",
+        tuple(params),
+    )
+    rows = db.fetchall()
+    skipped: Counter = Counter()
+    ready = []
+    for row in rows:
+        reason = _bulk_skip_reason(dict(row))
+        if reason:
+            skipped[reason] += 1
+        else:
+            ready.append(str(row["id"]))
+    if requested is not None and len(requested) > len(rows):
+        skipped["not_pending"] = len(requested) - len(rows)
+    return ready, {"approvable": len(ready), "skipped": dict(skipped)}
+
+
+@router.post("/questions/bulk-approve/preview")
+def preview_bulk_approve(payload: BulkApproveSelection, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Count what a bulk approval would approve and what it would leave pending. Changes nothing."""
+    ensure_question_bank_schema(db)
+    return _bulk_approve_candidates(db, payload, user)[1]
+
+
+@router.post("/questions/bulk-approve")
+def bulk_approve_questions(payload: BulkApproveRequest, user: User = Depends(require_admin), db=Depends(get_db_cursor)):
+    """Approve many pending questions at once, with one review event per question."""
+    ensure_question_bank_schema(db)
+    ready, summary = _bulk_approve_candidates(db, payload, user, _row_lock(db))
+    if len(ready) != payload.expected_count:
+        raise HTTPException(
+            status_code=409,
+            detail=f"The question bank changed: {len(ready)} questions can be approved now, not {payload.expected_count}. "
+                   "Nothing was approved. Check the new count and try again.",
+        )
+    note = f"Bulk approval of {len(ready)} questions."
+    verdict = ("Approved", "Structurally Validated", "Answer Verified", "Expert Reviewed", payload.evidence)
+    for start in range(0, len(ready), 500):
+        batch = ready[start:start + 500]
+        db.execute(
+            "UPDATE questions SET review_status=%s, structural_status=%s, answer_status=%s, expert_review_status=%s, "
+            f"verification_evidence=%s WHERE id IN ({','.join(['%s'] * len(batch))})",
+            (*verdict, *batch),
+        )
+        db.execute(
+            "INSERT INTO question_review_events (review_id, question_id, reviewer_id, note, status, structural_status, "
+            f"answer_status, expert_review_status, evidence) VALUES {','.join(['(%s, %s, %s, %s, %s, %s, %s, %s, %s)'] * len(batch))}",
+            tuple(value for question_id in batch for value in (str(uuid.uuid4()), question_id, user.id, note, *verdict)),
+        )
+    return {"approved": len(ready), "skipped": summary["skipped"]}
 
 
 LEGACY_SAMPLE_QUESTION_IDS = frozenset(f"q-{number}" for number in range(101, 111))
