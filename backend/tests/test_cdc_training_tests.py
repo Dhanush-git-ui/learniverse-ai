@@ -36,7 +36,7 @@ def bank(tmp_path, monkeypatch):
     groups = [
         {"name": "SW 1", "track": "Software Engineering", "questions": [mcq(n) for n in range(1, 31)]
          + [coding(n) for n in range(1, 4)]},
-        {"name": "DES", "track": "Design & CAE", "questions": [mcq(n) for n in range(1, 61)]},
+        {"name": "DES", "track": "Design & CAE", "year": 2, "questions": [mcq(n) for n in range(1, 61)]},
         {"name": "VLSI", "track": "VLSI & Semiconductor", "questions": [mcq(n) for n in range(1, 41)]},
     ]
     (tmp_path / cdc_training.BANK_FILE).write_text(json.dumps({"groups": groups}), encoding="utf-8")
@@ -64,6 +64,7 @@ def test_groups_list_counts_and_pattern_without_questions(clients, bank):
     assert response.status_code == 200, response.text
     groups = {group["name"]: group for group in response.json()["groups"]}
     assert "Synthetic" not in response.text
+    assert (groups["SW 1"]["year"], groups["DES"]["year"]) == (None, 2)
     assert groups["SW 1"]["question_counts"] == {"mcq": 30, "coding": 3, "sql": 0}
     assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "practical_type": "Coding",
                                          "practical_questions": 2, "practical_marks": 30, "total_marks": 50,
