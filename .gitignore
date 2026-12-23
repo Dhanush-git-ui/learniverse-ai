@@ -70,6 +70,9 @@ backend/data/*.json
 backend/data/*.xlsx
 backend/data/*.csv
 backend/modules/assessment/assessment_coding_suite.json
+cdc_training_banks*.json
+cdc_training_rosters*.json
+cdc_aptitude_bank.json
 question_bank/
 !backend/tests/fixtures/question_bank/
 

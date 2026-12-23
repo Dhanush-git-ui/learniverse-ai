@@ -7,6 +7,8 @@ The banks hold answer keys, so they are not in git. They are read from
     {"groups": [{"name": "SW 1", "track": "Software Engineering", "year": 3, "questions": [<workbook row>, ...]}]}
 
 ``year`` (1 to 4, optional) is the study year the admin page lists the group under.
+A year can also have a bank file of its own, ``cdc_training_banks_year3.json`` (1 to 4), in the
+same shape: its groups are added and belong to that year. Group names must be unique across the files.
 
 Each test runs 60 minutes with one timer for the whole test and is worth 50 marks:
 
@@ -35,6 +37,7 @@ from modules.assessment.assessment_workbooks import CODING, MCQ, SQL, WorkbookQu
 from modules.assessment.scheduled_tests import MAX_ROLL_NUMBERS, ScheduledTestInput
 
 BANK_FILE = "cdc_training_banks.json"
+YEAR_BANK_FILES = {year: f"cdc_training_banks_year{year}.json" for year in range(1, 5)}
 TEST_MINUTES = 60
 TOTAL_MARKS = 50
 MCQ_ONLY_COUNT = 50
@@ -82,16 +85,13 @@ class TrainingGroup(BaseModel):
         return {"name": self.name, "track": self.track, "year": self.year, "question_counts": counts, "pattern": self.pattern()}
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=8)
 def _read_bank(path: str, modified: float) -> tuple[TrainingGroup, ...]:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         groups = tuple(TrainingGroup.model_validate(group) for group in data["groups"])
     except (OSError, ValueError, KeyError, TypeError, ValidationError) as exc:
-        raise HTTPException(503, f"The CDC training bank ({BANK_FILE}) could not be read: {type(exc).__name__}.") from exc
-    names = [group.name for group in groups]
-    if len(set(names)) != len(names):
-        raise HTTPException(503, f"The CDC training bank ({BANK_FILE}) names a group twice.")
+        raise HTTPException(503, f"The CDC training bank ({Path(path).name}) could not be read: {type(exc).__name__}.") from exc
     return groups
 
 
@@ -100,7 +100,15 @@ def training_groups() -> tuple[TrainingGroup, ...]:
         path = bank_files.bank_file(BANK_FILE)
     except bank_files.QuestionBankMissing as exc:
         raise HTTPException(503, f"The CDC training question bank is not installed. {exc}") from exc
-    return _read_bank(str(path), path.stat().st_mtime)
+    groups = list(_read_bank(str(path), path.stat().st_mtime))
+    for year, name in YEAR_BANK_FILES.items():
+        extra = path.with_name(name)
+        if extra.is_file():
+            groups += [group.model_copy(update={"year": year}) for group in _read_bank(str(extra), extra.stat().st_mtime)]
+    names = [group.name for group in groups]
+    if len(set(names)) != len(names):
+        raise HTTPException(503, "The CDC training bank files name a group twice.")
+    return tuple(groups)
 
 
 def group_named(name: str) -> TrainingGroup:

@@ -72,6 +72,19 @@ def test_groups_list_counts_and_pattern_without_questions(clients, bank):
     assert groups["DES"]["pattern"]["mcq_questions"] == 50 and groups["DES"]["pattern"]["total_marks"] == 50
 
 
+def test_a_year_bank_file_adds_its_groups(clients, bank, tmp_path):
+    admin, _, _ = clients
+    path = tmp_path / cdc_training.YEAR_BANK_FILES[3]
+    path.write_text(json.dumps({"groups": [{"name": "CST-M", "questions": [mcq(n) for n in range(1, 31)]}]}), encoding="utf-8")
+    groups = {group["name"]: group["year"] for group in admin.get(GROUPS).json()["groups"]}
+    assert groups == {"SW 1": None, "DES": 2, "VLSI": None, "CST-M": 3}
+    created = admin.post(TESTS, json=payload("CST-M", ["SCHED0001"]))
+    assert created.status_code == 201 and created.json()["question_count"] == 30
+    path.write_text(json.dumps({"groups": [{"name": "SW 1", "questions": [mcq(1)]}]}), encoding="utf-8")
+    response = admin.get(GROUPS)
+    assert response.status_code == 503 and "twice" in response.text
+
+
 def test_missing_bank_is_reported(clients, tmp_path, monkeypatch):
     admin, _, _ = clients
     monkeypatch.setenv("QUESTION_BANK_DIR", str(tmp_path))
