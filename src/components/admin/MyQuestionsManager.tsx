@@ -12,7 +12,10 @@ import {
 } from 'lucide-react';
 import { QuestionItem } from '../../types/adminAssessment';
 import { QuestionReviewDialog } from './QuestionReviewDialog';
-import { createQuestion, getAdminQuestionPage, getQuestionBankFacets, QuestionBankFacets } from '../../services/adminQuestionBankService';
+import { BulkApproveDialog } from './BulkApproveDialog';
+import { BulkApproveSelection, createQuestion, getAdminQuestionPage, getQuestionBankFacets, QuestionBankFacets } from '../../services/adminQuestionBankService';
+
+const MAX_SELECTED = 500;
 
 interface MyQuestionsManagerProps {
   questions: QuestionItem[];
@@ -48,6 +51,8 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
   const [reload, setReload] = useState(0);
   const [reviewing, setReviewing] = useState<QuestionItem | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkSelection, setBulkSelection] = useState<BulkApproveSelection | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,7 +98,15 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
 
   useEffect(() => {
     setBankPage(1);
-  }, [searchQuery, selectedCategory, selectedTopic, selectedDifficulty, selectedCompany, bankReviewStatus]);
+    setSelectedIds([]);
+  }, [activeLibrary, searchQuery, selectedCategory, selectedTopic, selectedDifficulty, selectedCompany, bankReviewStatus]);
+
+  const pendingOnPage = bankQuestions.filter(q => q.reviewStatus === 'Pending Review').map(q => q.id);
+  const pageSelected = pendingOnPage.length > 0 && pendingOnPage.every(id => selectedIds.includes(id));
+  const canBulkApprove = bankReviewStatus === 'all' || bankReviewStatus === 'Pending Review';
+  const toggleSelected = (ids: string[], selected: boolean) => setSelectedIds(current => selected
+    ? Array.from(new Set([...current, ...ids])).slice(0, MAX_SELECTED)
+    : current.filter(id => !ids.includes(id)));
 
   // Form State for Creating / Editing Question
   const [prompt, setPrompt] = useState('');
@@ -261,10 +274,30 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
           ) : (
             <>
               <div className="text-xs text-ink-600 tabular">Showing {((bankPage - 1) * 20) + 1}–{Math.min(bankPage * 20, bankTotal)} of {bankTotal.toLocaleString()} questions</div>
+              {canBulkApprove && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ink-200 bg-white px-5 py-3 text-sm">
+                  <label className="flex items-center gap-2 font-medium text-ink-800">
+                    <input type="checkbox" className="h-4 w-4 accent-blue-700" checked={pageSelected} disabled={pendingOnPage.length === 0}
+                      onChange={event => toggleSelected(pendingOnPage, event.target.checked)} />
+                    Select pending on this page
+                  </label>
+                  <span className="text-ink-600 tabular" aria-live="polite">{selectedIds.length} selected{selectedIds.length >= MAX_SELECTED ? ' (maximum)' : ''}</span>
+                  <div className="ml-auto flex flex-wrap gap-2">
+                    <button type="button" disabled={selectedIds.length === 0} onClick={() => setBulkSelection({ question_ids: selectedIds })}
+                      className="rounded-md bg-blue-700 px-3 py-2 font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40">Approve selected</button>
+                    <button type="button" onClick={() => setBulkSelection({ filters: {
+                      search: searchQuery, category: selectedCategory, topic: selectedTopic, difficulty: selectedDifficulty,
+                      company: selectedCompany, mine: activeLibrary === 'custom',
+                    } })} className="rounded-md border border-ink-300 bg-white px-3 py-2 font-semibold text-ink-800 hover:bg-paper-card">Approve all matching filters</button>
+                  </div>
+                </div>
+              )}
               {bankQuestions.map((q) => {
                 const isExpanded = expandedId === q.id;
                 return <article key={q.id} className="rounded-lg border border-ink-200 bg-white p-5">
                   <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                    {q.reviewStatus === 'Pending Review' && <input type="checkbox" className="h-4 w-4 accent-blue-700" aria-label={`Select question: ${q.prompt}`}
+                      checked={selectedIds.includes(q.id)} onChange={event => toggleSelected([q.id], event.target.checked)} />}
                     <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-700">{q.topic}</span>
                     {q.company && <span className="text-ink-600">{q.company}</span>}
                     <span className="text-ink-400">•</span><span className="text-ink-600">{q.difficulty}</span>
@@ -563,7 +596,15 @@ export const MyQuestionsManager: React.FC<MyQuestionsManagerProps> = ({
           </div>
         </div>
       )}
+      {bulkSelection && <BulkApproveDialog selection={bulkSelection} onClose={() => setBulkSelection(null)} onApproved={(approved, skipped) => {
+        setBulkSelection(null);
+        setSelectedIds([]);
+        setNotice(`${approved.toLocaleString()} ${approved === 1 ? 'question' : 'questions'} approved.${skipped ? ` ${skipped.toLocaleString()} left as they were.` : ''}`);
+        setBankPage(1);
+        setReload(value => value + 1);
+      }} />}
       {reviewing && <QuestionReviewDialog question={reviewing} onClose={() => setReviewing(null)} onReviewed={decision => {
+        setSelectedIds(current => current.filter(id => id !== reviewing.id));
         setReviewing(null);
         setNotice(`Question ${decision.toLowerCase()}.`);
         setBankPage(1);
