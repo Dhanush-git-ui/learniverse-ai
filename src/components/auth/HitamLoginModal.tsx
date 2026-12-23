@@ -321,7 +321,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
           <ShieldAlert className="w-4 h-4 flex-shrink-0 text-blue-700" />
           <span>
             {adminOnly
-              ? "Sign in with a HITAM Google account authorized for the admin console."
+              ? "Sign in with a HITAM Google account authorized for the admin console, or with your username and password."
               : <>Restricted to registered <strong>@hitam.org</strong> accounts or authorized credentials.</>}
           </span>
         </div>
@@ -373,7 +373,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                 ) : (
                   <div className="text-xs text-mark-900 bg-mark-50 border border-mark-200 rounded-md p-2.5 text-center w-full font-medium">
                     {adminOnly
-                      ? "Google Sign-In is unavailable because the client ID is missing."
+                      ? "Google Sign-In is unavailable because the client ID is missing. Use your username and password below."
                       : "Google Sign-In is unavailable because the client ID is missing. Use your credentials below or the Roll Number tab."}
                   </div>
                 )
@@ -390,7 +390,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
             {DEV_TEST_LOGIN_ENABLED && !adminOnly && <DevTestLogin onSession={saveSessionAndClose} />}
 
             {/* Divider */}
-            {!adminOnly && <div className="relative my-2 w-full">
+            <div className="relative my-2 w-full">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-ink-200" />
               </div>
@@ -399,10 +399,10 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                   Or sign in with username &amp; password
                 </span>
               </div>
-            </div>}
+            </div>
 
             {/* Username & Password Form */}
-            {!adminOnly && <form onSubmit={handleCredentialLogin} className="space-y-3.5 text-left">
+            <form onSubmit={handleCredentialLogin} className="space-y-3.5 text-left">
               <div>
                 <label className="text-xs font-semibold text-ink-800 mb-1.5 block">
                   Username / Email
@@ -468,7 +468,7 @@ export const HitamLoginModal: React.FC<HitamLoginModalProps> = ({
                   </>
                 )}
               </Button>
-            </form>}
+            </form>
           </div>
         )}
 
