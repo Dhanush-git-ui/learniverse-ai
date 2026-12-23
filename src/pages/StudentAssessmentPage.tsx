@@ -2413,7 +2413,7 @@ export default function StudentAssessmentPage() {
               <h3 id="finish-section-title" className="font-heading text-lg font-semibold text-ink-950">Finish {openSection}?</h3>
               <p className="text-sm text-ink-600 leading-relaxed">
                 You won&apos;t be able to come back to {openSection} or change its answers.
-                {' '}{sectionClock[sectionIndex + 1]?.name} starts right away with its full time.
+                {' '}{sectionClock[sectionIndex + 1]?.name} starts right away, and your unused time is added to it.
               </p>
               {(() => {
                 const blank = questions.filter(q => q.category === openSection

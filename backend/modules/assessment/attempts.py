@@ -44,17 +44,18 @@ def _section_windows(session):
     """(section, opens_at, closes_at) in order, for a test with a timer on each section.
 
     A section the student finished early closes when they finished it, and the next
-    one opens then, with its own full time.
+    one opens then. Its closing time stays as planned, so the unused minutes carry over.
     """
     windows = []
     finished = _finished_sections(session)
-    opens = _rules._as_utc(session.get("start_time"))
+    opens = planned_close = _rules._as_utc(session.get("start_time"))
     for question in session.get("questions") or []:
         minutes = question.get("section_minutes")
         name = question.get("category")
         if not opens or not minutes or any(window[0] == name for window in windows):
             continue
-        closes = opens + timedelta(minutes=minutes)
+        planned_close += timedelta(minutes=minutes)
+        closes = planned_close
         done = finished.get(name)
         if done and opens <= done < closes:
             closes = done

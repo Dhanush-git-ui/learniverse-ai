@@ -128,8 +128,8 @@ export function QuestionNavigator(props: QuestionNavigatorProps) {
             </Button>
             <p role="status" className="text-xs text-ink-600 leading-relaxed">
               {left > 0
-                ? `${left} unanswered in this section. You can still move on now; the next section starts with its full time.`
-                : 'All questions answered. You can move on now; the next section starts with its full time.'}
+                ? `${left} unanswered in this section. You can still move on now; your unused time is added to the next section.`
+                : 'All questions answered. You can move on now; your unused time is added to the next section.'}
             </p>
           </div>
         );

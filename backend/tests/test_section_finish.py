@@ -1,4 +1,4 @@
-"""Finishing a timed section early: the next section opens at once with its full time."""
+"""Finishing a timed section early: the next section opens at once and gains the unused time."""
 from datetime import datetime, timedelta, timezone
 import sqlite3
 
@@ -24,11 +24,11 @@ def _session(started_minutes_ago, finished=None):
     }
 
 
-def test_finishing_early_moves_the_next_sections_forward_with_their_full_time():
+def test_finishing_early_adds_the_unused_time_to_the_next_section():
     # Started 6 minutes ago, finished Quant 2 minutes ago (after 4 of its 10 minutes).
     windows = _section_windows(_session(6, {"Quant": 2}))
     lengths = [(name, round((closes - opens).total_seconds() / 60)) for name, opens, closes in windows]
-    assert lengths == [("Quant", 4), ("Verbal", 5), ("Coding", 15)]
+    assert lengths == [("Quant", 4), ("Verbal", 11), ("Coding", 15)]
     assert windows[1][1] == windows[0][2]
 
 
@@ -81,12 +81,11 @@ def test_gec_paper_students_move_on_when_a_section_is_complete(clients, monkeypa
     body = moved.json()
     clock = {s["name"]: s for s in body["sections"]}
     assert clock["Quantitative Aptitude"]["closes_in"] <= 0
-    # Logical Reasoning is open now, with its full 12 minutes.
+    # Logical Reasoning is open now, with its 12 minutes plus the 20 left from Quantitative.
     assert clock["Logical Reasoning"]["opens_in"] <= 0
-    assert 11.9 * 60 < clock["Logical Reasoning"]["closes_in"] <= 12 * 60
-    # The time saved comes off the end of the test (about 20 of the 80 minutes).
-    new_deadline = datetime.fromisoformat(body["deadline_at"])
-    assert timedelta(minutes=19) < first_deadline - new_deadline <= timedelta(minutes=20)
+    assert 31.9 * 60 < clock["Logical Reasoning"]["closes_in"] <= 32 * 60
+    # The test still ends at its original time.
+    assert datetime.fromisoformat(body["deadline_at"]) == first_deadline
 
     # Quant is closed: a changed answer is ignored.
     saved = student.post(f"{ASSESSMENT}/autosave", json={
