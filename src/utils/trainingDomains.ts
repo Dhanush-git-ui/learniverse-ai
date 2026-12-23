@@ -1,11 +1,10 @@
-/** The domain a training batch belongs to: AIML n, CDS n, software (SW n, FSD) or core (DES, ES, EV, M, VLSI).
- * Year 3 names carry a "CST-" prefix, such as "CST-SW 1". */
+/** The domain a training batch belongs to: AIML n, CDS n, software (SW n, FSD) or core (DES, ES, EV, VLSI). */
 export function domainOf(name: string): string {
-  const prefix = name.trim().toUpperCase().replace(/^CST-/, '').replace(/\s*\d+$/, '');
+  const prefix = name.trim().replace(/\s*\d+$/, '').toUpperCase();
   if (prefix === 'AIML') return 'AIML';
   if (prefix === 'CDS') return 'CDS';
   if (prefix === 'SW' || prefix === 'FSD') return 'Software';
-  if (['DES', 'ES', 'EV', 'M', 'VLSI'].includes(prefix)) return 'Core';
+  if (['DES', 'ES', 'EV', 'VLSI'].includes(prefix)) return 'Core';
   return 'Other';
 }
 

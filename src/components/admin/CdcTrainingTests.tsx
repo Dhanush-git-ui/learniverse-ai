@@ -9,18 +9,14 @@ import { CdcAptitudeTest, aptitudePatternText } from './CdcAptitudeTest';
 import { ScheduledAptitudeTests } from './ScheduledAptitudeTests';
 import type { ScheduledAptitudeTest } from '@/services/adminQuestionBankService';
 import { parseRollNumbers, readText, rollColumn } from '@/utils/rollNumbers';
-import { DEFAULT_TRAINING_YEAR, TRAINING_YEARS, trainingYearOf } from '@/utils/trainingYears';
 import { JoinLinkCard } from './JoinLinkCard';
 
 const fieldClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-/** "20 MCQ (20 marks) + 2 Coding (30 marks)", or "30 domain MCQ (30 marks) + 20 aptitude MCQ (20 marks)" */
+/** "20 MCQ (20 marks) + 2 Coding (30 marks)" */
 function patternText(group: CdcTrainingGroup): string {
   const { pattern } = group;
-  if (pattern.aptitude_questions) {
-    return `${pattern.mcq_questions} domain MCQ (${pattern.mcq_marks} marks) + ${pattern.aptitude_questions} aptitude MCQ (${pattern.aptitude_marks} marks)`;
-  }
   const mcq = `${pattern.mcq_questions} MCQ (${pattern.mcq_marks} marks)`;
   return pattern.practical_questions
     ? `${mcq} + ${pattern.practical_questions} ${pattern.practical_type} (${pattern.practical_marks} marks)`
@@ -35,7 +31,6 @@ function bankText(group: CdcTrainingGroup): string {
 /** CDC domain training: pick a training group, paste its roll numbers, schedule the group's test. */
 export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; onCreated: () => void }) {
   const [groups, setGroups] = useState<CdcTrainingGroup[] | null>(null);
-  const [year, setYear] = useState(DEFAULT_TRAINING_YEAR);
   const [loadError, setLoadError] = useState('');
   const [group, setGroup] = useState<CdcTrainingGroup | null>(null);
   const [aptitude, setAptitude] = useState<{ aptitude: CdcAptitude; batches: CdcBatch[] } | null>(null);
@@ -77,12 +72,6 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
       .catch(failure => { if (live) setAptitudeError(message(failure, 'Could not load the aptitude test.')); });
     return () => { live = false; };
   }, []);
-
-  const yearGroups = groups?.filter(item => trainingYearOf(item) === year);
-  const yearBatches = aptitude?.batches.filter(batch => trainingYearOf(batch) === year) ?? [];
-  // Editing or duplicating a test keeps its own batches, whatever year they are in.
-  const formBatches = aptitude?.batches.filter(batch => trainingYearOf(batch) === year
-    || aptitudeStart?.test.batches.includes(batch.name)) ?? [];
 
   const choose = (next: CdcTrainingGroup) => {
     setGroup(next);
@@ -128,27 +117,18 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
 
   return (
     <section className="mx-auto max-w-5xl space-y-6 px-4 py-6">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" aria-label="Back"
           onClick={group ? () => setGroup(null) : aptitudeOpen ? () => setAptitudeOpen(false) : onBack}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div className="min-w-0 flex-1">
+        <div>
           <h1 className="font-heading text-2xl font-bold">CDC Training{group ? `: ${group.name}` : aptitudeOpen && aptitude ? `: ${aptitude.aptitude.name}` : ''}</h1>
           <p className="text-sm text-muted-foreground">
-            {group ? [`Year ${year}`, group.track].filter(Boolean).join(' · ')
-              : aptitudeOpen && aptitude ? `Year ${year} · One aptitude test for any training batches you pick.`
+            {group ? group.track : aptitudeOpen && aptitude ? 'One aptitude test for any training batches you pick.'
               : 'Domain tests for each training group, and one aptitude test for any batches. Every student gets a random set of questions and options.'}
           </p>
         </div>
-        {!group && !aptitudeOpen && (
-          <label className="flex items-center gap-2 text-sm font-medium">Year
-            <select value={year} onChange={event => setYear(Number(event.target.value))}
-              className="rounded-md border border-input bg-background px-3 py-2 text-sm">
-              {TRAINING_YEARS.map(value => <option key={value} value={value}>Year {value}</option>)}
-            </select>
-          </label>
-        )}
       </div>
       {loadError && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{loadError}</p>}
       {aptitudeOpen && aptitude && (
@@ -159,7 +139,7 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
               {' '}<Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => startAptitude(undefined)}>Start a blank test instead</Button>
             </p>
           )}
-          <CdcAptitudeTest key={formKey} aptitude={aptitude.aptitude} batches={formBatches} initial={aptitudeStart}
+          <CdcAptitudeTest key={formKey} aptitude={aptitude.aptitude} batches={aptitude.batches} initial={aptitudeStart}
             onCancel={aptitudeStart ? () => startAptitude(undefined) : () => setAptitudeOpen(false)} onCreated={onCreated}
             onSaved={() => setListKey(key => key + 1)} />
           <ScheduledAptitudeTests refreshKey={listKey} onEdit={test => startAptitude({ mode: 'edit', test })}
@@ -170,19 +150,17 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
         <button type="button" disabled={!aptitude} onClick={() => setAptitudeOpen(true)}
           className="w-full rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-left transition-colors enabled:hover:border-amber-400 enabled:hover:bg-amber-50 disabled:cursor-not-allowed">
           <span className="flex items-center gap-2 font-semibold"><Calculator className="h-4 w-4 text-amber-700" aria-hidden="true" />{aptitude?.aptitude.name ?? 'Aptitude'}</span>
-          <span className="mt-0.5 block text-sm text-muted-foreground">{aptitude ? `${aptitude.aptitude.track || 'Aptitude'} · ${yearBatches.length
-            ? `for any batches: ${yearBatches.slice(0, 2).map(batch => batch.name).join(', ')}${yearBatches.length > 2 ? ', …' : ''} or all`
-            : `no Year ${year} batches yet, paste roll numbers instead`}` : aptitudeError}</span>
+          <span className="mt-0.5 block text-sm text-muted-foreground">{aptitude ? `${aptitude.aptitude.track || 'Aptitude'} · for any batches: AIML 1, AIML 2, … or all` : aptitudeError}</span>
           {aptitude && <>
             <span className="mt-3 block text-sm">{aptitude.aptitude.pattern.questions} MCQ ({aptitude.aptitude.pattern.total_marks} marks) · {aptitudePatternText(aptitude.aptitude)}</span>
-            <span className="mt-1 block text-xs text-muted-foreground">Bank: {aptitude.aptitude.bank_questions} MCQs · {yearBatches.length} batches</span>
+            <span className="mt-1 block text-xs text-muted-foreground">Bank: {aptitude.aptitude.bank_questions} MCQs · {aptitude.batches.length} batches</span>
           </>}
         </button>
       )}
       {!group && !aptitudeOpen && !groups && !loadError && <p className="text-sm text-muted-foreground">Loading training groups…</p>}
-      {!group && !aptitudeOpen && yearGroups && (yearGroups.length
+      {!group && !aptitudeOpen && groups && (groups.length
         ? <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Training groups">
-          {yearGroups.map(item => (
+          {groups.map(item => (
             <li key={item.name}>
               <button type="button" onClick={() => choose(item)}
                 className="h-full w-full rounded-xl border border-ink-200 bg-white p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/50">
@@ -194,13 +172,13 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
             </li>
           ))}
         </ul>
-        : <p className="text-sm text-muted-foreground">No domain tests for Year {year} yet: its question banks have not been added.</p>)}
+        : <p className="text-sm text-muted-foreground">The training question bank has no groups.</p>)}
       {group && (
         <div className="space-y-5 rounded-2xl border bg-card p-6 text-sm">
           <div className="rounded-lg bg-blue-50/60 p-3">
             <p className="font-semibold">{patternText(group)} · {group.pattern.total_marks} marks · {group.pattern.minutes} minutes</p>
             <p className="mt-1 text-muted-foreground">One timer for the whole test, no section timers. Questions are drawn at random from
-              {' '}{bankText(group)}{group.pattern.aptitude_questions ? ' and the aptitude bank' : ''}{group.pattern.practical_type === 'Coding' ? '. Coding marks are split evenly across the test cases' : ''}.
+              {' '}{bankText(group)}{group.pattern.practical_type === 'Coding' ? '. Coding marks are split evenly across the test cases' : ''}.
               {' '}Students do not see their marks after they submit.</p>
           </div>
           <label className="block space-y-1">Test name<Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></label>

@@ -15,8 +15,6 @@ The question banks hold answer keys and hidden coding test cases. They are **not
 | `cdc_training_rosters.json` | `cdc_aptitude.py` (the batch picker: each training batch and its roll numbers). Written by the same script. Holds roll numbers, so keep it private | Picking batches (AIML 1, AIML 2, …) for the aptitude test |
 | `admin_question_bank.json`, `admin_supplemental_question_bank.json`, `admin_coding_question_bank.json`, `admin_company_practice_batch_001.json`, `admin_generated_batch_001.json` | `scripts/question-bank/import_admin_question_bank.py` and the `scripts/question-bank/build_*` scripts | Importing the admin question bank (run by hand) |
 
-In `cdc_training_banks.json` and `cdc_training_rosters.json`, each group can have a `"year"` from 1 to 4. The CDC Training page lists the group under that year. Groups without one are listed under Year 2 (`DEFAULT_TRAINING_YEAR` in `src/utils/trainingYears.ts`). A year can also have files of its own next to these two: `cdc_training_banks_year1.json` to `cdc_training_banks_year4.json`, and `cdc_training_rosters_year1.json` to `cdc_training_rosters_year4.json`. Group names must be unique across years. In a bank file, a group of MCQs only can have `"aptitude_percent": 40` to take 40% of its test from `cdc_aptitude_bank.json`.
-
 The company-based bundle (`backend/data/company_based_question_bank.json`) is the exception: it is committed so CI can check it, and `import_admin_question_bank.py` reads it from the repository.
 
 `/readiness` answers 503 with `{"checks": {"question_bank": "missing"}}` until the two "Always" files are present. Only file names are ever reported, never contents.
