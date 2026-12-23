@@ -16,12 +16,16 @@ Each test runs 60 minutes with one timer for the whole test and is worth 50 mark
 * a bank with coding (or, without coding, SQL) questions: 20 MCQs of 1 mark and
   2 practical questions of 15 marks. Coding marks are split evenly across the test cases.
 
+A bank of MCQs only can set ``"aptitude_percent"``: 40 makes a 50-mark test of 30 MCQs from the
+group's bank and 20 from the shared aptitude bank (``cdc_aptitude.py``). A smaller bank keeps the split.
+
 Every student gets their own random draw from the group's whole bank, with questions
 and options shuffled. Marks stay with the placement team, as for every scheduled test.
 """
 from __future__ import annotations
 
 import json
+import random
 import re
 import uuid
 from datetime import date, time
@@ -32,8 +36,8 @@ from pathlib import Path
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from modules.assessment import bank_files
-from modules.assessment.assessment_workbooks import CODING, MCQ, SQL, WorkbookQuestion
+from modules.assessment import bank_files, cdc_aptitude
+from modules.assessment.assessment_workbooks import CODING, MAX_QUESTIONS, MCQ, SQL, WorkbookQuestion
 from modules.assessment.scheduled_tests import MAX_ROLL_NUMBERS, ScheduledTestInput
 
 BANK_FILE = "cdc_training_banks.json"
@@ -51,6 +55,7 @@ class TrainingGroup(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     track: str = Field(default="", max_length=120)
     year: int | None = Field(default=None, ge=1, le=4)
+    aptitude_percent: int = Field(default=0, ge=0, le=90)
     questions: list[WorkbookQuestion] = Field(default_factory=list)
 
     @property
@@ -67,13 +72,17 @@ class TrainingGroup(BaseModel):
 
     def pattern(self) -> dict:
         practical = self.practical_kind
-        mcq_draw = min(MIXED_MCQ_COUNT if practical else MCQ_ONLY_COUNT, len(self.mcqs))
+        percent = 0 if practical else self.aptitude_percent
+        mcq_target = MIXED_MCQ_COUNT if practical else round(MCQ_ONLY_COUNT * (100 - percent) / 100)
+        mcq_draw = min(mcq_target, len(self.mcqs))
+        aptitude_draw = round(mcq_draw * percent / (100 - percent))
         practical_draw = PRACTICAL_COUNT if practical else 0
         # 1 mark per MCQ: a bank with fewer MCQs than the pattern gives all of them, for fewer marks.
         return {"mcq_questions": mcq_draw, "mcq_marks": mcq_draw,
+                "aptitude_questions": aptitude_draw, "aptitude_marks": aptitude_draw,
                 "practical_type": {CODING: "Coding", SQL: "SQL"}.get(practical or "", ""),
                 "practical_questions": practical_draw, "practical_marks": practical_draw * PRACTICAL_MARKS,
-                "total_marks": mcq_draw + practical_draw * PRACTICAL_MARKS, "minutes": TEST_MINUTES}
+                "total_marks": mcq_draw + aptitude_draw + practical_draw * PRACTICAL_MARKS, "minutes": TEST_MINUTES}
 
 
     def summary(self) -> dict:
@@ -142,6 +151,19 @@ def _row(row: WorkbookQuestion, number: int, section: str, marks) -> WorkbookQue
                                   "topic": row.topic or (row.section if row.section.strip() != section else "")})
 
 
+def _aptitude_rows(count: int, start: int, seed: str) -> list[WorkbookQuestion]:
+    """Up to ``count`` aptitude questions, the same number from every topic. A test holds a limited number of
+    questions, so the pool is a random part of the bank; the seed keeps it the same when a request is retried."""
+    bank = cdc_aptitude.aptitude_bank()
+    topics: dict[str, list[WorkbookQuestion]] = {}
+    for row in bank._main():
+        topics.setdefault(row.topic.strip(), []).append(row)
+    picker = random.Random(seed)
+    each = count // len(topics)
+    rows = [row for members in topics.values() for row in picker.sample(members, min(each, len(members)))]
+    return [cdc_aptitude._row(row, number, cdc_aptitude.MAIN_SECTION) for number, row in enumerate(rows, start=start)]
+
+
 def test_input(payload: TrainingTestInput) -> tuple[ScheduledTestInput, TrainingGroup]:
     group = group_named(payload.group)
     pattern = group.pattern()
@@ -155,6 +177,12 @@ def test_input(payload: TrainingTestInput) -> tuple[ScheduledTestInput, Training
         rows += [_row(row, len(rows) + number, section, PRACTICAL_MARKS)
                  for number, row in enumerate((row for row in group.questions if row.kind == practical), start=2)]
         draws[section] = PRACTICAL_COUNT
+    if pattern["aptitude_questions"]:
+        aptitude = _aptitude_rows(MAX_QUESTIONS - len(rows), len(rows) + 2, str(payload.request_id))
+        if len(aptitude) < pattern["aptitude_questions"]:
+            raise HTTPException(422, "The aptitude question bank has too few questions for this test.")
+        rows += aptitude
+        draws[cdc_aptitude.MAIN_SECTION] = pattern["aptitude_questions"]
     title = payload.title.strip() or f"{group.name} domain test"
     try:
         scheduled = ScheduledTestInput(

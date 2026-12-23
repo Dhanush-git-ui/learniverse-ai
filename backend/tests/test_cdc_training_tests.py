@@ -9,7 +9,7 @@ import io
 
 import pytest
 
-from modules.assessment import cdc_training
+from modules.assessment import cdc_aptitude, cdc_training
 from modules.assessment.grading import _score_coding_submission
 from modules.assessment.scheduled_tests import KOLKATA, balanced_sample, draw_quotas
 from test_scheduled_trainer_tests import ASSESSMENT, PROCTOR_TOKEN, clients, published, start  # noqa: F401
@@ -68,6 +68,7 @@ def test_groups_list_counts_and_pattern_without_questions(clients, bank):
     assert groups["SW 1"]["question_counts"] == {"mcq": 30, "coding": 3, "sql": 0}
     assert groups["SW 1"]["pattern"] == {"mcq_questions": 20, "mcq_marks": 20, "practical_type": "Coding",
                                          "practical_questions": 2, "practical_marks": 30, "total_marks": 50,
+                                         "aptitude_questions": 0, "aptitude_marks": 0,
                                          "minutes": 60}
     assert groups["DES"]["pattern"]["mcq_questions"] == 50 and groups["DES"]["pattern"]["total_marks"] == 50
 
@@ -83,6 +84,29 @@ def test_a_year_bank_file_adds_its_groups(clients, bank, tmp_path):
     path.write_text(json.dumps({"groups": [{"name": "SW 1", "questions": [mcq(1)]}]}), encoding="utf-8")
     response = admin.get(GROUPS)
     assert response.status_code == 503 and "twice" in response.text
+
+
+def test_a_group_can_mix_in_aptitude_questions(clients, bank, tmp_path):
+    admin, student, path = clients
+    (tmp_path / cdc_training.YEAR_BANK_FILES[3]).write_text(json.dumps({"groups": [
+        {"name": "CST-M", "aptitude_percent": 40, "questions": [mcq(n) for n in range(1, 101)]},
+        {"name": "CST-X", "aptitude_percent": 40, "questions": [mcq(n) for n in range(1, 16)]}]}), encoding="utf-8")
+    patterns = {group["name"]: group["pattern"] for group in admin.get(GROUPS).json()["groups"]}
+    assert [patterns["CST-M"][key] for key in ("mcq_questions", "aptitude_questions", "total_marks")] == [30, 20, 50]
+    assert [patterns["CST-X"][key] for key in ("mcq_questions", "aptitude_questions", "total_marks")] == [15, 10, 25]
+    assert admin.post(TESTS, json=payload("CST-M", ["SCHED0001"])).status_code == 503  # no aptitude bank yet
+
+    rows = [{**mcq(n), "section": "Aptitude", "topic": f"Topic {n % 12}", "question": f"Synthetic aptitude {n}?"}
+            for n in range(1, 481)]
+    (tmp_path / cdc_aptitude.BANK_FILE).write_text(json.dumps({"extra": 0, "questions": rows}), encoding="utf-8")
+    created = admin.post(TESTS, json=payload("CST-M", ["SCHED0001"]))
+    assert created.status_code == 201, created.text
+    assert (created.json()["question_count"], created.json()["total_marks"]) == (50, 50)
+    open_now(path, created.json()["id"])
+    started = start(student, created.json()["id"])
+    assert started.status_code == 200, started.text
+    texts = [question["question"] for question in started.json()["questions"]]
+    assert len(set(texts)) == 50 and sum("aptitude" in text for text in texts) == 20
 
 
 def test_missing_bank_is_reported(clients, tmp_path, monkeypatch):
