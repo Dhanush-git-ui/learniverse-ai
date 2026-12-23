@@ -368,3 +368,24 @@ def test_admin_cannot_save_a_plan_whose_week_lacks_questions(env, monkeypatch):
     assert response.status_code == 422
     assert response.json()["detail"]["problems"] == [
         {"week": 2, "message": "Week 2: the question bank has no questions for “Probability”."}]
+
+
+def test_only_approved_bank_questions_reach_weekly_tests(env):
+    _, path = env
+    with sqlite3.connect(path) as connection:
+        connection.row_factory = sqlite3.Row
+        db = assessment_db.SQLiteCursorAdapter(connection)
+        question_bank_admin.ensure_question_bank_schema(db)
+        assert len(assessment_questions.approved_question_pool(db)) == len(bank())
+
+        for question, status in zip(bank(), ("Approved", "Pending Review", "Rejected")):
+            db.execute(
+                "INSERT INTO questions (id, category, topic, difficulty, question, options, correct_option, review_status) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (question["id"], question["category"], question["topic"], question["difficulty"],
+                 question["question"], json.dumps(question["options"]), question["correct_option"], status))
+        assert [q["id"] for q in assessment_questions.approved_question_pool(db)] == [bank()[0]["id"]]
+
+        # Nothing approved means nothing to use, not a fall back to unreviewed questions.
+        db.execute("UPDATE questions SET review_status='Pending Review'")
+        assert assessment_questions.approved_question_pool(db) == []

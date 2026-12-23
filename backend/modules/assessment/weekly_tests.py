@@ -14,7 +14,7 @@ open.
 Both are stored as ordinary scheduled trainer tests (trainer_tests, schedule,
 assignment), so the existing runner handles the timer, autosave, submission and
 scoring. Each question's category is "Week N", which gives the per-week breakdown
-through the usual section scoring.
+through the usual section scoring. Only questions approved in the question bank are used.
 """
 from __future__ import annotations
 
@@ -440,7 +440,7 @@ def release_plan(db, plan: dict, calendar: dict, now: datetime, rolls: list[str]
     created = False
     if not db.fetchone():
         scope = weeks[:week]
-        selection = select_questions(scope, _questions._get_all_questions_cached(db), current=week, seed=test_id)
+        selection = select_questions(scope, _questions.approved_question_pool(db), current=week, seed=test_id)
         if selection["problems"]:
             logger.warning("Weekly test %s not released: %s", test_id,
                            "; ".join(p["message"] for p in selection["problems"]))
@@ -549,7 +549,7 @@ def weekly_plan_route(current_user: User = Depends(get_current_user)):
 def _practice_selection(db, roll: str, weeks: list[int], seed: str) -> tuple[dict, dict, dict, list[int]]:
     plan, calendar = _student_plan(db, roll)
     chosen = _check_weeks(plan, calendar, weeks, datetime.now(timezone.utc))
-    selection = select_questions(chosen, _questions._get_all_questions_cached(db), current=None, seed=seed)
+    selection = select_questions(chosen, _questions.approved_question_pool(db), current=None, seed=seed)
     return plan, calendar, selection, [w.week for w in chosen]
 
 
@@ -712,7 +712,7 @@ def put_plan_route(plan_id: str, req: PlanInput, admin: User = Depends(require_a
         if not db.fetchone():
             raise HTTPException(422, "Create the academic calendar first.")
         # Every week must be able to fill a practice test on its own.
-        pool = _questions._get_all_questions_cached(db)
+        pool = _questions.approved_question_pool(db)
         problems = [p for week in req.weeks
                     for p in select_questions([week], pool, current=None, seed=plan_id)["problems"]]
         if problems:
