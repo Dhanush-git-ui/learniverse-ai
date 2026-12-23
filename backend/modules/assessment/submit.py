@@ -174,7 +174,7 @@ def finish_section_route(req: _schemas.FinishSectionRequest, current_user: User 
 
 
 def finish_section(req: _schemas.FinishSectionRequest, current_user: User, db):
-    """Save the draft, close the open section and open the next one with its full time.
+    """Save the draft, close the open section and open the next one, adding the unused time to it.
 
     Allowed only for the section that is open now, answered or not (the student is warned
     about blank questions first), and never for the last section (that one ends with Submit).
@@ -207,16 +207,14 @@ def finish_section(req: _schemas.FinishSectionRequest, current_user: User, db):
     finished = {name: value.isoformat() for name, value in _attempts._finished_sections(session).items()}
     finished[req.section] = now.isoformat()
     updated = {**session, "section_finished": finished}
-    # The whole test now ends when the last section's (shifted) time runs out.
-    new_deadline = min(deadline, _attempts._section_windows(updated)[-1][2])
     db.execute(
         """
         UPDATE test_sessions
-        SET answers = %s, coding_submissions = %s, section_finished = %s, deadline_at = %s,
+        SET answers = %s, coding_submissions = %s, section_finished = %s,
             draft_revision = draft_revision + 1
         WHERE session_id = %s AND status = 'started' AND draft_revision = %s;
         """,
-        (answers, coding, finished, new_deadline, str(session["session_id"]), revision),
+        (answers, coding, finished, str(session["session_id"]), revision),
     )
     if db.rowcount != 1:
         raise HTTPException(status_code=409, detail="Assessment draft changed. Reopen the attempt before saving again.")
@@ -224,7 +222,7 @@ def finish_section(req: _schemas.FinishSectionRequest, current_user: User, db):
     return {
         "status": "section_finished",
         "draft_revision": revision + 1,
-        "deadline_at": new_deadline.isoformat(),
+        "deadline_at": deadline.isoformat(),
         "server_time": now.isoformat(),
         "sections": _attempts._sections_for_client(updated, now),
     }

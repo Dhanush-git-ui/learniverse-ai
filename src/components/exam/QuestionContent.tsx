@@ -259,8 +259,17 @@ export const renderCodingProblemStatement = (rawText: string) => {
 
   return (
     <div className="bg-white border border-ink-200 rounded-lg p-5 space-y-3">
-      <div className="text-ink-900 text-sm md:text-base leading-relaxed font-sans select-text">
-        {renderFormattedInline(rawText)}
+      <div className="text-ink-900 text-sm md:text-base leading-relaxed font-sans select-text space-y-3">
+        {rawText.trim().split(/\n\s*\n/).map((block, index) => {
+          // Uploaded questions put each of these labels on its own line above its text.
+          const labelled = block.match(/^(Input Format|Output Format|Constraints)\n([\s\S]+)$/);
+          return (
+            <div key={index}>
+              {labelled && <h4 className="font-semibold text-ink-950">{labelled[1]}</h4>}
+              <p className="whitespace-pre-line">{renderFormattedInline(labelled ? labelled[2] : block)}</p>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
