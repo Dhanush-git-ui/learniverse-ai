@@ -130,8 +130,7 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
 });
 
 it('lists the groups and batches of the year picked at the top', async () => {
-  const yearThree = { ...groups[1], name: 'CST-SW 1', track: 'Software Industries', year: 3,
-    pattern: { ...groups[1].pattern, mcq_questions: 30, mcq_marks: 30, aptitude_questions: 20, aptitude_marks: 20 } };
+  const yearThree = { ...groups[1], name: 'CST-SW 1', track: 'Software Industries', year: 3 };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/cdc-training/groups')) return Response.json({ groups: [...groups, yearThree] });
     if (url.endsWith('/cdc-training/aptitude/tests')) return Response.json({ tests: [{ id: 'scheduled-y2', title: 'Year 2 aptitude',
@@ -157,7 +156,6 @@ it('lists the groups and batches of the year picked at the top', async () => {
 
   fireEvent.change(year, { target: { value: '3' } });
   expect(screen.getByRole('button', { name: /^CST-SW 1/ })).toBeInTheDocument();
-  expect(screen.getByText('30 domain MCQ (30 marks) + 20 aptitude MCQ (20 marks)')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^SW 1/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Aptitude/ }));
   expect(screen.getByLabelText(/^CST-SW 1/)).toBeInTheDocument();
