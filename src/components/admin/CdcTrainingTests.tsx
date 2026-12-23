@@ -15,9 +15,12 @@ import { JoinLinkCard } from './JoinLinkCard';
 const fieldClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-/** "20 MCQ (20 marks) + 2 Coding (30 marks)" */
+/** "20 MCQ (20 marks) + 2 Coding (30 marks)", or "30 domain MCQ (30 marks) + 20 aptitude MCQ (20 marks)" */
 function patternText(group: CdcTrainingGroup): string {
   const { pattern } = group;
+  if (pattern.aptitude_questions) {
+    return `${pattern.mcq_questions} domain MCQ (${pattern.mcq_marks} marks) + ${pattern.aptitude_questions} aptitude MCQ (${pattern.aptitude_marks} marks)`;
+  }
   const mcq = `${pattern.mcq_questions} MCQ (${pattern.mcq_marks} marks)`;
   return pattern.practical_questions
     ? `${mcq} + ${pattern.practical_questions} ${pattern.practical_type} (${pattern.practical_marks} marks)`
@@ -197,7 +200,7 @@ export function CdcTrainingTests({ onBack, onCreated }: { onBack: () => void; on
           <div className="rounded-lg bg-blue-50/60 p-3">
             <p className="font-semibold">{patternText(group)} · {group.pattern.total_marks} marks · {group.pattern.minutes} minutes</p>
             <p className="mt-1 text-muted-foreground">One timer for the whole test, no section timers. Questions are drawn at random from
-              {' '}{bankText(group)}{group.pattern.practical_type === 'Coding' ? '. Coding marks are split evenly across the test cases' : ''}.
+              {' '}{bankText(group)}{group.pattern.aptitude_questions ? ' and the aptitude bank' : ''}{group.pattern.practical_type === 'Coding' ? '. Coding marks are split evenly across the test cases' : ''}.
               {' '}Students do not see their marks after they submit.</p>
           </div>
           <label className="block space-y-1">Test name<Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></label>
