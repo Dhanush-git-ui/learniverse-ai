@@ -56,8 +56,21 @@ def test_overview_lists_pattern_and_batch_sizes_only(clients, bank):
     assert "Synthetic" not in response.text and "SCHED0001" not in response.text
     assert body["aptitude"]["pattern"] == {"topics": TOPICS, "per_topic": 2, "extra": 2, "questions": 8,
                                            "total_marks": 8, "minutes": 60}
-    assert body["batches"] == [{"name": "AIML 1", "student_count": 2}, {"name": "AIML 2", "student_count": 2},
-                               {"name": "VLSI", "student_count": 0}]
+    assert body["batches"] == [{"name": "AIML 1", "year": None, "student_count": 2}, {"name": "AIML 2", "year": None, "student_count": 2},
+                               {"name": "VLSI", "year": None, "student_count": 0}]
+
+
+def test_a_year_roster_file_adds_its_batches(clients, bank):
+    admin, _, _ = clients
+    path = bank / cdc_aptitude.YEAR_ROSTER_FILES[3]
+    path.write_text(json.dumps({"groups": [{"name": "CST-SW 1", "roll_numbers": ["SCHED0004"]}]}), encoding="utf-8")
+    batches = {batch["name"]: batch["year"] for batch in admin.get(OVERVIEW).json()["batches"]}
+    assert batches == {"AIML 1": None, "AIML 2": None, "VLSI": None, "CST-SW 1": 3}
+    created = admin.post(TESTS, json=payload(batches=["CST-SW 1"]))
+    assert created.status_code == 201 and created.json()["assigned_count"] == 1
+    path.write_text(json.dumps({"groups": [{"name": "AIML 1", "roll_numbers": ["SCHED00004"]}]}), encoding="utf-8")
+    response = admin.get(OVERVIEW)
+    assert response.status_code == 503 and "twice" in response.text
 
 
 def test_batches_become_roll_numbers_and_each_student_gets_every_topic(clients, bank):

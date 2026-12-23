@@ -18,7 +18,12 @@ student, so drawing them from the main section would never be random.
 
     {"groups": [{"name": "AIML 1", "students": [{"roll_number": "...", "name": "...", "branch": "..."}]}, ...]}
 
-(``"roll_numbers": [...]`` in place of ``"students"`` also works, without names.)
+(``"roll_numbers": [...]`` in place of ``"students"`` also works, without names. A group's
+optional ``"year"``, 1 to 4, is the study year the admin page lists the batch under.)
+A year can also have a roster file of its own, ``cdc_training_rosters_year3.json`` (1 to 4),
+in the same shape: its batches are added to the ones above and belong to that year.
+Batch names must be unique across all the files.
+
 The admin ticks batches (several or all), sees their students and can leave some out,
 and may paste more roll numbers; the server turns the batches into roll numbers. The test runs 60 minutes, 1 mark per question.
 """
@@ -42,6 +47,7 @@ from modules.assessment.scheduled_tests import KOLKATA, MAX_ROLL_NUMBERS, Schedu
 
 BANK_FILE = "cdc_aptitude_bank.json"
 ROSTER_FILE = "cdc_training_rosters.json"
+YEAR_ROSTER_FILES = {year: f"cdc_training_rosters_year{year}.json" for year in range(1, 5)}
 TEST_MINUTES = 60
 MAIN_SECTION = "Aptitude"
 EXTRA_SECTION = "Mixed aptitude"
@@ -100,6 +106,7 @@ class Student(BaseModel):
 
 class Batch(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    year: int | None = Field(default=None, ge=1, le=4)
     students: list[Student] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
     roll_numbers: list[str] = Field(default_factory=list, max_length=MAX_ROLL_NUMBERS)
 
@@ -132,16 +139,13 @@ def _read_bank(path: str, modified: float) -> AptitudeBank:
     return bank
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=8)
 def _read_batches(path: str, modified: float) -> tuple[Batch, ...]:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         batches = tuple(Batch.model_validate(group) for group in data["groups"])
     except (OSError, ValueError, KeyError, TypeError, ValidationError) as exc:
-        raise HTTPException(503, f"The training batches ({ROSTER_FILE}) could not be read: {type(exc).__name__}.") from exc
-    names = [batch.name for batch in batches]
-    if len(set(names)) != len(names):
-        raise HTTPException(503, f"The training batches ({ROSTER_FILE}) name a batch twice.")
+        raise HTTPException(503, f"The training batches ({Path(path).name}) could not be read: {type(exc).__name__}.") from exc
     return batches
 
 
@@ -152,12 +156,20 @@ def aptitude_bank() -> AptitudeBank:
 
 def batches() -> tuple[Batch, ...]:
     path = _bank_path(ROSTER_FILE, "training batch list")
-    return _read_batches(str(path), path.stat().st_mtime)
+    found = list(_read_batches(str(path), path.stat().st_mtime))
+    for year, name in YEAR_ROSTER_FILES.items():
+        extra = path.with_name(name)
+        if extra.is_file():
+            found += [batch.model_copy(update={"year": year}) for batch in _read_batches(str(extra), extra.stat().st_mtime)]
+    names = [batch.name for batch in found]
+    if len(set(names)) != len(names):
+        raise HTTPException(503, "The training batch files name a batch twice.")
+    return tuple(found)
 
 
 def batch_summaries() -> list[dict]:
-    """Batch names and sizes only: roll numbers stay on the server."""
-    return [{"name": batch.name, "student_count": len(batch.roll_numbers)} for batch in batches()]
+    """Batch names, years and sizes only: roll numbers stay on the server."""
+    return [{"name": batch.name, "year": batch.year, "student_count": len(batch.roll_numbers)} for batch in batches()]
 
 
 def batch_students(name: str) -> dict:
