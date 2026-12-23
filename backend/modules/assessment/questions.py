@@ -127,6 +127,10 @@ def _load_local_json_fallback_questions() -> List[Dict]:
         print(f"[OFFLINE FALLBACK] Error loading dataset: {e}")
         return []
 
+POOL_COLUMNS = ("id, question, options, correct_option, category, topic, subtopic, difficulty, "
+                "marks, negative_marks, examples, answer, explanation, generator_version")
+
+
 def _get_all_questions_cached(cur=None) -> List[Dict]:
     global _IN_MEMORY_QUESTIONS
     if _IN_MEMORY_QUESTIONS is None:
@@ -136,7 +140,7 @@ def _get_all_questions_cached(cur=None) -> List[Dict]:
                 # with a savepoint so the caller's PostgreSQL transaction is usable
                 # for the attempt insert that follows.
                 with _db._statement_savepoint(cur, "questions_cache"):
-                    cur.execute("SELECT id, question, options, correct_option, category, topic, subtopic, difficulty, marks, negative_marks, examples, answer, explanation, generator_version FROM questions")
+                    cur.execute(f"SELECT {POOL_COLUMNS} FROM questions")
                     rows = cur.fetchall()
                 if rows:
                     _IN_MEMORY_QUESTIONS = [_db._make_json_serializable(dict(r)) for r in rows]
@@ -146,6 +150,22 @@ def _get_all_questions_cached(cur=None) -> List[Dict]:
         if not _IN_MEMORY_QUESTIONS:
             _IN_MEMORY_QUESTIONS = _load_local_json_fallback_questions()
     return _IN_MEMORY_QUESTIONS
+
+
+def approved_question_pool(cur) -> List[Dict]:
+    """Questions an administrator has approved, read fresh so reviews apply at once.
+
+    A bank with no rows at all (local development, tests) falls back to the shared
+    pool. A bank with rows but none approved returns nothing: unreviewed questions
+    must never reach a student.
+    """
+    cur.execute(f"SELECT {POOL_COLUMNS}, question_type FROM questions WHERE review_status='Approved'")
+    rows = [_db._make_json_serializable(dict(row)) for row in cur.fetchall()]
+    if rows:
+        return rows
+    cur.execute("SELECT 1 FROM questions LIMIT 1")
+    return [] if cur.fetchone() else _get_all_questions_cached(cur)
+
 
 def reload_questions_cache(cur=None):
     global _IN_MEMORY_QUESTIONS
