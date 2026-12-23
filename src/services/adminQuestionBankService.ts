@@ -396,9 +396,11 @@ export const listQuestionCollections = () =>
 export type CdcTrainingGroup = {
   name: string;
   track: string;
+  /** Study year, 1 to 4; missing when the bank file does not say. */
+  year?: number | null;
   question_counts: { mcq: number; coding: number; sql: number };
   pattern: {
-    mcq_questions: number; mcq_marks: number; practical_type: '' | 'Coding' | 'SQL';
+    mcq_questions: number; mcq_marks: number; aptitude_questions?: number; aptitude_marks?: number; practical_type: '' | 'Coding' | 'SQL';
     practical_questions: number; practical_marks: number; total_marks: number; minutes: number;
   };
 };
@@ -424,7 +426,7 @@ export type CdcAptitude = {
   pattern: { topics: string[]; per_topic: number; extra: number; questions: number; total_marks: number; minutes: number };
 };
 
-export type CdcBatch = { name: string; student_count: number };
+export type CdcBatch = { name: string; year?: number | null; student_count: number };
 
 export type CdcBatchStudent = { roll_number: string; name: string; branch: string };
 

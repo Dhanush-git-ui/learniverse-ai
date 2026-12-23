@@ -15,6 +15,27 @@ The question banks hold answer keys and hidden coding test cases. They are **not
 | `cdc_training_rosters.json` | `cdc_aptitude.py` (the batch picker: each training batch and its roll numbers). Written by the same script. Holds roll numbers, so keep it private | Picking batches (AIML 1, AIML 2, …) for the aptitude test |
 | `admin_question_bank.json`, `admin_supplemental_question_bank.json`, `admin_coding_question_bank.json`, `admin_company_practice_batch_001.json`, `admin_generated_batch_001.json` | `scripts/question-bank/import_admin_question_bank.py` and the `scripts/question-bank/build_*` scripts | Importing the admin question bank (run by hand) |
 
+### Study years and per-year files
+
+A group or batch can have a `"year"` from 1 to 4, and the CDC Training page lists it under that year. Ones without a year are listed under Year 2 (`DEFAULT_TRAINING_YEAR` in `src/utils/trainingYears.ts`).
+
+A year can also have files of its own in the same folder, in the same shape as the main files. They are optional, and everything in one belongs to that year:
+
+- `cdc_training_banks_year1.json` to `cdc_training_banks_year4.json`
+- `cdc_training_rosters_year1.json` to `cdc_training_rosters_year4.json`
+
+The main files must still be there. Group names must be unique across all bank files, and batch names across all roster files. If a name repeats, the page gets a 503 error that says which one. These files hold answer keys and student details, so never commit them.
+
+### Domain tests with aptitude questions
+
+A group with MCQs only can set `"aptitude_percent"` (0 to 90) in its bank file:
+
+```json
+{"groups": [{"name": "CST-M", "track": "Mechanical", "aptitude_percent": 40, "questions": []}]}
+```
+
+With `40`, each student gets 30 MCQs from the group's bank and 20 from `cdc_aptitude_bank.json`: 50 marks in 60 minutes. If the group has fewer than 30 MCQs, the test uses all of them and keeps the 60/40 ratio with a smaller total. The test cannot be scheduled if the aptitude bank is missing or too small. Groups with coding or SQL questions ignore the setting.
+
 The company-based bundle (`backend/data/company_based_question_bank.json`) is the exception: it is committed so CI can check it, and `import_admin_question_bank.py` reads it from the repository.
 
 `/readiness` answers 503 with `{"checks": {"question_bank": "missing"}}` until the two "Always" files are present. Only file names are ever reported, never contents.

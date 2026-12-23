@@ -129,6 +129,54 @@ it('schedules the aptitude test for the batches the admin ticks', async () => {
     end_time: '11:00', batches: ['AIML 1', 'AIML 2'], roll_numbers: ['SYNTH00009'], exclude_roll_numbers: ['AIML200020'] });
 });
 
+it('lists the groups and batches of the year picked at the top', async () => {
+  const yearThree = { ...groups[1], name: 'CST-SW 1', track: 'Software Industries', year: 3,
+    pattern: { ...groups[1].pattern, mcq_questions: 30, mcq_marks: 30, aptitude_questions: 20, aptitude_marks: 20 } };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/cdc-training/groups')) return Response.json({ groups: [...groups, yearThree] });
+    if (url.endsWith('/cdc-training/aptitude/tests')) return Response.json({ tests: [{ id: 'scheduled-y2', title: 'Year 2 aptitude',
+      status: 'Published', scheduled_date: '2027-01-06', start_time: '13:00', end_time: '14:00', starts_at: '', ends_at: '',
+      batches: ['VLSI'], exclude_roll_numbers: [], roll_numbers: [], assigned_count: 29, attempts: 0, editable: true, past: false }] });
+    if (url.endsWith('/cdc-training/aptitude')) {
+      return Response.json({ ...aptitude, batches: [...aptitude.batches, { name: 'CST-SW 1', year: 3, student_count: 40 }] });
+    }
+    if (url.endsWith('/students')) return Response.json({ name: 'VLSI', students: [] });
+    return Response.json({ checked: 0, not_in_roster: [], no_attempt_yet: [] });
+  }));
+  render(<CdcTrainingTests onBack={vi.fn()} onCreated={vi.fn()} />);
+  // Groups with no year in the bank file are Year 2, the year the page opens on.
+  expect(await screen.findByRole('button', { name: /^SW 1/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^CST-SW 1/ })).not.toBeInTheDocument();
+  const year = screen.getByLabelText('Year');
+  expect(year).toHaveValue('2');
+  expect([...year.querySelectorAll('option')].map(option => option.textContent)).toEqual(['Year 1', 'Year 2', 'Year 3', 'Year 4']);
+
+  fireEvent.change(year, { target: { value: '1' } });
+  expect(screen.getByText('No domain tests for Year 1 yet: its question banks have not been added.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Aptitude/ })).toHaveTextContent('no Year 1 batches yet, paste roll numbers instead');
+  expect(screen.getByRole('button', { name: /Aptitude/ })).toHaveTextContent('0 batches');
+
+  fireEvent.change(year, { target: { value: '3' } });
+  expect(screen.getByRole('button', { name: /^CST-SW 1/ })).toBeInTheDocument();
+  expect(screen.getByText('30 domain MCQ (30 marks) + 20 aptitude MCQ (20 marks)')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^SW 1/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Aptitude/ })).toHaveTextContent('1 batches');
+  // The picker is hidden while a group or the aptitude form is open; the subtitle says the year instead.
+  fireEvent.click(screen.getByRole('button', { name: /^CST-SW 1/ }));
+  expect(screen.queryByLabelText('Year')).not.toBeInTheDocument();
+  expect(screen.getByText('Year 3 · Software Industries')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByLabelText('Year')).toHaveValue('3');
+  fireEvent.click(screen.getByRole('button', { name: /Aptitude/ }));
+  expect(screen.queryByLabelText('Year')).not.toBeInTheDocument();
+  expect(screen.getByText(/^Year 3 · One aptitude test/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/^CST-SW 1/)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^VLSI/)).not.toBeInTheDocument();
+  // A test from another year keeps its batch when it is edited.
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Year 2 aptitude' }));
+  expect(screen.getByLabelText(/^VLSI/)).toBeChecked();
+});
+
 it('edits a scheduled aptitude test, duplicates one, and marks students to chase', async () => {
   const puts: Array<{ url: string; body: Record<string, unknown> }> = [];
   const scheduled = [
