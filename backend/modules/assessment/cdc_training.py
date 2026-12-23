@@ -4,9 +4,7 @@ The banks hold answer keys, so they are not in git. They are read from
 ``$QUESTION_BANK_DIR/cdc_training_banks.json`` (build it with
 ``backend/scripts/build_cdc_training_bank.py``), shaped as::
 
-    {"groups": [{"name": "SW 1", "track": "Software Engineering", "year": 3, "questions": [<workbook row>, ...]}]}
-
-``year`` (1 to 4, optional) is the study year the admin page lists the group under.
+    {"groups": [{"name": "SW 1", "track": "Software Engineering", "questions": [<workbook row>, ...]}]}
 
 Each test runs 60 minutes with one timer for the whole test and is worth 50 marks:
 
@@ -47,7 +45,6 @@ MCQ_SECTION = "MCQ"
 class TrainingGroup(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     track: str = Field(default="", max_length=120)
-    year: int | None = Field(default=None, ge=1, le=4)
     questions: list[WorkbookQuestion] = Field(default_factory=list)
 
     @property
@@ -79,7 +76,7 @@ class TrainingGroup(BaseModel):
             key = {MCQ: "mcq", CODING: "coding", SQL: "sql"}.get(row.kind or "")
             if key:
                 counts[key] += 1
-        return {"name": self.name, "track": self.track, "year": self.year, "question_counts": counts, "pattern": self.pattern()}
+        return {"name": self.name, "track": self.track, "question_counts": counts, "pattern": self.pattern()}
 
 
 @lru_cache(maxsize=4)
