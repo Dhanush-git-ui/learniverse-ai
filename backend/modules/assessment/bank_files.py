@@ -7,11 +7,16 @@ bank keeps its usual file name inside that folder, for example
 """
 from __future__ import annotations
 
+import base64
+import gzip
+import json
 import logging
 import os
+import zlib
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 ENV_VAR = "QUESTION_BANK_DIR"
 
@@ -23,6 +28,9 @@ RUNTIME_FILES = (
     "assessment_question_templates.json",
     "assessment_coding_suite.json",
 )
+
+# A compressed bank file is JSON text of the form {"encoding": "gzip+base64", "data": "..."}.
+COMPRESSED_ENCODING = "gzip+base64"
 
 logger = logging.getLogger("learniverse.assessment")
 _warned: set[str] = set()
@@ -62,6 +70,25 @@ def optional_bank_file(name: str) -> Path | None:
             _warned.add(name)
             logger.error("%s", exc)
         return None
+
+
+def read_json(path: str | Path) -> Any:
+    """The JSON content of a bank file, plain or compressed. Raises OSError or ValueError."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not (isinstance(data, dict) and data.get("encoding") == COMPRESSED_ENCODING):
+        return data
+    try:
+        text = gzip.decompress(base64.b64decode(data["data"], validate=True)).decode("utf-8")
+    except (KeyError, TypeError, ValueError, EOFError, OSError, zlib.error) as exc:
+        raise ValueError(f"the compressed content is damaged or incomplete ({type(exc).__name__})") from exc
+    return json.loads(text)
+
+
+def compressed(data: Any) -> str:
+    """The text of a compressed bank file that read_json() turns back into data."""
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    packed = base64.b64encode(gzip.compress(raw, compresslevel=9, mtime=0)).decode("ascii")
+    return json.dumps({"encoding": COMPRESSED_ENCODING, "data": packed}) + "\n"
 
 
 def repeated_names(names: Iterable[str]) -> str:

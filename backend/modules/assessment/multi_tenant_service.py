@@ -189,10 +189,9 @@ def _load_server_question_template(role_track: str) -> List[Dict[str, Any]]:
     else:
         key = "REACT_NATIVE_QUESTIONS"
 
-    from modules.assessment.bank_files import bank_file
+    from modules.assessment.bank_files import bank_file, read_json
 
-    with open(bank_file("assessment_question_templates.json"), "r", encoding="utf-8") as template_file:
-        bank = json.load(template_file)
+    bank = read_json(bank_file("assessment_question_templates.json"))
     questions = bank.get(key)
     if not isinstance(questions, list) or not questions:
         raise RuntimeError(f"Assessment question template is missing for role: {role_track}")

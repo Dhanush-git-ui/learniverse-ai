@@ -24,7 +24,6 @@ and options shuffled. Marks stay with the placement team, as for every scheduled
 """
 from __future__ import annotations
 
-import json
 import random
 import re
 import uuid
@@ -96,7 +95,7 @@ class TrainingGroup(BaseModel):
 @lru_cache(maxsize=8)
 def _read_bank(path: str, modified: float) -> tuple[TrainingGroup, ...]:
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = bank_files.read_json(path)
         groups = tuple(TrainingGroup.model_validate(group) for group in data["groups"])
     except (OSError, ValueError, KeyError, TypeError, ValidationError) as exc:
         raise HTTPException(503, f"The CDC training bank ({Path(path).name}) could not be read: {type(exc).__name__}.") from exc
