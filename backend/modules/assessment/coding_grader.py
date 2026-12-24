@@ -23,9 +23,9 @@ class GraderUnavailable(Exception):
 @lru_cache(maxsize=1)
 def assessment_coding_questions():
     # Hidden test cases are answer keys: the suite is read from QUESTION_BANK_DIR.
-    from modules.assessment.bank_files import bank_file
+    from modules.assessment.bank_files import bank_file, read_json
 
-    return json.loads(bank_file("assessment_coding_suite.json").read_text(encoding="utf-8"))
+    return read_json(bank_file("assessment_coding_suite.json"))
 
 
 def _array_case(values, expected):

@@ -131,7 +131,7 @@ def _bank_path(name: str, label: str) -> Path:
 @lru_cache(maxsize=4)
 def _read_bank(path: str, modified: float) -> AptitudeBank:
     try:
-        bank = AptitudeBank.model_validate(json.loads(Path(path).read_text(encoding="utf-8")))
+        bank = AptitudeBank.model_validate(bank_files.read_json(path))
         bank.check()
     except (OSError, ValueError, TypeError, ValidationError) as exc:
         reason = str(exc) if type(exc) is ValueError else type(exc).__name__
@@ -142,7 +142,7 @@ def _read_bank(path: str, modified: float) -> AptitudeBank:
 @lru_cache(maxsize=8)
 def _read_batches(path: str, modified: float) -> tuple[Batch, ...]:
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = bank_files.read_json(path)
         batches = tuple(Batch.model_validate(group) for group in data["groups"])
     except (OSError, ValueError, KeyError, TypeError, ValidationError) as exc:
         raise HTTPException(503, f"The training batches ({Path(path).name}) could not be read: {type(exc).__name__}.") from exc

@@ -58,7 +58,19 @@ Once the copies are in the private folder you can delete the old ones from the w
 2. Set `QUESTION_BANK_DIR=/etc/secrets`.
 3. Deploy, then check `/readiness` returns 200.
 
-The core needs only the two "Always" files at run time (about 200 KB together). The large admin bundles are used only by the import scripts, which you run by hand from a trusted machine with `QUESTION_BANK_DIR` pointing at your private copy, so they do not need to be uploaded. Check Render's current secret-file size limit before uploading anything large.
+The core needs only the two "Always" files at run time (about 200 KB together). The large admin bundles are used only by the import scripts, which you run by hand from a trusted machine with `QUESTION_BANK_DIR` pointing at your private copy, so they do not need to be uploaded. Render limits the combined size of the secret files, so compress the large ones as described below.
+
+### Compressed files
+
+These files can be plain JSON or compressed, under the same name: `assessment_coding_suite.json`, `assessment_question_templates.json`, `college_test_papers.json`, and every `cdc_*.json` file. The backend tells them apart by their content. To make a compressed copy that can be pasted into a Render secret file:
+
+```bash
+python backend/scripts/compress_bank_file.py cdc_training_banks.json --out <private folder>
+```
+
+The script checks that the copy reads back exactly the same before it reports success. Compression is not encryption: a compressed file still holds the answer keys, so keep it private and never commit it. The other files in the table, and the scripts that read them, need plain JSON.
+
+Deploy a backend version that can read compressed files **before** you upload one. To go back to an older version, put the plain files back first.
 
 Alternatives (your decision, see the report): a private object store (S3, R2, GCS) synced into a folder at start-up, or a private git repository cloned at build time with a deploy key.
 

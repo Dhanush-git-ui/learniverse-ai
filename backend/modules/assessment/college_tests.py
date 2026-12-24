@@ -118,7 +118,7 @@ def _bank_path() -> Path:
 @lru_cache(maxsize=4)
 def _read(path: str, modified: float) -> CollegePapers:
     try:
-        papers = CollegePapers.model_validate(json.loads(Path(path).read_text(encoding="utf-8")))
+        papers = CollegePapers.model_validate(bank_files.read_json(path))
         names = [batch.name for batch in papers.batches]
         if len(set(names)) != len(names):
             raise ValueError("a batch is named twice")
