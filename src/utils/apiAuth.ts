@@ -7,6 +7,8 @@
  * - Moves existing access tokens out of persistent storage when restoring older sessions.
  */
 
+import { fetchApi } from './examApi';
+
 const TOKEN_KEY = 'learniverse_token';
 const CSRF_KEY = 'learniverse_csrf';
 const PROFILE_KEYS = ['learniverse_student', 'learniverse_user'] as const;
@@ -242,7 +244,8 @@ export async function authorizedFetch(input: RequestInfo | URL, init: RequestIni
       delete requestHeaders.authorization;
       requestHeaders.Authorization = headers.get('Authorization')!;
     }
-    return fetch(target, { ...init, credentials: init.credentials ?? 'include', headers: requestHeaders });
+    const options: RequestInit = { ...init, credentials: init.credentials ?? 'include', headers: requestHeaders };
+    return target instanceof Request ? fetch(target, options) : fetchApi(String(target), options);
   };
 
   const response = await send(input, token);

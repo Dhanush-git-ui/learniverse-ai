@@ -30,6 +30,7 @@ Copy `backend/.env.example` for local development. Production values belong in R
 | `CODE_EXECUTION_ENABLED`, `CODE_RUNNER_ISOLATION_VERIFIED` | Yes for code execution | Code runs only after the runner's isolation has been verified; see [CODE_EXECUTION.md](CODE_EXECUTION.md). |
 | `GEMINI_INTERVIEW_MODEL` | Optional | Gemini model for AI interviews; the code has a default. |
 | `INTERVIEW_AI_TIMEOUT_SECONDS`, `INTERVIEW_DAILY_LIMIT`, `INTERVIEW_AI_CONCURRENCY` | Optional | Interview AI timeout (default 12), practice interviews per student per day (5), and concurrent AI calls per worker (30). |
+| `VITE_EXAM_API_ORIGIN` | Local development only | API origin that exam requests call directly, to try the production path locally. Production origins are listed in `src/utils/examApi.ts`; the site must also be in `FRONTEND_URL`. |
 | `LEARNIVERSE_STAGING_API_URL` | For Vercel Preview API access | HTTPS origin of the isolated staging backend. Set it on Vercel's Preview environment or the staging custom environment. |
 
 The bundled template contains names and safe placeholders only. Verify the effective names against the selected service’s settings before deployment.
