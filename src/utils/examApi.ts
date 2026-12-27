@@ -9,6 +9,7 @@
 /** Website address -> API server it may call directly. Any other address keeps using its own /api. */
 const API_ORIGINS: Record<string, string> = {
   'https://learniverse-ai.vercel.app': 'https://learniverse-ai-zpph.onrender.com',
+  'https://main.d273dni1jkyoop.amplifyapp.com': 'https://learniverse-ai-zpph.onrender.com',
 };
 
 const EXAM_ROUTES = new Set([
