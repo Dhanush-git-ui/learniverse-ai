@@ -55,6 +55,7 @@ def question_groups(transcript: list[dict]) -> list[dict]:
             if not groups or turn.get("kind") != "followup":
                 problem = str(turn.get("coding_problem") or "")
                 groups.append({"id": f"Q{len(groups) + 1}", "question": text, "topic": str(turn.get("topic") or ""),
+                               "bank_id": str(turn.get("bank_id") or ""),
                                "coding": bool(problem or turn.get("ask_for_code")), "answers": []})
         elif groups:
             answer = "\n".join(str(turn.get(key) or "") for key in ("text", "code")).strip()

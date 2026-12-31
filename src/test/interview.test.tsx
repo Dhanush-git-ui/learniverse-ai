@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InterviewReport } from '@/components/interview/InterviewReport';
 import { InterviewRoom } from '@/components/interview/InterviewRoom';
 import { InterviewSetup } from '@/components/interview/InterviewSetup';
@@ -65,6 +66,68 @@ describe('interview room', () => {
   });
 });
 
+describe('hands-free answers', () => {
+  beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });
+  afterEach(() => { vi.useRealTimers(); localStorage.clear(); });
+
+  /** Maya stops speaking, the microphone opens, and the student says `words`. */
+  function talk(words: string, extra: Partial<InterviewSession> = {}) {
+    const onAnswer = vi.fn().mockResolvedValue(true);
+    let hear: (text: string) => void = () => {};
+    const startListening = vi.fn((onText: (text: string) => void) => { hear = onText; });
+    const room = (overrides: Partial<SpeechControls>) => (
+      <InterviewRoom session={session(extra)} busy={false} error="" onAnswer={onAnswer} onEnd={vi.fn()}
+                     speech={speech({ canSpeak: true, canListen: true, startListening, ...overrides })} />
+    );
+    const view = render(room({ speaking: true }));
+    view.rerender(room({ speaking: false }));
+    const opened = startListening.mock.calls.length > 0;
+    if (opened) {
+      view.rerender(room({ listening: true, interim: words }));
+      act(() => { vi.advanceTimersByTime(4000); });
+      act(() => hear(words));
+      view.rerender(room({ listening: true }));
+    }
+    return { onAnswer, opened, say: (more: string) => act(() => hear(more)) };
+  }
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  it('opens the microphone after the question and sends after a silence', async () => {
+    const { onAnswer, opened } = talk('It maps keys to values');
+    expect(opened).toBe(true);
+    wait(5000);
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByText(/sending in 1/i)).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer.mock.calls[0][0].text).toBe('It maps keys to values');
+    expect(onAnswer.mock.calls[0][0].speaking_seconds).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps waiting while the student talks, thinks or types', async () => {
+    const { onAnswer, say } = talk('It maps keys to values');
+    wait(5000);
+    say('using a hash function');
+    wait(5000);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /let me think/i }));
+    wait(30000);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /i am ready/i }));
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'My typed answer is here' } });
+    wait(30000);
+    expect(onAnswer).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /send answer/i })); });
+    expect(onAnswer).toHaveBeenCalledWith({ text: 'My typed answer is here' });
+  });
+
+  it('stays quiet when it is turned off or during a coding task', () => {
+    expect(talk('anything', { awaiting_code: true, coding_problem: 'Reverse a string' }).opened).toBe(false);
+    localStorage.setItem('interview_hands_free', 'off');
+    expect(talk('anything').opened).toBe(false);
+  });
+});
+
 describe('interview setup', () => {
   const base = { round: null, history: [], dailyLimit: 5, starting: false, error: '', canListen: true, onOpen: vi.fn() };
 
@@ -108,6 +171,32 @@ describe('interview report', () => {
     expect(screen.getAllByText('8/10')).toHaveLength(2); // skill bar and question score
     expect(screen.getByText('A hash map stores...')).toBeInTheDocument();
     expect(screen.getByText('Practise two-pointer problems')).toBeInTheDocument();
+  });
+});
+
+describe('practice report extras', () => {
+  it('shows progress and speaking feedback, and marks a second try', async () => {
+    const onRetry = vi.fn().mockResolvedValue(undefined);
+    const base = { answer_summary: '', score: 4, feedback: '', model_answer: '' };
+    render(<InterviewReport onRetry={onRetry} session={session({ status: 'reported', report: {
+      overall_score: 40, verdict: 'Not yet', summary: '', dimensions: [], strengths: [], improvements: [], next_steps: [],
+      progress: [{ name: 'SQL joins', before: 4, now: 7 }],
+      speaking: { answers: 3, words_per_minute: 182, fillers: [{ word: 'basically', count: 5 }], short_answers: 1, long_answers: 0, tips: ['You spoke fast.'] },
+      questions: [
+        { ...base, question: 'What is a join?', retry: { tries: 1, answer: 'x', score: 8, marks: [], feedback: 'Better.' } },
+        { ...base, question: 'Reverse a string', category: 'coding' },
+      ],
+    } })} />);
+    expect(screen.getByText('7/10')).toBeInTheDocument();
+    expect(screen.getByText('182 words a minute')).toBeInTheDocument();
+    expect(screen.getByText('basically (5)')).toBeInTheDocument();
+    expect(screen.getByText('8/10')).toBeInTheDocument();
+    const again = screen.getAllByText(/try this question again/i);
+    expect(again).toHaveLength(1); // not offered for coding
+    fireEvent.click(again[0]);
+    fireEvent.change(screen.getByLabelText('Your new answer'), { target: { value: 'It matches rows' } });
+    fireEvent.click(screen.getByText('Mark my answer'));
+    await waitFor(() => expect(onRetry).toHaveBeenCalledWith(0, 'It matches rows'));
   });
 });
 

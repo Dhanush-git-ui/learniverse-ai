@@ -26,7 +26,8 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from modules.identity import User, get_current_user, require_admin
-from modules.interview import resume as resume_reader
+from modules.interview import planning, resume as resume_reader
+from modules.interview.delivery import speaking_feedback
 from modules.interview.store import dump_json, iso, load_json, now, parse_time, transaction
 from rate_limiter import limiter
 from services.ai_tutor import client as ai
@@ -39,6 +40,7 @@ InterviewType = Literal["technical", "hr", "resume", "company"]
 Difficulty = Literal["easy", "medium", "hard"]
 PRACTICE_MINUTES = {"technical": 45, "hr": 25, "resume": 30, "company": 40}
 MAX_CANDIDATE_TURNS = 40
+MAX_RETRIES = 3  # per question in a finished practice report
 AI_BUSY = "The AI interviewer is busy right now. Wait a few seconds and try again."
 
 _semaphore: Optional[asyncio.Semaphore] = None
@@ -87,12 +89,18 @@ class AnswerRequest(BaseModel):
     code: str = Field("", max_length=20000)
     language: str = Field("", max_length=20)
     code_output: str = Field("", max_length=4000)
+    speaking_seconds: float = Field(0, ge=0, le=3600)  # 0 when the answer was typed
 
     @model_validator(mode="after")
     def _something(self):
         if not self.text.strip() and not self.code.strip():
             raise ValueError("Type or speak an answer first.")
         return self
+
+
+class RetryRequest(BaseModel):
+    question: int = Field(ge=0, le=50)
+    text: str = Field(min_length=1, max_length=4000)
 
 
 class RoundRequest(BaseModel):
@@ -122,8 +130,10 @@ class RoundRequest(BaseModel):
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-def _config(row: dict, user: Optional[User] = None) -> dict:
+def _config(row: dict, plan: Optional[dict] = None) -> dict:
+    plan = plan or {}
     return {
+        "bank_questions": plan.get("questions") or [], "revisit": plan.get("revisit") or [],
         "type": row["interview_type"], "company": row.get("company") or "", "role": row.get("role") or "",
         "difficulty": row.get("difficulty") or "medium", "question_count": int(row.get("question_count") or 6),
         "resume_text": row.get("resume_text") or "", "candidate_name": row.get("candidate_name") or "",
@@ -254,9 +264,16 @@ async def start_interview(request: Request, req: StartRequest, user: User = Depe
         if db.rowcount == 0:
             raise HTTPException(409, "You have already taken this interview.")
         row = db.execute("SELECT * FROM interview_sessions WHERE session_id=%s", (session_id,)).fetchone()
+        # A scheduled round is the same for everyone, so it does not look at earlier practice.
+        revisit = [] if req.round_id else planning.topics_to_revisit(db, user.id, session_id, kind)
 
+    questions = await run_in_threadpool(planning.bank_questions, kind, int(row["question_count"]), row["company"],
+                                        row["role"], row["difficulty"], revisit)
+    plan = {"questions": questions, "revisit": revisit}
     try:
-        turn = await _ai(ai.interview_turn, _config(row), [])
+        with transaction() as db:
+            planning.save_plan(db, session_id, plan)
+        turn = await _ai(ai.interview_turn, _config(row, plan), [])
     except HTTPException:
         # Nothing was asked yet: give the attempt (and the daily allowance) back.
         with transaction() as db:
@@ -297,6 +314,7 @@ def get_interview(session_id: str, user: User = Depends(get_current_user)):
 async def answer(request: Request, session_id: str, req: AnswerRequest, user: User = Depends(get_current_user)):
     with transaction() as db:
         row = _expire_if_due(db, _owned_session(db, session_id, user))
+        plan = planning.load_plan(db, session_id)
     if row["status"] != "active":
         raise HTTPException(409, "Time is up for this interview. Your report is being prepared."
                             if row["status"] == "ended" else "This interview has finished.")
@@ -306,13 +324,15 @@ async def answer(request: Request, session_id: str, req: AnswerRequest, user: Us
     candidate = {"role": "candidate", "text": req.text.strip(), "at": iso(now())}
     if req.code.strip():
         candidate.update(code=req.code, language=req.language.strip()[:20], code_output=req.code_output[:4000])
+    if req.speaking_seconds:
+        candidate["speaking_seconds"] = round(req.speaking_seconds, 1)
     transcript = transcript + [candidate]
     answered = sum(1 for t in transcript if t.get("role") == "candidate")
     if answered >= MAX_CANDIDATE_TURNS:
         turn = {"say": "Thank you, that's all the time we have. Your report is being prepared now.",
                 "kind": "closing", "ask_for_code": False, "coding_problem": "", "topic": "", "done": True}
     else:
-        turn = await _ai(ai.interview_turn, _config(row), transcript)
+        turn = await _ai(ai.interview_turn, _config(row, plan), transcript)
     transcript.append({"role": "interviewer", **turn, "at": iso(now())})
     status = "ended" if turn["done"] else "active"
     with transaction() as db:
@@ -332,8 +352,14 @@ async def _make_report(session_id: str, row: dict) -> dict:
     with transaction() as db:
         db.execute("UPDATE interview_sessions SET status='ended', finished_at=COALESCE(finished_at, %s), "
                    "revision=revision+1 WHERE session_id=%s AND status='active'", (iso(now()), session_id))
-    report = await _ai(ai.interview_report, _config(row), load_json(row["transcript"], []))
+        plan = planning.load_plan(db, session_id)
+    transcript = load_json(row["transcript"], [])
+    report = await _ai(ai.interview_report, _config(row, plan), transcript)
+    report["speaking"] = speaking_feedback(transcript)
     with transaction() as db:
+        if not row.get("round_id"):
+            previous = planning.earlier_reports(db, row["principal_id"], session_id, row["interview_type"])
+            report["progress"] = planning.progress(report, previous, plan.get("revisit") or [])
         db.execute("UPDATE interview_sessions SET report=%s, overall_score=%s, status='reported', "
                    "revision=revision+1 WHERE session_id=%s",
                    (dump_json(report), int(report["overall_score"]), session_id))
@@ -345,6 +371,43 @@ async def _make_report(session_id: str, row: dict) -> dict:
 async def finish(request: Request, session_id: str, user: User = Depends(get_current_user)):
     row = _load_owned(session_id, user)
     return _view(await _make_report(session_id, row))
+
+
+@router.post("/sessions/{session_id}/retry")
+@limiter.limit("10/minute")
+async def retry_question(request: Request, session_id: str, req: RetryRequest, user: User = Depends(get_current_user)):
+    """Answer one question from a practice report again. The interview's own score never changes."""
+    row = _load_owned(session_id, user)
+    report = load_json(row.get("report"), None)
+    if row["status"] != "reported" or not report:
+        raise HTTPException(409, "Finish the interview before retrying a question.")
+    if row.get("round_id"):
+        raise HTTPException(409, "Questions from a scheduled round cannot be retried.")
+    questions = report.get("questions") or []
+    if req.question >= len(questions) or questions[req.question].get("category") == "coding":
+        raise HTTPException(404, "This question cannot be retried.")
+    if not req.text.strip():
+        raise HTTPException(422, "Type or speak an answer first.")
+    question = questions[req.question]
+    tries = int((question.get("retry") or {}).get("tries") or 0)
+    if tries >= MAX_RETRIES:
+        raise HTTPException(429, f"You have retried this question {MAX_RETRIES} times. Start a new interview to practise more.")
+    # The same marking as the report, for an interview of one question.
+    marked = await _ai(ai.interview_report, _config(row), [
+        {"role": "interviewer", "say": question["question"], "kind": "question", "topic": question.get("topic") or ""},
+        {"role": "candidate", "text": req.text.strip()}])
+    if not marked.get("questions"):
+        raise HTTPException(503, AI_BUSY, headers={"Retry-After": "3"})
+    result = marked["questions"][0]
+    question["retry"] = {"tries": tries + 1, "answer": req.text.strip(), "score": result["score"],
+                         "marks": result.get("marks") or [], "feedback": result["feedback"]}
+    with transaction() as db:
+        db.execute("UPDATE interview_sessions SET report=%s, revision=revision+1 WHERE session_id=%s AND revision=%s",
+                   (dump_json(report), session_id, row["revision"]))
+        if db.rowcount == 0:
+            raise HTTPException(409, "This report changed in another tab. Reload to continue.")
+        row = db.execute("SELECT * FROM interview_sessions WHERE session_id=%s", (session_id,)).fetchone()
+    return _view(row)
 
 
 @router.post("/sessions/{session_id}/focus-lost")

@@ -106,6 +106,24 @@ def _setting(name: str, default: str = "") -> str:
     return (os.environ.get(name) or getattr(settings, name, None) or default).strip()
 
 
+def _bank(config: dict) -> list[dict]:
+    """The prepared questions, without their answers."""
+    items = config.get("bank_questions") if isinstance(config.get("bank_questions"), list) else []
+    return [{"id": _clip(q.get("id"), 8), "kind": _clip(q.get("kind"), 20), "topic": _clip(q.get("topic"), 60),
+             "question": _clip(q.get("question"), 2500)} for q in items[:12] if isinstance(q, dict) and q.get("question")]
+
+
+def _checked_answers(config: dict, transcript: list[dict]) -> str:
+    """The bank's own answers to the prepared questions that were asked, for marking only."""
+    answers = {q.get("id"): _clip(q.get("answer"), 800) for q in config.get("bank_questions") or [] if isinstance(q, dict)}
+    lines = [f"{group['id']}: {answers[group['bank_id']]}" for group in scoring.question_groups(transcript)
+             if answers.get(group["bank_id"])]
+    if not lines:
+        return ""
+    return ("\n\nChecked answers from the question bank. Mark against these, accept any other correct answer, and "
+            "ignore one that does not fit the question as it was asked:\n" + "\n".join(lines))
+
+
 def _planned(config: dict) -> int:
     return max(3, min(12, int(config.get("question_count") or 6)))
 
@@ -128,6 +146,23 @@ def _system_prompt(config: dict) -> str:
     if company:
         profile = COMPANY_PROFILES.get(company, f"Follow the usual campus interview pattern of {company}.")
         parts.append(f"Company: {company}. {profile}")
+    bank = _bank(config)
+    if bank:
+        parts.append(
+            "Prepared questions from the college's checked question bank. Use them for your technical questions and "
+            "the coding task, before making up your own. Ask each at most once, in your own natural words but with the "
+            "same meaning, and never read out options. For a coding task put the full statement in coding_problem. "
+            "When you use one, set bank_id to its id.\n"
+            + "\n".join(f'[{q["id"]}] ({q["kind"]}, topic: {q["topic"]}) {q["question"]}' for q in bank)
+        )
+    revisit = [t for t in config.get("revisit") or [] if isinstance(t, dict) and _clip(t.get("topic"), 60)][:3]
+    if revisit:
+        topics = "; ".join(f"{_clip(t.get('topic'), 60)} ({_int(t.get('score'), 0, 10)}/10)" for t in revisit)
+        parts.append(
+            f"In earlier practice the candidate was weak on: {topics}. Early in the interview, ask a fresh question on "
+            "at least one of these, set topic to exactly that name, and mention in a few words that you are coming back "
+            "to it. Never make the candidate feel bad about the earlier score."
+        )
     parts.append(
         f"Plan about {questions} main questions; follow-ups do not count. When the main questions are done, "
         "thank the candidate, say the report is being prepared, and set done to true."
@@ -136,7 +171,7 @@ def _system_prompt(config: dict) -> str:
     parts.append(
         'Reply with JSON only: {"say": string, "kind": "question" | "followup" | "coding_task" | "closing", '
         '"ask_for_code": boolean, "coding_problem": string (the full problem statement when ask_for_code is '
-        'true, otherwise ""), "topic": string (2-4 words), "done": boolean}'
+        'true, otherwise ""), "topic": string (2-4 words), "bank_id": string (or ""), "done": boolean}'
     )
     return "\n\n".join(parts)
 
@@ -317,6 +352,7 @@ def clean_turn(data: dict) -> dict:
         "ask_for_code": ask_for_code and not done,
         "coding_problem": _clip(data.get("coding_problem"), 3000) if ask_for_code and not done else "",
         "topic": _clip(data.get("topic"), 60),
+        "bank_id": _clip(data.get("bank_id"), 8),
         "done": done,
     }
 
@@ -385,6 +421,14 @@ async def next_turn(config: dict, transcript: list[dict]) -> dict:
             turn = clean_turn(await _complete_json(system, prompt, 0.7))
         except TutorUnavailable:
             pass  # closing early is better than losing the answer
+    used = {group["bank_id"] for group in scoring.question_groups(transcript)}
+    prepared = next((q for q in _bank(config) if q["id"] == turn["bank_id"] and q["id"] not in used), None)
+    if not prepared or turn["kind"] in ("followup", "closing"):
+        turn["bank_id"] = ""
+    else:
+        turn["topic"] = prepared["topic"] or turn["topic"]
+        if turn["ask_for_code"] and prepared["kind"] == "coding_task":
+            turn["coding_problem"] = prepared["question"]  # the checked wording, never a shortened one
     return turn
 
 
@@ -398,6 +442,7 @@ async def final_report(config: dict, transcript: list[dict]) -> dict:
                              "summary": "The interview ended before any question was answered.",
                              "next_steps": ["Start a new interview and answer at least a few questions."]})
     prompt = "\n".join(header) + "\n\nTranscript:\n" + _render_transcript(transcript)
+    prompt += _checked_answers(config, transcript)
 
     def build(data: dict) -> dict:
         return scoring.scored_report(data, transcript, planned=_planned(config), scheduled=bool(config.get("scheduled")))

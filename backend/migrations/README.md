@@ -63,6 +63,7 @@ It reads `DATABASE_URL` from the environment or `backend/.env`.
 | 024 | Student activity events |
 | 025 | Indexes for live-test heartbeats |
 | 026 | Activity log of admin changes to scheduled tests |
+| 027 | AI interview plans: bank questions and topics to revisit |
 
 Note: 002 dates from the early demo with sample companies. It stays because databases that
 already applied it expect it to exist.

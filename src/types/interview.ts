@@ -40,6 +40,16 @@ export interface ReportQuestion {
   quote?: string;
   topic?: string;
   category?: string;
+  /** The latest second try at this question. It never changes the interview's score. */
+  retry?: { tries: number; answer: string; score: number; marks: QuestionMark[]; feedback: string };
+}
+export interface SpeakingFeedback {
+  answers: number;
+  words_per_minute: number;
+  fillers: { word: string; count: number }[];
+  short_answers: number;
+  long_answers: number;
+  tips: string[];
 }
 
 export interface InterviewReport {
@@ -53,6 +63,10 @@ export interface InterviewReport {
   improvements: string[];
   questions: ReportQuestion[];
   next_steps: string[];
+  /** Then and now, out of 10. Practice only. */
+  progress?: { name: string; before: number; now: number }[];
+  /** Null when too little was spoken to judge. */
+  speaking?: SpeakingFeedback | null;
 }
 
 export interface InterviewSession {

@@ -30,6 +30,15 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const post = <T>(path: string, body?: unknown) =>
   call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 
+export interface AnswerBody {
+  text: string;
+  code?: string;
+  language?: string;
+  code_output?: string;
+  /** Seconds spoken; left out when the answer was typed. */
+  speaking_seconds?: number;
+}
+
 export interface StartOptions {
   type: InterviewType;
   company?: string;
@@ -44,9 +53,11 @@ export interface StartOptions {
 
 export const interviewApi = {
   start: (options: StartOptions) => post<InterviewSession>('/start', options),
-  answer: (id: string, body: { turn: number; text: string; code?: string; language?: string; code_output?: string }) =>
+  answer: (id: string, body: AnswerBody & { turn: number }) =>
     post<InterviewSession>(`/sessions/${encodeURIComponent(id)}/answer`, body),
   finish: (id: string) => post<InterviewSession>(`/sessions/${encodeURIComponent(id)}/finish`),
+  retry: (id: string, question: number, text: string) =>
+    post<InterviewSession>(`/sessions/${encodeURIComponent(id)}/retry`, { question, text }),
   focusLost: (id: string) => post<{ ok: boolean }>(`/sessions/${encodeURIComponent(id)}/focus-lost`),
   session: (id: string) => call<InterviewSession>(`/sessions/${encodeURIComponent(id)}`),
   history: () => call<{ sessions: SessionSummary[]; daily_limit: number }>('/sessions'),
