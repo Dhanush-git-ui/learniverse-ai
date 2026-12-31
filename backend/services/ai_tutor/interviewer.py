@@ -388,6 +388,7 @@ def clean_report(data: dict) -> dict:
                      if isinstance(m, dict) and _clip(m.get("name"), 40)]
             questions.append({"question": _clip(item.get("question"), 600),
                               "topic": _clip(item.get("topic"), 60),
+                              "bank_id": _clip(item.get("bank_id"), 8),
                               "category": _clip(item.get("category"), 20),
                               "marks": marks,
                               "quote": _clip(item.get("quote"), 300),

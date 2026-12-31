@@ -10,12 +10,12 @@ logger = logging.getLogger("learniverse.interview")
 WEAK = 5     # a question score out of 10 at or below this is worth revisiting
 
 
-def earlier_reports(db, principal_id: str, session_id: str, kind: str = "") -> list[dict]:
-    """The student's latest reports, newest first."""
+def earlier_reports(db, principal_id: str, session_id: str, kind: str) -> list[dict]:
+    """The student's latest reports of one interview type, newest first."""
     rows = db.execute(
-        "SELECT report, interview_type FROM interview_sessions WHERE principal_id=%s AND session_id<>%s AND "
-        "status='reported' ORDER BY started_at DESC LIMIT 8", (principal_id, session_id)).fetchall()
-    reports = [load_json(row["report"], None) for row in rows if not kind or row["interview_type"] == kind]
+        "SELECT report FROM interview_sessions WHERE principal_id=%s AND session_id<>%s AND interview_type=%s AND "
+        "status='reported' ORDER BY started_at DESC LIMIT 8", (principal_id, session_id, kind)).fetchall()
+    reports = [load_json(row["report"], None) for row in rows]
     return [report for report in reports if isinstance(report, dict)]
 
 

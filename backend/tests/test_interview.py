@@ -203,6 +203,18 @@ def test_bank_questions_reach_the_interviewer_but_answers_reach_only_the_marking
     transcript = [{"role": "interviewer", "say": "So, what is a deadlock?", "kind": "question", "bank_id": "B1"},
                   {"role": "candidate", "text": "Two threads wait forever"}]
     assert "Q1: SECRET circular wait" in interviewer._checked_answers(config, transcript)
+    # A retry is marked against the same checked answer.
+    async def real_marking(config, transcript):
+        seen.append(interviewer._checked_answers(config, transcript))
+        return interviewer.clean_report(interview_scoring.scored_report({"questions": [_marks(1)]}, transcript))
+    seen = []
+    monkeypatch.setattr(routes.ai, "interview_report", real_marking)
+    with store.transaction() as db:
+        db.execute("UPDATE interview_sessions SET transcript=%s, status='ended' WHERE session_id=%s",
+                   (json.dumps(transcript), s["session_id"]))
+    c.post(f"{API}/sessions/{s['session_id']}/finish")
+    assert c.post(f"{API}/sessions/{s['session_id']}/retry", json={"question": 0, "text": "Circular wait"}).status_code == 200
+    assert len(seen) == 2 and seen[0] == seen[1] and "SECRET" in seen[1]
     # HR rounds do not use the bank, and a bank failure never stops an interview.
     c.post(f"{API}/start", json={"type": "hr"})
     assert len(asked) == 1
@@ -231,6 +243,7 @@ def _report(score, topic="SQL joins", correctness=2):
 
 
 def test_next_practice_revisits_weak_topics_and_shows_progress(ai, monkeypatch):
+    monkeypatch.setenv("INTERVIEW_DAILY_LIMIT", "50")
     c = client("INT0031")
 
     def interview(report, **body):
@@ -244,6 +257,11 @@ def test_next_practice_revisits_weak_topics_and_shows_progress(ai, monkeypatch):
 
     first, report = interview(_report(4))
     assert first == [] and report["progress"] == []
+    with store.transaction() as db:  # many newer reports of another type must not hide this one
+        for n in range(9):
+            db.execute("INSERT INTO interview_sessions (session_id, principal_id, interview_type, status, report, started_at, "
+                       "deadline_at) SELECT %s, principal_id, 'hr', 'reported', '{}', '2999-01-01', deadline_at "
+                       "FROM interview_sessions WHERE interview_type='technical'", (f"hr-{n}",))
     second, report = interview(_report(8, correctness=7))
     assert second == [{"topic": "SQL joins", "score": 4}]
     assert "weak on: SQL joins (4/10)" in interviewer._system_prompt({"type": "technical", "revisit": second})

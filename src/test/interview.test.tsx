@@ -121,6 +121,23 @@ describe('hands-free answers', () => {
     expect(onAnswer).toHaveBeenCalledWith({ text: 'My typed answer is here' });
   });
 
+  it('opens the microphone straight away when Maya is muted', () => {
+    const startListening = vi.fn();
+    const room = (turn: number, busy: boolean, voiceOn = false) => (
+      <InterviewRoom session={session({ turn })} busy={busy} error="" onAnswer={vi.fn()} onEnd={vi.fn()}
+                     speech={speech({ canSpeak: true, canListen: true, voiceOn, startListening })} />
+    );
+    const view = render(room(1, false));
+    expect(startListening).toHaveBeenCalledTimes(1);
+    view.rerender(room(1, true));
+    view.rerender(room(1, false)); // a failed send does not reopen it
+    expect(startListening).toHaveBeenCalledTimes(1);
+    view.rerender(room(3, false));
+    expect(startListening).toHaveBeenCalledTimes(2);
+    view.rerender(room(5, false, true)); // with the voice on, it waits for Maya to finish
+    expect(startListening).toHaveBeenCalledTimes(2);
+  });
+
   it('stays quiet when it is turned off or during a coding task', () => {
     expect(talk('anything', { awaiting_code: true, coding_problem: 'Reverse a string' }).opened).toBe(false);
     localStorage.setItem('interview_hands_free', 'off');

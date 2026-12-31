@@ -94,7 +94,7 @@ def _marked(group: dict, item: dict) -> dict:
     marks = [{"name": name, "score": _mark(given.get(key), most), "out_of": most}
              for key, name, most, _meaning in GUIDE[category]]
     return {
-        "question": item.get("question") or group["question"], "topic": group["topic"], "category": category,
+        "question": item.get("question") or group["question"], "topic": group["topic"], "bank_id": group["bank_id"], "category": category,
         "marks": marks, "score": sum(mark["score"] for mark in marks),
         "quote": real_quote(item.get("quote"), group["answers"]),
         "answer_summary": item.get("answer_summary"), "feedback": item.get("feedback"),
@@ -103,7 +103,7 @@ def _marked(group: dict, item: dict) -> dict:
 
 
 def _unanswered(group: dict) -> dict:
-    return {"question": group["question"], "topic": group["topic"], "category": "", "marks": [], "score": 0,
+    return {"question": group["question"], "topic": group["topic"], "bank_id": group["bank_id"], "category": "", "marks": [], "score": 0,
             "quote": "", "answer_summary": "Not answered.", "feedback": "", "model_answer": ""}
 
 

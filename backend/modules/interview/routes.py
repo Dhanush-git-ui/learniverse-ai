@@ -377,7 +377,9 @@ async def finish(request: Request, session_id: str, user: User = Depends(get_cur
 @limiter.limit("10/minute")
 async def retry_question(request: Request, session_id: str, req: RetryRequest, user: User = Depends(get_current_user)):
     """Answer one question from a practice report again. The interview's own score never changes."""
-    row = _load_owned(session_id, user)
+    with transaction() as db:
+        row = _owned_session(db, session_id, user)
+        plan = planning.load_plan(db, session_id)
     report = load_json(row.get("report"), None)
     if row["status"] != "reported" or not report:
         raise HTTPException(409, "Finish the interview before retrying a question.")
@@ -393,8 +395,9 @@ async def retry_question(request: Request, session_id: str, req: RetryRequest, u
     if tries >= MAX_RETRIES:
         raise HTTPException(429, f"You have retried this question {MAX_RETRIES} times. Start a new interview to practise more.")
     # The same marking as the report, for an interview of one question.
-    marked = await _ai(ai.interview_report, _config(row), [
-        {"role": "interviewer", "say": question["question"], "kind": "question", "topic": question.get("topic") or ""},
+    marked = await _ai(ai.interview_report, _config(row, plan), [
+        {"role": "interviewer", "say": question["question"], "kind": "question", "topic": question.get("topic") or "",
+         "bank_id": question.get("bank_id") or ""},
         {"role": "candidate", "text": req.text.strip()}])
     if not marked.get("questions"):
         raise HTTPException(503, AI_BUSY, headers={"Retry-After": "3"})

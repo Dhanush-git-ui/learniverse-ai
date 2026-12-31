@@ -62,6 +62,15 @@ export function useAnswerVoice({ speech, text, addText, turn, busy, manualOnly, 
     if (finished && active && !busy && !manualOnly) listen();
   }, [speech.speaking]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Muted, or no voice in this browser: nothing is read aloud, so the turn starts straight away.
+  const silent = !speech.canSpeak || !speech.voiceOn;
+  const openedTurn = useRef(-1);
+  useEffect(() => {
+    if (busy || openedTurn.current === turn) return;
+    openedTurn.current = turn;
+    if (silent && active && !manualOnly) listen();
+  }, [turn, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const waiting = active && speech.listening && !thinking && !typed && !busy && !manualOnly && !speech.interim
     && text.trim().split(/\s+/).filter(Boolean).length >= MIN_WORDS;
 
