@@ -127,6 +127,7 @@ def _config(row: dict, user: Optional[User] = None) -> dict:
         "type": row["interview_type"], "company": row.get("company") or "", "role": row.get("role") or "",
         "difficulty": row.get("difficulty") or "medium", "question_count": int(row.get("question_count") or 6),
         "resume_text": row.get("resume_text") or "", "candidate_name": row.get("candidate_name") or "",
+        "scheduled": bool(row.get("round_id")),
     }
 
 

@@ -73,6 +73,12 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
       {report.questions.length > 0 && (
         <section aria-labelledby="per-question" className="space-y-3">
           <h2 id="per-question" className="font-heading text-base font-semibold text-ink-950">Question by question</h2>
+          {report.questions.some(q => q.marks?.length) && (
+            <p className="text-sm text-ink-600">
+              Every answer is marked out of 10 with the same guide, and the overall score is the average.
+              {report.scoring_note ? ` ${report.scoring_note}` : ''}
+            </p>
+          )}
           {report.questions.map((q, i) => (
             <details key={i} className="group rounded-lg border border-ink-200 bg-white p-4">
               <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
@@ -82,6 +88,16 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
                 </span>
               </summary>
               <div className="mt-3 space-y-3 text-sm border-t border-ink-200 pt-3">
+                {q.marks && q.marks.length > 0 && (
+                  <ul className="flex flex-wrap gap-2" aria-label="Marks">
+                    {q.marks.map(m => (
+                      <li key={m.name} className="rounded-full border border-ink-200 bg-paper-card px-2.5 py-0.5 text-xs text-ink-800">
+                        {m.name} <span className="font-mono font-semibold text-blue-700 tabular">{m.score}/{m.out_of}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {q.quote && <blockquote className="border-l-2 border-blue-300 pl-3 text-ink-700">{staffView ? 'They' : 'You'} said: “{q.quote}”</blockquote>}
                 {q.answer_summary && <p className="text-ink-700"><span className="font-semibold text-ink-950">Your answer: </span>{q.answer_summary}</p>}
                 {q.feedback && <p className="text-ink-700"><span className="font-semibold text-ink-950">Feedback: </span>{q.feedback}</p>}
                 {q.model_answer && (
