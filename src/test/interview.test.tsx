@@ -111,6 +111,20 @@ describe('interview report', () => {
   });
 });
 
+describe('interview report marks', () => {
+  it('shows how each answer was marked and the words that support it', () => {
+    render(<InterviewReport session={session({ status: 'reported', report: {
+      overall_score: 48, verdict: 'Not yet', summary: '', dimensions: [], strengths: [], improvements: [], next_steps: [],
+      scoring_note: 'Planned questions that were not reached count as 0: 2.',
+      questions: [{ question: 'What is an index?', answer_summary: '', score: 8, feedback: '', model_answer: '',
+        marks: [{ name: 'Correctness', score: 4, out_of: 5 }], quote: 'it makes lookups faster' }],
+    } })} />);
+    expect(screen.getByText('4/5')).toBeInTheDocument();
+    expect(screen.getByText(/it makes lookups faster/)).toBeInTheDocument();
+    expect(screen.getByText(/not reached count as 0: 2/)).toBeInTheDocument();
+  });
+});
+
 describe('interview navbar section', () => {
   it('opens a dropdown with every interview type and past reports', async () => {
     const { MemoryRouter } = await import('react-router-dom');

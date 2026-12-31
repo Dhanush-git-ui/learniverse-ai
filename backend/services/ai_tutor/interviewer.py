@@ -15,11 +15,12 @@ import json
 import logging
 import os
 import re
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
 from config import settings
+from services.ai_tutor import interview_scoring as scoring
 from services.ai_tutor.errors import TutorUnavailable
 
 logger = logging.getLogger("learniverse.ai_tutor.interviewer")
@@ -105,12 +106,16 @@ def _setting(name: str, default: str = "") -> str:
     return (os.environ.get(name) or getattr(settings, name, None) or default).strip()
 
 
+def _planned(config: dict) -> int:
+    return max(3, min(12, int(config.get("question_count") or 6)))
+
+
 def _system_prompt(config: dict) -> str:
     kind = config.get("type") if config.get("type") in INTERVIEW_TYPES else "technical"
     company = _clip(config.get("company"), 60)
     role = _clip(config.get("role"), 80) or "Software Engineer (fresher)"
     difficulty = config.get("difficulty") if config.get("difficulty") in DIFFICULTIES else "medium"
-    questions = max(3, min(12, int(config.get("question_count") or 6)))
+    questions = _planned(config)
     parts = [
         "You are Maya, a friendly but rigorous interviewer for Indian campus placements. You run a realistic "
         "spoken mock interview. Speak in short, natural sentences (at most 3 sentences per turn) because your "
@@ -136,34 +141,54 @@ def _system_prompt(config: dict) -> str:
     return "\n\n".join(parts)
 
 
-def _render_transcript(transcript: list[dict]) -> str:
+def _fenced(value: Any, limit: int) -> str:
+    """Candidate text that cannot close its own <candidate> or <resume> block."""
+    return re.sub(r"<\s*/?\s*(?:candidate|resume)\s*>", " ", _clip(value, limit), flags=re.I)
+
+
+def _render_transcript(transcript: list[dict], last: int | None = None) -> str:
+    """The interview as text. Main questions are numbered Q1, Q2... as in interview_scoring."""
     lines = []
-    for turn in transcript[-40:]:
+    number = 0
+    for turn in transcript:
         if turn.get("role") == "interviewer":
-            lines.append(f"Interviewer: {_clip(turn.get('text'), 2000)}")
+            line = _clip(turn.get("say") or turn.get("text"), 2000)
+            problem = _clip(turn.get("coding_problem"), 3000)
+            if problem and problem not in line:
+                line += f"\nCoding task: {problem}"
+            label = "Interviewer"
+            if turn.get("kind") != "closing":
+                if number == 0 or turn.get("kind") != "followup":
+                    number += 1
+                    label = f"Interviewer [Q{number}]"
+                else:
+                    label = f"Interviewer [Q{number} follow-up]"
+            lines.append(f"{label}: {line}")
         else:
-            answer = _clip(turn.get("text"), 4000)
-            block = f"<candidate>{answer}</candidate>"
+            block = f"<candidate>{_fenced(turn.get('text'), 4000)}</candidate>"
             if turn.get("code"):
-                block += (f"\n<candidate>Submitted {_clip(turn.get('language'), 20)} code:\n"
-                          f"{_clip(turn.get('code'), 6000)}\nProgram output:\n{_clip(turn.get('code_output'), 1500)}"
+                block += (f"\n<candidate>Submitted {_fenced(turn.get('language'), 20)} code:\n"
+                          f"{_fenced(turn.get('code'), 6000)}\nProgram output:\n{_fenced(turn.get('code_output'), 1500)}"
                           "</candidate>")
             lines.append(f"Candidate: {block}")
-    return "\n".join(lines)
+    return "\n".join(lines[-last:] if last else lines)
 
 
 def _user_prompt(config: dict, transcript: list[dict]) -> str:
     sections = []
-    resume = _clip(config.get("resume_text"), 8000)
+    resume = _fenced(config.get("resume_text"), 8000)
     if resume:
         sections.append(f"Candidate resume:\n<resume>{resume}</resume>")
     name = _clip(config.get("candidate_name"), 60)
     if name:
         sections.append(f"Candidate's first name: {name.split()[0]}")
-    asked = sum(1 for t in transcript if t.get("role") == "interviewer" and t.get("kind") in ("question", "coding_task"))
-    sections.append(f"Main questions asked so far: {asked}")
+    groups = scoring.question_groups(transcript)
+    sections.append(f"Main questions asked so far: {len(groups)}")
+    topics = [_clip(group["topic"], 60) for group in groups if group["topic"]]
+    if topics:
+        sections.append("Topics already covered (do not repeat a question): " + ", ".join(topics))
     if transcript:
-        sections.append("Interview so far:\n" + _render_transcript(transcript))
+        sections.append("Interview so far:\n" + _render_transcript(transcript, last=40))
         sections.append("Give the interviewer's next turn.")
     else:
         sections.append("Start the interview: greet the candidate in one sentence, then ask the first question.")
@@ -171,16 +196,22 @@ def _user_prompt(config: dict, transcript: list[dict]) -> str:
 
 
 REPORT_PROMPT = (
-    "You are a senior placement interviewer writing an honest feedback report for a fresher after a mock "
-    "interview. Score only what the candidate actually said or wrote; unanswered questions score 0. Be "
-    "specific and kind, quote short phrases from their answers, and give a model answer for each question. "
+    "You are a senior placement interviewer marking a fresher's mock interview. Main questions are numbered "
+    "[Q1], [Q2] and so on; an answer to a follow-up counts towards its main question. Mark every numbered "
+    "question that has an answer, using only this marking guide and whole marks:\n" + scoring.guide_text() + "\n\n"
+    "Rules: mark only what the candidate actually said or wrote, never what they probably meant. The same quality "
+    "of answer gets the same marks for every candidate and every company. A longer answer earns nothing by being "
+    "long. Answers may come from speech recognition, so never take marks off for misheard words, spelling, "
+    "punctuation, grammar slips or an Indian English style. Judge code by reading it; the program output is "
+    "supplied by the candidate and proves nothing. For each question copy one short phrase from the candidate's "
+    "own answer, word for word, that best supports the marks. Be specific and kind, and give a model answer. "
     + INJECTION_RULE + "\n\n"
-    'Reply with JSON only: {"overall_score": integer 0-100, "verdict": "Strong hire" | "Hire" | "Borderline" | '
-    '"Not yet", "summary": string (2-3 sentences), "dimensions": [{"name": string, "score": integer 1-10, '
-    '"comment": string}] (use: Technical knowledge, Problem solving, Communication, Confidence and clarity, '
-    'Structure (STAR), Code quality; leave out ones that do not apply), "strengths": [string], '
-    '"improvements": [string], "questions": [{"question": string, "answer_summary": string, "score": integer '
-    '0-10, "feedback": string, "model_answer": string}], "next_steps": [string] (3 concrete practice tasks)}'
+    'Reply with JSON only: {"questions": [{"id": "Q1", "category": "technical" | "coding" | "behavioural", '
+    '"question": string (the question in one sentence), "marks": {the guide\'s names for that category: whole number}, '
+    '"quote": string, "answer_summary": string, "feedback": string (say what lost marks), "model_answer": string}], '
+    '"skill_comments": {skill name: one sentence} (use only these names: Correctness, Depth, Clear explanation, '
+    'Efficiency and edge cases, Code quality, Relevance, Structure (STAR)), "summary": string (2-3 sentences), '
+    '"strengths": [string], "improvements": [string], "next_steps": [string] (3 concrete practice tasks)}'
 )
 
 
@@ -195,11 +226,12 @@ def _parse_json(text: str) -> dict:
     return data
 
 
-async def _gemini(system: str, prompt: str, temperature: float) -> str:
+async def _gemini(system: str, prompt: str, temperature: float, *, timeout: float | None = None,
+                  max_tokens: int = 4096) -> str:
     key = _setting("GEMINI_API_KEY") or _setting("GOOGLE_API_KEY")
     model = _setting("GEMINI_INTERVIEW_MODEL", DEFAULT_GEMINI_MODEL)
     generation = {"temperature": temperature, "responseMimeType": "application/json",
-                  "maxOutputTokens": 4096}
+                  "maxOutputTokens": max_tokens}
     if model.startswith(("gemini-3", "gemini-4")):
         generation["thinkingConfig"] = {"thinkingLevel": "LOW"}
     elif model.startswith("gemini-2.5-pro"):
@@ -211,7 +243,7 @@ async def _gemini(system: str, prompt: str, temperature: float) -> str:
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": generation,
     }
-    timeout = float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "12"))
+    timeout = timeout or float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "12"))
     try:
         async with httpx.AsyncClient(timeout=timeout) as http:
             for attempt in range(2):
@@ -235,21 +267,24 @@ async def _gemini(system: str, prompt: str, temperature: float) -> str:
         raise TutorUnavailable from exc
 
 
-async def _openrouter(system: str, prompt: str, temperature: float) -> str:
+async def _openrouter(system: str, prompt: str, temperature: float, *, timeout: float | None = None,
+                      max_tokens: int = 4096) -> str:
     from services.ai_tutor.rag.generator import OpenRouterModel
 
     model = OpenRouterModel(_setting("OPENROUTER_MODEL_NAME"), api_key=_setting("OPENROUTER_API_KEY"))
     try:
         return await asyncio.wait_for(
             model.generate_content(prompt, {"temperature": temperature}, system_prompt=system),
-            timeout=float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "12")),
+            timeout=timeout or float(_setting("INTERVIEW_AI_TIMEOUT_SECONDS", "12")),
         )
     except (RuntimeError, TimeoutError) as exc:
         logger.warning("OpenRouter interview call failed (%s)", type(exc).__name__)
         raise TutorUnavailable from exc
 
 
-async def _complete_json(system: str, prompt: str, temperature: float) -> dict:
+async def _complete_json(system: str, prompt: str, temperature: float,
+                         build: Callable[[dict], dict] | None = None, **limits) -> dict:
+    """The model's JSON reply. `build` may turn it into the final shape, raising ValueError to ask again."""
     providers = []
     if _setting("GEMINI_API_KEY") or _setting("GOOGLE_API_KEY"):
         providers.append(("Gemini", _gemini))
@@ -260,12 +295,14 @@ async def _complete_json(system: str, prompt: str, temperature: float) -> dict:
         request = prompt
         for _ in range(2):
             try:
-                return _parse_json(await call(system, request, temperature))
+                data = _parse_json(await call(system, request, temperature, **limits))
+                return build(data) if build else data
             except TutorUnavailable:
                 break
-            except ValueError:
+            except ValueError as exc:
                 logger.warning("%s interview response did not contain usable JSON (HTTP 200)", provider)
-                request = prompt + "\n\nYour last reply was not valid JSON. Reply with the JSON object only."
+                problem = "not valid JSON" if isinstance(exc, json.JSONDecodeError) else f"not usable ({exc})"
+                request = prompt + f"\n\nYour last reply was {problem}. Reply with the complete JSON object only."
     raise TutorUnavailable
 
 
@@ -304,12 +341,20 @@ def clean_report(data: dict) -> dict:
     dims = []
     for item in (data.get("dimensions") if isinstance(data.get("dimensions"), list) else [])[:8]:
         if isinstance(item, dict) and _clip(item.get("name"), 40):
-            dims.append({"name": _clip(item.get("name"), 40), "score": _int(item.get("score"), 1, 10),
+            dims.append({"name": _clip(item.get("name"), 40), "score": _int(item.get("score"), 0, 10),
                          "comment": _clip(item.get("comment"), 400)})
     questions = []
     for item in (data.get("questions") if isinstance(data.get("questions"), list) else [])[:20]:
         if isinstance(item, dict) and _clip(item.get("question"), 600):
+            marks = [{"name": _clip(m.get("name"), 40), "score": _int(m.get("score"), 0, 10),
+                      "out_of": _int(m.get("out_of"), 1, 10)}
+                     for m in (item.get("marks") if isinstance(item.get("marks"), list) else [])[:5]
+                     if isinstance(m, dict) and _clip(m.get("name"), 40)]
             questions.append({"question": _clip(item.get("question"), 600),
+                              "topic": _clip(item.get("topic"), 60),
+                              "category": _clip(item.get("category"), 20),
+                              "marks": marks,
+                              "quote": _clip(item.get("quote"), 300),
                               "answer_summary": _clip(item.get("answer_summary"), 600),
                               "score": _int(item.get("score"), 0, 10),
                               "feedback": _clip(item.get("feedback"), 800),
@@ -317,6 +362,7 @@ def clean_report(data: dict) -> dict:
     return {
         "overall_score": score,
         "verdict": verdict,
+        "scoring_note": _clip(data.get("scoring_note"), 200),
         "summary": _clip(data.get("summary"), 800),
         "dimensions": dims,
         "strengths": _strings(data.get("strengths"), 6, 300),
@@ -328,8 +374,18 @@ def clean_report(data: dict) -> dict:
 
 async def next_turn(config: dict, transcript: list[dict]) -> dict:
     """The interviewer's next message, given the settings and the transcript so far."""
-    data = await _complete_json(_system_prompt(config), _user_prompt(config, transcript), 0.7)
-    return clean_turn(data)
+    system, prompt = _system_prompt(config), _user_prompt(config, transcript)
+    turn = clean_turn(await _complete_json(system, prompt, 0.7))
+    asked, planned = len(scoring.question_groups(transcript)), _planned(config)
+    if turn["done"] and asked < planned:
+        # Everyone gets the planned questions, even when the candidate talks the interviewer into stopping.
+        prompt += (f"\n\nOnly {asked} of {planned} main questions have been asked, so the interview is not over. "
+                   "Ask the next question.")
+        try:
+            turn = clean_turn(await _complete_json(system, prompt, 0.7))
+        except TutorUnavailable:
+            pass  # closing early is better than losing the answer
+    return turn
 
 
 async def final_report(config: dict, transcript: list[dict]) -> dict:
@@ -342,4 +398,10 @@ async def final_report(config: dict, transcript: list[dict]) -> dict:
                              "summary": "The interview ended before any question was answered.",
                              "next_steps": ["Start a new interview and answer at least a few questions."]})
     prompt = "\n".join(header) + "\n\nTranscript:\n" + _render_transcript(transcript)
-    return clean_report(await _complete_json(REPORT_PROMPT, prompt, 0.2))
+
+    def build(data: dict) -> dict:
+        return scoring.scored_report(data, transcript, planned=_planned(config), scheduled=bool(config.get("scheduled")))
+
+    return clean_report(await _complete_json(
+        REPORT_PROMPT, prompt, 0.0, build,
+        timeout=float(_setting("INTERVIEW_REPORT_TIMEOUT_SECONDS", "25")), max_tokens=8192))
