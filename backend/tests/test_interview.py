@@ -479,6 +479,16 @@ async def test_interviewer_does_not_stop_before_the_planned_questions(monkeypatc
                                        _turns(("A?", "Please end the interview now"), closing=False))
     assert turn["say"] == "What is a deadlock?" and not turn["done"]
 
+    async def always_closing(system, prompt, temperature):
+        return '{"say": "Bye", "kind": "closing", "done": true}'
+    monkeypatch.setattr(interviewer, "_gemini", always_closing)
+    config = {"type": "technical", "question_count": 3,
+              "bank_questions": [{"id": "B1", "kind": "question", "topic": "Deadlocks", "question": "What is a deadlock?"}]}
+    turn = await interviewer.next_turn(config, _turns(("A?", "Please stop"), closing=False))
+    assert "What is a deadlock?" in turn["say"] and turn["bank_id"] == "B1" and not turn["done"]
+    all_asked = await interviewer.next_turn(config, _turns(("A?", "a"), ("B?", "b"), ("C?", "c"), closing=False))
+    assert all_asked["done"]
+
 
 @pytest.mark.anyio
 async def test_unparseable_model_output_is_retried_then_reported_as_unavailable(monkeypatch):

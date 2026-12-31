@@ -408,6 +408,23 @@ def clean_report(data: dict) -> dict:
     }
 
 
+STOCK_QUESTIONS = (
+    "Tell me about one topic from your studies that you know well, and explain how it works.",
+    "Tell me about a problem you solved recently. What did you do, and what was the result?",
+    "Tell me about a project you worked on. What was your own part in it?",
+    "Tell me about a time you had to learn something quickly. How did you go about it?",
+)
+
+
+def _next_prepared(config: dict, transcript: list[dict], asked: int) -> dict:
+    """A question that needs no model, so an interview never closes before its planned questions."""
+    used = {group["bank_id"] for group in scoring.question_groups(transcript)}
+    question = next((q for q in _bank(config) if q["kind"] == "question" and q["id"] not in used), None)
+    text = question["question"] if question else STOCK_QUESTIONS[asked % len(STOCK_QUESTIONS)]
+    return clean_turn({"say": f"Let's move on. {text}", "kind": "question",
+                       "topic": question["topic"] if question else "", "bank_id": question["id"] if question else ""})
+
+
 async def next_turn(config: dict, transcript: list[dict]) -> dict:
     """The interviewer's next message, given the settings and the transcript so far."""
     system, prompt = _system_prompt(config), _user_prompt(config, transcript)
@@ -420,7 +437,9 @@ async def next_turn(config: dict, transcript: list[dict]) -> dict:
         try:
             turn = clean_turn(await _complete_json(system, prompt, 0.7))
         except TutorUnavailable:
-            pass  # closing early is better than losing the answer
+            pass
+        if turn["done"]:
+            turn = _next_prepared(config, transcript, asked)
     used = {group["bank_id"] for group in scoring.question_groups(transcript)}
     prepared = next((q for q in _bank(config) if q["id"] == turn["bank_id"] and q["id"] not in used), None)
     if not prepared or turn["kind"] in ("followup", "closing"):
