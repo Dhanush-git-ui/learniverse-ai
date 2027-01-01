@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RetryQuestion } from '@/components/interview/RetryQuestion';
 import { TYPE_LABEL, type InterviewSession } from '@/types/interview';
 
 const VERDICT_STYLE: Record<string, string> = {
@@ -15,9 +16,11 @@ interface Props {
   session: InterviewSession;
   onAgain?: () => void;
   staffView?: boolean;
+  /** Given for practice interviews: marks a second answer to one question. */
+  onRetry?: (question: number, text: string) => Promise<void>;
 }
 
-export function InterviewReport({ session, onAgain, staffView = false }: Props) {
+export function InterviewReport({ session, onAgain, staffView = false, onRetry }: Props) {
   const report = session.report;
   const [showTranscript, setShowTranscript] = useState(false);
   if (!report) return null;
@@ -59,6 +62,38 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
         </section>
       )}
 
+      {report.progress && report.progress.length > 0 && (
+        <section aria-labelledby="progress" className="rounded-lg border border-ink-200 bg-white p-6">
+          <h2 id="progress" className="font-heading text-base font-semibold text-ink-950">Since your earlier practice</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 text-sm">
+            {report.progress.map(p => (
+              <li key={p.name} className="flex justify-between gap-3 rounded-md bg-paper-card px-3 py-2">
+                <span className="text-ink-900">{p.name}</span>
+                <span className="font-mono tabular text-ink-700">
+                  {p.before} to <span className={`font-semibold ${p.now > p.before ? 'text-tick-700' : 'text-ink-950'}`}>{p.now}/10</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {report.speaking && (
+        <section aria-labelledby="speaking" className="rounded-lg border border-ink-200 bg-white p-6">
+          <h2 id="speaking" className="font-heading text-base font-semibold text-ink-950">How you spoke</h2>
+          <p className="mt-1 text-sm text-ink-600">From your spoken answers. This does not affect your score, and speech recognition can miss sounds like "um".</p>
+          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+            <div><dt className="text-ink-600">Pace</dt><dd className="font-semibold text-ink-950 tabular">{report.speaking.words_per_minute} words a minute</dd></div>
+            <div>
+              <dt className="text-ink-600">Filler words</dt>
+              <dd className="font-semibold text-ink-950">{report.speaking.fillers.map(f => `${f.word} (${f.count})`).join(', ') || 'None heard'}</dd>
+            </div>
+            <div><dt className="text-ink-600">Very short or long answers</dt><dd className="font-semibold text-ink-950 tabular">{report.speaking.short_answers + report.speaking.long_answers} of {report.speaking.answers}</dd></div>
+          </dl>
+          <ul className="mt-3 list-disc pl-5 space-y-1 text-sm text-ink-700">{report.speaking.tips.map(t => <li key={t}>{t}</li>)}</ul>
+        </section>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <section aria-labelledby="went-well" className="rounded-lg border border-ink-200 bg-white p-5">
           <h2 id="went-well" className="font-heading text-sm font-semibold text-tick-700">What went well</h2>
@@ -73,6 +108,12 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
       {report.questions.length > 0 && (
         <section aria-labelledby="per-question" className="space-y-3">
           <h2 id="per-question" className="font-heading text-base font-semibold text-ink-950">Question by question</h2>
+          {report.questions.some(q => q.marks?.length) && (
+            <p className="text-sm text-ink-600">
+              Every answer is marked out of 10 with the same guide, and the overall score is the average.
+              {report.scoring_note ? ` ${report.scoring_note}` : ''}
+            </p>
+          )}
           {report.questions.map((q, i) => (
             <details key={i} className="group rounded-lg border border-ink-200 bg-white p-4">
               <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
@@ -82,6 +123,16 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
                 </span>
               </summary>
               <div className="mt-3 space-y-3 text-sm border-t border-ink-200 pt-3">
+                {q.marks && q.marks.length > 0 && (
+                  <ul className="flex flex-wrap gap-2" aria-label="Marks">
+                    {q.marks.map(m => (
+                      <li key={m.name} className="rounded-full border border-ink-200 bg-paper-card px-2.5 py-0.5 text-xs text-ink-800">
+                        {m.name} <span className="font-mono font-semibold text-blue-700 tabular">{m.score}/{m.out_of}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {q.quote && <blockquote className="border-l-2 border-blue-300 pl-3 text-ink-700">{staffView ? 'They' : 'You'} said: “{q.quote}”</blockquote>}
                 {q.answer_summary && <p className="text-ink-700"><span className="font-semibold text-ink-950">Your answer: </span>{q.answer_summary}</p>}
                 {q.feedback && <p className="text-ink-700"><span className="font-semibold text-ink-950">Feedback: </span>{q.feedback}</p>}
                 {q.model_answer && (
@@ -89,6 +140,7 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
                     <span className="block font-semibold text-ink-950 mb-1">A strong answer</span>{q.model_answer}
                   </div>
                 )}
+                {onRetry && q.category !== 'coding' && <RetryQuestion question={q} onRetry={text => onRetry(i, text)} />}
               </div>
             </details>
           ))}

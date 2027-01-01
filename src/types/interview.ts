@@ -27,17 +27,46 @@ export interface CandidateTurn {
 export type Turn = InterviewerTurn | CandidateTurn;
 
 export interface ReportDimension { name: string; score: number; comment: string }
-export interface ReportQuestion { question: string; answer_summary: string; score: number; feedback: string; model_answer: string }
+export interface QuestionMark { name: string; score: number; out_of: number }
+export interface ReportQuestion {
+  question: string;
+  answer_summary: string;
+  score: number;
+  feedback: string;
+  model_answer: string;
+  /** Marks from the fixed guide. Reports made before the guide do not have them. */
+  marks?: QuestionMark[];
+  /** The student's own words that support the marks. */
+  quote?: string;
+  topic?: string;
+  category?: string;
+  /** The latest second try at this question. It never changes the interview's score. */
+  retry?: { tries: number; answer: string; score: number; marks: QuestionMark[]; feedback: string };
+}
+export interface SpeakingFeedback {
+  answers: number;
+  words_per_minute: number;
+  fillers: { word: string; count: number }[];
+  short_answers: number;
+  long_answers: number;
+  tips: string[];
+}
 
 export interface InterviewReport {
   overall_score: number;
   verdict: 'Strong hire' | 'Hire' | 'Borderline' | 'Not yet';
+  /** Set when planned questions that were never reached count as 0. */
+  scoring_note?: string;
   summary: string;
   dimensions: ReportDimension[];
   strengths: string[];
   improvements: string[];
   questions: ReportQuestion[];
   next_steps: string[];
+  /** Then and now, out of 10. Practice only. */
+  progress?: { name: string; before: number; now: number }[];
+  /** Null when too little was spoken to judge. */
+  speaking?: SpeakingFeedback | null;
 }
 
 export interface InterviewSession {

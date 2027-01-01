@@ -185,7 +185,7 @@ export function InterviewSetup({ round, history, dailyLimit, starting, error, ca
         </Button>
         <p className="text-sm text-ink-600">
           {canListen
-            ? 'You can answer by speaking or typing. Use headphones so the interviewer does not hear itself.'
+            ? 'Just talk: the microphone opens after each question and your answer is sent when you stop. You can also type, or turn hands-free off. Use headphones if you can.'
             : 'Voice answers need Chrome or Edge. In this browser you can type your answers.'}
           {!round && ` ${Math.max(0, dailyLimit - usedToday)} of ${dailyLimit} practice interviews left today.`}
         </p>

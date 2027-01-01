@@ -1,9 +1,10 @@
 /** The live interview: the interviewer speaks, the student answers by voice or text (and code when asked). */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Code2, Loader2, Mic, MicOff, Play, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAnswerVoice } from '@/hooks/interview/useAnswerVoice';
 import type { SpeechControls } from '@/hooks/interview/useSpeech';
-import { runInterviewCode } from '@/utils/interviewApi';
+import { runInterviewCode, type AnswerBody } from '@/utils/interviewApi';
 import { TYPE_LABEL, type InterviewSession, type InterviewerTurn } from '@/types/interview';
 
 const Editor = lazy(() => import('@monaco-editor/react'));
@@ -20,7 +21,7 @@ interface Props {
   speech: SpeechControls;
   busy: boolean;
   error: string;
-  onAnswer: (body: { text: string; code?: string; language?: string; code_output?: string }) => Promise<boolean>;
+  onAnswer: (body: AnswerBody) => Promise<boolean>;
   onEnd: () => void;
 }
 
@@ -68,12 +69,18 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
   const showCode = session.awaiting_code;
   const canSend = !busy && (text.trim().length > 0 || (showCode && code.trim().length > 0 && code !== LANGUAGES.find(l => l.id === language)?.starter));
 
+  const addText = useCallback((chunk: string) => setText(prev => (prev ? `${prev} ${chunk}` : chunk)), []);
+  const voice = useAnswerVoice({
+    speech, text, addText, turn: session.turn, busy, manualOnly: showCode, onSilence: () => void send(),
+  });
+
   async function send() {
     if (!canSend) return;
+    const seconds = voice.speakingSeconds();
     speech.stopListening();
     const ok = await onAnswer(showCode
       ? { text: text.trim() || 'Here is my code.', code, language, code_output: output }
-      : { text: text.trim() });
+      : { text: text.trim(), ...(seconds > 0 ? { speaking_seconds: seconds } : {}) });
     if (ok) {
       setText('');
       if (showCode) setOutput('');
@@ -91,15 +98,18 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
 
   function toggleMic() {
     if (speech.listening) speech.stopListening();
-    else speech.startListening(chunk => setText(prev => (prev ? `${prev} ${chunk}` : chunk)));
+    else voice.listen();
   }
 
   const statusLine = useMemo(() => {
     if (busy) return 'Thinking\u2026';
     if (speech.speaking) return 'Speaking...';
+    if (voice.countdown !== null) return `Sending in ${voice.countdown}. Keep talking to continue.`;
+    if (speech.listening && voice.thinking) return 'Take your time. Nothing is sent until you are ready.';
+    if (speech.listening && voice.autoSend) return 'Listening. Your answer is sent when you stop talking.';
     if (speech.listening) return 'Listening. Press stop when you finish.';
     return 'Your turn';
-  }, [busy, speech.speaking, speech.listening]);
+  }, [busy, speech.speaking, speech.listening, voice.countdown, voice.thinking, voice.autoSend]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -177,7 +187,7 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
             {showCode ? 'Explain your approach (optional), then send your code' : 'Your answer'}
           </label>
           <textarea
-            id="interview-answer" value={text} onChange={e => setText(e.target.value.slice(0, 4000))} rows={4}
+            id="interview-answer" value={text} onChange={e => { voice.noteTyping(); setText(e.target.value.slice(0, 4000)); }} rows={4}
             onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }}
             placeholder={speech.canListen ? 'Press the microphone and speak, or type here.' : 'Type your answer here.'}
             className="w-full rounded-md border border-ink-300 bg-white px-3 py-2 text-base text-ink-950 placeholder:text-ink-500 focus:outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-600/20"
@@ -197,6 +207,18 @@ export function InterviewRoom({ session, speech, busy, error, onAnswer, onEnd }:
               {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
               {showCode ? 'Send code' : 'Send answer'}
             </Button>
+            {speech.listening && voice.autoSend && (
+              <Button type="button" variant="outline" onClick={() => voice.setThinking(!voice.thinking)} aria-pressed={voice.thinking}>
+                {voice.thinking ? 'I am ready' : 'Let me think'}
+              </Button>
+            )}
+            {speech.canListen && !showCode && (
+              <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink-700">
+                <input type="checkbox" checked={voice.handsFree} onChange={e => voice.setHandsFree(e.target.checked)}
+                       className="w-4 h-4 accent-blue-700" />
+                Hands-free
+              </label>
+            )}
             <span className="text-xs text-ink-600 hidden sm:inline">Ctrl + Enter sends</span>
           </div>
         </section>
