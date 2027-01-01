@@ -35,6 +35,7 @@ import AlgorithmStepPanel from '@/components/coding/AlgorithmStepPanel';
 import PythonTerminal from '@/components/coding/PythonTerminal';
 import { PATTERN_BLUEPRINTS, formatExampleOutput, getQuestionTutorial } from '@/data/top100Tutorials';
 import { authorizedFetch, getAuthSessionVersion, hasAuthSession } from '@/utils/apiAuth';
+import { ensureSignedIn } from '@/utils/signInPrompt';
 import { ToastAction } from '@/components/ui/toast';
 import { fetchFeatureReadiness } from '@/utils/featureReadiness';
 import { recordProblemOpened, recordProblemSolved } from '@/utils/studyPlan';
@@ -57,6 +58,20 @@ function loadCodeDrafts(storageKey: string): Record<string, Record<string, strin
     return saved ? JSON.parse(saved) : {};
   } catch {
     return {};
+  }
+}
+
+/** Code a signed-out visitor was about to run: moved into their own drafts once they sign in. */
+const PENDING_DRAFT_KEY = 'learniverse_top100_pending_draft';
+
+function loadSignedInDrafts(storageKey: string): Record<string, Record<string, string>> {
+  const drafts = loadCodeDrafts(storageKey);
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(PENDING_DRAFT_KEY) || 'null');
+    if (!pending) return drafts;
+    return { ...drafts, [pending.id]: { ...drafts[pending.id], [pending.lang]: pending.code } };
+  } catch {
+    return drafts;
   }
 }
 
@@ -115,7 +130,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
   const [progressReload, setProgressReload] = useState(0);
   
   // Track user code edits per question per language
-  const [userCodes, setUserCodes] = useState(() => loadCodeDrafts(storageKey));
+  const [userCodes, setUserCodes] = useState(() => (signedIn ? loadSignedInDrafts(storageKey) : loadCodeDrafts(storageKey)));
   
   // UI Panels / tabs
   const [activeLeftTab, setActiveLeftTab] = useState<'description' | 'hints' | 'solution'>('description');
@@ -162,13 +177,14 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(userCodes));
+      if (signedIn) sessionStorage.removeItem(PENDING_DRAFT_KEY);
     } catch {
       if (!draftSaveWarningShown.current) {
         draftSaveWarningShown.current = true;
         toast({ title: 'Draft not saved', description: 'Browser storage is unavailable. Keep this page open to preserve your code.', variant: 'destructive' });
       }
     }
-  }, [storageKey, userCodes, toast]);
+  }, [signedIn, storageKey, userCodes, toast]);
 
   // Algorithm states
   const [algorithmText, setAlgorithmText] = useState('');
@@ -293,7 +309,18 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
   };
 
   // Trigger server-verified example runner
+  const requireSignIn = () => {
+    if (hasAuthSession()) return true;
+    try {
+      sessionStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify({ id: selectedQuestion.id, lang: selectedLang, code: currentCode }));
+    } catch {
+      // Without browser storage the visitor retypes the code after signing in.
+    }
+    return ensureSignedIn(`/top-100-codes?problem=${selectedQuestion.id}`);
+  };
+
   const handleRunCode = async () => {
+    if (!requireSignIn()) return;
     setRunningCode(true);
     setExampleRun(null);
     setActiveConsoleTab('output');
@@ -1233,7 +1260,7 @@ function Top100Workspace({ signedIn, storageKey }: { signedIn: boolean; storageK
                   <div tabIndex={0} role="region" aria-label="Run output" className="flex-1 overflow-y-auto p-5 font-mono text-sm custom-scrollbar bg-paper-card">
                     {selectedLang === 'python' && (
                       <div hidden={activeConsoleTab !== 'terminal'}>
-                        <PythonTerminal key={selectedQuestion.id} code={currentCode} />
+                        <PythonTerminal key={selectedQuestion.id} code={currentCode} canRun={requireSignIn} />
                       </div>
                     )}
                     {(activeConsoleTab === 'testcases' || (activeConsoleTab === 'terminal' && selectedLang !== 'python')) && (

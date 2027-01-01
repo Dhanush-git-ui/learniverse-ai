@@ -9,6 +9,7 @@ import { PageLoading } from "@/components/app/PageLoading";
 import { ErrorBoundary } from "@/components/app/ErrorBoundary";
 import { AdminRoute } from "@/components/app/AdminRoute";
 import { AuthGate } from "@/components/app/AuthGate";
+import { Analytics } from "@vercel/analytics/react";
 
 // Resilient lazy load helper that handles stale deployment hashes automatically
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -59,6 +60,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <Analytics />
       <BrowserRouter>
         <PageViewLogger />
         <ErrorBoundary>
