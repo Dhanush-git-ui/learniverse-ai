@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Question, Topic } from '@/types/topic';
-import { authorizedFetch, hasAuthSession } from '@/utils/apiAuth';
+import { authorizedFetch } from '@/utils/apiAuth';
+import { ensureSignedIn } from '@/utils/signInPrompt';
 import ConversationHeader, { tutorLabels, type TutorMode } from './ConversationHeader';
 import ConversationMessages, { type ConversationMessage } from './ConversationMessages';
 import MessageInput from './MessageInput';
@@ -41,7 +42,7 @@ export default function ConversationBox({
 
   const sendMessage = async (content: string) => {
     if (activeRequest.current) return false;
-    if (!hasAuthSession()) {
+    if (!ensureSignedIn()) {
       setError('Sign in with your college account to use chat.');
       return false;
     }

@@ -12,6 +12,7 @@ import CodingWorkspace from '@/components/coding/CodingWork';
 import GenealogyCard from '@/components/conversation/GenealogyCard';
 import { runAndEvaluate } from '@/services/codeExecutionService';
 import { authorizedFetch, getAuthSessionVersion, hasAuthSession } from '@/utils/apiAuth';
+import { ensureSignedIn } from '@/utils/signInPrompt';
 import { ToastAction } from '@/components/ui/toast';
 import MCQSummaryScreen from '@/components/practice/MCQSummaryScreen';
 import { getStableQuestionId, resolveCorrectOption } from '@/utils/mcq';
@@ -450,6 +451,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
   // Run code via Piston / Judge0 (quick run — evaluates against example test cases)
   const handleRunCode = async () => {
+    if (!ensureSignedIn(`/topics/${slug}?tab=coding`)) return;
     setRunningCode(true);
     setCompilationResult(null);
     const challenge = codingChallenges[selectedProblemIdx];
@@ -486,6 +488,7 @@ const TopicLesson = ({ slug }: { slug: string }) => {
 
   // Submit code to grade the catalog examples on the server.
   const handleSubmitCode = async () => {
+    if (!ensureSignedIn(`/topics/${slug}?tab=coding`)) return;
     setSubmittingCode(true);
     setCompilationResult(null);
     const challenge = codingChallenges[selectedProblemIdx];
@@ -882,7 +885,10 @@ const TopicLesson = ({ slug }: { slug: string }) => {
                                     key={option}
                                     type="button"
                                     disabled={isSubmitted}
-                                    onClick={() => setSelectedAnswers(prev => ({ ...prev, [q.id]: option }))}
+                                    onClick={() => {
+                                      if (!ensureSignedIn(`/topics/${slug}?tab=mcq`)) return;
+                                      setSelectedAnswers(prev => ({ ...prev, [q.id]: option }));
+                                    }}
                                     className={`min-h-[44px] px-4 py-3 rounded-md text-left border text-sm transition-colors ${optionStyle}`}
                                   >
                                     {option}

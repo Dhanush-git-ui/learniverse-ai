@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import Top100Codes from '@/pages/Top100Codes';
-import { setAuthSession } from '@/utils/apiAuth';
+import { resetAuthStateForTests, setAuthSession } from '@/utils/apiAuth';
+import { onSignInRequested } from '@/utils/signInPrompt';
 import { Toaster } from '@/components/ui/toaster';
 
 vi.mock('@/components/layout/Navbar', () => ({ default: () => null }));
@@ -23,6 +24,7 @@ function renderPractice() {
 
 afterEach(() => {
   cleanup();
+  resetAuthStateForTests();
   sessionStorage.clear();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -110,12 +112,34 @@ it('shows an error alert and retries when saved progress cannot be loaded', asyn
   expect(within(question).getByLabelText('Solved')).toBeInTheDocument();
 });
 
+it('asks a signed-out visitor to sign in before running, and keeps their code for after', async () => {
+  const fetchMock = vi.fn(async () => Response.json({ progress: {} }));
+  vi.stubGlobal('fetch', fetchMock);
+  const asked = vi.fn();
+  const stop = onSignInRequested(asked);
+
+  renderPractice();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Source code' }), { target: { value: 'print("mine")' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Run Examples' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Terminal' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Run Program' }));
+  stop();
+  expect(asked.mock.calls).toEqual([['/top-100-codes?problem=2'], ['/top-100-codes?problem=2']]);
+  expect(fetchMock.mock.calls.filter(([url]: unknown[]) => String(url).startsWith('/api/code'))).toEqual([]);
+
+  act(() => setAuthSession({ token: 'student-token' }));
+  expect(screen.getByRole('textbox', { name: 'Source code' })).toHaveValue('print("mine")');
+  expect(sessionStorage.getItem('learniverse_top100_pending_draft')).toBeNull();
+});
+
 it('shows each Python prompt and sends entered lines as stdin', async () => {
+  setAuthSession({ token: 'student-token' });
   const code = 'a = int(input("First: "))\nb = int(input("Second: "))\nprint(a + b)';
   const execute = vi.fn(async (url: string, request: RequestInit) => {
     if (url === '/api/readiness/features') {
       return Response.json({ status: 'ready', critical_ready: true, features: { code_execution: { status: 'ok', available: true, message: 'Code runner available.' } } });
     }
+    if (url === '/api/analytics/top100-progress') return Response.json({ progress: {} });
     const payload = JSON.parse(String(request.body));
     expect(payload.files[0].content).toBe(code);
     const eof = 'Traceback (most recent call last):\nEOFError: EOF when reading a line';
@@ -142,7 +166,7 @@ it('shows each Python prompt and sends entered lines as stdin', async () => {
   expect(screen.queryByRole('textbox', { name: 'Program input' })).not.toBeInTheDocument();
   expect(
     execute.mock.calls
-      .filter(([url]) => url !== '/api/readiness/features')
+      .filter(([url]) => String(url).startsWith('/api/code/'))
       .map(([, request]) => JSON.parse(String(request.body)).stdin),
   ).toEqual(['', '4\n', '4\n5\n']);
 });

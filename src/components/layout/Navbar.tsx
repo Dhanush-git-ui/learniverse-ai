@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
-import { logoutAuthSession } from '@/utils/apiAuth';
+import { hasAuthSession, logoutAuthSession } from '@/utils/apiAuth';
 import { HitamStudentDemographics } from '@/utils/hitamParser';
 import { displayStudentId } from '@/utils/studentIdentity';
 
@@ -33,6 +33,12 @@ const Navbar = () => {
   const navigate = useNavigate();
 
   const syncStudentState = () => {
+    // A profile saved by an expired session must not make a signed-out visitor look signed in.
+    if (!hasAuthSession()) {
+      setStudent(null);
+      setIsAdmin(false);
+      return;
+    }
     let currentAdmin = false;
 
     try {
@@ -472,15 +478,31 @@ const Navbar = () => {
                 </div>
               </>
             ) : (
-              <Button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setIsLoginModalOpen(true);
-                }}
-                className="w-full min-h-[44px] font-semibold"
-              >
-                Log in
-              </Button>
+              <>
+                <div className="space-y-0.5">
+                  {[
+                    { to: '/topics', label: 'Topics', icon: BookOpen },
+                    { to: '/top-100-codes', label: 'Coding practice', icon: Code2 },
+                    { to: '/how-it-works', label: 'How It Works', icon: LayoutDashboard },
+                    { to: '/about', label: 'About', icon: Building2 },
+                  ].map(item => (
+                    <Link key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)} className={mobileLinkClass(isActive(item.to))}>
+                      <item.icon className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </Link>
+                  ))}
+                  <InterviewMobileSection isAdmin={false} onNavigate={() => setMobileMenuOpen(false)} />
+                </div>
+                <Button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setIsLoginModalOpen(true);
+                  }}
+                  className="w-full min-h-[44px] font-semibold"
+                >
+                  Log in
+                </Button>
+              </>
 
             )}
           </div>
