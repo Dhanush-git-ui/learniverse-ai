@@ -1,11 +1,14 @@
 /** The coding workspace: language picker, Monaco editor, run/submit buttons and the console. */
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import Editor from '@monaco-editor/react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { Play, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getDefaultCodeTemplate } from '@/utils/codeTemplates';
 import type { CodingSubmissions, Question } from '@/types/assessmentExam';
+
+/** Monaco is downloaded from a CDN. If a slow or blocked network keeps it away this long, show the simple editor. */
+const EDITOR_LOAD_LIMIT_MS = 10_000;
 
 export interface CodingPanelProps {
   currentQuestion: Question;
@@ -26,6 +29,25 @@ export interface CodingPanelProps {
 
 export function CodingPanel(props: CodingPanelProps) {
   const { currentQuestion, answers, codingReceipt, compilationResult, runningCode, submittingCode, selectedLang, setSelectedLang, setAnswers, setCodingSubmissions, onCodeEdited, handleRunCode, handleSubmitCode } = props;
+  const [editorReady, setEditorReady] = useState(false);
+  const [simpleEditor, setSimpleEditor] = useState(false);
+
+  useEffect(() => {
+    if (editorReady || simpleEditor) return;
+    const timer = window.setTimeout(() => setSimpleEditor(true), EDITOR_LOAD_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [editorReady, simpleEditor]);
+
+  const code = answers[currentQuestion.id] ?? getDefaultCodeTemplate(currentQuestion, selectedLang);
+  const editCode = (next: string) => {
+    onCodeEdited();
+    setAnswers(prev => ({ ...prev, [currentQuestion.id]: next }));
+    setCodingSubmissions(prev => ({
+      ...prev,
+      [currentQuestion.id]: { code: next, language: selectedLang },
+    }));
+  };
+
   return (
     <Panel id="exam-code-column" order={2} defaultSize={62} minSize={40}>
       <PanelGroup direction="vertical">
@@ -51,6 +73,10 @@ export function CodingPanel(props: CodingPanelProps) {
                 <option value="java">Java</option>
               </select>
               <div className="flex items-center gap-2">
+                <button type="button" onClick={() => { setEditorReady(false); setSimpleEditor(prev => !prev); }}
+                  className="text-xs text-blue-200 underline hover:text-white">
+                  {simpleEditor ? 'Use full editor' : "Can't type? Use simple editor"}
+                </button>
                 <Button onClick={handleRunCode} disabled={runningCode || submittingCode} size="sm" variant="outline" className="bg-blue-950 border-blue-700 text-white hover:bg-blue-900 text-xs h-8">
                   <Play className="w-3 h-3 mr-1" />
                   {runningCode ? 'Running...' : 'Run Sample'}
@@ -64,29 +90,34 @@ export function CodingPanel(props: CodingPanelProps) {
               </div>
             </div>
             <div className="flex-1 min-h-0">
-              <Editor
-                height="100%"
-                language={selectedLang === 'cpp' ? 'cpp' : selectedLang === 'java' ? 'java' : selectedLang === 'python' ? 'python' : 'javascript'}
-                theme="vs-dark"
-                value={answers[currentQuestion.id] ?? getDefaultCodeTemplate(currentQuestion, selectedLang)}
-                onChange={(val) => {
-                  const code = val || '';
-                  onCodeEdited();
-                  setAnswers(prev => ({ ...prev, [currentQuestion.id]: code }));
-                  setCodingSubmissions(prev => ({
-                    ...prev,
-                    [currentQuestion.id]: { code, language: selectedLang },
-                  }));
-                }}
-                options={{
-                  minimap: { enabled: false },
-                  fontSize: 13,
-                  tabSize: 4,
-                  scrollBeyondLastLine: false,
-                  automaticLayout: true,
-                  padding: { top: 8, bottom: 8 }
-                }}
-              />
+              {simpleEditor ? (
+                <textarea
+                  aria-label="Code"
+                  value={code}
+                  onChange={(e) => editCode(e.target.value)}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  className="h-full w-full resize-none bg-[#1e1e1e] p-3 font-mono text-[13px] leading-5 text-blue-50 outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 select-text"
+                />
+              ) : (
+                <Editor
+                  height="100%"
+                  language={selectedLang === 'cpp' ? 'cpp' : selectedLang === 'java' ? 'java' : selectedLang === 'python' ? 'python' : 'javascript'}
+                  theme="vs-dark"
+                  value={code}
+                  onChange={(val) => editCode(val || '')}
+                  onMount={() => setEditorReady(true)}
+                  options={{
+                    minimap: { enabled: false },
+                    fontSize: 13,
+                    tabSize: 4,
+                    scrollBeyondLastLine: false,
+                    automaticLayout: true,
+                    padding: { top: 8, bottom: 8 }
+                  }}
+                />
+              )}
             </div>
           </div>
         </Panel>
