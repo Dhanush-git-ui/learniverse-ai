@@ -16,7 +16,8 @@ function formatTranscript(stdout: string, inputs: InputLine[]) {
   return transcript + stdout.slice(offset);
 }
 
-export default function PythonTerminal({ code }: { code: string }) {
+/** canRun is asked before each new run; returning false (for example, signed out) leaves the terminal as it was. */
+export default function PythonTerminal({ code, canRun }: { code: string; canRun: () => boolean }) {
   const [program, setProgram] = useState('');
   const [inputs, setInputs] = useState<InputLine[]>([]);
   const [input, setInput] = useState('');
@@ -54,7 +55,7 @@ export default function PythonTerminal({ code }: { code: string }) {
   return (
     <section aria-label="Python terminal" className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" onClick={() => void run(code, [])} disabled={status === 'running' || !code.trim()}>
+        <Button size="sm" onClick={() => { if (canRun()) void run(code, []); }} disabled={status === 'running' || !code.trim()}>
           Run Program
         </Button>
         <span role="status" className="text-xs text-ink-600">

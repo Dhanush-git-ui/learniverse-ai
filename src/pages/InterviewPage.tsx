@@ -6,13 +6,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import HitamLoginModal from '@/components/auth/HitamLoginModal';
 import Navbar from '@/components/layout/Navbar';
 import { InterviewReport } from '@/components/interview/InterviewReport';
 import { InterviewRoom } from '@/components/interview/InterviewRoom';
 import { InterviewSetup } from '@/components/interview/InterviewSetup';
 import { useSpeech } from '@/hooks/interview/useSpeech';
 import { hasAuthSession } from '@/utils/apiAuth';
+import { ensureSignedIn } from '@/utils/signInPrompt';
 import { InterviewApiError, interviewApi, type AnswerBody, type StartOptions } from '@/utils/interviewApi';
 import { INTERVIEW_TYPES } from '@/types/interview';
 import type { InterviewRound, InterviewSession, InterviewType, SessionSummary } from '@/types/interview';
@@ -34,8 +34,8 @@ function message(error: unknown) {
 }
 
 export default function InterviewPage() {
+  const { roundId } = useParams();
   const [signedIn, setSignedIn] = useState(hasAuthSession);
-  const [showLogin, setShowLogin] = useState(false);
 
   useEffect(() => {
     const check = () => setSignedIn(hasAuthSession());
@@ -52,12 +52,25 @@ export default function InterviewPage() {
       <div className="min-h-screen bg-white text-ink-950">
         <Navbar />
         <div className="h-16" aria-hidden="true" />
-        <main className="mx-auto max-w-md px-5 py-20">
+        <main className="mx-auto max-w-3xl px-5 py-20">
           <p className="font-mono text-xs font-medium text-blue-700">Placement rehearsal</p>
           <h1 className="mt-2 font-display text-4xl font-semibold tracking-[-0.02em] text-ink-950">AI mock interview</h1>
-          <p className="mt-3 text-sm leading-relaxed text-ink-600">Sign in with your student account to take an interview and keep your reports.</p>
-          <Button type="button" className="mt-6" onClick={() => setShowLogin(true)}>Sign in</Button>
-          <HitamLoginModal isOpen={showLogin} onClose={() => { setShowLogin(false); setSignedIn(hasAuthSession()); }} />
+          <p className="mt-3 text-sm leading-relaxed text-ink-600">Practise a placement interview by voice or text. Sign in with your student account to start one and keep your reports.</p>
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+            {INTERVIEW_TYPES.map(type => (
+              <li key={type.id}>
+                <button
+                  type="button"
+                  onClick={() => ensureSignedIn(roundId ? undefined : `/interview?type=${type.id}`)}
+                  className="h-full w-full rounded-lg border border-ink-200 bg-white p-4 text-left transition-colors hover:border-blue-300 hover:bg-paper-card"
+                >
+                  <span className="block font-heading font-semibold text-ink-950">{type.title}</span>
+                  <span className="mt-1 block text-sm leading-relaxed text-ink-600">{type.blurb}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Button type="button" className="mt-6" onClick={() => ensureSignedIn()}>Sign in</Button>
         </main>
       </div>
     );
