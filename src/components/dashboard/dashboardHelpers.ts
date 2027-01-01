@@ -257,68 +257,6 @@ export function findNextRecommendedTopic(analytics: DashboardAnalytics | null): 
   };
 }
 
-export interface ReadinessSummary {
-  scoreLabel: string;
-  statusLabel: string;
-  tone: 'emerald' | 'blue' | 'amber' | 'neutral';
-  detail: string;
-}
-
-export function computeReadinessSummary(
-  placement: Placement | null | undefined,
-  diagnostic: Score | null | undefined,
-  analytics: DashboardAnalytics | null,
-  interviews: SessionSummary[],
-): ReadinessSummary {
-  if (placement) {
-    const pct = safeNumber(placement.percentage, 0);
-    if (placement.proctoring_clearance === 'DISQUALIFIED') {
-      return {
-        scoreLabel: `${pct}%`,
-        statusLabel: 'Review Required',
-        tone: 'amber',
-        detail: placement.placement_tier || 'Proctoring review required',
-      };
-    }
-    return {
-      scoreLabel: `${pct}%`,
-      statusLabel: placement.placement_tier,
-      tone: pct >= 65 ? 'emerald' : pct >= 45 ? 'blue' : 'amber',
-      detail: placement.readiness_band || 'Diagnostic verified',
-    };
-  }
-
-  if (diagnostic) {
-    const pct = safeNumber(diagnostic.percentage, 0);
-    return {
-      scoreLabel: `${pct}%`,
-      statusLabel: 'Diagnostic recorded',
-      tone: pct >= 65 ? 'emerald' : 'blue',
-      detail: `${diagnostic.total_marks} / ${diagnostic.max_marks} marks`,
-    };
-  }
-
-  const solved = safeNumber(analytics?.top100_summary?.solved_total ?? analytics?.top100_solved, 0);
-  const topics = safeNumber(analytics?.topics_viewed, 0);
-  const reportedInterviews = interviews.filter(s => s.status === 'reported').length;
-
-  if (solved > 0 || topics > 0 || reportedInterviews > 0) {
-    return {
-      scoreLabel: 'In progress',
-      statusLabel: 'Practice track active',
-      tone: 'blue',
-      detail: 'Take the CDC diagnostic to unlock your placement band',
-    };
-  }
-
-  return {
-    scoreLabel: 'Getting started',
-    statusLabel: 'Not benchmarked',
-    tone: 'neutral',
-    detail: 'Complete topics, coding problems, or the diagnostic test',
-  };
-}
-
 export interface CompanyPatternTrack {
   slug: string;
   company: string;

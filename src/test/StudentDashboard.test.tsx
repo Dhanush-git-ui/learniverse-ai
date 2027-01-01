@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import StudentDashboard from '@/pages/StudentDashboard';
@@ -10,9 +11,11 @@ function setStudentSession() {
 
 function renderDashboard() {
   return render(
-    <MemoryRouter initialEntries={['/dashboard']}>
-      <StudentDashboard />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <StudentDashboard />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

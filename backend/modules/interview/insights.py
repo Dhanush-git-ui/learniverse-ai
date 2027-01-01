@@ -62,3 +62,30 @@ def interview_history_for_roll(roll: str, limit: int = 30) -> list[dict]:
             "finished_at": str(row["finished_at"]) if row.get("finished_at") else None,
         })
     return history
+
+
+def marked_interviews_by_email(emails: list[str], limit: int = 3, min_questions: int = 3) -> dict[str, list[dict]]:
+    """Each student's latest AI-marked interviews, newest first: {type, overall, questions}.
+
+    Matched by the signed-in account's email, because the roll number on an interview is typed by hand.
+    An interview with fewer than min_questions marked answers says too little and is left out.
+    """
+    wanted = sorted({str(e or "").strip().lower() for e in emails} - {""})
+    result: dict[str, list[dict]] = {}
+    for start in range(0, len(wanted), 200):
+        batch = wanted[start:start + 200]
+        with transaction() as db:
+            rows = db.execute(
+                f"""SELECT LOWER(TRIM(candidate_email)) AS email, interview_type, overall_score, report
+                    FROM interview_sessions
+                    WHERE LOWER(TRIM(candidate_email)) IN ({','.join(['%s'] * len(batch))})
+                      AND status = 'reported' AND overall_score IS NOT NULL
+                    ORDER BY started_at DESC""", tuple(batch)).fetchall()
+        for row in rows:
+            mine = result.setdefault(row["email"], [])
+            questions = (load_json(row["report"], None) or {}).get("questions") or []
+            marked = [q for q in questions if isinstance(q, dict) and q.get("marks")]
+            if len(mine) < limit and len(marked) >= min_questions:
+                mine.append({"type": row["interview_type"], "overall": int(row["overall_score"]),
+                             "questions": [{"marks": q["marks"], "score": q.get("score")} for q in marked]})
+    return result

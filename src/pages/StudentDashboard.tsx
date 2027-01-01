@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Award,
   BookOpen,
   Building2,
   ClipboardCheck,
@@ -18,13 +17,13 @@ import { ActivityLogSection } from "@/components/dashboard/ActivityLogSection";
 import { CompanyPatternReadinessCard } from "@/components/dashboard/CompanyPatternReadinessCard";
 import {
   TOTAL_DSA_TOPICS,
-  computeReadinessSummary,
   formatIstDateTime,
   readLocalCurrentStreak,
   safeNumber,
 } from "@/components/dashboard/dashboardHelpers";
 import { LearningProgressSection } from "@/components/dashboard/LearningProgressSection";
 import { PortfolioBadgeDialog } from "@/components/dashboard/PortfolioBadgeDialog";
+import { ReadinessCard } from "@/components/dashboard/ReadinessCard";
 import { RecommendedActionsSection } from "@/components/dashboard/RecommendedActionsSection";
 import { StudentAssessments } from "@/components/dashboard/StudentAssessments";
 import { StudentPriority } from "@/components/dashboard/StudentPriority";
@@ -291,16 +290,6 @@ function DashboardContent({ student }: { student: StudentSession }) {
   const streakDays = safeNumber(analyticsData?.streak_days, 0);
   const currentStreak = readLocalCurrentStreak();
   const topicsViewed = safeNumber(analyticsData?.topics_viewed, 0);
-  const readiness = computeReadinessSummary(placement, diagnostic, analyticsData, interviewSessions);
-
-  const readinessPillClass =
-    readiness.tone === "emerald"
-      ? "border-tick-200 bg-tick-50 text-tick-800"
-      : readiness.tone === "amber"
-        ? "border-mark-200 bg-mark-50 text-mark-800"
-        : readiness.tone === "blue"
-          ? "border-blue-200 bg-blue-50 text-blue-800"
-          : "border-ink-200 bg-white text-ink-700";
 
   const placementTimestamp = formatIstDateTime(placement?.submitted_at);
   const hasPlacementBreakdown =
@@ -359,16 +348,6 @@ function DashboardContent({ student }: { student: StudentSession }) {
             aria-label="Readiness summary"
             className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-blue-200/70 pt-4 text-xs"
           >
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-semibold tabular ${readinessPillClass}`}
-              title={readiness.detail}
-            >
-              <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                Readiness: {readiness.scoreLabel} · {readiness.statusLabel}
-              </span>
-            </span>
-
             <span className="inline-flex items-center gap-1.5 rounded-md border border-mark-200 bg-mark-50 px-2.5 py-1 font-semibold text-mark-800 tabular">
               <Flame className="w-3.5 h-3.5 shrink-0 text-mark-700" aria-hidden="true" />
               <span>
@@ -417,6 +396,8 @@ function DashboardContent({ student }: { student: StudentSession }) {
             )}
           </div>
         </header>
+
+        <ReadinessCard />
 
         <TodayPlan compact />
 
