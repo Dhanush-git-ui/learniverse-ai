@@ -12,7 +12,7 @@ PUBLIC = {
     "router": ("routes", "router"),
     "interview_summary_by_roll": ("insights", "interview_summary_by_roll"),
     "interview_history_for_roll": ("insights", "interview_history_for_roll"),
-    "recent_interview_scores": ("insights", "recent_interview_scores"),
+    "marked_interviews_by_email": ("insights", "marked_interviews_by_email"),
 }
 
 __all__ = sorted(PUBLIC)

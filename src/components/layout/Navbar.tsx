@@ -15,6 +15,7 @@ import {
   Award,
   Building2,
   ShieldCheck,
+  Target,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HitamLoginModal } from '@/components/auth/HitamLoginModal';
@@ -201,6 +202,10 @@ const Navbar = () => {
                 <>
                   <Link to="/dashboard" className={navLinkClass(isActive('/dashboard'))}>
                     Dashboard
+                  </Link>
+
+                  <Link to="/readiness" className={`hidden xl:block ${navLinkClass(location.pathname.startsWith('/readiness'))}`}>
+                    Readiness
                   </Link>
 
                   <Link to="/topics" className={navLinkClass(isActive('/topics') || location.pathname.startsWith('/topics/'))}>
@@ -400,6 +405,15 @@ const Navbar = () => {
                   >
                     <LayoutDashboard className="w-5 h-5 text-blue-700 flex-none" aria-hidden="true" />
                     <span>{isAdmin ? 'Admin Console' : 'Dashboard'}</span>
+                  </Link>
+
+                  <Link
+                    to={isAdmin ? '/admin/readiness' : '/readiness'}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={mobileLinkClass(/^(\/admin)?\/readiness/.test(location.pathname))}
+                  >
+                    <Target className="w-5 h-5 text-ink-500 flex-none" aria-hidden="true" />
+                    <span>Placement readiness</span>
                   </Link>
 
                   <Link

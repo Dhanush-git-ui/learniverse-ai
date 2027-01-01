@@ -53,7 +53,7 @@ const CSV_COLUMNS: [keyof StudentRow | 'risk_level' | 'risk_reasons', string][] 
   ['risk_reasons', 'Why'],
 ];
 
-function cell(value: unknown): string {
+export function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? '' : String(value);
   // Quote everything and neutralise spreadsheet formulas.
   const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
@@ -61,12 +61,12 @@ function cell(value: unknown): string {
 }
 
 export function studentsToCsv(rows: StudentRow[]): string {
-  const lines = [CSV_COLUMNS.map(([, label]) => cell(label)).join(',')];
+  const lines = [CSV_COLUMNS.map(([, label]) => csvCell(label)).join(',')];
   for (const row of rows) {
     lines.push(CSV_COLUMNS.map(([key]) => {
-      if (key === 'risk_level') return cell(row.risk.level);
-      if (key === 'risk_reasons') return cell(row.risk.reasons.join('; '));
-      return cell(row[key]);
+      if (key === 'risk_level') return csvCell(row.risk.level);
+      if (key === 'risk_reasons') return csvCell(row.risk.reasons.join('; '));
+      return csvCell(row[key]);
     }).join(','));
   }
   return lines.join('\r\n');

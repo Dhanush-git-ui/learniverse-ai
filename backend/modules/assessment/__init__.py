@@ -15,7 +15,7 @@ PUBLIC = {
     "get_coding_question_submit_info": ("question_lookup", "get_coding_question_submit_info"),
     "interview_questions": ("interview_bank", "interview_questions"),
     "missing_question_bank_files": ("bank_files", "missing_runtime_files"),
-    "student_test_marks": ("topic_results", "student_test_marks"),
+    "released_test_results": ("released_results", "released_test_results"),
     "student_topic_results": ("topic_results", "student_topic_results"),
 }
 
