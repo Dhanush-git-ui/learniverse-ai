@@ -150,3 +150,23 @@ export type LegacyStudentDashboard = Score & {
   submitted_at?: string;
   analytics?: DashboardAnalytics;
 };
+
+/** GET /api/analytics/readiness. Mirrors backend/modules/analytics/readiness.py. */
+export type ReadinessComponent = {
+  key: string;
+  label: string;
+  /** All three are null when the part is left out of the index. */
+  score: number | null;
+  points: number | null;
+  max_points: number | null;
+  detail: string;
+};
+
+export type ReadinessIndex = {
+  index: number;
+  band: 'ready' | 'nearly' | 'building' | 'starting';
+  band_label: string;
+  tests_pending: boolean;
+  components: ReadinessComponent[];
+  next_steps: { key: string; title: string; path: string; up_to_points: number }[];
+};

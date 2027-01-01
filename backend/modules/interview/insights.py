@@ -62,3 +62,13 @@ def interview_history_for_roll(roll: str, limit: int = 30) -> list[dict]:
             "finished_at": str(row["finished_at"]) if row.get("finished_at") else None,
         })
     return history
+
+
+def recent_interview_scores(principal_id: str, limit: int = 3) -> list[int]:
+    """Overall scores of the student's latest marked interviews, newest first."""
+    with transaction() as db:
+        rows = db.execute(
+            """SELECT overall_score FROM interview_sessions
+               WHERE principal_id = %s AND status = 'reported' AND overall_score IS NOT NULL
+               ORDER BY started_at DESC LIMIT %s""", (principal_id, limit)).fetchall()
+    return [int(row["overall_score"]) for row in rows]

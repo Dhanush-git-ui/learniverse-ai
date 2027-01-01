@@ -2,7 +2,7 @@ import type { PublishedAssessment } from '@/utils/scheduledAssessment';
 import { BUILDS_ON, SYLLABUS_ORDER } from '@/data/syllabus';
 import { TOP_100_QUESTIONS, type Top100Question } from '@/data/top100Data';
 import { getDSATopics } from '@/services/TopicService';
-import type { DashboardAnalytics, Placement, Score, TopicPerformance } from '@/types/studentDashboard';
+import type { DashboardAnalytics, Placement, ReadinessIndex, Score, TopicPerformance } from '@/types/studentDashboard';
 import type { SessionSummary } from '@/types/interview';
 
 export const DSA_TOPICS = getDSATopics();
@@ -316,6 +316,23 @@ export function computeReadinessSummary(
     statusLabel: 'Not benchmarked',
     tone: 'neutral',
     detail: 'Complete topics, coding problems, or the diagnostic test',
+  };
+}
+
+export const READINESS_TONE: Record<ReadinessIndex['band'], ReadinessSummary['tone']> = {
+  ready: 'emerald',
+  nearly: 'blue',
+  building: 'amber',
+  starting: 'neutral',
+};
+
+/** The header pill, from the same index the readiness card shows. */
+export function summarizeReadinessIndex(data: ReadinessIndex): ReadinessSummary {
+  return {
+    scoreLabel: `${data.index} / 100`,
+    statusLabel: data.band_label,
+    tone: READINESS_TONE[data.band],
+    detail: 'Placement readiness index, explained below',
   };
 }
 

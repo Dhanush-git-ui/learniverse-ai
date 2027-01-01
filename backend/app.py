@@ -208,6 +208,7 @@ from modules.identity.router import auth_router
 from modules.identity.dev_login import dev_login_router
 from modules.analytics.router import analytics_router
 from modules.analytics.portfolio import router as portfolio_router
+from modules.analytics.readiness import router as readiness_index_router
 from modules.analytics.teacher import router as teacher_router
 from modules.practice.tutor_routes import router as tutor_router
 from modules.practice.topics import router as topics_router
@@ -235,6 +236,7 @@ app.include_router(auth_router)
 # Development-only test sign-in for e2e/; answers 404 unless ENV=development (see dev_login.py).
 app.include_router(dev_login_router)
 app.include_router(analytics_router)
+app.include_router(readiness_index_router)
 app.include_router(teacher_router)
 app.include_router(assessment_monitor_router)
 app.include_router(tutor_router)

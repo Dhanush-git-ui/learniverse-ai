@@ -22,9 +22,11 @@ import {
   formatIstDateTime,
   readLocalCurrentStreak,
   safeNumber,
+  summarizeReadinessIndex,
 } from "@/components/dashboard/dashboardHelpers";
 import { LearningProgressSection } from "@/components/dashboard/LearningProgressSection";
 import { PortfolioBadgeDialog } from "@/components/dashboard/PortfolioBadgeDialog";
+import { ReadinessIndexCard } from "@/components/dashboard/ReadinessIndexCard";
 import { RecommendedActionsSection } from "@/components/dashboard/RecommendedActionsSection";
 import { StudentAssessments } from "@/components/dashboard/StudentAssessments";
 import { StudentPriority } from "@/components/dashboard/StudentPriority";
@@ -35,6 +37,7 @@ import type { DashboardAnalytics, LegacyStudentDashboard, PortfolioSummary, Stud
 import { authorizedFetch, clearAuthSession, hasAuthSession } from "@/utils/apiAuth";
 import { assessmentClockOffset, type PublishedAssessment } from "@/utils/scheduledAssessment";
 import { displayStudentId } from "@/utils/studentIdentity";
+import { useReadinessIndex } from "@/hooks/useReadinessIndex";
 import { TodayPlan } from "@/components/plan/TodayPlan";
 
 type StudentSession = StudentProfile & { roll_number: string };
@@ -119,6 +122,7 @@ function DashboardContent({ student }: { student: StudentSession }) {
   const [publishedState, setPublishedState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [publishedClockOffset, setPublishedClockOffset] = useState(0);
   const publishedRequest = useRef<AbortController | null>(null);
+  const readinessIndex = useReadinessIndex(student.roll_number);
 
   const loadPublishedTests = useCallback(async () => {
     publishedRequest.current?.abort();
@@ -291,7 +295,9 @@ function DashboardContent({ student }: { student: StudentSession }) {
   const streakDays = safeNumber(analyticsData?.streak_days, 0);
   const currentStreak = readLocalCurrentStreak();
   const topicsViewed = safeNumber(analyticsData?.topics_viewed, 0);
-  const readiness = computeReadinessSummary(placement, diagnostic, analyticsData, interviewSessions);
+  const readiness = readinessIndex.data
+    ? summarizeReadinessIndex(readinessIndex.data)
+    : computeReadinessSummary(placement, diagnostic, analyticsData, interviewSessions);
 
   const readinessPillClass =
     readiness.tone === "emerald"
@@ -426,6 +432,8 @@ function DashboardContent({ student }: { student: StudentSession }) {
           lastTopic={analyticsData?.recent_topics_visited?.[0]}
           loading={analyticsLoading || publishedState === "loading"}
         />
+
+        <ReadinessIndexCard {...readinessIndex} />
 
         <StudentAssessments
           tests={publishedTests}
