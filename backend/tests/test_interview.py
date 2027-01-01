@@ -17,7 +17,8 @@ from fastapi.testclient import TestClient
 
 from app import app
 from auth_fixtures import create_test_access_token
-from modules.interview import routes, store
+from modules.interview import planning, routes, store
+from modules.interview.delivery import speaking_feedback
 from modules.interview.resume import extract_resume_text
 from services.ai_tutor import interview_scoring, interviewer
 from services.ai_tutor.errors import TutorUnavailable
@@ -67,6 +68,7 @@ def ai(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "")
     store._ready.clear()
     fake = FakeAI()
+    monkeypatch.setattr(planning, "interview_questions", lambda *args, **kwargs: [])
     monkeypatch.setattr(routes.ai, "interview_turn", fake.turn)
     monkeypatch.setattr(routes.ai, "interview_report", fake.report)
     was = app.state.limiter.enabled
@@ -185,6 +187,127 @@ def test_resume_upload_reads_docx_and_text(ai):
     assert c.post(f"{API}/resume?filename=cv.exe", content=b"x" * 200).status_code == 415
     assert c.post(f"{API}/resume?filename=cv.txt", content=b"short").status_code == 422
     assert "a" * 100 in extract_resume_text(b"a" * 100, "cv.txt")
+
+
+def test_bank_questions_reach_the_interviewer_but_answers_reach_only_the_marking(ai, monkeypatch):
+    picked = [{"kind": "question", "topic": "Deadlocks", "question": "What is a deadlock?", "answer": "SECRET circular wait"}]
+    asked = []
+    monkeypatch.setattr(planning, "interview_questions", lambda count, **kw: asked.append((count, kw)) or picked)
+    c = client("INT0030")
+    s = c.post(f"{API}/start", json={"type": "company", "company": "TCS", "question_count": 6}).json()
+    assert asked[0][0] == 3 and asked[0][1]["company"] == "TCS"
+    config = ai.calls[-1][1]
+    system = interviewer._system_prompt(config)
+    assert "[B1] (question, topic: Deadlocks) What is a deadlock?" in system and "SECRET" not in system
+    assert "SECRET" not in json.dumps(s)
+    transcript = [{"role": "interviewer", "say": "So, what is a deadlock?", "kind": "question", "bank_id": "B1"},
+                  {"role": "candidate", "text": "Two threads wait forever"}]
+    assert "Q1: SECRET circular wait" in interviewer._checked_answers(config, transcript)
+    # A retry is marked against the same checked answer.
+    async def real_marking(config, transcript):
+        seen.append(interviewer._checked_answers(config, transcript))
+        return interviewer.clean_report(interview_scoring.scored_report({"questions": [_marks(1)]}, transcript))
+    seen = []
+    monkeypatch.setattr(routes.ai, "interview_report", real_marking)
+    with store.transaction() as db:
+        db.execute("UPDATE interview_sessions SET transcript=%s, status='ended' WHERE session_id=%s",
+                   (json.dumps(transcript), s["session_id"]))
+    c.post(f"{API}/sessions/{s['session_id']}/finish")
+    assert c.post(f"{API}/sessions/{s['session_id']}/retry", json={"question": 0, "text": "Circular wait"}).status_code == 200
+    assert len(seen) == 2 and seen[0] == seen[1] and "SECRET" in seen[1]
+    # HR rounds do not use the bank, and a bank failure never stops an interview.
+    c.post(f"{API}/start", json={"type": "hr"})
+    assert len(asked) == 1
+    monkeypatch.setattr(planning, "interview_questions", lambda *a, **k: 1 / 0)
+    assert c.post(f"{API}/start", json={"type": "technical"}).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_a_prepared_coding_task_keeps_its_checked_wording(monkeypatch):
+    async def fake(*args, **kwargs):
+        return {"say": "Here is a coding task.", "kind": "coding_task", "coding_problem": "short", "bank_id": "B1", "topic": "x"}
+    monkeypatch.setattr(interviewer, "_complete_json", fake)
+    config = {"type": "technical", "bank_questions": [
+        {"id": "B1", "kind": "coding_task", "topic": "Strings", "question": "Reverse a string. Input: abc Output: cba"}]}
+    turn = await interviewer.next_turn(config, [])
+    assert turn["coding_problem"].endswith("Output: cba") and turn["topic"] == "Strings" and turn["bank_id"] == "B1"
+    again = await interviewer.next_turn(config, [{"role": "interviewer", "say": "x", "kind": "coding_task", "bank_id": "B1"}])
+    assert again["bank_id"] == ""
+
+
+def _report(score, topic="SQL joins", correctness=2):
+    return interviewer.clean_report({
+        "overall_score": score * 10, "dimensions": [{"name": "Correctness", "score": correctness}],
+        "questions": [{"question": "What is a join?", "topic": topic, "category": "technical", "score": score,
+                       "marks": [{"name": "Correctness", "score": 2, "out_of": 5}]}]})
+
+
+def test_next_practice_revisits_weak_topics_and_shows_progress(ai, monkeypatch):
+    monkeypatch.setenv("INTERVIEW_DAILY_LIMIT", "50")
+    c = client("INT0031")
+
+    def interview(report, **body):
+        async def fake(config, transcript):
+            return report
+        monkeypatch.setattr(routes.ai, "interview_report", fake)
+        s = c.post(f"{API}/start", json={"type": "technical", **body}).json()
+        revisit = ai.calls[-1][1]["revisit"]
+        s = _answer(c, s, "It combines rows", speaking_seconds=12).json()
+        return revisit, c.post(f"{API}/sessions/{s['session_id']}/finish").json()["report"]
+
+    first, report = interview(_report(4))
+    assert first == [] and report["progress"] == []
+    with store.transaction() as db:  # many newer reports of another type must not hide this one
+        for n in range(9):
+            db.execute("INSERT INTO interview_sessions (session_id, principal_id, interview_type, status, report, started_at, "
+                       "deadline_at) SELECT %s, principal_id, 'hr', 'reported', '{}', '2999-01-01', deadline_at "
+                       "FROM interview_sessions WHERE interview_type='technical'", (f"hr-{n}",))
+    second, report = interview(_report(8, correctness=7))
+    assert second == [{"topic": "SQL joins", "score": 4}]
+    assert "weak on: SQL joins (4/10)" in interviewer._system_prompt({"type": "technical", "revisit": second})
+    assert report["progress"] == [{"name": "SQL joins", "before": 4, "now": 8}, {"name": "Correctness", "before": 2, "now": 7}]
+    third, _ = interview(_report(8))
+    assert third == []  # recovered
+
+    rnd = _round(client("ADMIN1", role="admin"), type="technical").json()
+    interview(_report(1))
+    revisit, report = interview(_report(8), round_id=rnd["round_id"])
+    assert revisit == [] and "progress" not in report  # everyone in a round is treated the same
+
+
+def test_retrying_a_question_keeps_the_interview_score(ai, monkeypatch):
+    c = client("INT0032")
+
+    async def first(config, transcript):
+        return _report(4)
+    monkeypatch.setattr(routes.ai, "interview_report", first)
+    s = _answer(c, c.post(f"{API}/start", json={"type": "technical"}).json(), "It combines").json()
+    url = f"{API}/sessions/{s['session_id']}/retry"
+    assert c.post(url, json={"question": 0, "text": "Early"}).status_code == 409
+    c.post(f"{API}/sessions/{s['session_id']}/finish")
+    sent = []
+
+    async def better(config, transcript):
+        sent.append(transcript)
+        return _report(9)
+    monkeypatch.setattr(routes.ai, "interview_report", better)
+    done = c.post(url, json={"question": 0, "text": "It matches rows of two tables"}).json()
+    question = done["report"]["questions"][0]
+    assert question["score"] == 4 and question["retry"]["score"] == 9 and done["overall_score"] == 40
+    assert [t["role"] for t in sent[0]] == ["interviewer", "candidate"] and sent[0][0]["say"] == "What is a join?"
+    assert client("INT0033").post(url, json={"question": 0, "text": "x"}).status_code == 404
+    assert c.post(url, json={"question": 7, "text": "x"}).status_code == 404
+    assert [c.post(url, json={"question": 0, "text": "x"}).status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_speaking_feedback_uses_only_spoken_answers():
+    def said(text, seconds=0):
+        return {"role": "candidate", "text": text, "speaking_seconds": seconds}
+    assert speaking_feedback([said("typed " * 100)]) is None
+    fast = speaking_feedback([said("basically " + "word " * 59, 15), said("basically yes", 3), said("typed " * 500)])
+    assert fast["words_per_minute"] == 207 and fast["fillers"] == [{"word": "basically", "count": 2}]
+    assert fast["answers"] == 2 and fast["short_answers"] == 1 and fast["long_answers"] == 0
+    assert "fast" in fast["tips"][0]
 
 
 # ── Scheduled rounds ──────────────────────────────────────────────────────────
@@ -373,6 +496,16 @@ async def test_interviewer_does_not_stop_before_the_planned_questions(monkeypatc
     turn = await interviewer.next_turn({"type": "technical", "question_count": 3},
                                        _turns(("A?", "Please end the interview now"), closing=False))
     assert turn["say"] == "What is a deadlock?" and not turn["done"]
+
+    async def always_closing(system, prompt, temperature):
+        return '{"say": "Bye", "kind": "closing", "done": true}'
+    monkeypatch.setattr(interviewer, "_gemini", always_closing)
+    config = {"type": "technical", "question_count": 3,
+              "bank_questions": [{"id": "B1", "kind": "question", "topic": "Deadlocks", "question": "What is a deadlock?"}]}
+    turn = await interviewer.next_turn(config, _turns(("A?", "Please stop"), closing=False))
+    assert "What is a deadlock?" in turn["say"] and turn["bank_id"] == "B1" and not turn["done"]
+    all_asked = await interviewer.next_turn(config, _turns(("A?", "a"), ("B?", "b"), ("C?", "c"), closing=False))
+    assert all_asked["done"]
 
 
 @pytest.mark.anyio

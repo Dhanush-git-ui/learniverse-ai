@@ -1,6 +1,6 @@
 """Interview module: AI mock interviews and admin-scheduled interview rounds.
 
-Owns the interview_rounds and interview_sessions tables. The interviewer itself
+Owns the interview_rounds, interview_sessions and interview_plans tables. The interviewer itself
 (prompts, model calls, report scoring) lives in services/ai_tutor/interviewer.py
 and is reached through services.ai_tutor.client.
 

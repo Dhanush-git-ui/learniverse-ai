@@ -19,7 +19,8 @@ from config import settings
 from db_pool import acquire_connection, release_connection
 
 logger = logging.getLogger("learniverse.interview")
-SCHEMA = Path(__file__).resolve().parents[2] / "migrations" / "021_ai_interviews.sql"
+_MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
+SCHEMA = (_MIGRATIONS / "021_ai_interviews.sql", _MIGRATIONS / "027_interview_plans.sql")
 DEVELOPMENT_DB = Path(__file__).resolve().parents[2] / "local_identity.db"
 _lock = threading.Lock()
 _ready: set[str] = set()
@@ -86,7 +87,8 @@ def _ensure_postgres(connection, url: str) -> None:
         if url in _ready:
             return
         with connection.cursor() as cursor:
-            cursor.execute(SCHEMA.read_text(encoding="utf-8-sig"))
+            for script in SCHEMA:
+                cursor.execute(script.read_text(encoding="utf-8-sig"))
         connection.commit()
         _ready.add(url)
 
@@ -112,7 +114,8 @@ def transaction():
                 key = f"sqlite:{path.resolve()}"
                 if key not in _ready:
                     with _lock:
-                        connection.executescript(SCHEMA.read_text(encoding="utf-8-sig"))
+                        for script in SCHEMA:
+                            connection.executescript(script.read_text(encoding="utf-8-sig"))
                         _ready.add(key)
                 with connection, closing(connection.cursor()) as cursor:
                     cursor.execute("BEGIN IMMEDIATE")

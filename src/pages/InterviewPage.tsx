@@ -13,7 +13,7 @@ import { InterviewRoom } from '@/components/interview/InterviewRoom';
 import { InterviewSetup } from '@/components/interview/InterviewSetup';
 import { useSpeech } from '@/hooks/interview/useSpeech';
 import { hasAuthSession } from '@/utils/apiAuth';
-import { InterviewApiError, interviewApi, type StartOptions } from '@/utils/interviewApi';
+import { InterviewApiError, interviewApi, type AnswerBody, type StartOptions } from '@/utils/interviewApi';
 import { INTERVIEW_TYPES } from '@/types/interview';
 import type { InterviewRound, InterviewSession, InterviewType, SessionSummary } from '@/types/interview';
 
@@ -165,7 +165,7 @@ function InterviewApp() {
     }
   }
 
-  async function answer(body: { text: string; code?: string; language?: string; code_output?: string }) {
+  async function answer(body: AnswerBody) {
     if (!session) return false;
     setBusy(true);
     setError('');
@@ -216,7 +216,10 @@ function InterviewApp() {
       <div className="min-h-screen bg-white text-ink-950">
         <Navbar />
         <div className="h-16" aria-hidden="true" />
-        <InterviewReport session={session} onAgain={session.round_id ? undefined : practiseAgain} />
+        <InterviewReport
+          session={session} onAgain={session.round_id ? undefined : practiseAgain}
+          onRetry={session.round_id ? undefined : async (question, text) => setSession(await interviewApi.retry(session.session_id, question, text))}
+        />
       </div>
     );
   }

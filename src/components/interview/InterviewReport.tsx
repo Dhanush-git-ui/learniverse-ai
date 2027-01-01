@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RetryQuestion } from '@/components/interview/RetryQuestion';
 import { TYPE_LABEL, type InterviewSession } from '@/types/interview';
 
 const VERDICT_STYLE: Record<string, string> = {
@@ -15,9 +16,11 @@ interface Props {
   session: InterviewSession;
   onAgain?: () => void;
   staffView?: boolean;
+  /** Given for practice interviews: marks a second answer to one question. */
+  onRetry?: (question: number, text: string) => Promise<void>;
 }
 
-export function InterviewReport({ session, onAgain, staffView = false }: Props) {
+export function InterviewReport({ session, onAgain, staffView = false, onRetry }: Props) {
   const report = session.report;
   const [showTranscript, setShowTranscript] = useState(false);
   if (!report) return null;
@@ -56,6 +59,38 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {report.progress && report.progress.length > 0 && (
+        <section aria-labelledby="progress" className="rounded-lg border border-ink-200 bg-white p-6">
+          <h2 id="progress" className="font-heading text-base font-semibold text-ink-950">Since your earlier practice</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 text-sm">
+            {report.progress.map(p => (
+              <li key={p.name} className="flex justify-between gap-3 rounded-md bg-paper-card px-3 py-2">
+                <span className="text-ink-900">{p.name}</span>
+                <span className="font-mono tabular text-ink-700">
+                  {p.before} to <span className={`font-semibold ${p.now > p.before ? 'text-tick-700' : 'text-ink-950'}`}>{p.now}/10</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {report.speaking && (
+        <section aria-labelledby="speaking" className="rounded-lg border border-ink-200 bg-white p-6">
+          <h2 id="speaking" className="font-heading text-base font-semibold text-ink-950">How you spoke</h2>
+          <p className="mt-1 text-sm text-ink-600">From your spoken answers. This does not affect your score, and speech recognition can miss sounds like "um".</p>
+          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+            <div><dt className="text-ink-600">Pace</dt><dd className="font-semibold text-ink-950 tabular">{report.speaking.words_per_minute} words a minute</dd></div>
+            <div>
+              <dt className="text-ink-600">Filler words</dt>
+              <dd className="font-semibold text-ink-950">{report.speaking.fillers.map(f => `${f.word} (${f.count})`).join(', ') || 'None heard'}</dd>
+            </div>
+            <div><dt className="text-ink-600">Very short or long answers</dt><dd className="font-semibold text-ink-950 tabular">{report.speaking.short_answers + report.speaking.long_answers} of {report.speaking.answers}</dd></div>
+          </dl>
+          <ul className="mt-3 list-disc pl-5 space-y-1 text-sm text-ink-700">{report.speaking.tips.map(t => <li key={t}>{t}</li>)}</ul>
         </section>
       )}
 
@@ -105,6 +140,7 @@ export function InterviewReport({ session, onAgain, staffView = false }: Props) 
                     <span className="block font-semibold text-ink-950 mb-1">A strong answer</span>{q.model_answer}
                   </div>
                 )}
+                {onRetry && q.category !== 'coding' && <RetryQuestion question={q} onRetry={text => onRetry(i, text)} />}
               </div>
             </details>
           ))}
